@@ -102,9 +102,10 @@ _kit_mc_base_ref() {
 # parse and empty would read as "unset". The reader treats every line that opens with `[` as a
 # header. So the check accepts such a line only as a plain header (bare-key segments, blanks, an
 # optional comment), and refuses one inside a multi-line array or string where the reader would
-# leave or enter the merge table by mistake. It also refuses a multi-line string in the merge
-# table, a blank other than space or tab, and a `\` in a key. A key outside the merge table is
-# judged by its full path (current table plus key), so `[dev]` + `merge.command` refuses like
+# leave or enter the merge table by mistake; strings and arrays are found by one left-to-right
+# scan per line, as TOML reads them. It also refuses a multi-line string in the merge table, a
+# blank other than space or tab, and a `\` in a key. A key outside the merge table is judged by
+# its full path (current table plus key), so `[dev]` + `merge.command` refuses like
 # `dev.merge.command`, and so does any value on a parent (`dev = {`). Both this check and the
 # reader run under LC_ALL=C, so a locale cannot change what counts as a blank.
 _kit_mc_shape() {
@@ -125,7 +126,35 @@ _kit_mc_shape() {
       h = rname(l); gsub(/"/, "", h); gsub(q, "", h)
       if (insec || names_sec(h) || holds_sec(h)) bad()
     }
-    function count(s, t,   n, i) { n = 0; while ((i = index(s, t)) > 0) { n++; s = substr(s, i + length(t)) } return n }
+    # scan(l): walk the line once, left to right, the way TOML does: a basic string (escapes
+    # apply), a literal string (they do not), a multi-line string of either kind (ml, carried to
+    # the next line), a comment. Returns the change in array depth outside strings.
+    function scan(l,   i, n, c, c3, st, d) {
+      n = length(l); i = 1; st = 0; d = 0
+      while (i <= n) {
+        c = substr(l, i, 1); c3 = substr(l, i, 3)
+        if (ml == 1) {
+          if (c == "\\") { i += 2; continue }
+          if (c3 == "\"\"\"") { ml = 0; i += 3; while (substr(l, i, 1) == "\"") i++; continue }
+          i++; continue
+        }
+        if (ml == 2) {
+          if (c3 == q q q) { ml = 0; i += 3; while (substr(l, i, 1) == q) i++; continue }
+          i++; continue
+        }
+        if (st == 1) { if (c == "\\") { i += 2; continue } if (c == "\"") st = 0; i++; continue }
+        if (st == 2) { if (c == q) st = 0; i++; continue }
+        if (c == "#") break
+        if (c3 == "\"\"\"") { ml = 1; i += 3; continue }
+        if (c3 == q q q) { ml = 2; i += 3; continue }
+        if (c == "\"") st = 1
+        else if (c == q) st = 2
+        else if (c == "[") d++
+        else if (c == "]") d--
+        i++
+      }
+      return d
+    }
     BEGIN {
       key = "[ \t]*[A-Za-z0-9_-]+([ \t]*[.][ \t]*[A-Za-z0-9_-]+)*[ \t]*"
       header = "^[ \t]*([[]" key "[]]|[[][[]" key "[]][]])[ \t]*(#.*)?$"
@@ -134,26 +163,23 @@ _kit_mc_shape() {
       line = $0; sub(/\r$/, "", line)
       t = line; gsub(/[ \t]/, "", t)
       if (t ~ /[[:space:]]/) bad()
-      nml = count(line, "\"\"\"") + count(line, q q q)
-      if (insec && nml) bad()
-      if (inml) {
-        if (line ~ /^[ \t]*\[/) stray(line)
-        if (nml % 2) inml = 0
+      if (insec && (ml || index(line, "\"\"\"") || index(line, q q q))) bad()
+      opens = (line ~ /^[ \t]*\[/)
+      if (ml) {
+        # the line starts inside a multi-line string; the reader still reads it
+        if (opens) stray(line)
+        depth += scan(line); if (depth < 0) depth = 0
         next
       }
-      # a full-line comment opens nothing; a `#` on a line that opens one may hide where it starts
-      if (nml % 2 && line !~ /^[ \t]*#/) { if (index(line, "#")) bad(); inml = 1 }
     }
     line ~ /^[ \t]*#/ { next }
     {
-      # open array brackets, with strings and the comment taken out
-      s = line; gsub(/\\./, "", s); gsub(/"[^"]*"/, "", s); gsub(q "[^" q "]*" q, "", s); sub(/#.*/, "", s)
-      d = gsub(/\[/, "[", s) - gsub(/\]/, "]", s)
+      d = scan(line)
       if (depth > 0) {
-        if (line ~ /^[ \t]*\[/) stray(line)
+        if (opens) stray(line)
         depth += d; if (depth < 0) depth = 0
-        if (line ~ /^[ \t]*\[/) next
-      } else if (line !~ /^[ \t]*\[/) {
+        if (opens) next
+      } else if (!opens) {
         depth += d; if (depth < 0) depth = 0
       }
     }

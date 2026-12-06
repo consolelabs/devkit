@@ -25,19 +25,21 @@ The key is read from the default branch, so a PR cannot use this for its own mer
 The reader treats every line that opens with `[` as a header. The check now:
 
 - accepts such a line only as a plain header (bare-key segments, blanks, an optional `#` comment);
-- tracks multi-line arrays and strings, and refuses a `[` line inside one only where the reader would leave or enter the merge table by mistake (inside the table, or naming the table or a parent);
+- finds strings, comments and array brackets with one left-to-right scan per line, the way TOML reads them (basic strings with escapes, literal strings without, both multi-line kinds carried across lines);
+- refuses a `[` line inside a multi-line array or string only where the reader would leave or enter the merge table by mistake (inside the table, or naming the table or a parent);
 - refuses a multi-line string inside the merge table, a blank other than space or tab, and a `\` in a key;
 - judges a key outside the merge table by its full path (current table plus key), and refuses any value on `dev` itself. So `[dev]` + `merge.command`, `[dev]` + `merge = {...}` and `dev = { ... }` refuse like the dotted form;
 - runs, with the reader, under `LC_ALL=C`, so a locale cannot change what counts as a blank.
 
 ## Independent review
 
-A fresh-context security reviewer attacked the fix with a growing corpus (61+ inputs), under macOS awk, GNU Awk 5.4.2 and mawk 1.3.4.
+A fresh-context security reviewer attacked the fix with a growing corpus (129 inputs at the end), under macOS awk, GNU Awk 5.4.2 and mawk 1.3.4.
 
 | Round | Found | Now |
 |---|---|---|
 | 1 | nested-array lines, multi-line strings, `\u` escapes in keys and headers, a two-line `dev = {`, form-feed blanks; a regression (carriage return inside a header) | refused, test rows |
 | 2 | a nested element alone on its line (`  [1]`) still read as a header; triple quotes and nested arrays refused anywhere (over-refusal); `[[:space:]]` depended on the locale (mawk refused `à` in a comment) | refused where it matters, allowed elsewhere, `LC_ALL=C` |
+| 3 | quote counting could not track TOML strings: `'''` inside a one-line string, mixed `"""` and `'''`, triples in a closing-line comment, a backslash ending a literal string, a `"` inside a literal string | a left-to-right scanner per line, test rows |
 
 In the final corpus every input the check accepts reads the same in the reader and in `tomllib`, with identical results across the three awks.
 
@@ -77,7 +79,12 @@ Output:
   FAIL check/reader differential (kit: an inline comment opening a triple quote): refuses (exit 2)
   FAIL check/reader differential (kit: a multi-line string in another table holding the header): refuses (exit 2)
   FAIL check/reader differential (legacy: a nested date element alone on its line): refuses (exit 2)
-test-merge-command: 147 passed, 28 FAILED of 175
+  FAIL check/reader differential (kit: a triple single quote inside a one-line string): refuses (exit 2)
+  FAIL check/reader differential (kit: a triple single quote inside a multi-line basic string): refuses (exit 2)
+  FAIL check/reader differential (kit: a comment with triples on the closing line): refuses (exit 2)
+  FAIL check/reader differential (kit: a literal string ending in a backslash before a bracket string): refuses (exit 2)
+  FAIL check/reader differential (kit: a double quote inside a literal string): refuses (exit 2)
+test-merge-command: 147 passed, 33 FAILED of 180
 Verdict: RED, as expected
 ```
 

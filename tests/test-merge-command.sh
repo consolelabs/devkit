@@ -307,6 +307,11 @@ kit|a comment holding a triple quote, then dev inline table|# use """ here\ndev 
 kit|an inline comment opening a triple quote|[x]\na = 1 # """\n[dev]\nmerge.command = "bash scripts/pr-merge.sh"
 kit|a multi-line string in another table holding the header|[project]\nd = """\n[dev.merge]\n"""\ncommand = "bash scripts/pr-merge.sh"
 legacy|a nested date element alone on its line|[merge]\nchecks = [\n  [2024-01-01]\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|a triple single quote inside a one-line string|[dev]\na = "'''"\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a triple single quote inside a multi-line basic string|[dev]\na = """\n'''\n"""\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a comment with triples on the closing line|[dev]\na = """\ntext\n""" # don'''t\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a literal string ending in a backslash before a bracket string|[dev.merge]\nchecks = ['x\\', ']',\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|a double quote inside a literal string|[dev.merge]\nchecks = ['a"b', "]",\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
 KFORMS
 # Negative controls: the readable shape and unrelated dev keys keep their meaning.
 RG="$(mc_repo_kit kform-good $'[repo]\ndoor_paths = [\n  "hooks/",\n  "lib/gate/",\n]\n[dev]\nprofile = "x"\n\n[ dev.merge ]   # the one shape\ncommand = "bash scripts/pr-merge.sh"  # trailing')"
