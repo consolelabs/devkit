@@ -7,9 +7,9 @@ Canonical integration specification for running devkit across **Claude Code**, *
 | Runtime | Operating contract | Portable skills | Hook manifest | How hooks run | What the owner must register |
 |---|---|---|---|---|---|
 | **Claude Code** | `AGENTS.md` + `CLAUDE.md` | `.agents/skills/` (symlinked as `skills/` and `~/.claude/skills/`) | `hooks/hooks.json` (plugin) or root `settings.json` (bash install) | Full hook set across SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, Stop, SessionEnd, Notification, PermissionRequest, StatusLine; every hook except `secrets-guard.sh` runs via `hooks/anchor-root.sh <hook>` | Install plugin (`/plugin marketplace add consolelabs/devkit`, `/plugin install kit@dwarves-marketplace`) or run `bash install.sh`, then start a new session |
-| **Codex** | `AGENTS.md` | `.agents/skills/` | `hooks/codex-hooks.json` (via `.codex-plugin/plugin.json`) | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime codex --event <PreToolUse\|Stop> <guard>` with inline SHA-256 verification | Add plugin (`codex plugin marketplace add consolelabs/devkit`, `codex plugin add kit@dwarves-marketplace`), then trust definitions in `/hooks` and re-trust after every kit update |
-| **Antigravity (`agy`)** | `AGENTS.md` | `.agents/skills/` | `hooks/agy-hooks.json` | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime agy --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/agy-hooks.json` in your `agy` hook configuration (inert until registered) |
-| **Devin** | `AGENTS.md` | `.agents/skills/` | `hooks/devin-hooks.json` | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime devin --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/devin-hooks.json` in your Devin hook configuration (inert until registered) |
+| **Codex** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/codex-hooks.json` (via `.codex-plugin/plugin.json`) | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime codex --event <PreToolUse\|Stop> <guard>` with inline SHA-256 verification | Add plugin (`codex plugin marketplace add consolelabs/devkit`, `codex plugin add kit@dwarves-marketplace`), then trust definitions in `/hooks` and re-trust after every kit update |
+| **Antigravity (`agy`)** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/agy-hooks.json` | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime agy --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/agy-hooks.json` in your `agy` hook configuration (inert until registered) |
+| **Devin** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/devin-hooks.json` | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime devin --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/devin-hooks.json` in your Devin hook configuration (inert until registered) |
 | **Other runtimes** | `AGENTS.md` | `.agents/skills/` (if supported) | None | Standalone `bin/<subsystem>` CLI works from any shell; hooks are advisory only | None |
 
 ## Shared hook entry (`hooks/anchor-root.sh --runtime`)
@@ -77,8 +77,29 @@ Every command in `hooks/codex-hooks.json` verifies the SHA-256 digests of `hooks
 
 All portable `SKILL.md` playbooks live in `.agents/skills/<name>/SKILL.md` (with root `skills` symlinked to `.agents/skills` for Claude Code compatibility). `install.sh` symlinks every skill into both `~/.agents/skills/` and `~/.claude/skills/`, so Claude Code, Antigravity, Codex, and Devin discover the same skill set without duplicate copies. See [`skills.md`](skills.md) for the roster.
 
+## Lifecycle command adapters (`integrations/agent-skills/`)
+
+Ten lifecycle commands also run in Antigravity, Codex and Devin, as the skills `kit-wrap`, `kit-ship`, `kit-verify`, `kit-docs`, `kit-review`, `kit-retro`, `kit-grill`, `kit-think`, `kit-design` and `kit-debug`. Codex may show the name as `kit:kit-wrap`.
+
+```text
+  commands/wrap.md  (the one source)
+    |                                  ^
+    | Claude Code plugin               | read in full at run time
+    v                                  |
+  /kit:wrap            integrations/agent-skills/kit-wrap/SKILL.md  (generated, about 1.5 KB)
+                                       ^
+                                       | folder symlink from install.sh
+                       ~/.agents/skills/kit-wrap   <- agy, Codex, Devin
+```
+
+- **Thin on purpose.** `agy` loads only the first 24,000 bytes of a skill body, and `commands/wrap.md` is longer. The adapter holds no command text. It finds the kit root, tells the agent to read the whole command file, and translates Claude-only terms.
+- **Folder links, real files.** Codex ignores a symlinked `SKILL.md`, so `install.sh` links the folder.
+- **Runtime notes.** `integrations/agent-skills/manifest.tsv` holds one row per command with its note. `kit-wrap` runs the landing half only and merges only PRs named with `--pr`.
+- **Instructions, not enforcement.** An adapter tells the agent what to do. Only the registered hook manifest blocks anything.
+- **Change one.** Edit the command or the manifest, then run `bash lib/registry/agent-skills.sh generate`. `agent-skills.sh check` fails on drift and runs inside `tests/test-meta.sh`.
+
 ## Authoring surfaces and CLI fallback
 
-- **Slash commands (`commands/*.md`) and subagent prompts (`agents/*.md`)** are Claude Code authoring surfaces.
+- **Slash commands (`commands/*.md`) and subagent prompts (`agents/*.md`)** are Claude Code authoring surfaces. The 10 commands above reach the other runtimes through their adapters; the rest are Claude Code only.
 - **Standalone CLI (`bin/<subsystem>`)** works identically in every runtime and bare terminal without slash commands (for example `bin/board`, `bin/classify`, `bin/gate`, `bin/spec`, `bin/stats`, `bin/wrap`, `bin/precedent`).
 - **Session lifecycle hooks** (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PreCompact`, `SessionEnd`, `Notification`, `PermissionRequest`, `StatusLine`) run only in Claude Code today; `codex-hooks.json`, `agy-hooks.json`, and `devin-hooks.json` cover `PreToolUse` and `Stop`.

@@ -19,4 +19,8 @@ Skills have no slash command. Claude loads one when your intent matches its desc
 | stats | Queries/renders the ledger read plane (kept out of the stats library dir so it actually installs) |
 | system-design | Owns a repo's `docs/SYSTEM-DESIGN.md` and renders it as a UML drawing set with the delta against a base ref marked new, changed or removed (engine: `lib/system-design/`) |
 
+## Command adapters for other runtimes
+
+`kit-wrap`, `kit-ship`, `kit-verify`, `kit-docs`, `kit-review`, `kit-retro`, `kit-grill`, `kit-think`, `kit-design` and `kit-debug` are not in the table above. They are generated skills that let Antigravity, Codex and Devin run the matching `/kit:<name>` command. Claude Code does not load them. Details: [`agent-runtimes.md`](agent-runtimes.md#lifecycle-command-adapters-integrationsagent-skills).
+
 <!-- provenance: ADR-0034 -->

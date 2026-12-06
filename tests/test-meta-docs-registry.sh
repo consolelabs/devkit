@@ -15,10 +15,10 @@ echo "=== Spec / ADR number-collision guard (shared-branch numbering) ==="
 # silent collision into a loud CI failure. Allocation rule + conflict resolution
 # live in docs/specs/README.md ("Concurrent numbering").
 
-DUP_SPECS=$(ls "$KIT_DIR/docs/specs/" | grep -oE '^SPEC-[0-9]+' | sort | uniq -d | tr '\n' ' ' | sed 's/ *$//')
+DUP_SPECS=$(cd "$KIT_DIR/docs/specs" && printf '%s\n' * | grep -oE '^SPEC-[0-9]+' | sort | uniq -d | tr '\n' ' ' | sed 's/ *$//')
 assert_eq "no duplicate SPEC numbers (dups: ${DUP_SPECS:-none})" "" "$DUP_SPECS"
 
-DUP_ADRS=$(ls "$KIT_DIR/docs/decisions/" | grep -oE '^[0-9]+' | sort | uniq -d | tr '\n' ' ' | sed 's/ *$//')
+DUP_ADRS=$(cd "$KIT_DIR/docs/decisions" && printf '%s\n' * | grep -oE '^[0-9]+' | sort | uniq -d | tr '\n' ' ' | sed 's/ *$//')
 assert_eq "no duplicate ADR numbers (dups: ${DUP_ADRS:-none})" "" "$DUP_ADRS"
 
 # ============================================================
@@ -330,6 +330,10 @@ ASROW=$(grep -E '^\| `audit-scanner` ' "$KIT_DIR/docs/reference/FEATURES.md")
 RC=0; { { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -q 'doc-drift (skill)' && { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -q 'ci-drift (skill)' && { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -qE '\+[0-9]+ *\|'; } || RC=1
 assert_eq "audit-scanner dispatched-by names doc-drift + ci-drift, overflow count covers the rest" 0 $RC
 rm -f "$REG_TMP" "$REG_TMP2"
+
+# integrations/agent-skills/kit-*/SKILL.md are generated from the manifest and commands/*.md.
+bash "$KIT_DIR/lib/registry/agent-skills.sh" check >/dev/null 2>&1
+assert_true "agent skill adapters are fresh (regenerate: bash lib/registry/agent-skills.sh generate)" $?
 
 # ============================================================
 echo ""

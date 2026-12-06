@@ -71,7 +71,22 @@ codex plugin add kit@dwarves-marketplace
 
 The repo ships ready-to-wire manifests for both runtimes: `hooks/agy-hooks.json` (`--runtime agy`) and `hooks/devin-hooks.json` (`--runtime devin`). Neither runtime auto-registers a repo manifest on its own: **the owner must set `DEVKIT_ROOT` to the kit path and register `hooks/agy-hooks.json` in their agy hook configuration or `hooks/devin-hooks.json` in their Devin hook configuration** before hooks enforce. Without that registration, the manifests are inert.
 
-Across Codex, agy, and Devin, the commands and agents remain Claude Code authoring surfaces, while portable skills live in `.agents/skills/` (symlinked from `skills/`).
+### Skills and lifecycle commands for Codex, agy and Devin
+
+Portable skills live in `.agents/skills/` (symlinked from `skills/`). Ten lifecycle commands (`wrap`, `ship`, `verify`, `docs`, `review`, `retro`, `grill`, `think`, `design`, `debug`) also reach these runtimes as thin `kit-<name>` skills. The other commands and the agents remain Claude Code authoring surfaces.
+
+`bash install.sh` links both sets into `~/.agents/skills/`, with or without the Claude Code plugin. A plugin install alone does not create these links.
+
+| Event | What happens to the `kit-<name>` links |
+|---|---|
+| Install or re-run | Links each `integrations/agent-skills/kit-*/` folder into `~/.agents/skills/`, never into `~/.claude/skills/`. A re-run changes nothing |
+| A folder or link there is not the kit's | Prints `[warn]` and leaves it |
+| `~/.agents/skills` is the same folder as `~/.claude/skills` | Prints `[warn]` and links no adapter, because Claude Code would list each command twice |
+| `git pull` in the checkout | Text updates at once. A new adapter needs one more `bash install.sh` |
+| An adapter was removed | The next `bash install.sh` removes the dangling link, if it points into this checkout |
+| `bash install.sh --uninstall` | Removes the links that point into this checkout and keeps everything else |
+
+How the adapters work: [`agent-runtimes.md`](agent-runtimes.md#lifecycle-command-adapters-integrationsagent-skills).
 
 ## Option 3: Bash installer (maintainer / power path)
 
