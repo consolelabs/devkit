@@ -2,7 +2,7 @@
 
 Generated: 2026-12-07
 Status: SHIPPED on merge (branch `feat/agent-skill-adapters`)
-Lane: normal (the classifier suggested full on kit-machinery; the diff touches `install.sh`, a door path, so the independent second review applies anyway)
+Lane: normal (the classifier suggested full on kit-machinery, and the diff floor reads full because `install.sh` is a door path; the operator did not assign full, so the independent second review covers that path)
 Depth: standard (how each runtime finds and truncates skills was measured before this spec; the results are below)
 Type: spec-feature
 File: `docs/specs/SPEC-435-agent-skill-adapters.md`
