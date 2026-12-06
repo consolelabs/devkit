@@ -115,7 +115,7 @@ PINNED="merged-ok lib/config/merge-command.sh 1
 merged-ok lib/mega/mega.sh 3
 merged-ok lib/queue/orchestrate.sh 1
 merged-ok lib/wrap/wrap-adopt.sh 1
-merged-ok lib/wrap/wrap-apply.sh 4
+merged-ok lib/wrap/wrap-apply.sh 5
 merged-ok lib/wrap/wrap-carry.sh 4
 merged-ok lib/wrap/wrap-land.sh 2
 merged-ok lib/wrap/wrap-merge.sh 6

@@ -495,7 +495,7 @@ _apply_worktrees() {
         gd_idle="$(git -C "$wt" rev-parse --path-format=absolute --git-dir 2>/dev/null)"
         if [ -n "$gd_idle" ] && [ -d "$gd_idle" ] && [ "$idle_min" -gt 0 ] \
             && git -C "$repo" merge-base --is-ancestor "refs/heads/${wtb}" "refs/remotes/origin/${def}" 2>/dev/null \
-            && _wt_status "$wt"; then
+            && _wt_status "$wt"; then # merged-ok: zero-commit husk reads tip-in-origin, which _apply_branch_merged's fresh guard deliberately withholds
           idle_s="$(_wt_idle_secs "$wt" "$gd_idle")"
           case "$idle_s" in ''|*[!0-9]*) idle_s=0 ;; esac
           [ "$idle_s" -ge $(( idle_min * 3600 )) ] && husky=1
