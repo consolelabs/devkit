@@ -31,7 +31,7 @@ dwarves-kit/
   docs/                      Living documentation in 6 audience buckets (map in docs/README.md)
   examples/hello-spec/       Worked consumer repo illustrating `/kit:adopt` output
   hooks/                     Runtime hook manifests (`hooks.json`, `codex-hooks.json`, `agy-hooks.json`, `devin-hooks.json`), shared entry (`anchor-root.sh`, `entry-normalize.jq`), and hook scripts
-  integrations/              Optional external surface add-ons (`claude-code/`, `hermes/`)
+  integrations/              Optional external surface add-ons (`agent-skills/`, `claude-code/`, `hermes/`)
   lib/                       Standalone implementation modules (full module index in lib/README.md)
   output-styles/             Optional agent communication style presets
   scripts/                   Multi-contributor harness scripts (`check.sh`, `doctor.sh`, `pr-shape.sh`, `check-owners.sh`, `secret-scan.sh`, `pr-merge.sh`, `release-notes.sh`)

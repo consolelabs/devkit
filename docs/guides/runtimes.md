@@ -5,6 +5,7 @@ Use this when you run devkit from Claude Code, Antigravity (`agy`), Codex, or De
 ## What happens
 
 - Every runtime reads the same root operating contract (`AGENTS.md`) and discovers portable skills from `.agents/skills/`.
+- **Codex**, **Antigravity (`agy`)**, and **Devin** also get ten lifecycle commands as `kit-<name>` skills (`kit-wrap`, `kit-ship`, `kit-review` and so on) once you run `bash install.sh` from a kit checkout.
 - **Claude Code** runs the full hook roster across all lifecycle events via `hooks/hooks.json` (plugin) or root `settings.json` (bash installer).
 - **Codex**, **Antigravity (`agy`)**, and **Devin** run the 12 shared `PreToolUse` and `Stop` guards through one entry point: `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` with `hooks/entry-normalize.jq`.
 - Shipping a manifest file inside the repo does not arm hooks by itself: Codex requires trusting definitions in `/hooks`, and `agy` and Devin require the owner to export `DEVKIT_ROOT` and register the manifest in that runtime's hook config.
@@ -51,7 +52,13 @@ codex plugin add kit@dwarves-marketplace
 2. Register `$DEVKIT_ROOT/hooks/devin-hooks.json` in your Devin hook configuration.
 3. Verify `jq` is on `PATH` and `DEVIN_PROJECT_DIR` (or tool `workdir`) points at the target repo.
 
-### 5. Verify any non-Claude runtime from the shell
+### 5. Link the lifecycle commands for Codex, `agy` and Devin
+
+1. Run `bash install.sh` from your kit checkout. It links the `kit-<name>` folders into `~/.agents/skills/`.
+2. Start a new session in that runtime, list its skills, and look for `kit-wrap` (`agy`: `/skills`; Devin: `devin skills list`; Codex may show `kit:kit-wrap`).
+3. Ask for one by name, for example "use kit-review on this branch".
+
+### 6. Verify any non-Claude runtime from the shell
 
 Run one synthetic `PreToolUse` payload through `anchor-root.sh` to confirm the guard blocks destructive commands and allows safe ones:
 
@@ -83,6 +90,7 @@ In `codex` and `devin`, a `PreToolUse` block prints the reason on stderr and exi
 |---|---|
 | `agy` or Devin never blocks a dangerous command | Confirm `DEVKIT_ROOT` is exported in the runtime's environment and that `hooks/agy-hooks.json` or `hooks/devin-hooks.json` is registered in the runtime's hook config. |
 | `dwarves-kit: trusted hook content changed` (exit 2) in Codex | A pinned hook script changed without repinning, or you updated the kit. Run `bash lib/codex/repin.sh check`, update via `bash lib/codex/repin.sh` if developing locally, and re-trust the definitions in Codex `/hooks`. |
+| No `kit-<name>` skill in Codex, `agy` or Devin | Run `bash install.sh` from the kit checkout and read its `[warn]` lines. A folder or link of that name that is not the kit's is left as is; move it away and run the installer again. |
 | `devkit: jq missing` | Install `jq` onto `PATH`. Blocking guards fail closed when `jq` is absent. |
 | `devkit: <guard> failed closed (exit ...)` | Check `DEVKIT_ROOT`, file permissions on `hooks/*.sh`, and whether the guard hit the 28-second `DEVKIT_ENTRY_TIMEOUT` watchdog. |
 | Hooks did not arm in Claude Code right after `install.sh` | Start a new Claude Code session; running sessions and single-shot headless runs do not reload newly written `settings.json` hooks. |

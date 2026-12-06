@@ -86,6 +86,46 @@ kit_mod_skip_dup() {
   return 1
 }
 
+# Generated skill adapters (lib/registry/agent-skills.sh) that let agy, Codex and Devin run the core
+# commands. Linked into ~/.agents/skills only: Claude Code already lists the commands themselves.
+KIT_ADAPTERS="$KIT_DIR/integrations/agent-skills"
+
+# kit_owns_adapter_link <path> -- true for a symlink that points, or resolves, into this kit's adapters.
+kit_owns_adapter_link() {
+  local adapters_real
+  [ -L "$1" ] || return 1
+  case "$(readlink "$1")" in "$KIT_ADAPTERS/"*) return 0 ;; esac
+  adapters_real="$(cd -P "$KIT_ADAPTERS" 2>/dev/null && pwd)" || return 1
+  case "$(cd -P "$1" 2>/dev/null && pwd)" in "$adapters_real/"*) return 0 ;; esac
+  return 1
+}
+
+# kit_link_agent_skills -- link every adapter folder, prune the kit's own dangling links, and leave
+# every folder or link the kit does not own.
+kit_link_agent_skills() {
+  local root="$HOME/.agents/skills" src dst
+  mkdir -p "$root"
+  if [ "$root" -ef "$CLAUDE_DIR/skills" ] || [ "$root" -ef "$KIT_DIR/.agents/skills" ]; then
+    echo "[warn] $root is also a Claude Code skills folder; agent skill adapters not linked"
+    return 0
+  fi
+  for dst in "$root/"kit-*; do
+    if [ ! -e "$dst" ] && kit_owns_adapter_link "$dst"; then
+      rm "$dst"; echo "[ok] Removed stale agent skill link: ${dst##*/}"
+    fi
+  done
+  for src in "$KIT_ADAPTERS/"kit-*; do
+    [ -f "$src/SKILL.md" ] || continue
+    dst="$root/${src##*/}"
+    [ "$dst" -ef "$src" ] && continue
+    if { [ -e "$dst" ] || [ -L "$dst" ]; } && ! kit_owns_adapter_link "$dst"; then
+      echo "[warn] $dst is not the kit's; left as is"; continue
+    fi
+    ln -sfn "$src" "$dst"
+    echo "[ok] Linked agent skill: ${src##*/}"
+  done
+}
+
 # ============================================================
 # USAGE (--help / -h before any write; an unknown flag reuses it, exit 64)
 # ============================================================
@@ -144,6 +184,12 @@ if [ "${1:-}" = "--uninstall" ]; then
         rm "$SKILL_LINK"; echo "[ok] Removed skill: $SKILL_NAME"
       fi
     done
+  done
+
+  # Remove the agent skill adapter links; a folder or link the kit does not own stays.
+  for ADAPTER_LINK in "$HOME/.agents/skills/"kit-*; do
+    kit_owns_adapter_link "$ADAPTER_LINK" || continue
+    rm "$ADAPTER_LINK"; echo "[ok] Removed agent skill: ${ADAPTER_LINK##*/}"
   done
 
   # Remove output-style symlinks (only links that point at the kit; a real file stays)
@@ -660,6 +706,7 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
     ln -sfn "$KIT_DIR/.agents/skills/$SKILL_NAME" "$SKILL_DST"
     echo "[ok] Linked skill: $SKILL_NAME"
   done
+  kit_link_agent_skills
   echo ""
   echo "Legacy doc paths (bash ~/.claude/dwarves-kit/lib/*.sh) now resolve."
   echo "Full bash install anyway (hooks then fire twice): bash install.sh --force-both"
@@ -1117,6 +1164,7 @@ for SKILL_FILE in "$KIT_DIR/.agents/skills/"*/SKILL.md; do
   done
   echo "[ok] Linked skill: $SKILL_NAME"
 done
+kit_link_agent_skills
 
 # 4a. Output styles (SPEC-252): symlink every output-styles/<name>.md into
 # ~/.claude/output-styles/ so `/output-style <name>` works user-wide. A real file

@@ -41,7 +41,7 @@ Every `lib/` directory has one row.
 | [`prose-rag/`](prose-rag/README.md) | The `prose_rag` module: local semantic search over your own prose corpus, for prompt injection. Entry: `bin/prose-rag`. |
 | [`queue/`](queue/README.md) | The overnight queue launcher, the non-LLM orchestrator (`orchestrate.sh`, one fresh session per sub-goal), harness and Orca backends. Entry: `bin/queue`. |
 | [`reflect/`](reflect/README.md) | The Reflect stage: reads what the harness recorded, proposes work into staging, drains and promotes it. Entry: `bin/reflect`. |
-| [`registry/`](registry/README.md) | `feature-registry.sh`, the generator for `docs/reference/FEATURES.md`, plus the id-parenthetical stripper. |
+| [`registry/`](registry/README.md) | `feature-registry.sh`, the generator for `docs/reference/FEATURES.md`, `agent-skills.sh`, the generator for `integrations/agent-skills/`, plus the id-parenthetical stripper. |
 | [`repohygiene/`](repohygiene/README.md) | Tier 1 of the `kit:repo-hygiene` audit: mechanical findings on decayed files in one git repo. |
 | [`session/`](session/README.md) | `session.sh`, the verb dispatcher (`bin/session`), the shared transcript parser, `handoffs.sh`, and the sub-tools `recall/` `observe/` `intel/` `audit/`. |
 | [`skill-curator/`](skill-curator/README.md) | The skill half of the self-improvement loop: drafts a SKILL.md from a session, a promote gate, and a consolidating curator (`bin/skill-improve`, `bin/skill-review`). |

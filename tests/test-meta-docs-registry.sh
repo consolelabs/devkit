@@ -331,6 +331,10 @@ RC=0; { { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -q 'doc-drift (
 assert_eq "audit-scanner dispatched-by names doc-drift + ci-drift, overflow count covers the rest" 0 $RC
 rm -f "$REG_TMP" "$REG_TMP2"
 
+# integrations/agent-skills/kit-*/SKILL.md are generated from the manifest and commands/*.md.
+bash "$KIT_DIR/lib/registry/agent-skills.sh" check >/dev/null 2>&1
+assert_true "agent skill adapters are fresh (regenerate: bash lib/registry/agent-skills.sh generate)" $?
+
 # ============================================================
 echo ""
 echo "=== Implementation-notes log (SPEC-041 / ID-041) ==="

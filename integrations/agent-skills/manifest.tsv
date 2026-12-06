@@ -1,0 +1,10 @@
+wrap	Landing half only. Skip distill and follow-through unless the user asks, and report them SKIPPED. Merge only PRs named with `--pr`. Skip `--transcript`, `bin/session recall` and the miner (Claude transcripts only). Pass `--since`, `--prs` and one `--self` per worktree.
+ship	Hooks enforce the ship gate only where `agy-hooks.json` is registered. Run the gate commands by hand otherwise.
+verify	Verifiers must not be the builder. With no subagent, report "self-checked" and never PASS.
+docs	`kit:doc-verifier` becomes a separate read-only pass.
+review	None
+retro	None
+grill	One question per message, in chat. An unattended run records the recommended answer.
+think	One question per message, in chat. An unattended run records the recommended answer.
+design	One question per message, in chat. An unattended run records the recommended answer.
+debug	None
