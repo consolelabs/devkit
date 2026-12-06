@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# kit-verb: agent-skills | generate or check the thin kit-<name> skill adapters that let agy, Codex and Devin run the core lifecycle commands
 # agent-skills.sh -- generated skill adapters over commands/<name>.md.
 #
 # One row of integrations/agent-skills/manifest.tsv (`name<TAB>runtime note`, `None` for no

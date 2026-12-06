@@ -147,7 +147,6 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | Verb | Trigger | Source | Description | Specs | Tests |
 |---|---|---|---|---|---|
 | `adopt pointer` | `[V]` | `lib/adopt.sh` | inject the small AGENTS.md pointer, proof marker and CLAUDE.md loader into a target repo, hash-safe and idempotent | SPEC-047, SPEC-048, SPEC-049 +15 | test-adopt.sh, test-clean-room.sh, test-gate-opt-in.sh +13 |
-| `agent-skills` | `[V]` | `lib/registry/agent-skills.sh` | generate or check the thin kit-<name> skill adapters that let agy, Codex and Devin run the core lifecycle commands | SPEC-435 | test-agent-skills.sh, test-meta-docs-registry.sh, test-test-affected.sh |
 | `board state-check` | `[V]` | `lib/board/state_check.py` | validate the stored state values of a repo's own registry file; block new drift at commit, report existing drift | SPEC-428 | test-state-check.sh |
 | `board work` | `[V]` | `lib/board/work.sh` | one table of who is on what, how far along and who is stuck, joined at call time from board, git, Orca and the run ledger; read-only | SPEC-366, SPEC-370, SPEC-430 | test-board-work.sh, test-mega-box.sh, test-orchestrate-orca.sh |
 | `check-edit` | `[V]` | `lib/gate/check-edit.sh` | check-edit signal for execute: did the build weaken the checks the spec names, from a base ref diff | SPEC-369 | test-whole-spec-dispatch.sh |
