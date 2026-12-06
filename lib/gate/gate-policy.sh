@@ -52,7 +52,7 @@ enabled() {
   # `gate.<key> = true`, a quoted header, an inline table) would read as unset and be skipped
   # without a word. Such a file turns the gate ON, loudly: an odd `true` gets what it meant, and
   # an odd `false` cannot switch a gate off.
-  local tk="" tl="" pair sec f
+  local tk="" tl="" pair sec f ln
   local -a layers
   if [ -n "$at" ]; then
     tk="$(mktemp "${TMPDIR:-/tmp}/kit-gate-at.XXXXXX")" || return 0
@@ -67,9 +67,9 @@ enabled() {
   for pair in "${layers[@]}"; do
     sec="${pair%%:*}"; f="${pair#*:}"
     [ -s "$f" ] || continue
-    _kit_toml_shape "$f" "$sec" "$key" bool key && continue
+    ln="$(_kit_toml_shape "$f" "$sec" "$key" bool key where)" && continue
     case "$f" in "$tk") f="$at:kit.toml" ;; "$tl") f="$at:.kit.toml" ;; esac
-    echo "gate-policy: $f writes [$sec] $key in a form the kit cannot read (use a plain [$sec] table with $key = true or false); treating the gate as on" >&2
+    echo "gate-policy: $f line ${ln:-?} cannot be read the way TOML reads it, and it may set [$sec] $key; treating the gate as on (write a plain [$sec] table with $key = true or false)" >&2
     rm -f "$tk" "$tl"; return 0
   done
   rm -f "$tk" "$tl"

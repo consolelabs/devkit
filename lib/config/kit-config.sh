@@ -78,19 +78,21 @@ _kit_toml_get() {
 # sub-table or array of tables under it refuses); scope <key> guards only <section>.<key>, so a
 # sibling such as `[[gate.hard_path_exempt]]` stays fine.
 # The reader treats every line that opens with `[` as a header. So the check accepts such a line
-# only as a plain header (bare-key segments, blanks, an optional comment), and refuses one inside
-# a multi-line array or string where the reader would leave or enter the section by mistake;
-# strings and arrays are found by one left-to-right scan per line, as TOML reads them. It also
-# refuses a multi-line string in the section, a blank other than space or tab, and a `\` in a
-# key. A key outside the section is judged by its full path (current table plus key), so `[dev]`
+# as a plain header (bare-key segments, blanks, an optional comment) or as a quoted header whose
+# path cannot reach the guarded table, and refuses one inside a multi-line array, inline table or
+# string where the reader would leave or enter the section by mistake; strings, arrays and inline
+# tables are found by one left-to-right scan per line, as TOML reads them. It also refuses a
+# multi-line string in the section, a blank other than space or tab, and an escaped key or header
+# where its path could reach the guarded table. A sixth argument (any word) prints the line number
+# of the first refusal. A key outside the section is judged by its full path (current table plus key), so `[dev]`
 # + `merge.command` refuses like `dev.merge.command`, and so does any value on a parent (`dev =
 # {`). Run the reader under LC_ALL=C too, as this check is, so a locale cannot change what counts
 # as a blank.
 _kit_toml_shape() {
-  local f="$1" sec="$2" kname="$3" kind="$4" scope="$5"
+  local f="$1" sec="$2" kname="$3" kind="$4" scope="$5" where="${6:-}"
   [ -s "$f" ] || return 0
-  LC_ALL=C awk -v q="'" -v sec="$sec" -v kname="$kname" -v kind="$kind" -v scope="$scope" '
-    function bad() { exit 1 }
+  LC_ALL=C awk -v q="'" -v sec="$sec" -v kname="$kname" -v kind="$kind" -v scope="$scope" -v where="$where" '
+    function bad() { if (where != "") print NR; exit 1 }
     # key text with leading blanks and one layer of quotes around the first word removed
     function firstword(k,   w) { w = k; sub(/[ \t]*[.=].*$/, "", w); gsub(/"/, "", w); gsub(q, "", w); return w }
     function lhs_norm(k,   w) { w = k; sub(/[ \t]*=.*$/, "", w); gsub(/[ \t]/, "", w); gsub(/"/, "", w); gsub(q, "", w); return w }
@@ -106,7 +108,8 @@ _kit_toml_shape() {
     }
     # scan(l): walk the line once, left to right, the way TOML does: a basic string (escapes
     # apply), a literal string (they do not), a multi-line string of either kind (ml, carried to
-    # the next line), a comment. Returns the change in array depth outside strings.
+    # the next line), a comment. Returns the change in array and inline-table depth outside
+    # strings (TOML 1.1 lets an inline table span lines).
     function scan(l,   i, n, c, c3, st, d) {
       n = length(l); i = 1; st = 0; d = 0
       while (i <= n) {
@@ -127,8 +130,8 @@ _kit_toml_shape() {
         if (c3 == q q q) { ml = 2; i += 3; continue }
         if (c == "\"") st = 1
         else if (c == q) st = 2
-        else if (c == "[") d++
-        else if (c == "]") d--
+        else if (c == "[" || c == "{") d++
+        else if (c == "]" || c == "}") d--
         i++
       }
       return d
@@ -164,8 +167,17 @@ _kit_toml_shape() {
       }
     }
     line ~ /^[ \t]*\[/ {
-      if (line !~ header) bad()
-      hr = rname(line); arr = (line ~ /^[ \t]*\[[ \t]*\[/)
+      arr = (line ~ /^[ \t]*\[[ \t]*\[/)
+      if (line !~ header) {
+        # a quoted header: the reader keeps the quotes in the name, so it never matches the
+        # guarded table. Refuse it only where its TOML path could reach that table, or where an
+        # escape hides the path.
+        if (!index(line, "\"") && !index(line, q)) bad()
+        hn = rname(line); gsub(/"/, "", hn); gsub(q, "", hn)
+        if (index(line, "\\") || names(hn) || holds(hn)) bad()
+        insec = 0; cur = hn; next
+      }
+      hr = rname(line)
       if (hr == sec && !arr) { if (seen++) bad(); insec = 1; ncmd = 0; next }
       # an array of tables or a sub-table on the guarded path: the reader cannot read it; an array
       # of tables on a parent (`[[dev]]`) moves the table out from under the path the reader reads
@@ -176,7 +188,8 @@ _kit_toml_shape() {
       # an array element line holds no key, but the reader still matches `<key> =` in the table
       if (cont) { if (insec && line ~ ("^[ \t]*" kname "[ \t]*=")) bad(); next }
       k = line; sub(/^[ \t]+/, "", k)
-      if (index(k, "=")) { lk = k; sub(/=.*$/, "", lk); if (index(lk, "\\")) bad() }
+      # an escaped key hides its path: refuse it where that path could reach the guarded table
+      if (index(k, "=")) { lk = k; sub(/=.*$/, "", lk); if (index(lk, "\\") && (insec || cur == "" || names(cur) || holds(cur))) bad() }
     }
     insec {
       if (firstword(k) == kname && k ~ /[.=]/) {

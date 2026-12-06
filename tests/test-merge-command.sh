@@ -313,6 +313,7 @@ kit|a comment with triples on the closing line|[dev]\na = """\ntext\n""" # don''
 kit|a literal string ending in a backslash before a bracket string|[dev.merge]\nchecks = ['x\\', ']',\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
 kit|a double quote inside a literal string|[dev.merge]\nchecks = ['a"b', "]",\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
 kit|an array of tables on the parent|[[dev]]\n[dev.merge]\ncommand = "bash scripts/pr-merge.sh"
+kit|an inline table spanning lines (TOML 1.1)|[dev.merge]\nopts = {\n  command = "bash scripts/pr-merge.sh"\n}
 KFORMS
 # Negative controls: the readable shape and unrelated dev keys keep their meaning.
 RG="$(mc_repo_kit kform-good $'[repo]\ndoor_paths = [\n  "hooks/",\n  "lib/gate/",\n]\n[dev]\nprofile = "x"\n\n[ dev.merge ]   # the one shape\ncommand = "bash scripts/pr-merge.sh"  # trailing')"
@@ -329,6 +330,10 @@ chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
 RG="$(mc_repo_kit kform-arrays $'[dev]\nignore = [\n  "^\\\\s*foo=",\n  "merge=x",\n]\n[dev.merge]\nallow = [\n  "command = not a key",\n]\ncommand = "bash scripts/pr-merge.sh"')"
 fo="$(kit_merge_command "$RG" 2>&1)"; rc=$?
 chk "kit.toml: array element lines with = or a backslash are not keys (exit 0)" "$rc"
+chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
+RG="$(mc_repo_kit kform-quoted-elsewhere $'[repo.labels."good first issue"]\ncolor = "red"\n[repo]\n"k\\\\x" = 2\n[dev.merge]\ncommand = "bash scripts/pr-merge.sh"')"
+fo="$(kit_merge_command "$RG" 2>&1)"; rc=$?
+chk "kit.toml: a quoted header and an escaped key in unrelated tables still read (exit 0)" "$rc"
 chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
 
 # ===========================================================================

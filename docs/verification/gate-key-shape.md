@@ -19,14 +19,16 @@ The same holds in the operator and kit-root files, and in the `--at <base>` copy
 
 ## Fix
 
-- **Shared check.** The left-to-right TOML scanner from the merge-command fix moves into `lib/config/kit-config.sh` as `_kit_toml_shape <file> <section> <key> <str|bool> <table|key>`, and `_kit_mc_shape` becomes a one-line wrapper (`command str table`). Merge behavior is unchanged: the same `_kit_mc_shape` return code on all 9,231 merge corpus files in both sections, and all 183 merge tests pass.
+- **Shared check.** The left-to-right TOML scanner from the merge-command fix moves into `lib/config/kit-config.sh` as `_kit_toml_shape <file> <section> <key> <str|bool> <table|key>`, and `_kit_mc_shape` becomes a one-line wrapper (`command str table`). The plain move left merge behavior unchanged: the same return code on all 9,231 merge corpus files in both sections.
 - **Key scope.** The check guards only `<section>.<key>`, so a sibling such as `[[gate.hard_path_exempt]]` stays fine. Values must be a bare `true` or `false`.
-- **Gate policy.** Before resolving a key, `enabled()` checks every layer the key can come from: project `kit.toml` `[dev.gate]` and `.kit.toml` `[gate]` (or their `--at` copies), the operator file and the kit root. A layer that writes the key in an unreadable form makes the gate ON, with a stderr line naming the file and the key. An odd `true` gets what it meant. An odd `false` cannot switch a gate off. The reader runs under `LC_ALL=C`, as the check does.
+- **Scanner, after review.** It now also counts `{` and `}`, so a TOML 1.1 inline table spanning lines cannot hide a key line. A quoted header or an escaped key in an unrelated table (`[repo.labels."good first issue"]`) is accepted; one whose path could reach the guarded table, or an escaped header, still refuses. The merge check gets both changes too.
+- **Gate policy.** Before resolving a key, `enabled()` checks every layer the key can come from: project `kit.toml` `[dev.gate]` and `.kit.toml` `[gate]` (or their `--at` copies), the operator file and the kit root. A layer that writes the key in an unreadable form makes the gate ON, with a stderr line naming the file, the offending line and the key. An odd `true` gets what it meant. An odd `false` cannot switch a gate off. The reader runs under `LC_ALL=C`, as the check does.
 
 ```
 before:  [dev] / gate.proof_of_done = true   -> off, silent
-after:   gate-policy: <repo>/kit.toml writes [dev.gate] proof_of_done in a form the kit cannot
-         read (use a plain [dev.gate] table with proof_of_done = true or false); treating the gate as on
+after:   gate-policy: <repo>/kit.toml line 2 cannot be read the way TOML reads it, and it may
+         set [dev.gate] proof_of_done; treating the gate as on (write a plain [dev.gate] table
+         with proof_of_done = true or false)
 ```
 
 ## Red run (new tests on the old code)
@@ -51,6 +53,10 @@ FAIL kit.toml: the key as a sub-table: rc=1 stderr=[]
 FAIL .kit.toml: dotted gate key: rc=1 stderr=[]
 FAIL .kit.toml: inline gate table: rc=1 stderr=[]
 FAIL .kit.toml: quoted header ["gate"]: rc=1 stderr=[]
+FAIL kit.toml: an inline table spanning lines (TOML 1.1): rc=1 stderr=[]
+FAIL kit.toml: an escaped header: rc=1 stderr=[]
+FAIL kit.toml: an escaped key under [dev]: rc=1 stderr=[]
+FAIL no line number: []
 == an odd form meant as false does not switch a gate off; it stays ON loudly ==
 FAIL odd false: rc=0 stderr=[]
 == the operator and kit-root layers are checked too ==
@@ -64,10 +70,13 @@ PASS plain [dev.gate] true: exit 0, quiet
 PASS plain [dev.gate] false, committed: exit 1, quiet
 PASS legacy [gate] with [[gate.hard_path_exempt]] beside it: exit 1, quiet
 PASS an odd form of another key leaves this key alone: exit 1, quiet
+PASS a quoted header in an unrelated table: exit 1, quiet
+PASS an escaped key in an unrelated table: exit 1, quiet
+PASS a one-line inline table in the gate table: exit 1, quiet
 PASS a default-on key with no config: exit 0, quiet
 PASS multi-line strings, nested arrays and comments elsewhere: exit 0, quiet
 ---
-FAILS: 17
+FAILS: 21
 Verdict: RED, as expected
 ```
 
@@ -108,13 +117,27 @@ The merge-command corpora (9,231 files) were rewritten so that `merge` becomes `
 
 | Section | Accepted | Disagree, with the check | Disagree, reader alone |
 |---|---|---|---|
-| `gate` | 6,623 | 0 | 833 |
-| `dev.gate` | 6,310 | 0 | 1,078 |
+| `gate` | 6,626 | 0 | 833 |
+| `dev.gate` | 6,311 | 0 | 1,078 |
+
+The merge corpora (the same 9,231 files) were re-judged for `merge.command` after the scanner change: 0 disagreements between check-accepted reads and tomllib.
+
+## Independent review
+
+A fresh-context security reviewer fuzzed about 4,650 valid documents plus 55 hand cases under macOS awk, gawk and mawk (and `/bin/bash` 3.2), and could not break the check under TOML 1.0. It confirmed old and new `_kit_mc_shape` agree on 700 random inputs. It found:
+
+| Finding | Now |
+|---|---|
+| A TOML 1.1 inline table spanning lines hid `proof_of_done = false` (same gap for merge, older than this change) | braces counted; test rows in both suites |
+| A quoted header or escaped key in any unrelated table turned every gate ON (over-refusal) | accepted unless its path can reach the guarded table; negative controls in both suites |
+| The message blamed the gate key, not the offending line | message names the line |
+| `--at` temp files leak if the process is killed between `mktemp` and `rm` | not changed: two empty files, only on a kill |
 
 ## Negative controls
 
-- The 7 control rows in the test pass on both `origin/master` and the fix: no config, plain `true`, plain `false` committed, legacy `[gate]` beside `[[gate.hard_path_exempt]]`, an odd form of another key, a default-on key, and multi-line strings, nested arrays and Vietnamese comments elsewhere.
-- 40 real `kit.toml` / `.kit.toml` files (the local workspace, the operator file, this repo's own two) pass the check for all 7 gate keys, in every section they are read with.
+- The 10 control rows in the test pass on both `origin/master` and the fix: no config, plain `true`, plain `false` committed, legacy `[gate]` beside `[[gate.hard_path_exempt]]`, an odd form of another key, a quoted header and an escaped key in unrelated tables, a one-line inline table in the gate table, a default-on key, and multi-line strings, nested arrays and Vietnamese comments elsewhere.
+- The merge suite gains a matching control (a quoted header and an escaped key in unrelated tables still read) and a TOML 1.1 row; all its rows pass.
+- 40 real `kit.toml` / `.kit.toml` files (the local workspace, the operator file, this repo's own two) pass the check for all 7 gate keys, in every section they are read with, and give the same merge result as `origin/master`.
 
 ## Cost
 

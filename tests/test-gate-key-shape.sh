@@ -28,17 +28,17 @@ proj() {
 loud_on() {
   local label="$1" d="$2" key="$3"; shift 3
   err="$(bash "$POLICY" enabled "$key" "$d" "$@" 2>&1 >/dev/null)"; rc=$?
-  if [ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot read" && printf '%s' "$err" | grep -q "$key"; then
+  if [ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot be read" && printf '%s' "$err" | grep -q "$key"; then
     pass "$label: ON, and stderr names the key"
   else
     fail "$label: rc=$rc stderr=[$err]"
   fi
 }
-# quiet <label> <repo> <key> <want-rc> -- expect <want-rc> and no 'cannot read' on stderr.
+# quiet <label> <repo> <key> <want-rc> -- expect <want-rc> and no 'cannot be read' on stderr.
 quiet() {
   local label="$1" d="$2" key="$3" want="$4"
   err="$(bash "$POLICY" enabled "$key" "$d" 2>&1 >/dev/null)"; rc=$?
-  if [ "$rc" -eq "$want" ] && ! printf '%s' "$err" | grep -q "cannot read"; then
+  if [ "$rc" -eq "$want" ] && ! printf '%s' "$err" | grep -q "cannot be read"; then
     pass "$label: exit $want, quiet"
   else
     fail "$label: rc=$rc (want $want) stderr=[$err]"
@@ -64,22 +64,29 @@ kit.toml|the key as a sub-table|[dev.gate.proof_of_done]\nx = 1
 .kit.toml|dotted gate key|gate.proof_of_done = true
 .kit.toml|inline gate table|gate = { proof_of_done = true }
 .kit.toml|quoted header ["gate"]|["gate"]\nproof_of_done = true
+kit.toml|an inline table spanning lines (TOML 1.1)|[dev.gate]\nopts = {\n  proof_of_done = false\n}
+kit.toml|an escaped header|["d\\u0065v".gate]\nproof_of_done = true
+kit.toml|an escaped key under [dev]|[dev]\n"g\\u0061te".proof_of_done = true
 ODD
+
+d="$(proj odd-line kit.toml '[repo]\nprofile = "x"\n[dev]\ngate.proof_of_done = true')"
+err="$(bash "$POLICY" enabled proof_of_done "$d" 2>&1 >/dev/null)"
+printf '%s' "$err" | grep -q "kit.toml line 4 " && pass "the message names the file and the offending line" || fail "no line number: [$err]"
 
 echo "== an odd form meant as false does not switch a gate off; it stays ON loudly =="
 OPON="$TMP/operator-on"; mkdir -p "$OPON"; printf '[gate]\nproof_of_done = true\n' > "$OPON/kit.toml"
 d="$(proj odd-false kit.toml '[dev]\ngate.proof_of_done = false')"
 err="$(KIT_CONFIG_OPERATOR="$OPON" bash "$POLICY" enabled proof_of_done "$d" 2>&1 >/dev/null)"; rc=$?
-[ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot read" && pass "odd false over an operator true: ON, loud" || fail "odd false: rc=$rc stderr=[$err]"
+[ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot be read" && pass "odd false over an operator true: ON, loud" || fail "odd false: rc=$rc stderr=[$err]"
 
 echo "== the operator and kit-root layers are checked too =="
 OPODD="$TMP/operator-odd"; mkdir -p "$OPODD"; printf 'gate.lane_gates = true\n' > "$OPODD/kit.toml"
 d="$(proj plain-none kit.toml '[repo]\nprofile = "x"')"
 err="$(KIT_CONFIG_OPERATOR="$OPODD" bash "$POLICY" enabled lane_gates "$d" 2>&1 >/dev/null)"; rc=$?
-[ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot read" && pass "operator dotted gate key: ON, loud" || fail "operator odd: rc=$rc stderr=[$err]"
+[ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot be read" && pass "operator dotted gate key: ON, loud" || fail "operator odd: rc=$rc stderr=[$err]"
 RODD="$TMP/root-odd"; mkdir -p "$RODD"; printf '["gate"]\ncommit_format = true\n' > "$RODD/kit.toml"
 err="$(KIT_CONFIG_ROOT="$RODD" bash "$POLICY" enabled commit_format "$d" 2>&1 >/dev/null)"; rc=$?
-[ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot read" && pass "kit-root quoted header: ON, loud" || fail "root odd: rc=$rc stderr=[$err]"
+[ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot be read" && pass "kit-root quoted header: ON, loud" || fail "root odd: rc=$rc stderr=[$err]"
 
 echo "== --at <base> reads the base copy with the same rule =="
 d="$(proj at-odd kit.toml '[dev]\ngate.proof_of_done = true')"
@@ -91,6 +98,9 @@ quiet "plain [dev.gate] true" "$(proj plain-on kit.toml '[dev.gate]\nproof_of_do
 quiet "plain [dev.gate] false, committed" "$(proj plain-off kit.toml '[dev.gate]\nproof_of_done=false')" proof_of_done 1
 quiet "legacy [gate] with [[gate.hard_path_exempt]] beside it" "$(proj legacy-aot .kit.toml '[gate]\nproof_of_done = false\n\n[[gate.hard_path_exempt]]\npaths = [\n  "lib/x/",\n]\nreason = "a sibling table"')" proof_of_done 1
 quiet "an odd form of another key leaves this key alone" "$(proj other-key kit.toml '[dev]\ngate.lane_gates = true\n[dev.gate]\nproof_of_done = false')" proof_of_done 1
+quiet "a quoted header in an unrelated table" "$(proj quoted-elsewhere kit.toml '[repo.labels."good first issue"]\ncolor = "red"\n[dev.gate]\nproof_of_done = false')" proof_of_done 1
+quiet "an escaped key in an unrelated table" "$(proj escaped-elsewhere kit.toml '[repo]\n"k\\x" = 2\n[dev.gate]\nproof_of_done = false')" proof_of_done 1
+quiet "a one-line inline table in the gate table" "$(proj inline-one kit.toml '[dev.gate]\nopts = { a = 1 }\nproof_of_done = false')" proof_of_done 1
 quiet "a default-on key with no config" "$(proj none-default README.md 'hi')" board_row_gate 0
 quiet "multi-line strings, nested arrays and comments elsewhere" "$(proj elsewhere kit.toml '# ghi chú: cài đặt\n[repo]\ndoor_paths = [\n  "hooks/",\n]\n[dev.lanes]\nmatrix = [\n  ["a", "b"],\n  [1]\n]\nnote = """\n[x]\n"""\n[dev.gate]\nproof_of_done = true')" proof_of_done 0
 
