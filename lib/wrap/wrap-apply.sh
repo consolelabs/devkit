@@ -953,8 +953,9 @@ _wt_idle_secs() {
 # in a temp file: the worktree's own index, HEAD and files are never written. Writes objects.
 _WT_TMP_INDEX=""
 _wt_trees() {
-  local wt="$1" gd="$2" staged snap err
+  local wt="$1" gd="$2" staged snap err ti tt th
   _WT_TMP_INDEX="$(mktemp "${TMPDIR:-/tmp}/kit-idx.XXXXXX")" || { echo "ERR mktemp failed"; return 1; }
+  ti="$(trap -p INT)"; tt="$(trap -p TERM)"; th="$(trap -p HUP)"
   trap 'rm -f "$_WT_TMP_INDEX"; exit 130' INT TERM HUP
   local msg="" fail=0 g=(env GIT_INDEX_FILE="$_WT_TMP_INDEX" git -C "$wt")
   if [ -f "$gd/index" ]; then
@@ -968,7 +969,10 @@ _wt_trees() {
   [ "$fail" = 1 ] || staged="$("${g[@]}" write-tree 2>&1)" || { fail=1; msg="$staged"; }
   [ "$fail" = 1 ] || err="$("${g[@]}" add -A 2>&1)" || { fail=1; msg="$err"; }
   [ "$fail" = 1 ] || snap="$("${g[@]}" write-tree 2>&1)" || { fail=1; msg="$snap"; }
-  rm -f "$_WT_TMP_INDEX"; trap - INT TERM HUP
+  rm -f "$_WT_TMP_INDEX"
+  if [ -n "$ti" ]; then eval "$ti"; else trap - INT; fi
+  if [ -n "$tt" ]; then eval "$tt"; else trap - TERM; fi
+  if [ -n "$th" ]; then eval "$th"; else trap - HUP; fi
   if [ "$fail" = 0 ]; then printf '%s %s\n' "$staged" "$snap"; return 0; fi
   [ -n "$msg" ] || msg="step failed with no output"
   printf 'ERR %s\n' "$(printf '%s\n' "$msg" | grep -v '^[[:space:]]*$' | grep -v '^hint:' | head -1)"

@@ -97,6 +97,9 @@ KIT_WRAP_CI_GRACE_SECS=${KIT_WRAP_CI_GRACE_SECS:-90}
 case "$KIT_WRAP_CI_GRACE_SECS" in ''|*[!0-9]*) KIT_WRAP_CI_GRACE_SECS=90 ;; esac
 _ci_checks_wait() {
   local url="$1" n="$2" waited=0 state
+  # The wait is minutes, not writes: drop the repo lock for it so other workers are
+  # not starved to their acquire bound, and take it back before the caller tidies.
+  _wrap_lock_pause
   while :; do
     state="$(gh pr view "$n" --repo "$url" --json statusCheckRollup 2>/dev/null \
       | jq -r --argjson prelabel "${CI_PRELABEL_KEYS:-[]}" "${CI_JQ_DEFS}"'
@@ -114,6 +117,7 @@ _ci_checks_wait() {
     fi
     sleep 10; waited=$(( waited + 10 ))
   done
+  _wrap_lock_resume
   CI_WAIT_END="$state"
 }
 

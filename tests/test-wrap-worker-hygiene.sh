@@ -110,7 +110,38 @@ git -C "$ARC_REPO" checkout -q main
 out="$("$WRAP" apply --archive-unmerged --apply "$ARC_REPO" 2>&1)"; rc=$?
 chk "archive retry exits 0 when the remote ref holds the tip" "$rc"
 chk_has "archive retry archives, not failed" "$out" "archived fix-old -> refs/archive/fix-old-$today"
-chk "archive retry deletes the local branch" "$([ -z "$(git -C "$ARC_REPO" branch --list fix-old)" ]; echo $?)"
+chk "archive retry deletes the local branch" "$([ -z "$(git -C "$ARC_REPO" branch --list fix-old)" ] && echo 0 || echo 1)"
+
+# --- a reclaimed stale lock keeps `wrap start` stdout to only the worktree path ---
+# ship and adopt read `wt="$(cmd_start ...)": a `note:` line on stdout corrupts the path.
+( sh -c ':' ) & dead_pid=$!; wait "$dead_pid" 2>/dev/null || true
+mkdir -p "$LOCKDIR"; printf '%s\n' "$dead_pid" > "$LOCKDIR/pid"
+out="$(WRAP_LOCK_WAIT_SECS=5 "$WRAP" start "$REPO" feat/stale-claim 2>"$TMPD/stale.err")"; rc=$?
+REPO_P="$(cd "$REPO" && pwd -P)"
+chk "start reclaims a dead-pid lock dir" "$rc"
+chk "start stdout is only the worktree path" \
+  "$([ "$out" = "$REPO_P/.claude/worktrees/stale-claim" ] && echo 0 || echo 1)"
+chk_has "the reclaim note lands on stderr" "$(cat "$TMPD/stale.err")" "note: reclaimed stale lock"
+git -C "$REPO" worktree remove --force "$REPO_P/.claude/worktrees/stale-claim" 2>/dev/null || true
+
+# --- signal teardown: TERM on a lock-holding apply still releases the dir ---
+# fetch is shimmed to hang so the verb is parked inside the locked region.
+REALGIT="$(command -v git)"
+mkdir -p "$TMPD/slowgit"
+cat > "$TMPD/slowgit/git" <<EOF
+#!/bin/sh
+for a in "\$@"; do case "\$a" in fetch) exec sleep 8 ;; esac; done
+exec "$REALGIT" "\$@"
+EOF
+chmod +x "$TMPD/slowgit/git"
+PATH="$TMPD/slowgit:$PATH" "$WRAP" apply --apply "$REPO" >/dev/null 2>&1 &
+term_pid=$!
+i=0; while [ ! -d "$LOCKDIR" ] && [ "$i" -lt 20 ]; do sleep 0.5; i=$(( i + 1 )); done
+chk "apply takes the repo lock while it runs" "$([ -d "$LOCKDIR" ] && echo 0 || echo 1)"
+kill -TERM "$term_pid" 2>/dev/null || true
+i=0; while [ -d "$LOCKDIR" ] && [ "$i" -lt 30 ]; do sleep 0.5; i=$(( i + 1 )); done
+chk "TERM on the lock-holding verb releases the dir" "$([ ! -d "$LOCKDIR" ] && echo 0 || echo 1)"
+wait "$term_pid" 2>/dev/null || true
 
 echo
 if [ "$FAIL" -gt 0 ]; then echo "test-wrap-worker-hygiene: $PASS passed, $FAIL FAILED of $TOTAL" >&2; exit 1; fi

@@ -985,7 +985,8 @@ _land_run() {
     else
       # The pending-only wait holds no grace: a push that starts no checks pays nothing.
       # An unreadable read ends it at once; the single judgment below reads the last
-      # answer either way.
+      # answer either way. The repo lock is dropped for the wait, same as the label one.
+      _wrap_lock_pause
       pwaited=0
       while :; do
         proll="$(gh pr view "$n" --repo "$url" --json statusCheckRollup 2>/dev/null)"; rc=$?
@@ -996,6 +997,7 @@ _land_run() {
         [ "$pwaited" -lt "$KIT_WRAP_CARRY_CHECKS_SECS" ] || break
         sleep 10; pwaited=$(( pwaited + 10 ))
       done
+      _wrap_lock_resume
     fi
     # The merge commit is already on origin, so what the rollup cannot answer is judged
     # against a state that cannot be taken back: an unreadable read, or checks still

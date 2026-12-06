@@ -17,8 +17,8 @@ fixture_out="$(bash "$KIT_DIR/tests/lib/wrap-labeled-fixture.sh" "$FIX" 2>&1)"; 
 [ "$rc" -eq 0 ] || printf '%s\n' "$fixture_out" >&2
 chk "fixture builder exits 0" "$rc"
 chk "fixture builder writes labels.tsv" "$([ -s "$FIX/labels.tsv" ] && echo 0 || echo 1)"
-chk "labeled set covers 46 cases" \
-  "$([ "$(wc -l < "$FIX/labels.tsv" | tr -d ' ')" = 46 ] && echo 0 || echo 1)"
+chk "labeled set covers 48 cases" \
+  "$([ "$(wc -l < "$FIX/labels.tsv" | tr -d ' ')" = 48 ] && echo 0 || echo 1)"
 
 score_before="$(bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
 cp "$FIX/wrap.out" "$FIX/wrap-before-fetch.out"
@@ -86,6 +86,7 @@ chk_has "snapshot whose PR read fails keeps" "$score_before" $'pr-snap-apierr\tk
 # commit all keep.
 chk_has "aged zero-commit husk removes" "$score_before" $'husk-aged\tremove\tremove'
 chk_has "husk a worktree moved away from keeps" "$score_before" $'husk-moved\tkeep\tkeep'
+chk_has "husk moved away from 60 reflog entries back keeps" "$score_before" $'husk-deep\tkeep\tkeep'
 chk_has "expired-reflog husk keeps" "$score_before" $'husk-expired\tkeep\tkeep'
 chk_has "aged branch with one own commit keeps" "$score_before" $'husk-1commit\tkeep\tkeep'
 
@@ -145,11 +146,11 @@ chk_has "negative control (apply): fresh origin-head is a false deletion" "$scor
 chk_has "negative control (apply): fresh upstream-alias is a false deletion" "$score_neg" $'fresh-upstream-alias\tkeep\tremove'
 chk_has "negative control (apply): fresh ff-upstream is a false deletion" "$score_neg" $'fresh-ff-upstream\tkeep\tremove'
 chk_has "negative control (apply): fresh ff-fetchhead is a false deletion" "$score_neg" $'fresh-ff-fetchhead\tkeep\tremove'
-chk_has "negative control (apply): all 18 guard-dependent cases are counted" "$score_neg" "false_deletions=18"
+chk_has "negative control (apply): all 20 guard-dependent cases are counted" "$score_neg" "false_deletions=20"
 
 score_neg_sweep="$(WRAP_LABELED_WRAP="$NEG/bin/wrap" bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode sweep "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
 chk "negative control (sweep): scorer exits non-zero" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
-chk_has "negative control (sweep): all 18 guard-dependent cases are counted" "$score_neg_sweep" "false_deletions=18"
+chk_has "negative control (sweep): all 20 guard-dependent cases are counted" "$score_neg_sweep" "false_deletions=20"
 
 # Scorer rejects missing, empty, or truncated labels sets.
 MISS_SB="$TMPD_P/miss-sb"

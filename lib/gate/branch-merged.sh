@@ -413,7 +413,7 @@ _pr_snapshot_contained() {
 # worktree's HEAD reflog moved away FROM it, and its newest reflog entry is at least an
 # hour old. An expired reflog reads as no newest entry, which keeps the branch.
 _branch_husk() {
-  local repo="$1" def="$2" b="$3" wl sel newest now cdir h
+  local repo="$1" def="$2" b="$3" wl sel newest now cdir h moves
   _branch_never_committed "$repo" "$def" "$b" || return 1
   git -C "$repo" reflog exists "refs/heads/${b}" 2>/dev/null || return 1
   git -C "$repo" merge-base --is-ancestor "refs/heads/${b}" "refs/remotes/origin/${def}" 2>/dev/null || return 1
@@ -423,7 +423,11 @@ _branch_husk() {
     [ -n "$h" ] || continue
     cdir="${h%/.git}"
     git -C "$cdir" rev-parse --is-inside-work-tree >/dev/null 2>&1 || continue
-    git -C "$cdir" log -g --format=%gs HEAD 2>/dev/null | grep -qF "moving from ${b} to " && return 1
+    # The reflog list is captured, never piped into `grep -q`: an early grep exit
+    # SIGPIPEs the writer, and under pipefail that 141 reads as "never moved" and
+    # lets a live branch's husk delete through.
+    moves="$(git -C "$cdir" log -g --format=%gs HEAD 2>/dev/null)" || continue
+    case $'\n'"${moves}"$'\n' in *"moving from ${b} to "*) return 1 ;; esac
   done <<EOF_BM_HUSK
 $(printf '%s\n' "$wl" | awk '/^worktree / { print substr($0, 10) }')
 EOF_BM_HUSK

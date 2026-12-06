@@ -228,6 +228,19 @@ git -C "$repo" worktree add "$root/wt-husk-moved" case-husk-moved >/dev/null 2>&
 git -C "$root/wt-husk-moved" checkout -qb case-husk-wt-moved
 git -C "$repo" branch case-husk-held origin/main
 git -C "$repo" worktree add "$root/wt-husk-held" case-husk-held >/dev/null 2>&1
+# The deep-reflog moved-away husk: 60+ HEAD moves sit in front of the "moving from"
+# entry so an early `grep -q` exit SIGPIPEs the `git log -g` writer under pipefail,
+# and the miss reads as a husk that never moved. The newest entry is the match.
+git -C "$repo" branch case-husk-deep origin/main
+git -C "$repo" branch case-husk-deep-b origin/main
+git -C "$repo" worktree add "$root/wt-husk-deep" case-husk-deep >/dev/null 2>&1
+_i=1
+while [ "$_i" -le 30 ]; do
+  git -C "$root/wt-husk-deep" checkout -q case-husk-deep-b
+  git -C "$root/wt-husk-deep" checkout -q case-husk-deep
+  _i=$(( _i + 1 ))
+done
+git -C "$root/wt-husk-deep" checkout -q case-husk-deep-b
 _p="$(git -C "$repo" rev-parse origin/main)"
 _c="$(git -C "$repo" commit-tree "${_p}^{tree}" -p "$_p" -m 'husk own')"
 git -C "$repo" update-ref -m "commit: husk own" refs/heads/case-husk-1commit "$_c"
@@ -340,6 +353,8 @@ pr-snap-apierr	keep	branch	fresh branch, no own commits
 husk-aged	remove	branch	-
 husk-moved	keep	branch	fresh branch, no own commits
 husk-moved	keep	worktree	fresh branch, no own commits
+husk-deep	keep	branch	fresh branch, no own commits
+husk-deep	keep	worktree	fresh branch, no own commits
 husk-held	keep	worktree	fresh branch, no own commits
 husk-expired	keep	branch	fresh branch, no own commits
 husk-1commit	keep	branch	no merged PR found

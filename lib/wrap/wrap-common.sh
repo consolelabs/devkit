@@ -839,8 +839,12 @@ _wrap_repo_lock_acquire() {
   while :; do
     if _wrap_repo_lock_acquire_once "$key" "$mypid"; then
       _WRAP_LOCK_KEY="$key"
+      _WRAP_LOCK_REPO="$repo"
       _WRAP_HELD_LOCKS="${_WRAP_HELD_LOCKS}${key}"$'\n'
-      [ -z "$_WRAP_LOCK_STALE" ] || echo "     note: ${_WRAP_LOCK_STALE}"
+      # stderr: `wrap start` contracts to emit only the worktree path on stdout,
+      # and ship/adopt read it through `wt="$(cmd_start ...)"`.
+      [ -z "$_WRAP_LOCK_STALE" ] || echo "     note: ${_WRAP_LOCK_STALE}" >&2
+      _wrap_lock_traps_arm
       return 0
     fi
     [ "$elapsed" -ge "$wait" ] && return 1
@@ -860,6 +864,7 @@ _wrap_repo_lock_release() {
   fi
   if [ -z "${_WRAP_LOCK_DIR:-}" ]; then
     _WRAP_LOCK_KEY=""
+    _wrap_lock_traps_disarm
     return 0
   fi
   if [ "${_SWEEP_IN_GATE:-0}" != 1 ] && [ -n "${_WRAP_LOCK_GATE:-}" ]; then
@@ -872,6 +877,73 @@ _wrap_repo_lock_release() {
   fi
   _WRAP_HELD_LOCKS="$(printf '%s\n' "${_WRAP_HELD_LOCKS}" | awk -v k="${_WRAP_LOCK_KEY}" 'NF && $0 != k')"
   _WRAP_LOCK_DIR=""; _WRAP_LOCK_TOKEN=""; _WRAP_LOCK_GATE=""; _WRAP_LOCK_KEY=""
+  _wrap_lock_traps_disarm
   [ "$took_gate" = 1 ] && _sweep_lock_gate_leave
   return 0
+}
+
+# _wrap_lock_signal [SIG] -- armed while a repo lock is held: drop the dir (the release
+# still enforces the gate and token handshake) then exit with the signal's conventional
+# code. The nested marker is forced off first so a signal inside a nested acquire drops
+# the real dir rather than just clearing the flag.
+_wrap_lock_signal() {
+  _WRAP_LOCK_NESTED=0
+  _wrap_repo_lock_release
+  case "${1:-}" in INT) exit 130 ;; TERM|HUP) exit 143 ;; esac
+}
+
+# _wrap_lock_traps_arm / _wrap_lock_traps_disarm -- install and unwind the signal cleanup
+# around a held repo lock. Arm saves the caller's INT/TERM/HUP/EXIT handlers and disarm
+# puts them back, so a verb's own trap save/restore regions keep working around it.
+_WRAP_LOCK_ARMED=0
+_wrap_lock_traps_arm() {
+  local mypid="${BASHPID:-}"
+  # `trap -p` reports a parent's traps inside a subshell as if they were armed,
+  # but they only fire when a `trap` command arms them: saving the report here
+  # and eval-ing it back on disarm would run the caller's handlers in a shell
+  # that never owned them (e.g. a `wt="$(cmd_start ...)"` capture firing the
+  # parent's EXIT cleanup on its own exit). Only the owning process saves.
+  _WRAP_LOCK_TRAP_E=""; _WRAP_LOCK_TRAP_I=""
+  _WRAP_LOCK_TRAP_T=""; _WRAP_LOCK_TRAP_H=""
+  [ -n "$mypid" ] || mypid="$(exec sh -c 'echo $PPID' 2>/dev/null)"
+  if [ "$mypid" = "$$" ]; then
+    _WRAP_LOCK_TRAP_E="$(trap -p EXIT)"; _WRAP_LOCK_TRAP_I="$(trap -p INT)"
+    _WRAP_LOCK_TRAP_T="$(trap -p TERM)"; _WRAP_LOCK_TRAP_H="$(trap -p HUP)"
+  fi
+  _WRAP_LOCK_ARMED=1
+  trap '_wrap_lock_signal' EXIT
+  trap '_wrap_lock_signal INT' INT
+  trap '_wrap_lock_signal TERM' TERM
+  trap '_wrap_lock_signal HUP' HUP
+}
+_wrap_lock_traps_disarm() {
+  [ "${_WRAP_LOCK_ARMED:-0}" = 1 ] || return 0
+  _WRAP_LOCK_ARMED=0
+  if [ -n "${_WRAP_LOCK_TRAP_E:-}" ]; then eval "$_WRAP_LOCK_TRAP_E"; else trap - EXIT; fi
+  if [ -n "${_WRAP_LOCK_TRAP_I:-}" ]; then eval "$_WRAP_LOCK_TRAP_I"; else trap - INT; fi
+  if [ -n "${_WRAP_LOCK_TRAP_T:-}" ]; then eval "$_WRAP_LOCK_TRAP_T"; else trap - TERM; fi
+  if [ -n "${_WRAP_LOCK_TRAP_H:-}" ]; then eval "$_WRAP_LOCK_TRAP_H"; else trap - HUP; fi
+}
+
+# _wrap_lock_pause / _wrap_lock_resume -- drop the held repo lock across a long remote
+# wait (the bounded CI checks polls, not local writes), then take it back before the
+# caller's post-merge tidy mutates refs or worktrees. Pausing is a real release; resume
+# re-acquires (waiting the usual bound when another worker took it mid-wait) and puts
+# back the nested marker the paused frame carried so an outer land -> merge hand keeps
+# its no-op release.
+_WRAP_LOCK_PAUSED=0
+_wrap_lock_pause() {
+  [ -n "${_WRAP_LOCK_DIR:-}" ] || return 0
+  _WRAP_LOCK_PAUSED=1
+  _WRAP_LOCK_PAUSE_NESTED="${_WRAP_LOCK_NESTED:-0}"
+  _WRAP_LOCK_NESTED=0
+  _wrap_repo_lock_release
+}
+_wrap_lock_resume() {
+  [ "${_WRAP_LOCK_PAUSED:-0}" = 1 ] || return 0
+  _WRAP_LOCK_PAUSED=0
+  if ! _wrap_repo_lock_acquire "${_WRAP_LOCK_REPO:-}"; then
+    echo "     note: repo lock was taken during the wait; the tail runs unguarded" >&2
+  fi
+  _WRAP_LOCK_NESTED="${_WRAP_LOCK_PAUSE_NESTED:-0}"
 }
