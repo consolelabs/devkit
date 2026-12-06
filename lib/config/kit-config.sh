@@ -70,6 +70,146 @@ _kit_toml_get() {
   ' "$file"
 }
 
+# _kit_toml_shape <file> <section> <key> <str|bool> <table|key> -- exit 0 when the file writes
+# <section>.<key> only in the one shape _kit_toml_get reads (or not at all), 1 otherwise. It looks
+# at the raw lines, because the reader returns empty for the forms it cannot parse, and empty
+# would read as "unset" or as the next layer's value. <str> is a double-quoted value without a
+# backslash or a `#`; <bool> is a bare true or false. Scope <table> guards the whole section (any
+# sub-table or array of tables under it refuses); scope <key> guards only <section>.<key>, so a
+# sibling such as `[[gate.hard_path_exempt]]` stays fine.
+# The reader treats every line that opens with `[` as a header. So the check accepts such a line
+# as a plain header (bare-key segments, blanks, an optional comment) or as a quoted header whose
+# path cannot reach the guarded table, and refuses one inside a multi-line array, inline table or
+# string where the reader would leave or enter the section by mistake; strings, arrays and inline
+# tables are found by one left-to-right scan per line, as TOML reads them. It also refuses a
+# multi-line string in the section, a blank other than space or tab, and an escaped key or header
+# where its path could reach the guarded table. A sixth argument (any word) prints the line number
+# of the first refusal. A key outside the section is judged by its full path (current table plus key), so `[dev]`
+# + `merge.command` refuses like `dev.merge.command`, and so does any value on a parent (`dev =
+# {`). Run the reader under LC_ALL=C too, as this check is, so a locale cannot change what counts
+# as a blank.
+_kit_toml_shape() {
+  local f="$1" sec="$2" kname="$3" kind="$4" scope="$5" where="${6:-}"
+  [ -s "$f" ] || return 0
+  LC_ALL=C awk -v q="'" -v sec="$sec" -v kname="$kname" -v kind="$kind" -v scope="$scope" -v where="$where" '
+    function bad() { if (where != "") print NR; exit 1 }
+    # key text with leading blanks and one layer of quotes around the first word removed
+    function firstword(k,   w) { w = k; sub(/[ \t]*[.=].*$/, "", w); gsub(/"/, "", w); gsub(q, "", w); return w }
+    function lhs_norm(k,   w) { w = k; sub(/[ \t]*=.*$/, "", w); gsub(/[ \t]/, "", w); gsub(/"/, "", w); gsub(q, "", w); return w }
+    # p is the guarded path or inside it; p is a parent of it (`dev` holds `dev.merge`)
+    function names(p) { return p == tgt || index(p, tgt ".") == 1 }
+    function holds(p) { return index(tgt, p ".") == 1 }
+    # the table name the reader gives a line that opens with `[`
+    function rname(l,   h) { h = l; sub(/#.*/, "", h); gsub(/[][ \t]/, "", h); return h }
+    # a line opening with `[` that is not a header: the reader still takes it for one
+    function stray(l,   h) {
+      h = rname(l); gsub(/"/, "", h); gsub(q, "", h)
+      if (insec || names(h) || holds(h)) bad()
+    }
+    # scan(l): walk the line once, left to right, the way TOML does: a basic string (escapes
+    # apply), a literal string (they do not), a multi-line string of either kind (ml, carried to
+    # the next line), a comment. Returns the change in array and inline-table depth outside
+    # strings (TOML 1.1 lets an inline table span lines).
+    function scan(l,   i, n, c, c3, st, d) {
+      n = length(l); i = 1; st = 0; d = 0
+      while (i <= n) {
+        c = substr(l, i, 1); c3 = substr(l, i, 3)
+        if (ml == 1) {
+          if (c == "\\") { i += 2; continue }
+          if (c3 == "\"\"\"") { ml = 0; i += 3; while (substr(l, i, 1) == "\"") i++; continue }
+          i++; continue
+        }
+        if (ml == 2) {
+          if (c3 == q q q) { ml = 0; i += 3; while (substr(l, i, 1) == q) i++; continue }
+          i++; continue
+        }
+        if (st == 1) { if (c == "\\") { i += 2; continue } if (c == "\"") st = 0; i++; continue }
+        if (st == 2) { if (c == q) st = 0; i++; continue }
+        if (c == "#") break
+        if (c3 == "\"\"\"") { ml = 1; i += 3; continue }
+        if (c3 == q q q) { ml = 2; i += 3; continue }
+        if (c == "\"") st = 1
+        else if (c == q) st = 2
+        else if (c == "[" || c == "{") d++
+        else if (c == "]" || c == "}") d--
+        i++
+      }
+      return d
+    }
+    BEGIN {
+      tgt = (scope == "key") ? sec "." kname : sec
+      key = "[ \t]*[A-Za-z0-9_-]+([ \t]*[.][ \t]*[A-Za-z0-9_-]+)*[ \t]*"
+      header = "^[ \t]*([[]" key "[]]|[[][[]" key "[]][]])[ \t]*(#.*)?$"
+    }
+    {
+      line = $0; sub(/\r$/, "", line)
+      t = line; gsub(/[ \t]/, "", t)
+      if (t ~ /[[:space:]]/) bad()
+      if (insec && (ml || index(line, "\"\"\"") || index(line, q q q))) bad()
+      opens = (line ~ /^[ \t]*\[/)
+      if (ml) {
+        # the line starts inside a multi-line string; the reader still reads it
+        if (opens) stray(line)
+        depth += scan(line); if (depth < 0) depth = 0
+        next
+      }
+    }
+    line ~ /^[ \t]*#/ { next }
+    {
+      cont = (depth > 0)
+      d = scan(line)
+      if (depth > 0) {
+        if (opens) stray(line)
+        depth += d; if (depth < 0) depth = 0
+        if (opens) next
+      } else if (!opens) {
+        depth += d; if (depth < 0) depth = 0
+      }
+    }
+    line ~ /^[ \t]*\[/ {
+      arr = (line ~ /^[ \t]*\[[ \t]*\[/)
+      if (line !~ header) {
+        # a quoted header: the reader keeps the quotes in the name, so it never matches the
+        # guarded table. Refuse it only where its TOML path could reach that table, or where an
+        # escape hides the path.
+        if (!index(line, "\"") && !index(line, q)) bad()
+        hn = rname(line); gsub(/"/, "", hn); gsub(q, "", hn)
+        if (index(line, "\\") || names(hn) || holds(hn)) bad()
+        insec = 0; cur = hn; next
+      }
+      hr = rname(line)
+      if (hr == sec && !arr) { if (seen++) bad(); insec = 1; ncmd = 0; next }
+      # an array of tables or a sub-table on the guarded path: the reader cannot read it; an array
+      # of tables on a parent (`[[dev]]`) moves the table out from under the path the reader reads
+      if (names(hr) || (arr && holds(hr))) bad()
+      insec = 0; cur = hr; next
+    }
+    {
+      # an array element line holds no key, but the reader still matches `<key> =` in the table
+      if (cont) { if (insec && line ~ ("^[ \t]*" kname "[ \t]*=")) bad(); next }
+      k = line; sub(/^[ \t]+/, "", k)
+      # an escaped key hides its path: refuse it where that path could reach the guarded table
+      if (index(k, "=")) { lk = k; sub(/=.*$/, "", lk); if (index(lk, "\\") && (insec || cur == "" || names(cur) || holds(cur))) bad() }
+    }
+    insec {
+      if (firstword(k) == kname && k ~ /[.=]/) {
+        if (++ncmd > 1) bad()
+        v = line
+        if (!sub("^[ \t]*" kname "[ \t]*=[ \t]*", "", v)) bad()
+        if (kind == "bool") { if (v !~ /^(true|false)[ \t]*(#.*)?$/) bad() }
+        else if (v !~ /^"[^"\\#]*"[ \t]*(#.*)?$/) bad()
+      }
+      next
+    }
+    {
+      if (scope == "table" && !index(sec, ".") && firstword(k) == sec && k ~ /[.=]/) bad()
+      if (!index(k, "=")) next
+      lh = lhs_norm(k); full = (cur == "") ? lh : cur "." lh
+      if (names(full) || holds(full)) bad()
+    }
+  ' "$f"
+}
+
 # _kit_toml_get_array <file> <section> <key> -- print each string element of a single-line or
 # multi-line TOML string array `key = ["a", "b"]` under [section], one element per line.
 # Returns 0 when <key> was declared in <section> (even if the array is empty `[]`), 1 when absent

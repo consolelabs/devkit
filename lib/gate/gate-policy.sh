@@ -15,6 +15,9 @@
 # working tree, so an uncommitted file would let the gated agent switch its own gate off
 # with no trace in the PR. An unknown key, a missing resolver, or a reader error means ON,
 # so a broken kit never silently drops a gate an operator turned on.
+# A config file that writes the key in a TOML form the line reader cannot read (`[dev]` +
+# `gate.<key> = true`, a quoted header, an inline table) also means ON, with a stderr line naming
+# the file: read as unset, an odd `true` would be ignored without a word.
 #
 # Exit-code contract for callers: 0 = on, 1 = off by config. Callers treat EVERY other exit
 # (a broken or unreadable copy of this script, 2/126/127) as on.
@@ -43,6 +46,33 @@ enabled() {
   case " $KEYS " in *" $key "*) ;; *) return 0 ;; esac
   # shellcheck source=lib/config/kit-config.sh
   source "$GATE_DIR/../config/kit-config.sh" 2>/dev/null || return 0
+  # The line reader runs under the same locale as the shape check below.
+  export LC_ALL=C
+  # A layer that writes the key in a form the line reader cannot read (`[dev]` +
+  # `gate.<key> = true`, a quoted header, an inline table) would read as unset and be skipped
+  # without a word. Such a file turns the gate ON, loudly: an odd `true` gets what it meant, and
+  # an odd `false` cannot switch a gate off.
+  local tk="" tl="" pair sec f ln
+  local -a layers
+  if [ -n "$at" ]; then
+    tk="$(mktemp "${TMPDIR:-/tmp}/kit-gate-at.XXXXXX")" || return 0
+    tl="$(mktemp "${TMPDIR:-/tmp}/kit-gate-at.XXXXXX")" || { rm -f "$tk"; return 0; }
+    kit_config_show_kit_at "$root" "$at" >| "$tk" || : >| "$tk"
+    kit_config_show_legacy_at "$root" "$at" >| "$tl" || : >| "$tl"
+    layers=("dev.gate:$tk" "gate:$tl")
+  else
+    layers=("dev.gate:$root/kit.toml" "gate:$root/.kit.toml")
+  fi
+  layers+=("gate:$(kit_config_operator)" "gate:$(kit_config_root)")
+  for pair in "${layers[@]}"; do
+    sec="${pair%%:*}"; f="${pair#*:}"
+    [ -s "$f" ] || continue
+    ln="$(_kit_toml_shape "$f" "$sec" "$key" bool key where)" && continue
+    case "$f" in "$tk") f="$at:kit.toml" ;; "$tl") f="$at:.kit.toml" ;; esac
+    echo "gate-policy: $f line ${ln:-?} cannot be read the way TOML reads it, and it may set [$sec] $key; treating the gate as on (write a plain [$sec] table with $key = true or false)" >&2
+    rm -f "$tk" "$tl"; return 0
+  done
+  rm -f "$tk" "$tl"
   # What the operator overlay and the kit root say, with the project file out of the picture.
   local def=false; case " $DEFAULT_ON " in *" $key "*) def=true ;; esac
   local rest; rest="$(KIT_PROJECT_ROOT=/nonexistent kit_config_get "gate.$key" "$def" 2>/dev/null)" || return 0
