@@ -78,10 +78,9 @@ branch_merged_batch_fetch() {
     return 0
   fi
 
-  local tmp_m tmp_c tmp_o
+  local tmp_m tmp_c
   tmp_m="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
   tmp_c="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || { rm -f "$tmp_m"; return 1; }
-  tmp_o=""
   : > "$tmp_m"
   : > "$tmp_c"
 
@@ -138,7 +137,6 @@ branch_merged_batch_fetch() {
       if printf '%s' "$resp" | jq -e '.data.repository.openPrs.pageInfo.hasNextPage == false' >/dev/null 2>&1; then
         printf '%s' "$resp" | jq -c '.data.repository.openPrs.nodes' > "$ofile" 2>/dev/null \
           || : > "$ofile"
-        tmp_o="$ofile"
       else
         : > "$ofile"
       fi

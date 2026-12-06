@@ -33,24 +33,24 @@ LOCKDIR="$XDG_STATE_HOME/wrap/locks/$KEY"
 # --- flag-parser refusals: missing or flag-shaped values exit 64, never loop ---
 
 t0=$(date +%s); "$WRAP" merge --pr >/dev/null 2>&1; rc=$?; t1=$(date +%s)
-chk "wrap merge --pr (trailing, no arg) exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
-chk "wrap merge --pr refuses inside 5s (no loop)" "$([ $((t1 - t0)) -lt 5 ]; echo $?)"
+chk "wrap merge --pr (trailing, no arg) exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
+chk "wrap merge --pr refuses inside 5s (no loop)" "$([ $((t1 - t0)) -lt 5 ] && echo 0 || echo 1)"
 "$WRAP" merge --pr --apply >/dev/null 2>&1; rc=$?
-chk "wrap merge --pr --apply exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "wrap merge --pr --apply exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 "$WRAP" merge --verify >/dev/null 2>&1; rc=$?
-chk "wrap merge --verify (trailing) exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "wrap merge --verify (trailing) exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 
 "$WRAP" apply --own --apply "$REPO" >/dev/null 2>&1; rc=$?
-chk "wrap apply --own --apply <repo> exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "wrap apply --own --apply <repo> exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 "$WRAP" apply --under --apply "$REPO" >/dev/null 2>&1; rc=$?
-chk "wrap apply --under --apply exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "wrap apply --under --apply exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 "$WRAP" apply --tips-file --apply "$REPO" >/dev/null 2>&1; rc=$?
-chk "wrap apply --tips-file --apply exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "wrap apply --tips-file --apply exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 
 "$WRAP" sweep --unknown >/dev/null 2>&1; rc=$?
-chk "wrap sweep --unknown exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "wrap sweep --unknown exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 "$WRAP" sweep --no-fetch --apply >/dev/null 2>&1; rc=$?
-chk "wrap sweep --no-fetch --apply exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "wrap sweep --no-fetch --apply exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 
 # --- session mark keys: /tmp/a/b-c and /tmp/a-b/c hash to two files, not one ---
 
@@ -63,20 +63,20 @@ mk_sess_repo "$TMPD/a/b-c"; mk_sess_repo "$TMPD/a-b/c"
 mkdir -p "$TMPD/marks2"
 "$WRAP" session --json --mark-dir "$TMPD/marks2" "$TMPD/a/b-c" "$TMPD/a-b/c" >/dev/null 2>&1
 n=$(ls "$TMPD/marks2"/writers-*.json 2>/dev/null | wc -l | tr -d ' ')
-chk "slash-colliding paths write two distinct mark files" "$([ "$n" -eq 2 ]; echo $?)"
+chk "slash-colliding paths write two distinct mark files" "$([ "$n" -eq 2 ] && echo 0 || echo 1)"
 
 # --- shared repo lock: a live foreign holder serializes apply/start/sweep ---
 
 mkdir -p "$LOCKDIR"; printf '%s\n' "$$" > "$LOCKDIR/pid"
 out="$(WRAP_LOCK_WAIT_SECS=2 "$WRAP" apply --apply "$REPO" 2>&1)"; rc=$?
-chk "apply under a live foreign lock exits 2" "$([ "$rc" -eq 2 ]; echo $?)"
+chk "apply under a live foreign lock exits 2" "$([ "$rc" -eq 2 ] && echo 0 || echo 1)"
 chk_has "apply names the lock holder" "$out" "another wrap verb holds"
 out="$(WRAP_LOCK_WAIT_SECS=2 "$WRAP" start "$REPO" feat/held 2>&1)"; rc=$?
-chk "start under a live foreign lock exits 1" "$([ "$rc" -eq 1 ]; echo $?)"
+chk "start under a live foreign lock exits 1" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
 chk_has "start names the lock holder" "$out" "another wrap verb holds"
 out="$("$WRAP" sweep --json "$REPO" 2>/dev/null)"; rc=$?
 chk_has "sweep reports the held repo locked, non-blocking" "$out" '"skipped": "locked"'
-chk "the foreign lock survives the refusals" "$([ -f "$LOCKDIR/pid" ]; echo $?)"
+chk "the foreign lock survives the refusals" "$([ -f "$LOCKDIR/pid" ] && echo 0 || echo 1)"
 rm -rf "$LOCKDIR"
 
 # --- lock nesting: a nested acquire inside one process keeps the outer lock ---

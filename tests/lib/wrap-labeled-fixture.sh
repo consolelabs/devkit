@@ -145,7 +145,7 @@ echo loose > "$root/wt-merged-untracked/loose.txt"
 # A detached worktree, a live process holder, and the protected names.
 git -C "$repo" worktree add --detach "$root/wt-detached-head" origin/main >/dev/null 2>&1
 git -C "$repo" worktree add "$root/wt-live-holder" case-live-holder >/dev/null 2>&1
-( cd "$root/wt-live-holder" && exec sleep 120 </dev/null >/dev/null 2>&1 ) &
+( cd "$root/wt-live-holder" && exec sleep 120 >/dev/null 2>&1 ) &
 echo "$!" > "$root/holder.pid"
 git -C "$repo" branch master origin/main
 git -C "$repo" worktree add "$root/wt-protected-main" main >/dev/null 2>&1
@@ -192,7 +192,7 @@ tip112="$(mk_pr_head 112 snap-112.txt s112 | tail -1)"
 git -C "$repo" fetch -q origin "pull/112/head:case-pr-snap-diverged"
 tip113="$(mk_pr_head 113 snap-113.txt s113 | tail -1)"
 git -C "$repo" fetch -q origin "pull/113/head:case-pr-snap-1commit"
-tip114="$(mk_pr_head 114 snap-114.txt s114 | tail -1)"
+mk_pr_head 114 snap-114.txt s114 >/dev/null
 git -C "$repo" fetch -q origin "pull/114/head:case-pr-snap-apierr"
 
 # A head for the diverged case that is not a descendant of the snapshot tip.
@@ -248,7 +248,7 @@ mk_idle_wt() { # mk_idle_wt <branch> <dir> <age_secs> [<start point>]
 mk_idle_wt case-idle-old "$root/wt-idle-old" $(( 100*3600 ))
 mk_idle_wt case-idle-young "$root/wt-idle-young" $(( 71*3600 ))
 mk_idle_wt case-idle-live "$root/wt-idle-live" $(( 100*3600 ))
-( cd "$root/wt-idle-live" && exec sleep 120 </dev/null >/dev/null 2>&1 ) &
+( cd "$root/wt-idle-live" && exec sleep 120 >/dev/null 2>&1 ) &
 echo "$!" > "$root/holder2.pid"
 mk_idle_wt case-idle-untracked "$root/wt-idle-untracked" $(( 100*3600 ))
 echo loose > "$root/wt-idle-untracked/loose.txt"

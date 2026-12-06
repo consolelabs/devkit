@@ -14,10 +14,11 @@ echo "=== wrap labeled set: fresh cases keep, merged cases remove, false deletio
 FIX="$TMPD_P/labeled"
 mkdir -p "$FIX"
 fixture_out="$(bash "$KIT_DIR/tests/lib/wrap-labeled-fixture.sh" "$FIX" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] || printf '%s\n' "$fixture_out" >&2
 chk "fixture builder exits 0" "$rc"
-chk "fixture builder writes labels.tsv" "$([ -s "$FIX/labels.tsv" ]; echo $?)"
+chk "fixture builder writes labels.tsv" "$([ -s "$FIX/labels.tsv" ] && echo 0 || echo 1)"
 chk "labeled set covers 46 cases" \
-  "$([ "$(wc -l < "$FIX/labels.tsv" | tr -d ' ')" = 46 ]; echo $?)"
+  "$([ "$(wc -l < "$FIX/labels.tsv" | tr -d ' ')" = 46 ] && echo 0 || echo 1)"
 
 score_before="$(bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
 cp "$FIX/wrap.out" "$FIX/wrap-before-fetch.out"
@@ -134,7 +135,7 @@ cp "$KIT_DIR/kit.toml" "$NEG/kit.toml"
 sed -i.bak 's/^_branch_never_committed() {/_branch_never_committed() { return 1;/' \
   "$NEG/lib/gate/branch-merged.sh"
 score_neg="$(WRAP_LABELED_WRAP="$NEG/bin/wrap" bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
-chk "negative control (apply): scorer exits non-zero" "$([ "$rc" -ne 0 ]; echo $?)"
+chk "negative control (apply): scorer exits non-zero" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 chk_has "negative control (apply): fresh worktree is a false deletion" "$score_neg" $'fresh-zero\tkeep\tremove'
 chk_has "negative control (apply): fresh ff-sync is a false deletion" "$score_neg" $'fresh-ff-sync\tkeep\tremove'
 chk_has "negative control (apply): fresh rebase is a false deletion" "$score_neg" $'fresh-rebase\tkeep\tremove'
@@ -147,7 +148,7 @@ chk_has "negative control (apply): fresh ff-fetchhead is a false deletion" "$sco
 chk_has "negative control (apply): all 18 guard-dependent cases are counted" "$score_neg" "false_deletions=18"
 
 score_neg_sweep="$(WRAP_LABELED_WRAP="$NEG/bin/wrap" bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode sweep "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
-chk "negative control (sweep): scorer exits non-zero" "$([ "$rc" -ne 0 ]; echo $?)"
+chk "negative control (sweep): scorer exits non-zero" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 chk_has "negative control (sweep): all 18 guard-dependent cases are counted" "$score_neg_sweep" "false_deletions=18"
 
 # Scorer rejects missing, empty, or truncated labels sets.
@@ -156,16 +157,16 @@ mkdir -p "$MISS_SB/bin"
 cp -R "$FIX/repo" "$MISS_SB/repo"
 cp -R "$FIX/bin"/* "$MISS_SB/bin/"
 bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$MISS_SB" "$KIT_DIR" >/dev/null 2>&1; rc=$?
-chk "scorer exits non-zero when labels.tsv missing" "$([ "$rc" -ne 0 ]; echo $?)"
+chk "scorer exits non-zero when labels.tsv missing" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 : > "$MISS_SB/labels.tsv"
 bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$MISS_SB" "$KIT_DIR" >/dev/null 2>&1; rc=$?
-chk "scorer exits non-zero when labels.tsv empty" "$([ "$rc" -ne 0 ]; echo $?)"
+chk "scorer exits non-zero when labels.tsv empty" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 printf 'bogus-missing\tkeep\tworktree\t-\n' > "$FIX/labels-short.tsv"
 cp "$FIX/labels.tsv" "$FIX/labels.orig"
 cat "$FIX/labels.orig" "$FIX/labels-short.tsv" > "$FIX/labels.tsv"
 bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" >/dev/null 2>&1; rc=$?
 mv "$FIX/labels.orig" "$FIX/labels.tsv"
-chk "scorer exits non-zero when fewer rows scored than labeled" "$([ "$rc" -ne 0 ]; echo $?)"
+chk "scorer exits non-zero when fewer rows scored than labeled" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 
 kill "$(cat "$FIX/holder.pid" 2>/dev/null)" "$(cat "$FIX/holder2.pid" 2>/dev/null)" 2>/dev/null
 
