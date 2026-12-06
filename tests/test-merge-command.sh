@@ -312,6 +312,7 @@ kit|a triple single quote inside a multi-line basic string|[dev]\na = """\n'''\n
 kit|a comment with triples on the closing line|[dev]\na = """\ntext\n""" # don'''t\nmerge.command = "bash scripts/pr-merge.sh"
 kit|a literal string ending in a backslash before a bracket string|[dev.merge]\nchecks = ['x\\', ']',\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
 kit|a double quote inside a literal string|[dev.merge]\nchecks = ['a"b', "]",\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|an array of tables on the parent|[[dev]]\n[dev.merge]\ncommand = "bash scripts/pr-merge.sh"
 KFORMS
 # Negative controls: the readable shape and unrelated dev keys keep their meaning.
 RG="$(mc_repo_kit kform-good $'[repo]\ndoor_paths = [\n  "hooks/",\n  "lib/gate/",\n]\n[dev]\nprofile = "x"\n\n[ dev.merge ]   # the one shape\ncommand = "bash scripts/pr-merge.sh"  # trailing')"
@@ -324,6 +325,10 @@ chk "kit.toml: other dev keys that mention merge are not the merge table (exit 1
 RG="$(mc_repo_kit kform-elsewhere $'# ghi chú: cài đặt và à\n[project]\ndescription = """\nmulti [x]\n"""\npattern = \'\'\'a|b\'\'\'\n[dev.lanes]\nmatrix = [\n  ["a", "b"],\n  [1]\n]\n[dev.merge]\ncommand = "bash scripts/pr-merge.sh" # à')"
 fo="$(kit_merge_command "$RG" 2>&1)"; rc=$?
 chk "kit.toml: multi-line strings, nested arrays and non-ASCII comments outside the merge table still read (exit 0)" "$rc"
+chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
+RG="$(mc_repo_kit kform-arrays $'[dev]\nignore = [\n  "^\\\\s*foo=",\n  "merge=x",\n]\n[dev.merge]\nallow = [\n  "command = not a key",\n]\ncommand = "bash scripts/pr-merge.sh"')"
+fo="$(kit_merge_command "$RG" 2>&1)"; rc=$?
+chk "kit.toml: array element lines with = or a backslash are not keys (exit 0)" "$rc"
 chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
 
 # ===========================================================================

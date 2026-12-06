@@ -40,8 +40,9 @@ A fresh-context security reviewer attacked the fix with a growing corpus (129 in
 | 1 | nested-array lines, multi-line strings, `\u` escapes in keys and headers, a two-line `dev = {`, form-feed blanks; a regression (carriage return inside a header) | refused, test rows |
 | 2 | a nested element alone on its line (`  [1]`) still read as a header; triple quotes and nested arrays refused anywhere (over-refusal); `[[:space:]]` depended on the locale (mawk refused `à` in a comment) | refused where it matters, allowed elsewhere, `LC_ALL=C` |
 | 3 | quote counting could not track TOML strings: `'''` inside a one-line string, mixed `"""` and `'''`, triples in a closing-line comment, a backslash ending a literal string, a `"` inside a literal string | a left-to-right scanner per line, test rows |
+| 4 (fresh reviewer, fuzzing) | no fail-open in about 69,000 generated files (the same harness finds about 730 on master); one low-impact case: `[[dev]]` before `[dev.merge]`; new over-refusal of array element lines with `=` or `\` (regex lists) | `[[parent]]` refused; array element lines are not keys, test rows |
 
-In the final corpus every input the check accepts reads the same in the reader and in `tomllib`, with identical results across the three awks.
+Final state: the round-4 corpora (68,580 files, both sections) give zero disagreements between check-accepted reads and `tomllib`. The same harness flags failures on `origin/master`, so the zero is a real result. macOS awk, gawk and mawk agree on every corpus they ran.
 
 ## Red run (new tests on the old code)
 
@@ -84,7 +85,10 @@ Output:
   FAIL check/reader differential (kit: a comment with triples on the closing line): refuses (exit 2)
   FAIL check/reader differential (kit: a literal string ending in a backslash before a bracket string): refuses (exit 2)
   FAIL check/reader differential (kit: a double quote inside a literal string): refuses (exit 2)
-test-merge-command: 147 passed, 33 FAILED of 180
+  FAIL check/reader differential (kit: an array of tables on the parent): refuses (exit 2)
+  FAIL kit.toml: array element lines with = or a backslash are not keys (exit 0)
+  FAIL ...and give the value
+test-merge-command: 147 passed, 36 FAILED of 183
 Verdict: RED, as expected
 ```
 
@@ -126,7 +130,8 @@ Both pass before and after the fix, so the fix does not over-refuse:
 - A `[repo]` multi-line string array, `[dev]` keys, `[ dev.merge ]   # comment` and `command = "..."  # trailing` still read (exit 0).
 - `[dev] merge_own_prs`, `[dev] lane = { ... }`, `[dev.wrap] merge_own_prs`, `[dev.gate] merge_gate` are not the merge table (exit 1).
 - 38 real `kit.toml` / `.kit.toml` files (the local workspace plus the operator file) give the same check result before and after the fix, for both sections.
-- Over-refusal this fix adds: any value on `dev` itself (`dev = { wrap = ... }`). The kit writes `[dev.*]` tables, so this form does not occur. A legacy `[wrap]` + `merge = ...` was already refused and is unchanged.
+- Array element lines such as regex lists (`"^\\s*foo="`, `"merge=x"`) are not read as keys (exit 0).
+- Over-refusal this fix adds: any value on `dev` itself (`dev = { wrap = ... }`), a quoted header anywhere (`[tool."a b"]`), a multi-line string or nested multi-line array inside the merge table. The kit writes `[dev.*]` tables, so this form does not occur. A legacy `[wrap]` + `merge = ...` was already refused and is unchanged.
 
 ## Guard settings
 

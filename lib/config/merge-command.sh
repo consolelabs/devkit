@@ -174,6 +174,7 @@ _kit_mc_shape() {
     }
     line ~ /^[ \t]*#/ { next }
     {
+      cont = (depth > 0)
       d = scan(line)
       if (depth > 0) {
         if (opens) stray(line)
@@ -187,11 +188,14 @@ _kit_mc_shape() {
       if (line !~ header) bad()
       hr = rname(line); arr = (line ~ /^[ \t]*\[[ \t]*\[/)
       if (hr == sec && !arr) { if (seen++) bad(); insec = 1; ncmd = 0; next }
-      # an array of tables or a sub-table: the reader cannot read it
-      if (names_sec(hr)) bad()
+      # an array of tables or a sub-table: the reader cannot read it; an array of tables on a
+      # parent (`[[dev]]`) moves the merge table out from under the path the reader reads
+      if (names_sec(hr) || (arr && holds_sec(hr))) bad()
       insec = 0; cur = hr; next
     }
     {
+      # an array element line holds no key, but the reader still matches `command =` in the table
+      if (cont) { if (insec && line ~ /^[ \t]*command[ \t]*=/) bad(); next }
       k = line; sub(/^[ \t]+/, "", k)
       if (index(k, "=")) { lk = k; sub(/=.*$/, "", lk); if (index(lk, "\\")) bad() }
     }
