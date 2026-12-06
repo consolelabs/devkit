@@ -59,6 +59,14 @@ commit_file "$seed" squash-equiv.txt squash case-squash-equiv
 git -C "$seed" checkout -q main
 commit_file "$seed" squash-equiv.txt squash "squash equivalent"
 
+# A squashed parent for the fresh-child worktree cases: the parent's diff lands on main
+# under a different hash, so a child worktree cut at the parent's tip reads absorbed.
+git -C "$seed" checkout -q -b case-parent-sq main
+commit_file "$seed" parent-sq.txt parent case-parent-sq
+git -C "$seed" checkout -q main
+commit_file "$seed" parent-sq.txt parent "squashed parent"
+commit_file "$seed" child-own.txt own "squashed child content"
+
 merge_branch case-merged-more merged-more.txt more
 merge_branch case-merged-dirty merged-dirty.txt dirty-base
 merge_branch case-merged-untracked merged-untracked.txt untracked-base
@@ -142,6 +150,19 @@ git -C "$repo" worktree add "$root/wt-protected-master" master >/dev/null 2>&1
 # The upstream-gone branch existed when the local branch was made, then vanished on origin.
 git -C "$bare" update-ref -d refs/heads/case-unmerged-gone
 
+mk_idle_wt() { # mk_idle_wt <branch> <dir> <age_secs> [<start point>]
+  local iwd_gd
+  GIT_COMMITTER_DATE="@$(( $(date +%s) - $3 )) +0000" \
+    git -C "$repo" worktree add -b "$1" "$2" "${4:-origin/main}" >/dev/null 2>&1
+  iwd_gd="$(git -C "$2" rev-parse --path-format=absolute --git-dir 2>/dev/null)"
+  perl -e '$t = time() - shift; utime $t, $t, @ARGV' "$3" "$iwd_gd/HEAD" "$iwd_gd/commondir"
+}
+# Fresh children of the squashed parent: zero own commits at the parent's tip.
+git -C "$repo" worktree add -b case-child-fresh "$root/wt-child-fresh" origin/case-parent-sq >/dev/null 2>&1
+mk_idle_wt case-child-aged "$root/wt-child-aged" $(( 100*3600 )) origin/case-parent-sq
+git -C "$repo" worktree add -b case-child-commit "$root/wt-child-commit" origin/case-parent-sq >/dev/null 2>&1
+commit_file "$root/wt-child-commit" child-own.txt own "child own commit"
+
 mkdir -p "$root/bin"
 pr_tip="$(git -C "$repo" rev-parse refs/heads/case-pr-merged)"
 printf '[{"number":101,"headRefName":"case-pr-merged","headRefOid":"%s","baseRefName":"main","mergedAt":"2026-01-01T00:00:00Z","isCrossRepository":false}]\n' \
@@ -200,6 +221,8 @@ protected-main	keep	worktree	default or a protected branch name
 protected-master	keep	worktree	default or a protected branch name
 pr-merged	remove	branch	-
 pr-closed-unmerged	keep	branch	no merged PR found
+child-aged	remove	worktree	-
+child-commit	remove	worktree	-
 LABELS
 
 printf 'labeled fixture: %s\n' "$root"

@@ -498,6 +498,28 @@ _apply_worktrees() {
         own_c="$(_branch_own_commits "$repo" "$def" "$wtb")"
         hpid="$(_sweep_wt_holder "$wt")"
         _emit_sweep_row worktree "$wt" "$wtb" keep "$skip_reason" "$pr_n" "$pr_st" false "$hpid" "$own_c" null
+    # A never-committed worktree branch can only judge SAFE on content (a child cut from a
+    # squashed parent reads absorbed minutes after it was made), so an unscoped sweep gives
+    # it a one hour grace. --own names the worktree deliberately, and an unreadable idle
+    # reads as 0 seconds, still inside the grace.
+    if [ -z "$OWN_SET" ] && _branch_never_committed "$repo" "$def" "$wtb"; then
+      local gd_f idle_f="" fresh_msg
+      gd_f="$(git -C "$wt" rev-parse --path-format=absolute --git-dir 2>/dev/null)"
+      if [ -n "$gd_f" ] && [ -d "$gd_f" ] && _wt_status "$wt"; then
+        idle_f="$(_wt_idle_secs "$wt" "$gd_f")"
+      fi
+      case "$idle_f" in ''|*[!0-9]*) idle_f=0 ;; esac
+      if [ "$idle_f" -lt 3600 ]; then
+        fresh_msg="fresh worktree, idle $(( idle_f / 60 ))m < 60m"
+        echo "     SKIP ${wt}: ${fresh_msg}"
+        if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+          tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${wtb}" 2>/dev/null)"
+          IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "$wtb" "$tip")"
+          own_c="$(_branch_own_commits "$repo" "$def" "$wtb")"
+          hpid="$(_sweep_wt_holder "$wt")"
+          _emit_sweep_row worktree "$wt" "$wtb" keep "$fresh_msg" "$pr_n" "$pr_st" false "$hpid" "$own_c" null
+        fi
+        continue
       fi
       continue
     fi

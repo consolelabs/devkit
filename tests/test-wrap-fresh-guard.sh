@@ -68,6 +68,12 @@ chk_has "merged-commit branch still removes" "$score_before" $'merged-commit\tre
 chk_has "squash-equivalent worktree still removes" "$score_before" $'squash-equiv\tremove\tremove'
 chk_has "exact-head merged PR still removes" "$score_before" $'pr-merged\tremove\tremove'
 
+# The fresh-child grace: a zero-commit child of a squashed parent is kept inside
+# its first hour, and the same shape aged or with one own commit removes.
+chk_has "fresh child of a squashed parent keeps" "$score_before" $'child-fresh\tkeep\tkeep'
+chk_has "aged child of a squashed parent removes" "$score_before" $'child-aged\tremove\tremove'
+chk_has "child with one absorbed commit removes" "$score_before" $'child-commit\tremove\tremove'
+
 # Move the sandbox origin's main forward without a push, then fetch: the fresh branch is now
 # strictly behind origin/main, the exact hazard shape, and must still be kept.
 git -C "$FIX/origin.git" update-ref refs/heads/main refs/heads/next-main
