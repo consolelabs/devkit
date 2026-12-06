@@ -120,7 +120,7 @@ The merge-command corpora (9,231 files) were rewritten so that `merge` becomes `
 | `gate` | 6,626 | 0 | 833 |
 | `dev.gate` | 6,311 | 0 | 1,078 |
 
-The merge corpora (the same 9,231 files) were re-judged for `merge.command` after the scanner change: 0 disagreements between check-accepted reads and tomllib.
+The merge corpora (the same 9,231 files, plus the 59,547-file key-form corpus) were re-judged for `merge.command` and `dev.merge.command` after the scanner change: 0 disagreements between check-accepted reads and tomllib.
 
 ## Independent review
 
