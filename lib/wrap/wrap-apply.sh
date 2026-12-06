@@ -736,7 +736,7 @@ _apply_branches() {
     read -r lcode lreason ldetail <<< "$(_apply_branch_merged --tip "$tip" "$repo" "$def" "$ghs" "$b")"
     local b_verdict="keep" b_reason=""
     case "${lcode} ${lreason}" in
-      "SAFE ancestor"|"SAFE absorbed")
+      "SAFE ancestor"|"SAFE absorbed"|"SAFE contained")
         b_reason="${ldetail}"
         run "$repo" "delete ${b} (${ldetail})" _delete_branch_leased "$repo" "$b" "$tip" ;;
       "SAFE squash")

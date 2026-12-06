@@ -68,6 +68,18 @@ chk_has "merged-commit branch still removes" "$score_before" $'merged-commit\tre
 chk_has "squash-equivalent worktree still removes" "$score_before" $'squash-equiv\tremove\tremove'
 chk_has "exact-head merged PR still removes" "$score_before" $'pr-merged\tremove\tremove'
 
+# The pull/<N>/head snapshots: merged PRs at the exact or an older tip remove;
+# open, closed-unmerged, non-default base, diverged, local-commit and API-error
+# shapes all keep.
+chk_has "merged PR snapshot at the exact head removes" "$score_before" $'pr-snap-merged\tremove\tremove'
+chk_has "merged PR snapshot at an older head removes" "$score_before" $'pr-snap-older\tremove\tremove'
+chk_has "open PR snapshot keeps" "$score_before" $'pr-snap-open\tkeep\tkeep'
+chk_has "closed-unmerged PR snapshot keeps" "$score_before" $'pr-snap-closed\tkeep\tkeep'
+chk_has "non-default-base merged PR snapshot keeps" "$score_before" $'pr-snap-nondefault\tkeep\tkeep'
+chk_has "diverged snapshot of a merged PR keeps" "$score_before" $'pr-snap-diverged\tkeep\tkeep'
+chk_has "snapshot with a local commit keeps" "$score_before" $'pr-snap-1commit\tkeep\tkeep'
+chk_has "snapshot whose PR read fails keeps" "$score_before" $'pr-snap-apierr\tkeep\tkeep'
+
 # The fresh-child grace: a zero-commit child of a squashed parent is kept inside
 # its first hour, and the same shape aged or with one own commit removes.
 chk_has "fresh child of a squashed parent keeps" "$score_before" $'child-fresh\tkeep\tkeep'

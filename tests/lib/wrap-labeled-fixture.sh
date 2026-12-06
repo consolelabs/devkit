@@ -87,6 +87,10 @@ git clone -q "$bare" "$repo"
 git -C "$repo" config user.email t@t
 git -C "$repo" config user.name t
 git -C "$repo" config commit.gpgsign false
+# A GitHub-shaped configured URL so the owner/repo parse in the PR-snapshot proof runs;
+# the insteadOf rewrite keeps every fetch and ls-remote local.
+git -C "$repo" remote set-url origin "https://github.com/fixture/labeled.git"
+git -C "$repo" config "url.file://${bare}.insteadOf" "https://github.com/fixture/labeled.git"
 git -C "$repo" remote set-head origin main >/dev/null 2>&1
 # Detach the checkout so both protected names can be held by labeled worktrees.
 git -C "$repo" checkout -q --detach origin/main
@@ -150,6 +154,68 @@ git -C "$repo" worktree add "$root/wt-protected-master" master >/dev/null 2>&1
 # The upstream-gone branch existed when the local branch was made, then vanished on origin.
 git -C "$bare" update-ref -d refs/heads/case-unmerged-gone
 
+# ---------------------------------------------------------------------------
+# pull/<N>/head review snapshots: a fetch of pull/<N>/head leaves an oldest
+# reflog entry "fetch ... pull/<N>/head:<branch>", and the PR itself is judged
+# through the canned gh api below.
+mk_pr_head() { # mk_pr_head <n> <file> <text> -- push a seed commit as origin's refs/pull/<n>/head
+  git -C "$seed" checkout -q -b "tmp-pr-$1" main
+  commit_file "$seed" "$2" "$3" "pr-$1"
+  git -C "$seed" push -q "$bare" "HEAD:refs/pull/$1/head"
+  git -C "$seed" rev-parse HEAD
+  git -C "$seed" checkout -q main
+  git -C "$seed" branch -qD "tmp-pr-$1"
+}
+
+tip107="$(mk_pr_head 107 snap-107.txt s107 | tail -1)"
+git -C "$repo" fetch -q origin "pull/107/head:case-pr-snap-merged"
+
+# #108's snapshot sits at the PR head's parent: fetch first, then move the pull ref.
+git -C "$seed" checkout -q -b tmp-pr-108 main
+commit_file "$seed" snap-108.txt s108 pr-108-1
+git -C "$seed" push -q "$bare" "HEAD:refs/pull/108/head"
+tip108_old="$(git -C "$seed" rev-parse HEAD)"
+git -C "$repo" fetch -q origin "pull/108/head:case-pr-snap-older"
+commit_file "$seed" snap-108.txt s108b pr-108-2
+git -C "$seed" push -q "$bare" "HEAD:refs/pull/108/head"
+tip108_head="$(git -C "$seed" rev-parse HEAD)"
+git -C "$seed" checkout -q main
+git -C "$seed" branch -qD tmp-pr-108
+
+tip109="$(mk_pr_head 109 snap-109.txt s109 | tail -1)"
+git -C "$repo" fetch -q origin "pull/109/head:case-pr-snap-open"
+tip110="$(mk_pr_head 110 snap-110.txt s110 | tail -1)"
+git -C "$repo" fetch -q origin "pull/110/head:case-pr-snap-closed"
+tip111="$(mk_pr_head 111 snap-111.txt s111 | tail -1)"
+git -C "$repo" fetch -q origin "pull/111/head:case-pr-snap-nondefault"
+tip112="$(mk_pr_head 112 snap-112.txt s112 | tail -1)"
+git -C "$repo" fetch -q origin "pull/112/head:case-pr-snap-diverged"
+tip113="$(mk_pr_head 113 snap-113.txt s113 | tail -1)"
+git -C "$repo" fetch -q origin "pull/113/head:case-pr-snap-1commit"
+tip114="$(mk_pr_head 114 snap-114.txt s114 | tail -1)"
+git -C "$repo" fetch -q origin "pull/114/head:case-pr-snap-apierr"
+
+# A head for the diverged case that is not a descendant of the snapshot tip.
+tip112_head="$(git -C "$repo" commit-tree "$(git -C "$repo" rev-parse 'origin/main^{tree}')" -p "$(git -C "$repo" rev-parse origin/main)" -m div)"
+
+# The snapshot that then took one local commit: an update-ref with a `commit:`
+# reflog message, which is what a real commit writes.
+_p="$(git -C "$repo" rev-parse case-pr-snap-1commit)"
+_c="$(git -C "$repo" commit-tree "${_p}^{tree}" -p "$_p" -m 'snap local')"
+git -C "$repo" update-ref -m "commit: snap local" refs/heads/case-pr-snap-1commit "$_c"
+
+printf '{"merged_at":"2026-01-02T00:00:00Z","state":"closed","base":{"ref":"main"},"head":{"sha":"%s"}}\n' "$tip107" > "$root/pull-107.json"
+printf '{"merged_at":"2026-01-02T00:00:00Z","state":"closed","base":{"ref":"main"},"head":{"sha":"%s"}}\n' "$tip108_head" > "$root/pull-108.json"
+printf '{"status":"ahead"}\n' > "$root/compare-${tip108_old}.json"
+printf '{"merged_at":null,"state":"open","base":{"ref":"main"},"head":{"sha":"%s"}}\n' "$tip109" > "$root/pull-109.json"
+printf '{"merged_at":null,"state":"closed","base":{"ref":"main"},"head":{"sha":"%s"}}\n' "$tip110" > "$root/pull-110.json"
+printf '{"merged_at":"2026-01-02T00:00:00Z","state":"closed","base":{"ref":"release/1.0"},"head":{"sha":"%s"}}\n' "$tip111" > "$root/pull-111.json"
+printf '{"merged_at":"2026-01-02T00:00:00Z","state":"closed","base":{"ref":"main"},"head":{"sha":"%s"}}\n' "$tip112_head" > "$root/pull-112.json"
+printf '{"status":"diverged"}\n' > "$root/compare-${tip112}.json"
+# pull-113 exists (merged) but the branch carries a local commit, so it is never fresh.
+printf '{"merged_at":"2026-01-02T00:00:00Z","state":"closed","base":{"ref":"main"},"head":{"sha":"%s"}}\n' "$tip113" > "$root/pull-113.json"
+# No pull-114.json: the gh api call itself fails.
+
 mk_idle_wt() { # mk_idle_wt <branch> <dir> <age_secs> [<start point>]
   local iwd_gd
   GIT_COMMITTER_DATE="@$(( $(date +%s) - $3 )) +0000" \
@@ -173,6 +239,18 @@ cat > "$root/bin/gh" <<'STUB'
 root="$(cd "$(dirname "$0")/.." && pwd)"
 case "${1:-}" in
   auth) exit 0 ;;
+  api)
+    case "${2:-}" in
+      repos/*/pulls/*)
+        n="${2##*/pulls/}"; f="$root/pull-${n}.json"
+        [ -f "$f" ] && { cat "$f"; exit 0; }
+        exit 1 ;;
+      repos/*/compare/*)
+        t="${2#*/compare/}"; t="${t%%...*}"; f="$root/compare-${t}.json"
+        [ -f "$f" ] && { cat "$f"; exit 0; }
+        exit 1 ;;
+    esac
+    exit 1 ;;
   pr)
     [ "${2:-}" = "list" ] || exit 1
     head=""; state=""
@@ -221,6 +299,14 @@ protected-main	keep	worktree	default or a protected branch name
 protected-master	keep	worktree	default or a protected branch name
 pr-merged	remove	branch	-
 pr-closed-unmerged	keep	branch	no merged PR found
+pr-snap-merged	remove	branch	-
+pr-snap-older	remove	branch	-
+pr-snap-open	keep	branch	fresh branch, no own commits
+pr-snap-closed	keep	branch	fresh branch, no own commits
+pr-snap-nondefault	keep	branch	fresh branch, no own commits
+pr-snap-diverged	keep	branch	fresh branch, no own commits
+pr-snap-1commit	keep	branch	no merged PR found
+pr-snap-apierr	keep	branch	fresh branch, no own commits
 child-aged	remove	worktree	-
 child-commit	remove	worktree	-
 LABELS

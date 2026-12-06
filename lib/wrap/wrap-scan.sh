@@ -45,6 +45,7 @@ _scan_repo() {
       "SAFE ancestor") echo "     ${b}  [SAFE-d: ancestor of origin/${def}]" ;;
       "SAFE absorbed") echo "     ${b}  [ABSORBED: content already on origin/${def}, safe to -D]" ;;
       "SAFE squash")   echo "     ${b}  [SQUASH-MERGED per gh: safe to -D]" ;;
+      "SAFE contained") echo "     ${b}  [CONTAINED: pull/N/head snapshot of a merged PR, safe to -D]" ;;
       *)               echo "     ${b}  [NOT merged / unknown: LEAVE]" ;;
     esac
   done
