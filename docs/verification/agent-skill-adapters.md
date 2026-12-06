@@ -100,7 +100,7 @@ Green again after the restore (exit 0).
 | `bash tests/test-clean-room.sh` | 74 passed, 0 failed |
 | `bash tests/test-bash32-parse.sh` | PASS, 275 shell files under bash 3.2 |
 | `bash tests/test-test-affected.sh` | 75 passed, 0 failed |
-| `bash tests/run-all.sh --changed --time` | 60 of 61 suites green; `test-registry-verbs` was red on a verb marker, since removed, and is now 11 of 11 |
+| `bash tests/run-all.sh --changed --time` | all 61 suites passed |
 | `bash scripts/check.sh` | check: all clear (meta suite 946 of 946) |
 
 ## Not covered
