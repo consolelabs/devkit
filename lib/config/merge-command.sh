@@ -46,7 +46,10 @@
 # value without a backslash or a `#`. The dotted form (`merge.command = ...`), an inline table
 # (`merge = { ... }`), `[[merge]]`, a triple-quoted or single-quoted value, a repeated key and a
 # `#` inside the value are all REFUSED (exit 2): the reader cannot read them, and unset would
-# mean the plain merge. An empty value is a plain "unset".
+# mean the plain merge. So are a quoted header (`["merge"]`, `[dev."merge"]`) and, in kit.toml, a
+# key under a parent table that lands in `dev.merge` (`[dev]` + `merge.command`, `dev = { merge
+# = ... }`). The check finds headers exactly as the reader does, so the two never disagree on
+# which lines belong to the merge table. An empty value is a plain "unset".
 # The value must also be one simple command: no `;` `&` `|` `<` `>` backtick `$(` or newline.
 # That denylist guards against mistakes. It is NOT a security boundary: whoever can write the
 # value can also write the script it names. The PR number is appended as the last argument.
@@ -95,7 +98,10 @@ _kit_mc_base_ref() {
 # _kit_mc_shape <toml-file> [<section>] -- exit 0 when the file names <section> (default `merge`;
 # `dev.merge` for unified project kit.toml) only in the one shape the reader reads (or not at all),
 # 1 otherwise. It looks at the raw lines, because the reader returns empty for the forms it cannot
-# parse and empty would read as "unset".
+# parse and empty would read as "unset". A header is found and named exactly as _kit_toml_get does
+# (the raw line opens with `[`, everything from `#` on dropped), so the check and the reader always
+# agree on which lines are the merge table. A key outside it is judged by its full path (the
+# current table plus the key), so `[dev]` + `merge.command` is caught like `dev.merge.command`.
 _kit_mc_shape() {
   local f="$1" sec="${2:-merge}"
   [ -s "$f" ] || return 0
@@ -104,33 +110,34 @@ _kit_mc_shape() {
     # key text with leading blanks and one layer of quotes around the first word removed
     function firstword(k,   w) { w = k; sub(/[ \t]*[.=].*$/, "", w); gsub(/"/, "", w); gsub(q, "", w); return w }
     function lhs_norm(k,   w) { w = k; sub(/[ \t]*=.*$/, "", w); gsub(/[ \t]/, "", w); gsub(/"/, "", w); gsub(q, "", w); return w }
-    /^[ \t]*#/ { next }
-    {
-      line = $0
-      h = line; sub(/[ \t]+#.*$/, "", h); gsub(/[ \t\r]/, "", h); gsub(/"/, "", h); gsub(q, "", h)
+    # p is the merge table or inside it; p is a parent of it (`dev` holds `dev.merge`)
+    function names_sec(p) { return p == sec || index(p, sec ".") == 1 }
+    function holds_sec(p) { return index(sec, p ".") == 1 }
+    { line = $0; sub(/\r$/, "", line) }
+    line ~ /^[ \t]*#/ { next }
+    line ~ /^[ \t]*\[/ {
+      hr = line; sub(/#.*/, "", hr); arr = (hr ~ /^[ \t]*\[[ \t]*\[/); gsub(/[][ \t]/, "", hr)
+      hn = hr; gsub(/"/, "", hn); gsub(q, "", hn)
+      if (hr == sec && !arr) { if (seen++) bad(); insec = 1; ncmd = 0; next }
+      # quoted, an array of tables, or a sub-table: the reader cannot read it
+      if (names_sec(hn)) bad()
+      insec = 0; cur = hn; next
     }
-    h ~ /^\[/ {
-      if (h == "[[" sec "]]" || index(h, "[[" sec ".") == 1) bad()
-      if (h == "[" sec "]") { if (seen++) bad(); insec = 1; ncmd = 0; next }
-      if (index(h, "[" sec ".") == 1) bad()
-      insec = 0; next
-    }
-    {
-      k = line; sub(/^[ \t]+/, "", k)
-      if (!insec) {
-        if (sec == "merge") {
-          if (firstword(k) == "merge" && k ~ /[.=]/) bad()
-        } else if (index(k, "=")) {
-          lh = lhs_norm(k)
-          if (lh == sec || index(lh, sec ".") == 1) bad()
-        }
-        next
-      }
+    { k = line; sub(/^[ \t]+/, "", k) }
+    insec {
       if (firstword(k) == "command" && k ~ /[.=]/) {
         if (++ncmd > 1) bad()
-        sub(/\r$/, "", line)
         if (line !~ /^[ \t]*command[ \t]*=[ \t]*"[^"\\#]*"[ \t]*(#.*)?$/) bad()
       }
+      next
+    }
+    {
+      if (sec == "merge" && firstword(k) == "merge" && k ~ /[.=]/) bad()
+      if (!index(k, "=")) next
+      lh = lhs_norm(k); full = (cur == "") ? lh : cur "." lh
+      if (names_sec(full)) bad()
+      # an inline table on a parent (`dev = { merge = ... }`) that mentions the next level down
+      if (holds_sec(full)) { nxt = substr(sec, length(full) + 2); sub(/\..*$/, "", nxt); if (index(k, nxt)) bad() }
     }
   ' "$f"
 }
