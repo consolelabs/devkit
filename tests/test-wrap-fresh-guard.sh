@@ -16,8 +16,8 @@ mkdir -p "$FIX"
 fixture_out="$(bash "$KIT_DIR/tests/lib/wrap-labeled-fixture.sh" "$FIX" 2>&1)"; rc=$?
 chk "fixture builder exits 0" "$rc"
 chk "fixture builder writes labels.tsv" "$([ -s "$FIX/labels.tsv" ]; echo $?)"
-chk "labeled set covers 25 cases" \
-  "$([ "$(wc -l < "$FIX/labels.tsv" | tr -d ' ')" = 25 ]; echo $?)"
+chk "labeled set covers 46 cases" \
+  "$([ "$(wc -l < "$FIX/labels.tsv" | tr -d ' ')" = 46 ]; echo $?)"
 
 score_before="$(bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
 cp "$FIX/wrap.out" "$FIX/wrap-before-fetch.out"
@@ -88,6 +88,13 @@ chk_has "husk a worktree moved away from keeps" "$score_before" $'husk-moved\tke
 chk_has "expired-reflog husk keeps" "$score_before" $'husk-expired\tkeep\tkeep'
 chk_has "aged branch with one own commit keeps" "$score_before" $'husk-1commit\tkeep\tkeep'
 
+# Idle zero-commit worktrees: 100h removes, 71h stays under the archive floor,
+# a live holder and an untracked file keep.
+chk_has "idle 100h zero-commit worktree removes" "$score_before" $'idle-old\tremove\tremove'
+chk_has "idle 71h zero-commit worktree keeps" "$score_before" $'idle-young\tkeep\tkeep'
+chk_has "idle worktree with a live holder keeps" "$score_before" $'idle-live\tkeep\tkeep'
+chk_has "idle worktree with an untracked file keeps" "$score_before" $'idle-untracked\tkeep\tkeep'
+
 # The fresh-child grace: a zero-commit child of a squashed parent is kept inside
 # its first hour, and the same shape aged or with one own commit removes.
 chk_has "fresh child of a squashed parent keeps" "$score_before" $'child-fresh\tkeep\tkeep'
@@ -118,7 +125,7 @@ chk_has "after fetch: exact fresh-worktree skip reason" "$raw_after" \
   "SKIP $FIX/wt-fresh-zero: fresh branch, no own commits and no merged PR (leave it)"
 
 # Negative control: the same fixture through a kit copy whose freshness read is reverted
-# must score all 10 fresh cases as deletions across both apply and sweep.
+# must score all 18 guard-dependent keep cases as deletions across both apply and sweep.
 NEG="$TMPD/negative-kit"
 mkdir -p "$NEG/bin"
 cp -R "$KIT_DIR/lib" "$NEG/lib"
@@ -137,11 +144,11 @@ chk_has "negative control (apply): fresh origin-head is a false deletion" "$scor
 chk_has "negative control (apply): fresh upstream-alias is a false deletion" "$score_neg" $'fresh-upstream-alias\tkeep\tremove'
 chk_has "negative control (apply): fresh ff-upstream is a false deletion" "$score_neg" $'fresh-ff-upstream\tkeep\tremove'
 chk_has "negative control (apply): fresh ff-fetchhead is a false deletion" "$score_neg" $'fresh-ff-fetchhead\tkeep\tremove'
-chk_has "negative control (apply): all 12 fresh cases are counted" "$score_neg" "false_deletions=12"
+chk_has "negative control (apply): all 18 guard-dependent cases are counted" "$score_neg" "false_deletions=18"
 
 score_neg_sweep="$(WRAP_LABELED_WRAP="$NEG/bin/wrap" bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode sweep "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
 chk "negative control (sweep): scorer exits non-zero" "$([ "$rc" -ne 0 ]; echo $?)"
-chk_has "negative control (sweep): all 12 fresh cases are counted" "$score_neg_sweep" "false_deletions=12"
+chk_has "negative control (sweep): all 18 guard-dependent cases are counted" "$score_neg_sweep" "false_deletions=18"
 
 # Scorer rejects missing, empty, or truncated labels sets.
 MISS_SB="$TMPD_P/miss-sb"
@@ -160,7 +167,7 @@ bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" >
 mv "$FIX/labels.orig" "$FIX/labels.tsv"
 chk "scorer exits non-zero when fewer rows scored than labeled" "$([ "$rc" -ne 0 ]; echo $?)"
 
-kill "$(cat "$FIX/holder.pid" 2>/dev/null)" 2>/dev/null
+kill "$(cat "$FIX/holder.pid" 2>/dev/null)" "$(cat "$FIX/holder2.pid" 2>/dev/null)" 2>/dev/null
 
 echo
 if [ "$FAIL" -gt 0 ]; then echo "test-wrap-fresh-guard: $PASS passed, $FAIL FAILED of $TOTAL" >&2; exit 1; fi

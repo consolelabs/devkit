@@ -485,19 +485,41 @@ _apply_worktrees() {
     tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${wtb}" 2>/dev/null)"
     read -r lcode lreason proof <<< "$(_apply_branch_merged --tip "$tip" "$repo" "$def" "$ghs" "$wtb")"
     if [ "$lcode" != SAFE ]; then
-      local skip_reason
+      local skip_reason husky=0 idle_s="" gd_idle idle_min
+      # A never-committed branch can never carry a merge proof, so a zero-commit worktree
+      # reads LEAVE fresh forever; once its idle age passes the archive floor it counts as
+      # stale rather than live. The removal path below still runs every work guard.
       if [ "${lcode} ${lreason}" = "LEAVE fresh" ]; then
-        skip_reason="${proof}"
-      else
-        skip_reason="${wtb} is not proven merged into ${def} (leave it)"
+        idle_min="$(kit_config_get_root wrap.archive_worktree_min_age_hours 72)"
+        case "$idle_min" in ''|*[!0-9]*) idle_min=0 ;; esac
+        gd_idle="$(git -C "$wt" rev-parse --path-format=absolute --git-dir 2>/dev/null)"
+        if [ -n "$gd_idle" ] && [ -d "$gd_idle" ] && [ "$idle_min" -gt 0 ] \
+            && git -C "$repo" merge-base --is-ancestor "refs/heads/${wtb}" "refs/remotes/origin/${def}" 2>/dev/null \
+            && _wt_status "$wt"; then
+          idle_s="$(_wt_idle_secs "$wt" "$gd_idle")"
+          case "$idle_s" in ''|*[!0-9]*) idle_s=0 ;; esac
+          [ "$idle_s" -ge $(( idle_min * 3600 )) ] && husky=1
+        fi
       fi
-      echo "     SKIP ${wt}: ${skip_reason}"
-      if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
-        tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${wtb}" 2>/dev/null)"
-        IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "$wtb" "$tip")"
-        own_c="$(_branch_own_commits "$repo" "$def" "$wtb")"
-        hpid="$(_sweep_wt_holder "$wt")"
-        _emit_sweep_row worktree "$wt" "$wtb" keep "$skip_reason" "$pr_n" "$pr_st" false "$hpid" "$own_c" null
+      if [ "$husky" = 1 ]; then
+        proof="idle zero-commit worktree, idle $(( idle_s / 3600 ))h >= ${idle_min}h"
+      else
+        if [ "${lcode} ${lreason}" = "LEAVE fresh" ]; then
+          skip_reason="${proof}"
+        else
+          skip_reason="${wtb} is not proven merged into ${def} (leave it)"
+        fi
+        echo "     SKIP ${wt}: ${skip_reason}"
+        if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+          tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${wtb}" 2>/dev/null)"
+          IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "$wtb" "$tip")"
+          own_c="$(_branch_own_commits "$repo" "$def" "$wtb")"
+          hpid="$(_sweep_wt_holder "$wt")"
+          _emit_sweep_row worktree "$wt" "$wtb" keep "$skip_reason" "$pr_n" "$pr_st" false "$hpid" "$own_c" null
+        fi
+        continue
+      fi
+    fi
     # A never-committed worktree branch can only judge SAFE on content (a child cut from a
     # squashed parent reads absorbed minutes after it was made), so an unscoped sweep gives
     # it a one hour grace. --own names the worktree deliberately, and an unreadable idle
@@ -521,7 +543,6 @@ _apply_worktrees() {
         fi
         continue
       fi
-      continue
     fi
     # The proof above can cost a network round trip, so both destructive inputs are re-read right
     # before the force: `-f -f` overrides a worktree that went dirty, and a leased delete refuses

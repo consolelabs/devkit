@@ -234,6 +234,9 @@ git -C "$repo" update-ref -m "commit: husk own" refs/heads/case-husk-1commit "$_
 unset GIT_COMMITTER_DATE
 git -C "$repo" reflog expire --expire=now refs/heads/case-husk-expired 2>/dev/null || true
 
+# ---------------------------------------------------------------------------
+# Idle zero-commit worktrees: the idle clock reads the HEAD reflog time plus the
+# admin HEAD and commondir mtimes, so both are back-dated.
 mk_idle_wt() { # mk_idle_wt <branch> <dir> <age_secs> [<start point>]
   local iwd_gd
   GIT_COMMITTER_DATE="@$(( $(date +%s) - $3 )) +0000" \
@@ -241,6 +244,15 @@ mk_idle_wt() { # mk_idle_wt <branch> <dir> <age_secs> [<start point>]
   iwd_gd="$(git -C "$2" rev-parse --path-format=absolute --git-dir 2>/dev/null)"
   perl -e '$t = time() - shift; utime $t, $t, @ARGV' "$3" "$iwd_gd/HEAD" "$iwd_gd/commondir"
 }
+
+mk_idle_wt case-idle-old "$root/wt-idle-old" $(( 100*3600 ))
+mk_idle_wt case-idle-young "$root/wt-idle-young" $(( 71*3600 ))
+mk_idle_wt case-idle-live "$root/wt-idle-live" $(( 100*3600 ))
+( cd "$root/wt-idle-live" && exec sleep 120 </dev/null >/dev/null 2>&1 ) &
+echo "$!" > "$root/holder2.pid"
+mk_idle_wt case-idle-untracked "$root/wt-idle-untracked" $(( 100*3600 ))
+echo loose > "$root/wt-idle-untracked/loose.txt"
+
 # Fresh children of the squashed parent: zero own commits at the parent's tip.
 git -C "$repo" worktree add -b case-child-fresh "$root/wt-child-fresh" origin/case-parent-sq >/dev/null 2>&1
 mk_idle_wt case-child-aged "$root/wt-child-aged" $(( 100*3600 )) origin/case-parent-sq
@@ -331,6 +343,11 @@ husk-moved	keep	worktree	fresh branch, no own commits
 husk-held	keep	worktree	fresh branch, no own commits
 husk-expired	keep	branch	fresh branch, no own commits
 husk-1commit	keep	branch	no merged PR found
+idle-old	remove	worktree	-
+idle-young	keep	worktree	fresh branch, no own commits
+idle-live	keep	worktree	held by pid
+idle-untracked	keep	worktree	dirty
+child-fresh	keep	worktree	fresh worktree, idle
 child-aged	remove	worktree	-
 child-commit	remove	worktree	-
 LABELS
