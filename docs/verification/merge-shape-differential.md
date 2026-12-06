@@ -124,14 +124,14 @@ Verdict: PASS
 
 ## Negative controls
 
-Both pass before and after the fix, so the fix does not over-refuse:
+These pass on the fix, so it does not over-refuse. All but the array-element control also pass on `origin/master`:
 
 - Multi-line strings, `'''` strings, nested arrays (one element alone on its line) and a Vietnamese comment outside the merge table still read (exit 0).
 - A `[repo]` multi-line string array, `[dev]` keys, `[ dev.merge ]   # comment` and `command = "..."  # trailing` still read (exit 0).
 - `[dev] merge_own_prs`, `[dev] lane = { ... }`, `[dev.wrap] merge_own_prs`, `[dev.gate] merge_gate` are not the merge table (exit 1).
 - 38 real `kit.toml` / `.kit.toml` files (the local workspace plus the operator file) give the same check result before and after the fix, for both sections.
-- Array element lines such as regex lists (`"^\\s*foo="`, `"merge=x"`) are not read as keys (exit 0).
-- Over-refusal this fix adds: any value on `dev` itself (`dev = { wrap = ... }`), a quoted header anywhere (`[tool."a b"]`), a multi-line string or nested multi-line array inside the merge table. The kit writes `[dev.*]` tables, so this form does not occur. A legacy `[wrap]` + `merge = ...` was already refused and is unchanged.
+- Array element lines such as regex lists (`"^\\s*foo="`, `"merge=x"`, `"command = not a key"` inside `[dev.merge]`) are not read as keys (exit 0). `origin/master` refuses this fixture (its two rows are in the red run), so the fix reads it where master refused it.
+- Over-refusal this fix adds: any value on `dev` itself (`dev = { wrap = ... }`), a quoted header anywhere (`[tool."a b"]`), a multi-line string or nested multi-line array inside the merge table. The kit writes plain `[dev.*]` tables, so these forms do not occur in its own configs. A legacy `[wrap]` + `merge = ...` was already refused and is unchanged.
 
 ## Guard settings
 
