@@ -293,7 +293,8 @@ kit_toml_narrow() {  # args: the suites naming kit.toml; prints the ones that re
 #   spec-depth       nothing by glob; every path it reads is named, so the reference scan covers it
 #   docs-registry    hooks/ commands/ agents/ skills/ lib kit-verb files and lib/*/tests/ (registry
 #                    inputs), docs/specs docs/decisions (collision guard, Specs column), docs/reference/FEATURES.md
-#                    (freshness pin; also a live doc for the two scans above), examples/ .github/workflows/ (demo project, workflow pins), settings.json
+#                    (freshness pin; also a live doc for the two scans above), examples/ .github/workflows/ (demo project, workflow pins), settings.json,
+#                    integrations/agent-skills/ (generated adapter drift)
 # Excluded by every scan (the dated archives): docs/{verification,retro,handoff,research}/,
 # CHANGELOG.md, _meta/. A named path there still picks by reference.
 META_ALL="plugin-hooks contract agents-commands spec-depth review-verifiers vmodel-dispatch goal-ledger docs-registry"
@@ -332,6 +333,7 @@ meta_areas() {
     .claude-plugin/*|VERSION|tool.toml) echo "plugin-hooks" ;;
     .github/workflows/*) echo "docs-registry" ;;
     examples/*) echo "contract docs-registry" ;;
+    integrations/agent-skills/*) echo "plugin-hooks docs-registry" ;;
     tests/fixtures/gates-on*) echo "$META_ALL" ;;
     tests/test-hooks.sh) echo "docs-registry" ;;
     tests/test-e2e.sh) echo "vmodel-dispatch" ;;

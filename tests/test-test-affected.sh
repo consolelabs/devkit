@@ -126,6 +126,10 @@ out="$(bash "$TA" --list 2>&1)"
 has   "$out" "tests/test-meta-docs-registry.sh  (reads lib/z/verb.sh)" "a lib file declaring a kit-verb picks docs-registry"
 hasnt "$out" "tests/test-meta-plugin-hooks.sh" "a kit-verb lib file does not pick plugin-hooks"
 git checkout -q -- lib/z/verb.sh
+mkdir -p integrations/agent-skills/kit-c; printf '# c\n' > integrations/agent-skills/kit-c/SKILL.md; git add integrations
+out="$(bash "$TA" --list 2>&1)"
+has   "$out" "tests/test-meta-docs-registry.sh  (reads integrations/agent-skills/kit-c/SKILL.md)" "an agent skill adapter change picks docs-registry (drift check)"
+git rm -rqf integrations
 printf '#!/bin/bash\necho d\n' > lib/z/dropped.sh
 out="$(bash "$TA" --list 2>&1)"
 has   "$out" "tests/test-meta-docs-registry.sh  (reads lib/z/dropped.sh)" "a lib file that dropped its kit-verb header still picks docs-registry (base copy counts)"
