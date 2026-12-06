@@ -211,6 +211,7 @@ case "\$*" in
     case "\${MC_SLUG_MODE:-}" in
       kit_set) printf '[dev.merge]\ncommand = "bash scripts/kit-merge.sh"\n'; exit 0 ;;
       kit_dotted) printf 'dev.merge.command = "bash scripts/kit-merge.sh"\n'; exit 0 ;;
+      kit_parent) printf '[dev]\nmerge.command = "bash scripts/kit-merge.sh"\n'; exit 0 ;;
       set|dotted|none|hidden) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
       *) echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1 ;;
     esac ;;
@@ -218,14 +219,14 @@ case "\$*" in
     case "\${MC_SLUG_MODE:-}" in
       set|kit_set) printf '[merge]\ncommand = "bash scripts/pr-merge.sh"\n'; exit 0 ;;
       dotted) printf 'merge.command = "bash scripts/pr-merge.sh"\n'; exit 0 ;;
-      none|hidden|kit_dotted) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+      none|hidden|kit_dotted|kit_parent) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
       *) echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1 ;;
     esac ;;
   *"contents/?ref="*)
     # the directory listing of the same ref: readable for "none"/"set"/"dotted", also a 404 for "hidden" (no contents access)
     case "\${MC_SLUG_MODE:-}" in
       none|set|dotted) printf 'README.md\nsrc\n'; exit 0 ;;
-      kit_dotted) printf 'README.md\nkit.toml\n'; exit 0 ;;
+      kit_dotted|kit_parent) printf 'README.md\nkit.toml\n'; exit 0 ;;
     esac
     echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
@@ -248,6 +249,8 @@ chk "slug: unified kit.toml [dev.merge] wins over .kit.toml [merge]" "$rc"
 chk_has "slug: unified kit.toml [dev.merge] value" "$cmd" "bash scripts/kit-merge.sh"
 PATH="$TMPD/shim:$PATH" MC_SLUG_MODE=kit_dotted kit_merge_command_slug owner/name main >/dev/null 2>&1; rc=$?
 chk "slug: unified kit.toml dotted dev.merge.command refuses (exit 2)" "$([ "$rc" -eq 2 ]; echo $?)"
+PATH="$TMPD/shim:$PATH" MC_SLUG_MODE=kit_parent kit_merge_command_slug owner/name main >/dev/null 2>&1; rc=$?
+chk "slug: kit.toml [dev] with merge.command refuses (exit 2), not unset" "$([ "$rc" -eq 2 ]; echo $?)"
 
 # Unified kit.toml [dev.merge] in a git repo beats .kit.toml [merge]
 R_UNI="$(mc_repo_toml uni '[merge]
@@ -257,6 +260,76 @@ git -C "$R_UNI" add kit.toml; git -C "$R_UNI" commit -qm "add unified kit.toml";
 cmd="$(kit_merge_command "$R_UNI")"; rc=$?
 chk "repo: unified kit.toml [dev.merge] wins over .kit.toml [merge]" "$rc"
 chk_has "repo: unified kit.toml [dev.merge] value" "$cmd" "bash scripts/unified-merge.sh"
+
+# mc_repo_kit <name> <toml text> -- a repo whose default branch commits exactly this kit.toml.
+mc_repo_kit() {
+  local c; c="$(mc_repo "$1" no ok)"
+  printf '%s\n' "$2" > "$c/kit.toml"
+  git -C "$c" add -A; git -C "$c" commit -qm "chore: write the key"; git -C "$c" push -q origin main
+  printf '%s\n' "$c"
+}
+
+# The shape check and the reader must agree on where the merge table is. Each row is valid TOML
+# that names the command, but the reader reads it as unset (the kit would merge plain) or reads a
+# line the check never looked at. Every one refuses (exit 2).
+KFORMN=0
+while IFS='|' read -r file label toml; do
+  KFORMN=$((KFORMN+1)); toml="$(printf '%b' "$toml")"
+  if [ "$file" = kit ]; then RF="$(mc_repo_kit "kform-$KFORMN" "$toml")"; else RF="$(mc_repo_toml "lform-$KFORMN" "$toml")"; fi
+  fo="$(kit_merge_command "$RF" 2>&1)"; rc=$?
+  chk "check/reader differential ($file: $label): refuses (exit 2)" "$([ "$rc" -eq 2 ]; echo $?)"
+done <<'KFORMS'
+kit|[dev] then a dotted merge.command|[dev]\nmerge.command = "bash scripts/pr-merge.sh"
+kit|[dev] then an inline merge table|[dev]\nmerge = { command = "bash scripts/pr-merge.sh" }
+kit|top-level dev inline table|dev = { merge = { command = "bash scripts/pr-merge.sh" } }
+kit|quoted header ["dev".merge]|["dev".merge]\ncommand = "bash scripts/pr-merge.sh"
+kit|quoted header [dev."merge"]|[dev."merge"]\ncommand = "bash scripts/pr-merge.sh"
+kit|header comment with no blank, # in the value|[dev.merge]#note\ncommand = "bash scripts/pr-merge.sh #approved"
+kit|header comment with no blank, single-quoted value|[dev.merge]#note\ncommand = 'bash scripts/pr-merge.sh'
+kit|a quoted key that looks like a header|[dev.merge]\n"[x]" = 1\ncommand = 'bash scripts/pr-merge.sh'
+legacy|quoted header ["merge"]|["merge"]\ncommand = "bash scripts/pr-merge.sh"
+legacy|single-quoted header ['merge']|['merge']\ncommand = "bash scripts/pr-merge.sh"
+legacy|header comment with no blank, # in the value|[merge]#note\ncommand = "bash scripts/pr-merge.sh #approved"
+legacy|a quoted key that looks like a header|[merge]\n"[x]" = 1\ncommand = 'bash scripts/pr-merge.sh'
+kit|a nested-array line inside the table|[dev.merge]\nchecks = [\n  ["lint", "test"],\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|a nested-array line, then [dev] merge.command|[dev]\nx = [\n  ["a"],\n]\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a multi-line string holding a header|[dev.merge]\nnote = """\n[x]\n"""\ncommand = "bash scripts/pr-merge.sh"
+kit|an escaped key under [dev]|[dev]\n"m\\u0065rge".command = "bash scripts/pr-merge.sh"
+kit|an escaped header|["dev"."m\\u0065rge"]\ncommand = "bash scripts/pr-merge.sh"
+kit|a dev inline table over two lines|dev = { x = [\n  1,\n], merge = { command = "bash scripts/pr-merge.sh" } }
+kit|a carriage return inside the header|[dev.merge\r]\ncommand = 'bash scripts/pr-merge.sh'
+legacy|a form feed before the key|[merge]\n\fcommand = 'bash scripts/pr-merge.sh'
+legacy|a multi-line string holding a command|[merge]\nnote = """\ncommand = "bash scripts/pr-merge.sh"\n"""
+legacy|an escaped header|["m\\u0065rge"]\ncommand = "bash scripts/pr-merge.sh"
+kit|a nested element alone on its line inside the table|[dev.merge]\nchecks = [\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|a nested element alone on its line, then [dev] merge.command|[dev]\nx = [\n  [1]\n]\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a comment holding a triple quote, then dev inline table|# use """ here\ndev = { merge = { command = "bash scripts/pr-merge.sh" } }
+kit|an inline comment opening a triple quote|[x]\na = 1 # """\n[dev]\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a multi-line string in another table holding the header|[project]\nd = """\n[dev.merge]\n"""\ncommand = "bash scripts/pr-merge.sh"
+legacy|a nested date element alone on its line|[merge]\nchecks = [\n  [2024-01-01]\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|a triple single quote inside a one-line string|[dev]\na = "'''"\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a triple single quote inside a multi-line basic string|[dev]\na = """\n'''\n"""\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a comment with triples on the closing line|[dev]\na = """\ntext\n""" # don'''t\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a literal string ending in a backslash before a bracket string|[dev.merge]\nchecks = ['x\\', ']',\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|a double quote inside a literal string|[dev.merge]\nchecks = ['a"b', "]",\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|an array of tables on the parent|[[dev]]\n[dev.merge]\ncommand = "bash scripts/pr-merge.sh"
+KFORMS
+# Negative controls: the readable shape and unrelated dev keys keep their meaning.
+RG="$(mc_repo_kit kform-good $'[repo]\ndoor_paths = [\n  "hooks/",\n  "lib/gate/",\n]\n[dev]\nprofile = "x"\n\n[ dev.merge ]   # the one shape\ncommand = "bash scripts/pr-merge.sh"  # trailing')"
+fo="$(kit_merge_command "$RG" 2>&1)"; rc=$?
+chk "kit.toml: a multi-line string array, [dev] keys and the plain [dev.merge] shape still read (exit 0)" "$rc"
+chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
+RG="$(mc_repo_kit kform-other $'[dev]\nmerge_own_prs = true\nlane = { normal = "x" }\n[dev.wrap]\nmerge_own_prs = true\n[dev.gate]\nmerge_gate = false')"
+kit_merge_command "$RG" >/dev/null 2>&1; rc=$?
+chk "kit.toml: other dev keys that mention merge are not the merge table (exit 1)" "$([ "$rc" -eq 1 ]; echo $?)"
+RG="$(mc_repo_kit kform-elsewhere $'# ghi chú: cài đặt và à\n[project]\ndescription = """\nmulti [x]\n"""\npattern = \'\'\'a|b\'\'\'\n[dev.lanes]\nmatrix = [\n  ["a", "b"],\n  [1]\n]\n[dev.merge]\ncommand = "bash scripts/pr-merge.sh" # à')"
+fo="$(kit_merge_command "$RG" 2>&1)"; rc=$?
+chk "kit.toml: multi-line strings, nested arrays and non-ASCII comments outside the merge table still read (exit 0)" "$rc"
+chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
+RG="$(mc_repo_kit kform-arrays $'[dev]\nignore = [\n  "^\\\\s*foo=",\n  "merge=x",\n]\n[dev.merge]\nallow = [\n  "command = not a key",\n]\ncommand = "bash scripts/pr-merge.sh"')"
+fo="$(kit_merge_command "$RG" 2>&1)"; rc=$?
+chk "kit.toml: array element lines with = or a backslash are not keys (exit 0)" "$rc"
+chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
 
 # ===========================================================================
 echo "=== wrap merge --apply: the project command merges, the plain merge is never called ==="

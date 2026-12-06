@@ -46,7 +46,11 @@
 # value without a backslash or a `#`. The dotted form (`merge.command = ...`), an inline table
 # (`merge = { ... }`), `[[merge]]`, a triple-quoted or single-quoted value, a repeated key and a
 # `#` inside the value are all REFUSED (exit 2): the reader cannot read them, and unset would
-# mean the plain merge. An empty value is a plain "unset".
+# mean the plain merge. So are, anywhere in the file, a header that is not plain (quoted,
+# escaped, or a multi-line array line opening with `[`), a multi-line string, a `\` in a key and
+# a blank other than space or tab; and, in kit.toml, a key under a parent table that lands in
+# `dev.merge` (`[dev]` + `merge.command`) or any value on `dev` itself (`dev = { ... }`). An empty
+# value is a plain "unset".
 # The value must also be one simple command: no `;` `&` `|` `<` `>` backtick `$(` or newline.
 # That denylist guards against mistakes. It is NOT a security boundary: whoever can write the
 # value can also write the script it names. The PR number is appended as the last argument.
@@ -95,42 +99,118 @@ _kit_mc_base_ref() {
 # _kit_mc_shape <toml-file> [<section>] -- exit 0 when the file names <section> (default `merge`;
 # `dev.merge` for unified project kit.toml) only in the one shape the reader reads (or not at all),
 # 1 otherwise. It looks at the raw lines, because the reader returns empty for the forms it cannot
-# parse and empty would read as "unset".
+# parse and empty would read as "unset". The reader treats every line that opens with `[` as a
+# header. So the check accepts such a line only as a plain header (bare-key segments, blanks, an
+# optional comment), and refuses one inside a multi-line array or string where the reader would
+# leave or enter the merge table by mistake; strings and arrays are found by one left-to-right
+# scan per line, as TOML reads them. It also refuses a multi-line string in the merge table, a
+# blank other than space or tab, and a `\` in a key. A key outside the merge table is judged by
+# its full path (current table plus key), so `[dev]` + `merge.command` refuses like
+# `dev.merge.command`, and so does any value on a parent (`dev = {`). Both this check and the
+# reader run under LC_ALL=C, so a locale cannot change what counts as a blank.
 _kit_mc_shape() {
   local f="$1" sec="${2:-merge}"
   [ -s "$f" ] || return 0
-  awk -v q="'" -v sec="$sec" '
+  LC_ALL=C awk -v q="'" -v sec="$sec" '
     function bad() { exit 1 }
     # key text with leading blanks and one layer of quotes around the first word removed
     function firstword(k,   w) { w = k; sub(/[ \t]*[.=].*$/, "", w); gsub(/"/, "", w); gsub(q, "", w); return w }
     function lhs_norm(k,   w) { w = k; sub(/[ \t]*=.*$/, "", w); gsub(/[ \t]/, "", w); gsub(/"/, "", w); gsub(q, "", w); return w }
-    /^[ \t]*#/ { next }
-    {
-      line = $0
-      h = line; sub(/[ \t]+#.*$/, "", h); gsub(/[ \t\r]/, "", h); gsub(/"/, "", h); gsub(q, "", h)
+    # p is the merge table or inside it; p is a parent of it (`dev` holds `dev.merge`)
+    function names_sec(p) { return p == sec || index(p, sec ".") == 1 }
+    function holds_sec(p) { return index(sec, p ".") == 1 }
+    # the table name the reader gives a line that opens with `[`
+    function rname(l,   h) { h = l; sub(/#.*/, "", h); gsub(/[][ \t]/, "", h); return h }
+    # a line opening with `[` that is not a header: the reader still takes it for one
+    function stray(l,   h) {
+      h = rname(l); gsub(/"/, "", h); gsub(q, "", h)
+      if (insec || names_sec(h) || holds_sec(h)) bad()
     }
-    h ~ /^\[/ {
-      if (h == "[[" sec "]]" || index(h, "[[" sec ".") == 1) bad()
-      if (h == "[" sec "]") { if (seen++) bad(); insec = 1; ncmd = 0; next }
-      if (index(h, "[" sec ".") == 1) bad()
-      insec = 0; next
-    }
-    {
-      k = line; sub(/^[ \t]+/, "", k)
-      if (!insec) {
-        if (sec == "merge") {
-          if (firstword(k) == "merge" && k ~ /[.=]/) bad()
-        } else if (index(k, "=")) {
-          lh = lhs_norm(k)
-          if (lh == sec || index(lh, sec ".") == 1) bad()
+    # scan(l): walk the line once, left to right, the way TOML does: a basic string (escapes
+    # apply), a literal string (they do not), a multi-line string of either kind (ml, carried to
+    # the next line), a comment. Returns the change in array depth outside strings.
+    function scan(l,   i, n, c, c3, st, d) {
+      n = length(l); i = 1; st = 0; d = 0
+      while (i <= n) {
+        c = substr(l, i, 1); c3 = substr(l, i, 3)
+        if (ml == 1) {
+          if (c == "\\") { i += 2; continue }
+          if (c3 == "\"\"\"") { ml = 0; i += 3; while (substr(l, i, 1) == "\"") i++; continue }
+          i++; continue
         }
+        if (ml == 2) {
+          if (c3 == q q q) { ml = 0; i += 3; while (substr(l, i, 1) == q) i++; continue }
+          i++; continue
+        }
+        if (st == 1) { if (c == "\\") { i += 2; continue } if (c == "\"") st = 0; i++; continue }
+        if (st == 2) { if (c == q) st = 0; i++; continue }
+        if (c == "#") break
+        if (c3 == "\"\"\"") { ml = 1; i += 3; continue }
+        if (c3 == q q q) { ml = 2; i += 3; continue }
+        if (c == "\"") st = 1
+        else if (c == q) st = 2
+        else if (c == "[") d++
+        else if (c == "]") d--
+        i++
+      }
+      return d
+    }
+    BEGIN {
+      key = "[ \t]*[A-Za-z0-9_-]+([ \t]*[.][ \t]*[A-Za-z0-9_-]+)*[ \t]*"
+      header = "^[ \t]*([[]" key "[]]|[[][[]" key "[]][]])[ \t]*(#.*)?$"
+    }
+    {
+      line = $0; sub(/\r$/, "", line)
+      t = line; gsub(/[ \t]/, "", t)
+      if (t ~ /[[:space:]]/) bad()
+      if (insec && (ml || index(line, "\"\"\"") || index(line, q q q))) bad()
+      opens = (line ~ /^[ \t]*\[/)
+      if (ml) {
+        # the line starts inside a multi-line string; the reader still reads it
+        if (opens) stray(line)
+        depth += scan(line); if (depth < 0) depth = 0
         next
       }
+    }
+    line ~ /^[ \t]*#/ { next }
+    {
+      cont = (depth > 0)
+      d = scan(line)
+      if (depth > 0) {
+        if (opens) stray(line)
+        depth += d; if (depth < 0) depth = 0
+        if (opens) next
+      } else if (!opens) {
+        depth += d; if (depth < 0) depth = 0
+      }
+    }
+    line ~ /^[ \t]*\[/ {
+      if (line !~ header) bad()
+      hr = rname(line); arr = (line ~ /^[ \t]*\[[ \t]*\[/)
+      if (hr == sec && !arr) { if (seen++) bad(); insec = 1; ncmd = 0; next }
+      # an array of tables or a sub-table: the reader cannot read it; an array of tables on a
+      # parent (`[[dev]]`) moves the merge table out from under the path the reader reads
+      if (names_sec(hr) || (arr && holds_sec(hr))) bad()
+      insec = 0; cur = hr; next
+    }
+    {
+      # an array element line holds no key, but the reader still matches `command =` in the table
+      if (cont) { if (insec && line ~ /^[ \t]*command[ \t]*=/) bad(); next }
+      k = line; sub(/^[ \t]+/, "", k)
+      if (index(k, "=")) { lk = k; sub(/=.*$/, "", lk); if (index(lk, "\\")) bad() }
+    }
+    insec {
       if (firstword(k) == "command" && k ~ /[.=]/) {
         if (++ncmd > 1) bad()
-        sub(/\r$/, "", line)
         if (line !~ /^[ \t]*command[ \t]*=[ \t]*"[^"\\#]*"[ \t]*(#.*)?$/) bad()
       }
+      next
+    }
+    {
+      if (sec == "merge" && firstword(k) == "merge" && k ~ /[.=]/) bad()
+      if (!index(k, "=")) next
+      lh = lhs_norm(k); full = (cur == "") ? lh : cur "." lh
+      if (names_sec(full) || holds_sec(full)) bad()
     }
   ' "$f"
 }
@@ -144,7 +224,7 @@ _kit_mc_resolve() {
     sec="${pair%%:*}"; f="${pair#*:}"
     [ -s "$f" ] || continue
     _kit_mc_shape "$f" "$sec" || { echo "merge command: $f names [$sec] in a form the kit cannot read (use a plain [$sec] table with command = \"...\", no # or backslash in the value); refusing to merge" >&2; return 2; }
-    v="$(_kit_toml_get "$f" "$sec" command)"
+    v="$(LC_ALL=C _kit_toml_get "$f" "$sec" command)"
     [ -z "$v" ] || { printf '%s' "$v"; return 0; }
   done
   return 1
@@ -195,8 +275,8 @@ kit_merge_command() {
   rm -f "$tmpk" "$tmpl"
   v="$(_kit_mc_resolve /nonexistent /nonexistent)"; r=$?
   if [ "$r" -ne 1 ]; then _kit_mc_finish "$r" "$v"; return $?; fi
-  if [ -n "$(_kit_toml_get "$repo/kit.toml" dev.merge command)" ] || ! _kit_mc_shape "$repo/kit.toml" dev.merge \
-     || [ -n "$(_kit_toml_get "$repo/.kit.toml" merge command)" ] || ! _kit_mc_shape "$repo/.kit.toml" merge; then
+  if [ -n "$(LC_ALL=C _kit_toml_get "$repo/kit.toml" dev.merge command)" ] || ! _kit_mc_shape "$repo/kit.toml" dev.merge \
+     || [ -n "$(LC_ALL=C _kit_toml_get "$repo/.kit.toml" merge command)" ] || ! _kit_mc_shape "$repo/.kit.toml" merge; then
     echo "merge command: $repo names [merge] but origin's default branch cannot be read to verify it (run git fetch); refusing to merge" >&2
     return 2
   fi
