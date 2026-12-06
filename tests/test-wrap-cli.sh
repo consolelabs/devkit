@@ -21,7 +21,7 @@ for verb in scan session apply sweep merge land start ship log default-branch kn
   done
 done
 out="$("$WRAP" sweep 2>&1)"; rc=$?
-chk "sweep with no root and empty wrap.sweep_roots exits 1" "$([ "$rc" -eq 1 ]; echo $?)"
+chk "sweep with no root and empty wrap.sweep_roots exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
 chk_has "sweep error names wrap.sweep_roots" "$out" "wrap.sweep_roots"
 out="$("$WRAP" scan 2>&1)"; rc=$?
 chk "scan with no argument exits 64" "$([ "$rc" -eq 64 ]; echo $?)"

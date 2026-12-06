@@ -178,7 +178,7 @@ PROJ_SW="$TMPD_P/proj-sweep"
 mkdir -p "$PROJ_SW"
 printf '[wrap]\nsweep_roots = "%s"\n' "$EST" > "$PROJ_SW/.kit.toml"
 err_proj="$(cd "$PROJ_SW" && KIT_PROJECT_ROOT="$PROJ_SW" "$WRAP" sweep --json 2>&1)"; rc=$?
-chk "project .kit.toml cannot set wrap.sweep_roots (exit 1)" "$([ "$rc" -eq 1 ]; echo $?)"
+chk "project .kit.toml cannot set wrap.sweep_roots (exit 64)" "$([ "$rc" -eq 64 ]; echo $?)"
 chk_has "usage error names wrap.sweep_roots" "$err_proj" "wrap.sweep_roots"
 chk_no "usage error prints no JSON" "$err_proj" "wrap-sweep/1"
 
@@ -505,7 +505,7 @@ SW_NF="$TMPD/sweep-nofetch.json"
 chk "no-fetch dry run exits 0 with valid JSON" "$([ "$rc" -eq 0 ] && sw_validate_json "$SW_NF"; echo $?)"
 chk "no-fetch dry run writes no FETCH_HEAD" "$([ ! -e "$L_REPO/.git/FETCH_HEAD" ]; echo $?)"
 "$WRAP" sweep --apply --no-fetch "$L_REPO" >/dev/null 2>&1; rc=$?
-chk "no-fetch with --apply is refused (exit 1)" "$([ "$rc" -eq 1 ]; echo $?)"
+chk "no-fetch with --apply is refused (exit 64)" "$([ "$rc" -eq 64 ]; echo $?)"
 
 # 6) Regression: GNU stat where `stat -f` is --file-system (prints multi-line info, exits 1)
 GNU_STAT_BIN="$TMPD/gnu-stat-bin"; mkdir -p "$GNU_STAT_BIN"

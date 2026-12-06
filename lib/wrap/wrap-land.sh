@@ -506,6 +506,10 @@ _land_one() {
   _LAND_STEP=preflight _LAND_KIND="" _LAND_REF="" _LAND_PULL=skipped _LAND_WT=kept
   local rc
   _land_run "$@"; rc=$?
+  # The per-repo lock was taken once _land_run resolved the repo; releasing here covers
+  # every early return inside it. Reentrancy makes the tidy's _post_merge_sweep a no-op
+  # acquire rather than a self-deadlock.
+  _wrap_repo_lock_release
   case "$_LAND_KIND" in
     merged)  echo "LAND: merged ${_LAND_REF} pull=${_LAND_PULL} worktree=${_LAND_WT}" ;;
     already) echo "LAND: already landed (${_LAND_REF}) pull=${_LAND_PULL} worktree=${_LAND_WT}" ;;
@@ -563,6 +567,8 @@ _land_run() {
   if [ "$repo" = "$wt" ]; then
     echo "wrap.sh land: ${wt} is the main checkout, not a worktree" >&2; return 1
   fi
+  _wrap_repo_lock_acquire "$repo" \
+    || { echo "wrap.sh land: another wrap verb holds ${repo}; retry when it finishes" >&2; return 1; }
 
   _checks_secs_for "$wt"
 

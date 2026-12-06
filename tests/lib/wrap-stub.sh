@@ -50,6 +50,11 @@ GATE_LEDGER="$KIT_DIR/lib/gate/gate-ledger.sh"
 # warning per init and clone) and must never seed a fixture repo.
 GIT_TEMPLATE_DIR="$TMPD/no-git-template"; export GIT_TEMPLATE_DIR; mkdir -p "$GIT_TEMPLATE_DIR"
 
+# Pin the state root: the per-repo verb locks live under $XDG_STATE_HOME/wrap/locks, and
+# without this they land in the operator's real ~/.local/state (a crashed suite would leak
+# a live-looking lock there and refuse later runs for the stale window).
+XDG_STATE_HOME="$TMPD/xdg-state"; export XDG_STATE_HOME; mkdir -p "$XDG_STATE_HOME"
+
 # --------------------------------------------------------------------------- gh stub
 mkdir -p "$TMPD/stub"
 cat > "$TMPD/stub/gh" <<'STUB'

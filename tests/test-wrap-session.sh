@@ -369,7 +369,7 @@ mkdir -p "$TMPD/marks"; marks="$TMPD/marks"
 since=$(( $(date +%s) - 3600 ))
 out="$(gather --json --mark-dir "$marks" --since "$since" --self "$TMPD/wt-prs-clean" "$clone" 2>/dev/null)"; rc=$?
 chk "a gather with --mark-dir exits 0" "$rc"
-key="$(cd "$clone" && pwd -P | sed 's#^/##; s#/#-#g')"
+key="$(cd "$clone" && pwd -P | tr -d '\n' | { command -v shasum >/dev/null 2>&1 && shasum -a 1 || sha1sum; } | awk '{print $1}')"
 marks="$(cd "$marks" && pwd -P)"
 chk "the mark file is written under a slash-free repo key" "$([ -f "$marks/writers-$key.json" ] && echo 0 || echo 1)"
 jqok "the repo row carries the writer facts and the mark path" "$out" ".repos[0].writers.schema == \"wrap-writers/1\" and .repos[0].writers.writer_mark.write == \"$marks/writers-$key.json\" and .repos[0].writers.since == $since"

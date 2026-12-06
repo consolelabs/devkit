@@ -39,7 +39,7 @@
 # A pick refusal or conflict skips the carry and leaves the main checkout's edits untouched.
 # Like a carry refusal, a pick refusal never undoes the worktree and exits 2.
 cmd_start() {
-  local repo="" branch="" existing=0 carry=0 ncarry=0 seen_repo=0 seen_branch=0 arg
+  local repo="" branch="" existing=0 carry=0 ncarry=0 seen_repo=0 seen_branch=0 arg rc
   local carry_paths npick=0 pick_branches
   while [ $# -gt 0 ]; do
     arg="$1"
@@ -125,23 +125,29 @@ cmd_start() {
   fi
   _write_guard "$repo" \
     || { echo "wrap.sh start: index.lock held by another writer" >&2; return 1; }
+  # The worktree add/remove and the carry all mutate repo state, so from here to the return
+  # the per-repo lock keeps a concurrent apply, sweep or land from interleaving.
+  _wrap_repo_lock_acquire "$repo" \
+    || { echo "wrap.sh start: another wrap verb holds ${repo}; retry when it finishes" >&2; return 1; }
   # A stale admin entry for a path deleted out-of-band wedges `worktree add`;
   # pruning first keeps that state a non-event.
   git -C "$repo" worktree prune 2>/dev/null
   mkdir -p "${repo}/.claude/worktrees" 2>/dev/null
   git -C "$repo" worktree add ${track[@]+"${track[@]}"} -b "$branch" "$wt" "$base_ref" >/dev/null 2>&1 \
-    || { echo "wrap.sh start: git worktree add refused ${wt} (${branch} at ${base_ref})" >&2; return 1; }
+    || { echo "wrap.sh start: git worktree add refused ${wt} (${branch} at ${base_ref})" >&2; _wrap_repo_lock_release; return 1; }
   printf '%s\n' "$wt"
   if [ "$npick" -gt 0 ]; then
-    _start_pick "$repo" "$wt" "$def" "${pick_branches[@]}" || return $?
+    _start_pick "$repo" "$wt" "$def" "${pick_branches[@]}" || { rc=$?; _wrap_repo_lock_release; return "$rc"; }
   fi
-  [ "$carry" = 1 ] || return 0
+  if [ "$carry" != 1 ]; then _wrap_repo_lock_release; return 0; fi
   if [ "$ncarry" -gt 0 ]; then
     _start_carry "$repo" "$wt" "$branch" "${carry_paths[@]}"
   else
     _start_carry "$repo" "$wt" "$branch"
   fi
-  return $?
+  rc=$?
+  _wrap_repo_lock_release
+  return "$rc"
 }
 
 # _start_carry <repo> <wt> <branch> [<path>...] -- the --carry half. Stashes the main
@@ -186,9 +192,10 @@ _start_carry() {
   [ $# -gt 0 ] || echo "carried: $(git -C "$repo" stash show -u --name-only "$sha" 2>/dev/null | tr '\n' ' ')" >&2
 
   out="$(git -C "$wt" stash apply -q "$sha" 2>&1)" || rc=$?
-  if [ $# -gt 0 ]; then
+  if [ $# -gt 0 ] && [ "$rc" -eq 0 ]; then
     # The stash commit's tree holds the whole index, so the apply also replays changes staged
-    # outside the pathspec; put those back to HEAD so only the named paths land.
+    # outside the pathspec; put those back to HEAD so only the named paths land. On a
+    # conflicted apply none of this runs: reset/checkout would destroy the conflict state.
     for p in "$@"; do excl+=(":(exclude)${p}"); done
     while IFS= read -r -d '' p; do
       git -C "$wt" --literal-pathspecs reset -q HEAD -- "$p" >/dev/null 2>&1 || true
@@ -201,12 +208,16 @@ _start_carry() {
     echo "carried: $(git -C "$wt" diff --name-only HEAD -- "$@" 2>/dev/null | tr '\n' ' ')$(git -C "$wt" ls-files -o --exclude-standard -- "$@" 2>/dev/null | tr '\n' ' ')" >&2
   fi
 
-  if [ "$rc" = 0 ]; then
+  if [ "$rc" -eq 0 ]; then
     ref=""
     while read -r gd h; do
       [ "$h" = "$sha" ] && { ref="$gd"; break; }
     done < <(git -C "$repo" stash list --format='%gd %H' 2>/dev/null)
-    [ -z "$ref" ] || git -C "$repo" stash drop -q "$ref" >/dev/null 2>&1
+    if [ -z "$ref" ]; then
+      echo "wrap.sh start: carried cleanly, but the stash entry $(_short "$sha") (${name}) is already gone" >&2
+    elif ! git -C "$repo" stash drop -q "$ref" >/dev/null 2>&1; then
+      echo "wrap.sh start: carried cleanly, but 'git stash drop ${ref}' failed; the entry stays on the stash stack" >&2
+    fi
     return 0
   fi
   echo "wrap.sh start: carry apply conflicted, stash $(_short "$sha") (${name}) kept" >&2

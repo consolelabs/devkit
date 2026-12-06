@@ -831,10 +831,11 @@ _apply_archive_unmerged() {
   if [ "$fetch_succeeded" != 1 ]; then
     echo "     SKIP archive sweep: fetch failed, stale data"; return 0
   fi
-  local b tip pushed cherry n slug ref err first rl
+  local b tip pushed cherry n slug ref err first rl remote_tip
   # Full refs throughout, as in branch_merged: a tag named like the branch once made the push
   # source ambiguous, and a bare origin/<def> can resolve a tag or local branch.
-  for b in $(git -C "$repo" for-each-ref --format='%(refname:lstrip=2)' refs/heads/); do
+  while IFS= read -r b; do
+    [ -n "$b" ] || continue
     case "$b" in "$def"|main|master) continue ;; esac
     [ "$b" = "$cur" ] && continue
     # A symbolic ref names another branch's work: its guards would check the alias while the
@@ -861,40 +862,51 @@ _apply_archive_unmerged() {
     if ! rl="$(git -C "$repo" ls-remote origin "$ref" 2>/dev/null)"; then
       echo "     FAILED archive ${b}: origin could not be read"; FAILURES=1; continue
     fi
-    if [ -n "$(printf '%s\n' "$rl" | awk -v r="$ref" '$2 == r')" ]; then
+    tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${b}")"
+    if [ -z "$tip" ]; then
+      echo "     FAILED archive ${b}: local tip unreadable"; FAILURES=1; continue
+    fi
+    remote_tip="$(printf '%s\n' "$rl" | awk -v r="$ref" '$2 == r { print $1 }')"
+    # A retry after a run whose local delete failed finds the archive ref already holding
+    # exactly this tip: that is a completed push, not a refusal, so it falls through to the
+    # leased delete below. Any other content on the ref keeps the branch.
+    if [ -n "$remote_tip" ] && [ "$remote_tip" != "$tip" ]; then
       echo "     FAILED archive ${b}: origin ${ref} already exists"; FAILURES=1; continue
     fi
-    tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${b}")"
-    if err="$(git -C "$repo" push "--force-with-lease=${ref}:" origin "refs/heads/${b}:${ref}" 2>&1)"; then
+    if [ -z "$remote_tip" ]; then
+      if ! err="$(git -C "$repo" push "--force-with-lease=${ref}:" origin "refs/heads/${b}:${ref}" 2>&1)"; then
+        first="$(printf '%s\n' "$err" | grep -v '^[[:space:]]*$' | head -1)"
+        echo "     FAILED archive ${b}: ${first:-push refused}"
+        FAILURES=1; continue
+      fi
       # The local delete is leased to the tip read above, and only once origin holds that
       # tip: a commit made during the push, or an archive ref holding anything else, keeps
       # the branch.
       pushed="$(git -C "$repo" ls-remote origin "$ref" 2>/dev/null \
         | awk -v r="$ref" '$2 == r { print $1 }')"
-      if [ -z "$tip" ] || [ "$pushed" != "$tip" ]; then
+      if [ "$pushed" != "$tip" ]; then
         echo "     FAILED archive ${b}: origin ${ref} holds $(_short "${pushed:-nothing}"), not the local tip $(_short "${tip:-unread}"); the branch stays"
-        FAILURES=1
-      # update-ref lacks branch -D's refusals, and the guards above ran before a network push,
-      # so the checked-out and worktree-held checks are repeated right before the delete.
-      # The list is captured, never piped into `grep -q`: an early grep exit can SIGPIPE the
-      # writer, and under pipefail that 141 would read as "not held" and let the delete run.
-      elif [ "$(git -C "$repo" symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/${b}" ] \
-          || ! _wt_list="$(git -C "$repo" worktree list --porcelain 2>/dev/null)" \
-          || case $'\n'"${_wt_list}"$'\n' in *$'\n'"branch refs/heads/${b}"$'\n'*) true ;; *) false ;; esac; then
-        echo "     kept ${b}: archived to ${ref}, but it was checked out during the push"
-      elif git -C "$repo" update-ref --no-deref -d "refs/heads/${b}" "$tip" >/dev/null 2>&1; then
-        git -C "$repo" config --remove-section "branch.${b}" >/dev/null 2>&1
-        echo "     archived ${b} -> ${ref}"
-      else
-        echo "     FAILED archive ${b}: pushed to ${ref} but the local branch delete refused"
-        FAILURES=1
+        FAILURES=1; continue
       fi
+    fi
+    # update-ref lacks branch -D's refusals, and the guards above ran before a network push,
+    # so the checked-out and worktree-held checks are repeated right before the delete.
+    # The list is captured, never piped into `grep -q`: an early grep exit can SIGPIPE the
+    # writer, and under pipefail that 141 would read as "not held" and let the delete run.
+    if [ "$(git -C "$repo" symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/${b}" ] \
+        || ! _wt_list="$(git -C "$repo" worktree list --porcelain 2>/dev/null)" \
+        || case $'\n'"${_wt_list}"$'\n' in *$'\n'"branch refs/heads/${b}"$'\n'*) true ;; *) false ;; esac; then
+      echo "     kept ${b}: archived to ${ref}, but it was checked out during the push"
+    elif git -C "$repo" update-ref --no-deref -d "refs/heads/${b}" "$tip" >/dev/null 2>&1; then
+      git -C "$repo" config --remove-section "branch.${b}" >/dev/null 2>&1
+      echo "     archived ${b} -> ${ref}"
     else
-      first="$(printf '%s\n' "$err" | grep -v '^[[:space:]]*$' | head -1)"
-      echo "     FAILED archive ${b}: ${first:-push refused}"
+      echo "     FAILED archive ${b}: pushed to ${ref} but the local branch delete refused"
       FAILURES=1
     fi
-  done
+  done <<EOF_AU
+$(git -C "$repo" for-each-ref --format='%(refname:lstrip=2)' refs/heads/)
+EOF_AU
 }
 
 # _ARCHIVE_IGNORED_REGENERABLE and _wt_status live in lib/wrap/wt-guard.sh.
@@ -1573,7 +1585,25 @@ _sweep_repo_apply() {
 }
 
 
+# _apply_repo <repo> <ghs> [<ghs_file> [<ghs_pid>]] -- one repo's whole apply under the
+# shared per-repo lock, so a concurrent `wrap start`, `wrap sweep` or `wrap land` can never
+# interleave a worktree or branch write mid-run. A lock that outlives the wait is a failed
+# repo (exit 2 like any other failed write), never a silent skip.
 _apply_repo() {
+  local repo="$1"
+  _is_repo "$repo" || { echo "== ${repo}: not a git repo, skipped"; return 0; }
+  if ! _wrap_repo_lock_acquire "$repo"; then
+    echo "== ${repo}"
+    echo "     SKIP ${repo}: another wrap verb holds the repo lock; retry when it finishes"
+    FAILURES=1
+    return 0
+  fi
+  _apply_repo_run "$@"; local arc=$?
+  _wrap_repo_lock_release
+  return "$arc"
+}
+
+_apply_repo_run() {
   local repo="$1" ghs="$2" ghs_file="${3:-}" ghs_pid="${4:-}"
   _is_repo "$repo" || { echo "== ${repo}: not a git repo, skipped"; return 0; }
   echo "== ${repo}"
@@ -1700,6 +1730,14 @@ cmd_apply() {
   local arg count=0 i=1 want_tips=0 want_own=0 want_under=0 nu=0
   local repos unders
   for arg in "$@"; do
+    # A value-taking flag followed by another flag refuses instead of swallowing it:
+    # `--own --apply <repo>` would otherwise mark APPLY while <repo> landed in the own set.
+    case "$arg" in
+      -*)
+        [ "$want_own" = 0 ] || { echo "wrap.sh apply: --own needs a worktree path" >&2; return 64; }
+        [ "$want_under" = 0 ] || { echo "wrap.sh apply: --under needs a directory" >&2; return 64; }
+        [ "$want_tips" = 0 ] || { echo "wrap.sh apply: --tips-file needs a path" >&2; return 64; } ;;
+    esac
     case "$arg" in
       --apply) APPLY=1 ;;
       --worktrees) WORKTREES=1 ;;
