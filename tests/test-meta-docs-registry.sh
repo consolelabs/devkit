@@ -15,10 +15,10 @@ echo "=== Spec / ADR number-collision guard (shared-branch numbering) ==="
 # silent collision into a loud CI failure. Allocation rule + conflict resolution
 # live in docs/specs/README.md ("Concurrent numbering").
 
-DUP_SPECS=$(ls "$KIT_DIR/docs/specs/" | grep -oE '^SPEC-[0-9]+' | sort | uniq -d | tr '\n' ' ' | sed 's/ *$//')
+DUP_SPECS=$(cd "$KIT_DIR/docs/specs" && printf '%s\n' * | grep -oE '^SPEC-[0-9]+' | sort | uniq -d | tr '\n' ' ' | sed 's/ *$//')
 assert_eq "no duplicate SPEC numbers (dups: ${DUP_SPECS:-none})" "" "$DUP_SPECS"
 
-DUP_ADRS=$(ls "$KIT_DIR/docs/decisions/" | grep -oE '^[0-9]+' | sort | uniq -d | tr '\n' ' ' | sed 's/ *$//')
+DUP_ADRS=$(cd "$KIT_DIR/docs/decisions" && printf '%s\n' * | grep -oE '^[0-9]+' | sort | uniq -d | tr '\n' ' ' | sed 's/ *$//')
 assert_eq "no duplicate ADR numbers (dups: ${DUP_ADRS:-none})" "" "$DUP_ADRS"
 
 # ============================================================

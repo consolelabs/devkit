@@ -20,7 +20,7 @@ W="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 export DWARVES_KIT_LOG_DIR="$W/logs" TA_MARK="$W/mark"
 unset KIT_LEDGER_DIR
 trap 'chmod -R u+rwx "$W" 2>/dev/null; rm -rf "$W"' EXIT
-R="$W/repo"; mkdir -p "$R/tests" "$R/lib/x" "$R/lib/y" "$R/docs"; cd "$R"
+R="$W/repo"; mkdir -p "$R/tests" "$R/lib/x" "$R/lib/y" "$R/docs"; cd "$R" || exit 1
 git init -q -b main . && git config user.email t@t && git config user.name t
 echo 1.0.0 > VERSION
 printf 'echo ok-a\n' > lib/x/a.sh

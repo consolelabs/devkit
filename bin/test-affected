@@ -341,7 +341,7 @@ meta_areas() {
     lib/*.md) echo "plugin-hooks" ;;
     lib/*/tests/*) echo "docs-registry" ;;
     lib/*) kit_verb_file "$1" && echo "docs-registry" || true ;;
-    docs/*.md|docs/*/*.md|WORKFLOW.md|README.md|docs/MANUAL.md|AGENTS.md) echo "plugin-hooks vmodel-dispatch" ;;
+    docs/*.md|WORKFLOW.md|README.md|AGENTS.md) echo "plugin-hooks vmodel-dispatch" ;;
     *.md) echo "plugin-hooks" ;;
   esac
 }
