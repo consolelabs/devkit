@@ -409,6 +409,33 @@ _pr_snapshot_contained() {
   printf 'tip is contained in the head of merged PR #%s\n' "$n"
 }
 
+# _branch_husk <repo> <default> <branch> -- 0 when a never-committed branch is a dead husk,
+# all five holding: the branch reflog is readable and carries only non-commit entries, the
+# tip is an ancestor of origin/<default>, no worktree has it checked out, no present
+# worktree's HEAD reflog moved away FROM it, and its newest reflog entry is at least an
+# hour old. An expired reflog reads as no newest entry, which keeps the branch.
+_branch_husk() {
+  local repo="$1" def="$2" b="$3" wl sel newest now cdir h
+  _branch_never_committed "$repo" "$def" "$b" || return 1
+  git -C "$repo" reflog exists "refs/heads/${b}" 2>/dev/null || return 1
+  git -C "$repo" merge-base --is-ancestor "refs/heads/${b}" "refs/remotes/origin/${def}" 2>/dev/null || return 1
+  wl="$(git -C "$repo" worktree list --porcelain 2>/dev/null)" || return 1
+  case $'\n'"${wl}"$'\n' in *$'\n'"branch refs/heads/${b}"$'\n'*) return 1 ;; esac
+  while IFS= read -r h; do
+    [ -n "$h" ] || continue
+    cdir="${h%/.git}"
+    git -C "$cdir" rev-parse --is-inside-work-tree >/dev/null 2>&1 || continue
+    git -C "$cdir" log -g --format=%gs HEAD 2>/dev/null | grep -qF "moving from ${b} to " && return 1
+  done <<EOF_BM_HUSK
+$(printf '%s\n' "$wl" | awk '/^worktree / { print substr($0, 10) }')
+EOF_BM_HUSK
+  sel="$(git -C "$repo" log -g -1 --date=unix --format=%gd "refs/heads/${b}" 2>/dev/null)"
+  newest="${sel##*@\{}"; newest="${newest%\}}"
+  case "$newest" in ''|*[!0-9]*) return 1 ;; esac
+  now="$(date +%s)"
+  [ "$(( now - newest ))" -ge 3600 ]
+}
+
 # branch_merged [--need any|pr] [--tip SHA] [--prs-json FILE] [--numbers] <repo> <default branch> <gh state> <branch>
 # -- has <branch> already reached origin/<default>? One line of the grammar above, always exit 0. The
 # rungs run in order: a plain ancestor, absorbed content, the gh squash proof.

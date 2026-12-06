@@ -216,6 +216,24 @@ printf '{"status":"diverged"}\n' > "$root/compare-${tip112}.json"
 printf '{"merged_at":"2026-01-02T00:00:00Z","state":"closed","base":{"ref":"main"},"head":{"sha":"%s"}}\n' "$tip113" > "$root/pull-113.json"
 # No pull-114.json: the gh api call itself fails.
 
+# ---------------------------------------------------------------------------
+# Aged zero-commit branch husks: the reflog timestamp is the committer date, so
+# GIT_COMMITTER_DATE ages the newest entry 80 minutes.
+husk_ts=$(( $(date +%s) - 80*60 ))
+export GIT_COMMITTER_DATE="@${husk_ts} +0000"
+git -C "$repo" branch case-husk-aged origin/main
+git -C "$repo" branch case-husk-expired origin/main
+git -C "$repo" branch case-husk-moved origin/main
+git -C "$repo" worktree add "$root/wt-husk-moved" case-husk-moved >/dev/null 2>&1
+git -C "$root/wt-husk-moved" checkout -qb case-husk-wt-moved
+git -C "$repo" branch case-husk-held origin/main
+git -C "$repo" worktree add "$root/wt-husk-held" case-husk-held >/dev/null 2>&1
+_p="$(git -C "$repo" rev-parse origin/main)"
+_c="$(git -C "$repo" commit-tree "${_p}^{tree}" -p "$_p" -m 'husk own')"
+git -C "$repo" update-ref -m "commit: husk own" refs/heads/case-husk-1commit "$_c"
+unset GIT_COMMITTER_DATE
+git -C "$repo" reflog expire --expire=now refs/heads/case-husk-expired 2>/dev/null || true
+
 mk_idle_wt() { # mk_idle_wt <branch> <dir> <age_secs> [<start point>]
   local iwd_gd
   GIT_COMMITTER_DATE="@$(( $(date +%s) - $3 )) +0000" \
@@ -307,6 +325,12 @@ pr-snap-nondefault	keep	branch	fresh branch, no own commits
 pr-snap-diverged	keep	branch	fresh branch, no own commits
 pr-snap-1commit	keep	branch	no merged PR found
 pr-snap-apierr	keep	branch	fresh branch, no own commits
+husk-aged	remove	branch	-
+husk-moved	keep	branch	fresh branch, no own commits
+husk-moved	keep	worktree	fresh branch, no own commits
+husk-held	keep	worktree	fresh branch, no own commits
+husk-expired	keep	branch	fresh branch, no own commits
+husk-1commit	keep	branch	no merged PR found
 child-aged	remove	worktree	-
 child-commit	remove	worktree	-
 LABELS

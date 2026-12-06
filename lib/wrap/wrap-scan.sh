@@ -46,6 +46,12 @@ _scan_repo() {
       "SAFE absorbed") echo "     ${b}  [ABSORBED: content already on origin/${def}, safe to -D]" ;;
       "SAFE squash")   echo "     ${b}  [SQUASH-MERGED per gh: safe to -D]" ;;
       "SAFE contained") echo "     ${b}  [CONTAINED: pull/N/head snapshot of a merged PR, safe to -D]" ;;
+      "LEAVE fresh")
+        if _branch_husk "$repo" "$def" "$b"; then
+          echo "     ${b}  [HUSK: zero-commit branch idle >= 60m, tip on origin/${def}: safe to -D]"
+        else
+          echo "     ${b}  [NOT merged / unknown: LEAVE]"
+        fi ;;
       *)               echo "     ${b}  [NOT merged / unknown: LEAVE]" ;;
     esac
   done

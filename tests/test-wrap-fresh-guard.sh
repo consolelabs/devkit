@@ -80,6 +80,14 @@ chk_has "diverged snapshot of a merged PR keeps" "$score_before" $'pr-snap-diver
 chk_has "snapshot with a local commit keeps" "$score_before" $'pr-snap-1commit\tkeep\tkeep'
 chk_has "snapshot whose PR read fails keeps" "$score_before" $'pr-snap-apierr\tkeep\tkeep'
 
+# Aged zero-commit husks: the 60-minute-idle husk removes; a husk a worktree
+# moved away from, a held husk, an expired-reflog husk and a branch with one own
+# commit all keep.
+chk_has "aged zero-commit husk removes" "$score_before" $'husk-aged\tremove\tremove'
+chk_has "husk a worktree moved away from keeps" "$score_before" $'husk-moved\tkeep\tkeep'
+chk_has "expired-reflog husk keeps" "$score_before" $'husk-expired\tkeep\tkeep'
+chk_has "aged branch with one own commit keeps" "$score_before" $'husk-1commit\tkeep\tkeep'
+
 # The fresh-child grace: a zero-commit child of a squashed parent is kept inside
 # its first hour, and the same shape aged or with one own commit removes.
 chk_has "fresh child of a squashed parent keeps" "$score_before" $'child-fresh\tkeep\tkeep'

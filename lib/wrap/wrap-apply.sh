@@ -734,7 +734,7 @@ _apply_branches() {
     # exact tip read above, so a commit added in the window before delete refuses instead of
     # being lost.
     read -r lcode lreason ldetail <<< "$(_apply_branch_merged --tip "$tip" "$repo" "$def" "$ghs" "$b")"
-    local b_verdict="keep" b_reason=""
+    local b_verdict="keep" b_reason="" b_del=0
     case "${lcode} ${lreason}" in
       "SAFE ancestor"|"SAFE absorbed"|"SAFE contained")
         b_reason="${ldetail}"
@@ -744,8 +744,14 @@ _apply_branches() {
         run "$repo" "delete ${b} (${b_reason})" \
           _delete_branch_leased "$repo" "$b" "$tip" ;;
       "LEAVE fresh")
-        b_reason="${ldetail}"
-        echo "     SKIP ${b}: ${ldetail}" ;;
+        if _branch_husk "$repo" "$def" "$b"; then
+          b_del=1
+          b_reason="fresh husk: tip on origin/${def}, idle >= 60m, no worktree holds or held it"
+          run "$repo" "delete ${b} (${b_reason})" _delete_branch_leased "$repo" "$b" "$tip"
+        else
+          b_reason="${ldetail}"
+          echo "     SKIP ${b}: ${ldetail}"
+        fi ;;
       "LEAVE nogh")
         b_reason="${ldetail}, no squash proof available"
         echo "     SKIP ${b}: ${b_reason}" ;;
@@ -761,7 +767,7 @@ _apply_branches() {
     esac
     if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
       local b_dtip=""
-      if [ "$lcode" = SAFE ]; then
+      if [ "$lcode" = SAFE ] || [ "$b_del" = 1 ]; then
         if [ "$APPLY" != 1 ]; then
           b_verdict="would_remove"
         elif [ "$_RUN_LAST_RC" -eq 0 ] && ! _ref_exists "$repo" "refs/heads/${b}"; then
