@@ -22,13 +22,28 @@ The key is read from the default branch, so a PR cannot use this for its own mer
 
 ## Fix
 
-The reader treats every line that opens with `[` as a header. The check now accepts such a line only as a plain header (bare-key segments, blanks, an optional `#` comment) and refuses anything else: a quoted or escaped header, or a nested-array line. It also refuses, anywhere in the file, what the reader would misplace: a multi-line string (it can hide a header or hold one the reader enters), a blank other than space or tab, and a `\` in a key. Outside the merge table a key is judged by its full path (current table plus key), and any value on `dev` itself refuses. So `[dev]` + `merge.command`, `[dev]` + `merge = {...}` and `dev = { ... }` refuse like the dotted form.
+The reader treats every line that opens with `[` as a header. The check now:
 
-An independent review of the first version found more fail-open input: nested-array lines, multi-line strings, `\u` escapes in keys and headers, a `dev = {` inline table spanning lines, and form-feed blanks. It also found one regression: a carriage return inside a header. All of them are now test rows. The reviewer's 44-case corpus gives identical results under macOS awk, GNU Awk 5.4.2 and mawk 1.3.4. Every input the check accepts now reads the same in the reader and in `tomllib`.
+- accepts such a line only as a plain header (bare-key segments, blanks, an optional `#` comment);
+- tracks multi-line arrays and strings, and refuses a `[` line inside one only where the reader would leave or enter the merge table by mistake (inside the table, or naming the table or a parent);
+- refuses a multi-line string inside the merge table, a blank other than space or tab, and a `\` in a key;
+- judges a key outside the merge table by its full path (current table plus key), and refuses any value on `dev` itself. So `[dev]` + `merge.command`, `[dev]` + `merge = {...}` and `dev = { ... }` refuse like the dotted form;
+- runs, with the reader, under `LC_ALL=C`, so a locale cannot change what counts as a blank.
+
+## Independent review
+
+A fresh-context security reviewer attacked the fix with a growing corpus (61+ inputs), under macOS awk, GNU Awk 5.4.2 and mawk 1.3.4.
+
+| Round | Found | Now |
+|---|---|---|
+| 1 | nested-array lines, multi-line strings, `\u` escapes in keys and headers, a two-line `dev = {`, form-feed blanks; a regression (carriage return inside a header) | refused, test rows |
+| 2 | a nested element alone on its line (`  [1]`) still read as a header; triple quotes and nested arrays refused anywhere (over-refusal); `[[:space:]]` depended on the locale (mawk refused `à` in a comment) | refused where it matters, allowed elsewhere, `LC_ALL=C` |
+
+In the final corpus every input the check accepts reads the same in the reader and in `tomllib`, with identical results across the three awks.
 
 ## Red run (new tests on the old code)
 
-`lib/config/merge-command.sh` from `origin/master` with the new tests. The "carriage return inside the header" row passes here: the old code refused that form. It guards against the regression the review found in the first version of this fix.
+`lib/config/merge-command.sh` from `origin/master` with the new tests. The "carriage return inside the header" row passes here because the old code refused that form; it guards the regression the review found in the first version of this fix. The negative controls pass here too.
 
 ```
 Command: bash tests/run-all.sh --only test-merge-command
@@ -56,7 +71,13 @@ Output:
   FAIL check/reader differential (legacy: a form feed before the key): refuses (exit 2)
   FAIL check/reader differential (legacy: a multi-line string holding a command): refuses (exit 2)
   FAIL check/reader differential (legacy: an escaped header): refuses (exit 2)
-test-merge-command: 145 passed, 22 FAILED of 167
+  FAIL check/reader differential (kit: a nested element alone on its line inside the table): refuses (exit 2)
+  FAIL check/reader differential (kit: a nested element alone on its line, then [dev] merge.command): refuses (exit 2)
+  FAIL check/reader differential (kit: a comment holding a triple quote, then dev inline table): refuses (exit 2)
+  FAIL check/reader differential (kit: an inline comment opening a triple quote): refuses (exit 2)
+  FAIL check/reader differential (kit: a multi-line string in another table holding the header): refuses (exit 2)
+  FAIL check/reader differential (legacy: a nested date element alone on its line): refuses (exit 2)
+test-merge-command: 147 passed, 28 FAILED of 175
 Verdict: RED, as expected
 ```
 
@@ -94,10 +115,10 @@ Verdict: PASS
 
 Both pass before and after the fix, so the fix does not over-refuse:
 
+- Multi-line strings, `'''` strings, nested arrays (one element alone on its line) and a Vietnamese comment outside the merge table still read (exit 0).
 - A `[repo]` multi-line string array, `[dev]` keys, `[ dev.merge ]   # comment` and `command = "..."  # trailing` still read (exit 0).
 - `[dev] merge_own_prs`, `[dev] lane = { ... }`, `[dev.wrap] merge_own_prs`, `[dev.gate] merge_gate` are not the merge table (exit 1).
-- The repo's own `kit.toml` and `.kit.toml` and the operator `kit.toml` pass the check for both sections.
-- 37 real `kit.toml` / `.kit.toml` files under the local workspace give the same check result before and after the fix, for both sections.
+- 38 real `kit.toml` / `.kit.toml` files (the local workspace plus the operator file) give the same check result before and after the fix, for both sections.
 - Over-refusal this fix adds: any value on `dev` itself (`dev = { wrap = ... }`). The kit writes `[dev.*]` tables, so this form does not occur. A legacy `[wrap]` + `merge = ...` was already refused and is unchanged.
 
 ## Guard settings

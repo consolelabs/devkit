@@ -301,6 +301,12 @@ kit|a carriage return inside the header|[dev.merge\r]\ncommand = 'bash scripts/p
 legacy|a form feed before the key|[merge]\n\fcommand = 'bash scripts/pr-merge.sh'
 legacy|a multi-line string holding a command|[merge]\nnote = """\ncommand = "bash scripts/pr-merge.sh"\n"""
 legacy|an escaped header|["m\\u0065rge"]\ncommand = "bash scripts/pr-merge.sh"
+kit|a nested element alone on its line inside the table|[dev.merge]\nchecks = [\n  [1]\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|a nested element alone on its line, then [dev] merge.command|[dev]\nx = [\n  [1]\n]\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a comment holding a triple quote, then dev inline table|# use """ here\ndev = { merge = { command = "bash scripts/pr-merge.sh" } }
+kit|an inline comment opening a triple quote|[x]\na = 1 # """\n[dev]\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a multi-line string in another table holding the header|[project]\nd = """\n[dev.merge]\n"""\ncommand = "bash scripts/pr-merge.sh"
+legacy|a nested date element alone on its line|[merge]\nchecks = [\n  [2024-01-01]\n]\ncommand = "bash scripts/pr-merge.sh"
 KFORMS
 # Negative controls: the readable shape and unrelated dev keys keep their meaning.
 RG="$(mc_repo_kit kform-good $'[repo]\ndoor_paths = [\n  "hooks/",\n  "lib/gate/",\n]\n[dev]\nprofile = "x"\n\n[ dev.merge ]   # the one shape\ncommand = "bash scripts/pr-merge.sh"  # trailing')"
@@ -310,6 +316,10 @@ chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
 RG="$(mc_repo_kit kform-other $'[dev]\nmerge_own_prs = true\nlane = { normal = "x" }\n[dev.wrap]\nmerge_own_prs = true\n[dev.gate]\nmerge_gate = false')"
 kit_merge_command "$RG" >/dev/null 2>&1; rc=$?
 chk "kit.toml: other dev keys that mention merge are not the merge table (exit 1)" "$([ "$rc" -eq 1 ]; echo $?)"
+RG="$(mc_repo_kit kform-elsewhere $'# ghi chú: cài đặt và à\n[project]\ndescription = """\nmulti [x]\n"""\npattern = \'\'\'a|b\'\'\'\n[dev.lanes]\nmatrix = [\n  ["a", "b"],\n  [1]\n]\n[dev.merge]\ncommand = "bash scripts/pr-merge.sh" # à')"
+fo="$(kit_merge_command "$RG" 2>&1)"; rc=$?
+chk "kit.toml: multi-line strings, nested arrays and non-ASCII comments outside the merge table still read (exit 0)" "$rc"
+chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
 
 # ===========================================================================
 echo "=== wrap merge --apply: the project command merges, the plain merge is never called ==="
