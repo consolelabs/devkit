@@ -46,10 +46,11 @@
 # value without a backslash or a `#`. The dotted form (`merge.command = ...`), an inline table
 # (`merge = { ... }`), `[[merge]]`, a triple-quoted or single-quoted value, a repeated key and a
 # `#` inside the value are all REFUSED (exit 2): the reader cannot read them, and unset would
-# mean the plain merge. So are a quoted header (`["merge"]`, `[dev."merge"]`) and, in kit.toml, a
-# key under a parent table that lands in `dev.merge` (`[dev]` + `merge.command`, `dev = { merge
-# = ... }`). The check finds headers exactly as the reader does, so the two never disagree on
-# which lines belong to the merge table. An empty value is a plain "unset".
+# mean the plain merge. So are, anywhere in the file, a header that is not plain (quoted,
+# escaped, or a multi-line array line opening with `[`), a multi-line string, a `\` in a key and
+# a blank other than space or tab; and, in kit.toml, a key under a parent table that lands in
+# `dev.merge` (`[dev]` + `merge.command`) or any value on `dev` itself (`dev = { ... }`). An empty
+# value is a plain "unset".
 # The value must also be one simple command: no `;` `&` `|` `<` `>` backtick `$(` or newline.
 # That denylist guards against mistakes. It is NOT a security boundary: whoever can write the
 # value can also write the script it names. The PR number is appended as the last argument.
@@ -98,10 +99,13 @@ _kit_mc_base_ref() {
 # _kit_mc_shape <toml-file> [<section>] -- exit 0 when the file names <section> (default `merge`;
 # `dev.merge` for unified project kit.toml) only in the one shape the reader reads (or not at all),
 # 1 otherwise. It looks at the raw lines, because the reader returns empty for the forms it cannot
-# parse and empty would read as "unset". A header is found and named exactly as _kit_toml_get does
-# (the raw line opens with `[`, everything from `#` on dropped), so the check and the reader always
-# agree on which lines are the merge table. A key outside it is judged by its full path (the
-# current table plus the key), so `[dev]` + `merge.command` is caught like `dev.merge.command`.
+# parse and empty would read as "unset". The reader treats every line that opens with `[` as a
+# header, so the check accepts such a line only as a plain header (bare-key segments, blanks, an
+# optional comment) and refuses the rest: a quoted or escaped header, or a line of a multi-line
+# array. It also refuses what the reader would misplace: a multi-line string (it can hide a header
+# or hold one the reader enters), a blank other than space or tab, and a `\` in a key. A key
+# outside the merge table is judged by its full path (current table plus key), so `[dev]` +
+# `merge.command` refuses like `dev.merge.command`, and so does any value on a parent (`dev = {`).
 _kit_mc_shape() {
   local f="$1" sec="${2:-merge}"
   [ -s "$f" ] || return 0
@@ -113,17 +117,28 @@ _kit_mc_shape() {
     # p is the merge table or inside it; p is a parent of it (`dev` holds `dev.merge`)
     function names_sec(p) { return p == sec || index(p, sec ".") == 1 }
     function holds_sec(p) { return index(sec, p ".") == 1 }
-    { line = $0; sub(/\r$/, "", line) }
+    BEGIN {
+      key = "[ \t]*[A-Za-z0-9_-]+([ \t]*[.][ \t]*[A-Za-z0-9_-]+)*[ \t]*"
+      header = "^[ \t]*([[]" key "[]]|[[][[]" key "[]][]])[ \t]*(#.*)?$"
+    }
+    {
+      line = $0; sub(/\r$/, "", line)
+      t = line; gsub(/[ \t]/, "", t)
+      if (t ~ /[[:space:]]/ || index(line, "\"\"\"") || index(line, q q q)) bad()
+    }
     line ~ /^[ \t]*#/ { next }
     line ~ /^[ \t]*\[/ {
+      if (line !~ header) bad()
       hr = line; sub(/#.*/, "", hr); arr = (hr ~ /^[ \t]*\[[ \t]*\[/); gsub(/[][ \t]/, "", hr)
-      hn = hr; gsub(/"/, "", hn); gsub(q, "", hn)
       if (hr == sec && !arr) { if (seen++) bad(); insec = 1; ncmd = 0; next }
-      # quoted, an array of tables, or a sub-table: the reader cannot read it
-      if (names_sec(hn)) bad()
-      insec = 0; cur = hn; next
+      # an array of tables or a sub-table: the reader cannot read it
+      if (names_sec(hr)) bad()
+      insec = 0; cur = hr; next
     }
-    { k = line; sub(/^[ \t]+/, "", k) }
+    {
+      k = line; sub(/^[ \t]+/, "", k)
+      if (index(k, "=")) { lk = k; sub(/=.*$/, "", lk); if (index(lk, "\\")) bad() }
+    }
     insec {
       if (firstword(k) == "command" && k ~ /[.=]/) {
         if (++ncmd > 1) bad()
@@ -135,9 +150,7 @@ _kit_mc_shape() {
       if (sec == "merge" && firstword(k) == "merge" && k ~ /[.=]/) bad()
       if (!index(k, "=")) next
       lh = lhs_norm(k); full = (cur == "") ? lh : cur "." lh
-      if (names_sec(full)) bad()
-      # an inline table on a parent (`dev = { merge = ... }`) that mentions the next level down
-      if (holds_sec(full)) { nxt = substr(sec, length(full) + 2); sub(/\..*$/, "", nxt); if (index(k, nxt)) bad() }
+      if (names_sec(full) || holds_sec(full)) bad()
     }
   ' "$f"
 }

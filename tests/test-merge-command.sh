@@ -291,11 +291,21 @@ legacy|quoted header ["merge"]|["merge"]\ncommand = "bash scripts/pr-merge.sh"
 legacy|single-quoted header ['merge']|['merge']\ncommand = "bash scripts/pr-merge.sh"
 legacy|header comment with no blank, # in the value|[merge]#note\ncommand = "bash scripts/pr-merge.sh #approved"
 legacy|a quoted key that looks like a header|[merge]\n"[x]" = 1\ncommand = 'bash scripts/pr-merge.sh'
+kit|a nested-array line inside the table|[dev.merge]\nchecks = [\n  ["lint", "test"],\n]\ncommand = "bash scripts/pr-merge.sh"
+kit|a nested-array line, then [dev] merge.command|[dev]\nx = [\n  ["a"],\n]\nmerge.command = "bash scripts/pr-merge.sh"
+kit|a multi-line string holding a header|[dev.merge]\nnote = """\n[x]\n"""\ncommand = "bash scripts/pr-merge.sh"
+kit|an escaped key under [dev]|[dev]\n"m\\u0065rge".command = "bash scripts/pr-merge.sh"
+kit|an escaped header|["dev"."m\\u0065rge"]\ncommand = "bash scripts/pr-merge.sh"
+kit|a dev inline table over two lines|dev = { x = [\n  1,\n], merge = { command = "bash scripts/pr-merge.sh" } }
+kit|a carriage return inside the header|[dev.merge\r]\ncommand = 'bash scripts/pr-merge.sh'
+legacy|a form feed before the key|[merge]\n\fcommand = 'bash scripts/pr-merge.sh'
+legacy|a multi-line string holding a command|[merge]\nnote = """\ncommand = "bash scripts/pr-merge.sh"\n"""
+legacy|an escaped header|["m\\u0065rge"]\ncommand = "bash scripts/pr-merge.sh"
 KFORMS
 # Negative controls: the readable shape and unrelated dev keys keep their meaning.
-RG="$(mc_repo_kit kform-good $'[dev]\nprofile = "x"\n\n[ dev.merge ]   # the one shape\ncommand = "bash scripts/pr-merge.sh"  # trailing')"
+RG="$(mc_repo_kit kform-good $'[repo]\ndoor_paths = [\n  "hooks/",\n  "lib/gate/",\n]\n[dev]\nprofile = "x"\n\n[ dev.merge ]   # the one shape\ncommand = "bash scripts/pr-merge.sh"  # trailing')"
 fo="$(kit_merge_command "$RG" 2>&1)"; rc=$?
-chk "kit.toml: [dev] keys plus the plain [dev.merge] shape still read (exit 0)" "$rc"
+chk "kit.toml: a multi-line string array, [dev] keys and the plain [dev.merge] shape still read (exit 0)" "$rc"
 chk_has "...and give the value" "$fo" "bash scripts/pr-merge.sh"
 RG="$(mc_repo_kit kform-other $'[dev]\nmerge_own_prs = true\nlane = { normal = "x" }\n[dev.wrap]\nmerge_own_prs = true\n[dev.gate]\nmerge_gate = false')"
 kit_merge_command "$RG" >/dev/null 2>&1; rc=$?

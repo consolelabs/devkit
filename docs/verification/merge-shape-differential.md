@@ -22,9 +22,13 @@ The key is read from the default branch, so a PR cannot use this for its own mer
 
 ## Fix
 
-The check now finds and names a header exactly as the reader does: a raw line that opens with `[`, with everything from `#` dropped. It refuses a quoted, array or sub-table header that names the merge table. Outside the table it judges a key by its full path (current table plus key). So `[dev]` + `merge.command`, `[dev]` + `merge = {...}` and `dev = { merge = ... }` refuse like the dotted form.
+The reader treats every line that opens with `[` as a header. The check now accepts such a line only as a plain header (bare-key segments, blanks, an optional `#` comment) and refuses anything else: a quoted or escaped header, or a nested-array line. It also refuses, anywhere in the file, what the reader would misplace: a multi-line string (it can hide a header or hold one the reader enters), a blank other than space or tab, and a `\` in a key. Outside the merge table a key is judged by its full path (current table plus key), and any value on `dev` itself refuses. So `[dev]` + `merge.command`, `[dev]` + `merge = {...}` and `dev = { ... }` refuse like the dotted form.
+
+An independent review of the first version found more fail-open input: nested-array lines, multi-line strings, `\u` escapes in keys and headers, a `dev = {` inline table spanning lines, and form-feed blanks. It also found one regression: a carriage return inside a header. All of them are now test rows. The reviewer's 44-case corpus gives identical results under macOS awk, GNU Awk 5.4.2 and mawk 1.3.4. Every input the check accepts now reads the same in the reader and in `tomllib`.
 
 ## Red run (new tests on the old code)
+
+`lib/config/merge-command.sh` from `origin/master` with the new tests. The "carriage return inside the header" row passes here: the old code refused that form. It guards against the regression the review found in the first version of this fix.
 
 ```
 Command: bash tests/run-all.sh --only test-merge-command
@@ -43,9 +47,16 @@ Output:
   FAIL check/reader differential (legacy: single-quoted header ['merge']): refuses (exit 2)
   FAIL check/reader differential (legacy: header comment with no blank, # in the value): refuses (exit 2)
   FAIL check/reader differential (legacy: a quoted key that looks like a header): refuses (exit 2)
-  PASS kit.toml: [dev] keys plus the plain [dev.merge] shape still read (exit 0)
-  PASS kit.toml: other dev keys that mention merge are not the merge table (exit 1)
-test-merge-command: 144 passed, 13 FAILED of 157
+  FAIL check/reader differential (kit: a nested-array line inside the table): refuses (exit 2)
+  FAIL check/reader differential (kit: a nested-array line, then [dev] merge.command): refuses (exit 2)
+  FAIL check/reader differential (kit: a multi-line string holding a header): refuses (exit 2)
+  FAIL check/reader differential (kit: an escaped key under [dev]): refuses (exit 2)
+  FAIL check/reader differential (kit: an escaped header): refuses (exit 2)
+  FAIL check/reader differential (kit: a dev inline table over two lines): refuses (exit 2)
+  FAIL check/reader differential (legacy: a form feed before the key): refuses (exit 2)
+  FAIL check/reader differential (legacy: a multi-line string holding a command): refuses (exit 2)
+  FAIL check/reader differential (legacy: an escaped header): refuses (exit 2)
+test-merge-command: 145 passed, 22 FAILED of 167
 Verdict: RED, as expected
 ```
 
@@ -83,9 +94,11 @@ Verdict: PASS
 
 Both pass before and after the fix, so the fix does not over-refuse:
 
-- `[dev]` keys plus `[ dev.merge ]   # comment` and `command = "..."  # trailing` still read (exit 0).
+- A `[repo]` multi-line string array, `[dev]` keys, `[ dev.merge ]   # comment` and `command = "..."  # trailing` still read (exit 0).
 - `[dev] merge_own_prs`, `[dev] lane = { ... }`, `[dev.wrap] merge_own_prs`, `[dev.gate] merge_gate` are not the merge table (exit 1).
-- The repo's own `kit.toml` and `.kit.toml` pass the check (shape rc 0).
+- The repo's own `kit.toml` and `.kit.toml` and the operator `kit.toml` pass the check for both sections.
+- 37 real `kit.toml` / `.kit.toml` files under the local workspace give the same check result before and after the fix, for both sections.
+- Over-refusal this fix adds: any value on `dev` itself (`dev = { wrap = ... }`). The kit writes `[dev.*]` tables, so this form does not occur. A legacy `[wrap]` + `merge = ...` was already refused and is unchanged.
 
 ## Guard settings
 
