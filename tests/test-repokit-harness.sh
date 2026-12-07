@@ -238,7 +238,7 @@ case "\$1 \${2:-}" in
 "api repos/{owner}/{repo}/pulls/42/files")
     jq -r '.[] | "F " + .filename' "$dir/files.json"
     ;;
-"api repos/{owner}/{repo}/contents/repokit.toml"*)
+"api repos/{owner}/{repo}/contents/kit.toml"* | "api repos/{owner}/{repo}/contents/repokit.toml"*)
     echo "404 Not Found" >&2
     exit 1
     ;;
@@ -262,13 +262,13 @@ EMPTY_CHECKS='{"statusCheckRollup":[]}'
 HARNESS_FILES='[{"filename":"scripts/pr-shape.sh"}]'
 NORMAL_FILES='[{"filename":"README.md"}]'
 
-# B4a: --allow-harness-change flag must be rejected (no self-attested bypass).
+# B4a: the --allow-harness-change flag alone must never merge (no self-attested bypass).
 M1="$WORK/m4a"
 make_gh_merge_stub "$M1" "$GREEN_CHECKS" "$HARNESS_FILES" '[]'
 out_m4a="$(PATH="$M1/bin:$PATH" bash "$KIT_DIR/scripts/pr-merge.sh" --allow-harness-change=deadbeef1234567890 42 2>&1)"
 rc_m4a=$?
-if [ "$rc_m4a" -ne 0 ] && [ ! -f "$M1/merged.flag" ]; then
-    ok "B4a: pr-merge refuses --allow-harness-change self-attested flag"
+if [ "$rc_m4a" -eq 1 ] && [ ! -f "$M1/merged.flag" ] && printf '%s' "$out_m4a" | grep -q "no approving review"; then
+    ok "B4a: pr-merge refuses a self-attested --allow-harness-change with no recorded yes"
 else
     no "B4a: pr-merge accepted --allow-harness-change (rc=$rc_m4a, out=$out_m4a)"
 fi

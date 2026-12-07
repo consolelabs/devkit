@@ -21,8 +21,8 @@
 #   4. dashes              no em dash or en dash in added lines
 #   5. shellcheck          severity warning on changed shell scripts
 #   6. evidence   VER-04   the body links no file on an evidence branch
-#   7. changelog  REL-01   repokit.toml (read at BASE_SHA) lists product_paths;
-#                          a PR that changes one adds a tagged entry under
+#   7. changelog  REL-01   kit.toml [repo] (else repokit.toml), read at BASE_SHA,
+#                          lists product_paths; a PR that changes one adds a tagged entry under
 #                          ## [Unreleased] in CHANGELOG.md (`- tag: text`), or
 #                          the body has a line `no-changelog: <reason, 10+
 #                          characters>`. No product_paths: no check
@@ -118,7 +118,14 @@ toml_list() {
 
 behavior=0 board=0 changelog=0 product=0
 all_paths="" proof_files="" shell_files=""
-product_paths="$(git show "$BASE_SHA:repokit.toml" 2>/dev/null | toml_list product_paths)"
+# The settings are the [repo] table of kit.toml, else the top level of repokit.toml.
+cfg_name="kit.toml"
+cfg_toml="$(git show "$BASE_SHA:kit.toml" 2>/dev/null | awk '/^[ \t]*\[/ { on = ($0 ~ /^[ \t]*\[[ \t]*repo[ \t]*\]/) } on')"
+if [ -z "$cfg_toml" ]; then
+    cfg_name="repokit.toml"
+    cfg_toml="$(git show "$BASE_SHA:repokit.toml" 2>/dev/null)"
+fi
+product_paths="$(printf '%s\n' "$cfg_toml" | toml_list product_paths)"
 while IFS=$'\t' read -r status p1 p2; do
     [ -n "$status" ] || continue
     path="${p2:-$p1}"
@@ -299,19 +306,19 @@ else
 fi
 
 # 7. product code changes carry a tagged changelog line (REL-01). Product code
-# is a path under product_paths in repokit.toml, read at BASE_SHA so a PR cannot
+# is a path under product_paths in the settings file, read at BASE_SHA so a PR cannot
 # switch the check off for itself. The tag check reads the new-side line numbers
 # of the CHANGELOG.md diff, so only lines this PR adds count.
 nochangelog_reason="$(marker_reason 'no-changelog:')"
 tag_re='^[-*] [a-z][a-z0-9-]*: '
 if [ -z "$product_paths" ]; then
-    ok "changelog: repokit.toml lists no product_paths, so the check is off"
+    ok "changelog: $cfg_name lists no product_paths, so the check is off"
 elif [ "$product" -eq 0 ]; then
     ok "changelog: no product path changed"
 elif [ -n "$nochangelog_reason" ]; then
     ok "changelog: skipped by the body line no-changelog: $nochangelog_reason"
 elif [ "$changelog" -eq 0 ]; then
-    fail "changelog (REL-01): a product path changed (product_paths in repokit.toml) and CHANGELOG.md did not" \
+    fail "changelog (REL-01): a product path changed (product_paths in $cfg_name) and CHANGELOG.md did not" \
         "add a line under ## [Unreleased] in CHANGELOG.md that starts with a tag, for example: - app: what changed for a user. Or add a body line no-changelog: <reason, 10+ characters>"
 else
     added_nums="$(git diff -U0 --no-color --no-ext-diff "$BASE_SHA...$HEAD_SHA" -- CHANGELOG.md 2>/dev/null |

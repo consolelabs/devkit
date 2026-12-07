@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-modules-table.sh -- lib/config/modules.tsv is the ONE module table.
 #
 # install.sh and lib/adopt.sh both read it through lib/config/modules.sh; neither keeps a private
@@ -87,13 +88,13 @@ done
 # ============================================================
 echo "== T2 kit.toml [modules] and module-registry mirror the default column =="
 # ============================================================
-KT_KEYS="$(awk '/^\[modules\]/ { s = 1; next } /^\[/ { s = 0 } s && /^[a-z_]+[[:space:]]*=/ { k = $0; sub(/[[:space:]]*=.*/, "", k); print k }' "$KIT_DIR/kit.toml" | grep -vx team_mode | sort | tr '\n' ' ')"
+KT_KEYS="$(awk '/^\[modules\]/ { s = 1; next } /^\[/ { s = 0 } s && /^[a-z_]+[[:space:]]*=/ { k = $0; sub(/[[:space:]]*=.*/, "", k); print k }' "$KIT_DIR/defaults/kit.toml" | grep -vx team_mode | sort | tr '\n' ' ')"
 TB_KEYS="$(printf '%s\n' $KNOWN | sort | tr '\n' ' ')"
 assert_true "kit.toml [modules] keys equal the table's toggleable modules (kit.toml: $KT_KEYS)" "$([ "$KT_KEYS" = "$TB_KEYS" ]; echo $?)"
 for m in $KNOWN; do
   d="$(bash -c "source '$KIT_DIR/lib/config/modules.sh'; kit_module_default $m")"
   want=false; [ "$d" = "core" ] && want=true
-  got="$(awk -v k="$m" '/^\[modules\]/ { s = 1; next } /^\[/ { s = 0 } s && $1 == k { print $3; exit }' "$KIT_DIR/kit.toml")"
+  got="$(awk -v k="$m" '/^\[modules\]/ { s = 1; next } /^\[/ { s = 0 } s && $1 == k { print $3; exit }' "$KIT_DIR/defaults/kit.toml")"
   assert_true "kit.toml modules.$m default is $want for a $d module (got: $got)" "$([ "$got" = "$want" ]; echo $?)"
   reg="$(grep -E "^\| - \| modules\.$m \|" "$KIT_DIR/lib/config/module-registry.md" | awk -F'|' '{ gsub(/[ `]/, "", $4); print $4 }')"
   assert_true "module-registry modules.$m default is $want (got: $reg)" "$([ "$reg" = "$want" ]; echo $?)"

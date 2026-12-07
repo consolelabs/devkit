@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2046,SC2034 # sourced by wrap.sh; path lists split on purpose
 # wrap-adopt.sh -- the adopt verb: one call that adopts a repo into the kit contract
 # and lands the adoption; sourced by lib/wrap/wrap.sh.
 #
@@ -67,7 +68,7 @@ _adopt_style_of() {
 # origin/<default>: a key that is only in the main checkout must not decide the preflight.
 _adopt_agents_only() {
   local dir="$1" ref="${2:-}" v kroot="${KIT_CONFIG_ROOT:-}"
-  [ -f "$LIB_ROOT/../kit.toml" ] && kroot="$(cd "$LIB_ROOT/.." && pwd)"
+  [ -f "$(kit_config_defaults_file "$LIB_ROOT/..")" ] && kroot="$(cd "$LIB_ROOT/.." && pwd)"
   if [ -n "$ref" ]; then
     v="$(KIT_CONFIG_ROOT="$kroot" kit_config_get_at "$dir" "$ref" adopt.agents_only false)"
   else

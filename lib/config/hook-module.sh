@@ -27,10 +27,14 @@
 _tsv="${KIT_MODULES_FILE:-${0%/*}/modules.tsv}"
 [ -f "$_tsv" ] || exit 1
 _files=("$_tsv"); _layers="t"
+# The kit-root file: the same pick as kit_config_defaults_file in kit-config.sh.
+_r="${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$HOME/.claude/dwarves-kit}}"
+if [ -f "$_r/defaults/kit.toml" ]; then _r="$_r/defaults"
+elif [ -L "$_r/kit.toml" ] && [ -f "$_r/lib/../defaults/kit.toml" ]; then _r="$_r/lib/../defaults"; fi
 for _l in "k:${KIT_PROJECT_ROOT:-$PWD}/kit.toml" \
           "p:${KIT_PROJECT_ROOT:-$PWD}/.kit.toml" \
           "o:${KIT_CONFIG_OPERATOR:-${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit}/kit.toml" \
-          "r:${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$HOME/.claude/dwarves-kit}}/kit.toml"; do
+          "r:$_r/kit.toml"; do
   [ -s "${_l#*:}" ] && { _files+=("${_l#*:}"); _layers="$_layers ${_l%%:*}"; }
 done
 [ "$(awk -F'\t' -v hook="$2" -v layers="$_layers" '

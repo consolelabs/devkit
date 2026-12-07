@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-install-modules.sh -- ID-277 SG-04 (kit-modularity, install/wire): install.sh is
 # LAYERED. The spine (safety-gate, ship-gate, spec-drift-guard, secrets-guard,
 # commit-format, anti-rationalization) is always wired. A FRESH install also wires the
@@ -220,7 +221,7 @@ echo "== NC chain-coherent: repo-root kit.toml -> install render -> resolver rea
 # SPEC-183: the 3-artifact chain is ONE coherent thing, not three independent
 # claims. Reuses H2 (--with board,stats, already installed above) as the PROD
 # regime; a fresh checkout copy stands in for the DEV regime.
-REPO_ROOT_TOML="$KIT_DIR/kit.toml"
+REPO_ROOT_TOML="$KIT_DIR/defaults/kit.toml"
 INSTALL_TOML="$H2/.claude/dwarves-kit/kit.toml"
 assert_true "repo-root kit.toml exists (promoted from kit.toml.example)" "$([ -f "$REPO_ROOT_TOML" ]; echo $?)"
 assert_true "kit.toml.example no longer exists (fully promoted)" "$([ ! -f "$KIT_DIR/kit.toml.example" ]; echo $?)"

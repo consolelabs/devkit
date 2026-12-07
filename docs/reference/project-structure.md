@@ -14,8 +14,8 @@ dwarves-kit/
   CHANGELOG.md               Single in-repo release history (Keep a Changelog)
   LICENSE / VERSION          MIT license and current release version
   tool.toml                  Kit metadata (name, version, language=bash, deps)
-  kit.toml / .kit.toml       Shipped harness defaults and this repo's project overrides
-  repokit.toml               Multi-contributor harness config (owners, PR shape, release notes)
+  kit.toml                   This repo's own config: `[repo]` for Repokit, `[dev.*]` for kit overrides
+  defaults/kit.toml          Shipped harness defaults; `install.sh` renders or links them to `~/.claude/dwarves-kit/kit.toml`
   install.sh / settings.json Bash installer and root Claude Code hook settings
   skills -> .agents/skills   Compatibility symlink to the portable skills root
   .agents/skills/            Portable SKILL.md playbooks (Claude Code, Antigravity, Codex, Devin)

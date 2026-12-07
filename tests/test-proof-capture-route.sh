@@ -151,7 +151,7 @@ shim_lint "$BAD2" && fail "R4: the lint missed a planted extra use of the argume
 [ -x "$KIT/bin/proof-capture" ] && pass "R4: the shim is executable" || fail "R4: the shim is not executable"
 awk -F'\t' '$1=="proof_capture" && $2=="opt-in" && $3=="-" && $4=="proof-capture" {f=1} END{exit !f}' "$KIT/lib/config/modules.tsv" \
   && pass "R4: modules.tsv has proof_capture, opt-in, no hooks, the proof-capture CLI" || fail "R4: the modules.tsv row is wrong"
-grep -qE '^proof_capture +=  *false' "$KIT/kit.toml" && pass "R4: kit.toml has proof_capture = false" || fail "R4: kit.toml key missing or on"
+grep -qE '^proof_capture +=  *false' "$KIT/defaults/kit.toml" && pass "R4: kit.toml has proof_capture = false" || fail "R4: kit.toml key missing or on"
 grep -q '^| proof_capture | Build (Execute) |' "$KIT/lib/config/module-registry.md" && grep -q 'modules.proof_capture' "$KIT/lib/config/module-registry.md" \
   && pass "R4: the registry has the stage row and the key row" || fail "R4: registry rows missing"
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-gate-ledger-check-cache.sh -- `gate-ledger.sh check` caches its verdict per ledger in
 # $LOG_DIR/.gate-check.cache (key: ledger size+mtime+inode under a lane-data + gate-script
 # fingerprint). Pins: warm output and exit code equal the cold computation for every lane and
@@ -19,7 +20,7 @@ ok() { if [ "$2" -eq 0 ]; then echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)
 TD="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$TD"' EXIT
 SH="$TD/shim"; mkdir -p "$SH"
-cp -R "$KIT_DIR/lib" "$SH/lib"; cp "$KIT_DIR/kit.toml" "$SH/kit.toml"
+cp -R "$KIT_DIR/lib" "$SH/lib"; cp "$KIT_DIR/defaults/kit.toml" "$SH/kit.toml"
 GLS="$SH/lib/gate/gate-ledger.sh"
 CW="$TD/cwd"; mkdir -p "$CW"          # not a git repo: no project .kit.toml
 OPD="$TD/op"; mkdir -p "$OPD"
@@ -115,7 +116,7 @@ chk normal n2; chk normal n2; B="$RC"
 sed -E '/^\[lane\.normal\]/,/^\[/ s/^phases = \[/phases = ["reflect", /' "$SH/kit.toml" > "$SH/kit.toml.new" && command mv -f "$SH/kit.toml.new" "$SH/kit.toml"
 chk normal n2
 { [ "$B" -eq 0 ] && [ "$RC" -eq 1 ] && [ "$OUT" = "MISSING-GATE: reflect (required for lane 'normal'; no ran/override entry in the ledger)" ]; }; ok "N2 editing [lane.normal] flips pass -> fail (new required phase)" $?
-command cp -f "$KIT_DIR/kit.toml" "$SH/kit.toml"
+command cp -f "$KIT_DIR/defaults/kit.toml" "$SH/kit.toml"
 chk normal n2; [ "$RC" -eq 0 ]; ok "N2 restoring kit.toml flips it back" $?
 
 # N3: edit gate-ledger.sh itself

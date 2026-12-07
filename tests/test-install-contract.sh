@@ -14,7 +14,7 @@ mkinstall() { # $1=dir  $2=with-contract(yes/no/stub-only/no-lane-data): mirror 
   mkdir -p "$1"
   ln -s "$KIT/lib" "$1/lib"
   # lane data lives in kit.toml since lanes-as-data (148c6923); gate-ledger reads it from the install
-  [ "$2" = no-lane-data ] || ln -s "$KIT/kit.toml" "$1/kit.toml"
+  [ "$2" = no-lane-data ] || ln -s "$KIT/defaults/kit.toml" "$1/kit.toml"
   if [ "$2" = yes ] || [ "$2" = no-lane-data ]; then
     ln -s "$KIT/AGENTS.md" "$1/AGENTS.md"
     ln -s "$KIT/WORKFLOW.md" "$1/WORKFLOW.md"

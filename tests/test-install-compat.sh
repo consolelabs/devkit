@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319,SC2034  # chk captures the exit status of [ ] tests via $?
 # test-install-compat.sh -- install.sh is plugin-aware: when the kit plugin is
 # installed, it does a COMPAT-ONLY install (legacy path symlinks) and must NOT
 # merge settings.json hooks or add flat commands (that would double-register).
 set -euo pipefail
-KIT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+KIT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
 chk() { if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 
@@ -59,9 +60,10 @@ out3="$(HOME="$HOME_SB3" CLAUDE_DIR="$TMP3" bash "$KIT_DIR/install.sh" 2>&1)"
 HOME_SB5="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMP5="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP" "${TMP2:-}" "${TMP3:-}" "${TMP4:-}" "$HOME_SB1" "$HOME_SB2" "${HOME_SB3:-}" "${HOME_SB4:-}" "$HOME_SB5" "$TMP5" "${TMP6:-}" "${HOME_SB6:-}"' EXIT
 mkdir -p "$TMP5/plugins/cache/dwarves-marketplace/kit/1.0.0/lib"
-out5="$(HOME="$HOME_SB5" CLAUDE_DIR="$TMP5" bash "$KIT_DIR/install.sh" --with session,advisor 2>&1)"
-{ trap '' PIPE; printf '%s' "$out5" 2>/dev/null || :; } | grep -q -- '--with session,advisor ignored'; chk "plugin machine: --with is named as ignored" $?
-{ [ ! -e "$TMP5/settings.json" ] || ! jq -e 'has("hooks")' "$TMP5/settings.json" >/dev/null; }; chk "plugin machine: --with still wires no hooks" $?
+rc5=0; out5="$(HOME="$HOME_SB5" CLAUDE_DIR="$TMP5" bash "$KIT_DIR/install.sh" --with session,advisor 2>&1)" || rc5=$?
+[ "$rc5" -eq 64 ]; chk "plugin machine: --with exits 64 (got $rc5)" $?
+{ trap '' PIPE; printf '%s' "$out5" 2>/dev/null || :; } | grep -q -- '\[refused\] --with session,advisor'; chk "plugin machine: --with is named as refused" $?
+{ [ ! -e "$TMP5/settings.json" ] || ! jq -e 'has("hooks")' "$TMP5/settings.json" >/dev/null; }; chk "plugin machine: --with wires no hooks" $?
 [ ! -e "$TMP5/dwarves-kit/kit.toml" ] || [ -L "$TMP5/dwarves-kit/kit.toml" ]; chk "plugin machine: no install record is rendered (kit.toml stays a link)" $?
 
 # --- roster-only plugin (no cache dir) is detected by the same detector ---

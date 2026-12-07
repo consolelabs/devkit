@@ -26,7 +26,7 @@ export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # The kit-root config layer is $HOME/.claude/dwarves-kit by default, which CI does not have and
 # a dev machine has as an installed copy of THIS checkout. Pin it to the checkout so the
-# no-Model: expectations below (read from $KIT/kit.toml) hold in both places.
+# no-Model: expectations below (read from $KIT/defaults/kit.toml) hold in both places.
 export KIT_CONFIG_ROOT="${KIT_CONFIG_ROOT:-$KIT}"
 [ -n "${KIT_PROJECT_ROOT:-}" ] || KIT_PROJECT_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; export KIT_PROJECT_ROOT
 # The expectation comes from the resolver itself, never a re-implementation of its toml parse.

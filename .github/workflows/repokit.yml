@@ -1,5 +1,5 @@
 # Repokit harness: the checks every PR gets (CI-01, CI-05, BLD-06).
-# Public repo runs on GitHub-hosted ubuntu-latest runners (CI-02 waived in repokit.toml).
+# Public repo runs on GitHub-hosted ubuntu-latest runners (runner_labels in kit.toml).
 #
 # No code from the PR runs on the runner. pull_request_target takes this file
 # from the base branch, not from the PR, and every job runs the check scripts

@@ -125,16 +125,18 @@ project_settings="$TARGET/.claude/settings.json"
 # resolver up front -- both the single_source knob below and the per-project .kit.toml close-
 # out further down need them. Load in a function scope so the resolver's own `${1:-}` selftest
 # guard never sees adopt.sh's own positional params (TARGET etc).
-kit_root_toml=""
-for c in "$SRC_ROOT/kit.toml" "$KIT_ROOT/kit.toml"; do
-  [ -f "$c" ] && { kit_root_toml="$c"; break; }
-done
 _kit_load_config_resolver() {
   # shellcheck source=lib/config/kit-config.sh
   source "$SELF_DIR/config/kit-config.sh"
 }
 RESOLVER_OK=1
 _kit_load_config_resolver 2>/dev/null || RESOLVER_OK=0
+kit_root_toml=""
+if [ "$RESOLVER_OK" -eq 1 ]; then
+  for c in "$(kit_config_defaults_file "$SRC_ROOT")" "$(kit_config_defaults_file "$KIT_ROOT")"; do
+    [ -f "$c" ] && { kit_root_toml="$c"; break; }
+  done
+fi
 
 # adopt.single_source resolution: an explicit --single-source/--no-single-source flag always
 # wins; otherwise the root-only knob decides (a project .kit.toml never sets it -- it changes
