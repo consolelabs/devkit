@@ -16,7 +16,8 @@ or `--single-source` (see below).
 2. Run the driver (idempotent, non-destructive):
 
    ```
-   bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/devkit}/lib/adopt.sh" [--check] [--with <a,b,c>] <target>
+   K="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/devkit}"; [ -d "$K/lib" ] || K="$HOME/.claude/dwarves-kit"   # old root until install.sh re-runs
+   bash "$K/lib/adopt.sh" [--check] [--with <a,b,c>] <target>
    ```
 
 3. Report what it created (or that the repo was already adopted). Tell the user the one next

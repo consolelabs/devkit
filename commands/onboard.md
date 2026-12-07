@@ -20,7 +20,7 @@ re-detect, re-inject, or re-parse config yourself.
 Carry a recommended default on every question so `Enter`-`Enter`-`Enter` produces a sane setup, and
 an expert can answer five questions in under a minute. Keep your prose short and welcoming.
 
-Resolve the kit root once at the top: `KIT="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/devkit}"`. Use
+Resolve the kit root once at the top: `KIT="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/devkit}"; [ -d "$KIT/lib" ] || KIT="$HOME/.claude/dwarves-kit"` (the old root, until install.sh re-runs). Use
 `$KIT/lib/...` and `$KIT/bin/...` for every call below. Resolve the current repo once:
 `REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"`.
 

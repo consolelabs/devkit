@@ -1673,7 +1673,9 @@ echo "  bash $KIT_DIR/lib/adopt.sh <repo-dir>      # or run /kit:adopt from insi
 echo ""
 echo "Tip: the quality gates (proof_of_done, lane_gates, understanding_gate, commit_format) are"
 echo "OFF by default. Turn one on per repo in <repo>/.kit.toml [gate] (adopt seeds the block with"
-echo "each key explained), or machine-wide in ~/.config/devkit/kit.toml. Safety gates are"
+# The operator file in use: ~/.config/devkit/kit.toml, or the old dwarves-kit one while only it exists.
+KIT_OPERATOR_TOML="$(bash -c '. "$1/lib/config/kit-config.sh" && kit_config_operator' _ "$KIT_DIR" 2>/dev/null || true)"
+echo "each key explained), or machine-wide in ${KIT_OPERATOR_TOML:-~/.config/devkit/kit.toml}. Safety gates are"
 echo "always on. Detail: $KIT_DIR/lib/gate/README.md 'Turning a gate on'."
 echo ""
 echo "Tip: opt into a module ($(echo "$KIT_KNOWN_MODULES" | sed 's/ /, /g')):"

@@ -159,14 +159,14 @@ data_scan() {
 import ast, os, re, sys
 
 root = sys.argv[1]
-# Every spelling of a legacy data path: one string ("~/.claude/intel"), path pieces
+# Every spelling of a legacy data path, under the old dwarves-kit name or the devkit one: one string ("~/.claude/intel"), path pieces
 # (".claude", "intel" / Path.home() / ".cache" / "backlog-sync"), and the shell var forms.
 # SEP is whatever sits between two path pieces: a slash, a quote, a comma, a space.
 SEP = r"""[\s"'/,\\)]+"""
 pat = re.compile(
-    r"\.claude" + SEP + r"(dwarves-kit" + SEP + r"(state|tool-policy)|intel|skill-proposals|skill-curator|logs" + SEP + r"money-gate)"
+    r"\.claude" + SEP + r"((?:dwarves-kit|devkit)" + SEP + r"(state|tool-policy)|intel|skill-proposals|skill-curator|logs" + SEP + r"money-gate)"
     r"|\.cache" + SEP + r"(backlog-sync|claude-context-budget)"
-    r"|\.config" + SEP + r"(harvest-sweep|dwarves-kit" + SEP + r"(board\.json|hermes-links\.json))"
+    r"|\.config" + SEP + r"(harvest-sweep|(?:dwarves-kit|devkit)" + SEP + r"(board\.json|hermes-links\.json))"
 )  # data-path-ok: the lint's own pattern
 skip_dirs = {".git", ".claude", "node_modules", ".venv", "__pycache__", "docs", "tests", "fixtures", "examples"}
 skip_ext = {".lock", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg", ".pdf",
