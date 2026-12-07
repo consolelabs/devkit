@@ -133,8 +133,8 @@ seed_transcript a1 "  RUNNER_DONE"
 seed_work a1
 run_row a1 "$REPO" "$WORK/p.txt" >/dev/null
 assert_eq "A1: a completed run journals done" "$(jverdict a1)" "done"
-[ ! -f "$RUNDIR/a1.beat" ]
-assert "A1: a terminal verdict clears the beat (no leaked in-flight claim)" $?
+[ ! -f "$RUNDIR/a1.beat" ] && rc=0 || rc=1
+assert "A1: a terminal verdict clears the beat (no leaked in-flight claim)" "$rc"
 
 # A2 NEGATIVE CONTROL: a FRESH beat is left completely alone. No verdict, and the slug is not
 # planned (a second window for a live run is the thing this prevents).
@@ -165,15 +165,15 @@ NOW="$(date +%s)"
 watch --apply >/dev/null
 assert_eq "A4: a dead beat writes a stalled verdict" "$(jverdict fixboard__ID-001)" "stalled"
 assert_eq "A4: the stall counter incremented" "$(guard fixboard__ID-001 stalls)" "1"
-[ ! -f "$RUNDIR/fixboard__ID-001.beat" ]
-assert "A4: the reaper clears the beat it consumed" $?
+[ ! -f "$RUNDIR/fixboard__ID-001.beat" ] && rc=0 || rc=1
+assert "A4: the reaper clears the beat it consumed" "$rc"
 
 # A5 the retry_after lands inside the 5..15 minute jitter window. Asserted as a RANGE, never as a
 # value: the jitter is the feature (one sleeping host stalls many rows at once).
 RA="$(guard fixboard__ID-001 retry_after)"
 LO=$((NOW + 300)); HI=$((NOW + 900 + 5))
-{ [ -n "$RA" ] && [ "$RA" -ge "$LO" ] && [ "$RA" -le "$HI" ]; }
-assert "A5: retry_after is inside now+5min .. now+15min" $? "-- got $RA, window $LO..$HI"
+{ [ -n "$RA" ] && [ "$RA" -ge "$LO" ] && [ "$RA" -le "$HI" ]; } && rc=0 || rc=1
+assert "A5: retry_after is inside now+5min .. now+15min" "$rc" "-- got $RA, window $LO..$HI"
 
 # A6 a slug inside its retry_after is not planned.
 OUT="$(watch)"
@@ -183,15 +183,15 @@ assert "A6: a slug inside its backoff is skipped" $R "-- got: $OUT"
 # A7 the third stall writes an EMPTY retry_after, and that empty field IS the quarantine.
 new_env; new_board_repo
 export QUEUE_BEAT_STALE_SECS=0 QUEUE_BEAT_DEAD_SECS=0
-for i in 1 2 3; do
+for _ in 1 2 3; do
   : > "$RUNDIR/fixboard__ID-001.beat"
   watch >/dev/null
 done
 assert_eq "A7: three dead beats accumulate three stalls" "$(guard fixboard__ID-001 stalls)" "3"
 # Guarded against a false pass: the guard FILE must exist, or an empty read would look like
 # quarantine for a slug that simply never ran.
-[ -f "$RUNDIR/fixboard__ID-001.guard" ]
-assert "A7: the guard file exists (so the empty read below is real)" $?
+[ -f "$RUNDIR/fixboard__ID-001.guard" ] && rc=0 || rc=1
+assert "A7: the guard file exists (so the empty read below is real)" "$rc"
 assert_eq "A7: the third stall writes an EMPTY retry_after (quarantine)" "$(guard fixboard__ID-001 retry_after)" ""
 OUT="$(watch)"
 case "$OUT" in *quarantined*) R=0 ;; *) R=1 ;; esac
@@ -210,8 +210,8 @@ assert_eq "A8: the reaper says the delta was never checked" "$(jreason fixboard_
 # A9 a slug carrying a path separator is refused before any sidecar file is opened.
 new_env
 bash -c '. "'"$QUEUE"'" >/dev/null 2>&1; _run_file "evil/../../etc/x" beat' >/dev/null 2>&1
-[ $? -ne 0 ]
-assert "A9: a slug containing a path separator is refused a sidecar path" $?
+[ $? -ne 0 ] && rc=0 || rc=1
+assert "A9: a slug containing a path separator is refused a sidecar path" "$rc"
 
 echo
 echo "--- Section B: the circuit breaker ---"
@@ -219,14 +219,14 @@ echo "--- Section B: the circuit breaker ---"
 # B1 three consecutive no-progress runs trip the breaker to `error` reason stagnation_detected.
 new_env; REPO="$WORK/rb"; mkrepo "$REPO"; echo "p" > "$WORK/p.txt"
 export QUEUE_NOPROGRESS_TRIP=3
-for i in 1 2 3; do run_row b1 "$REPO" "$WORK/p.txt" >/dev/null; done   # no transcript -> stalled
+for _ in 1 2 3; do run_row b1 "$REPO" "$WORK/p.txt" >/dev/null; done   # no transcript -> stalled
 assert_eq "B1: the third no-progress run trips to error" "$(jverdict b1)" "error"
 assert_eq "B1: the trip names stagnation_detected" "$(jreason b1)" "stagnation_detected"
 
 # B2 the trip opens a cooldown, and a slug inside it is not planned.
 CU="$(guard b1 cooldown_until)"
-{ [ -n "$CU" ] && [ "$CU" -gt "$(date +%s)" ]; }
-assert "B2: the trip sets a future cooldown_until" $? "-- got $CU"
+{ [ -n "$CU" ] && [ "$CU" -gt "$(date +%s)" ]; } && rc=0 || rc=1
+assert "B2: the trip sets a future cooldown_until" "$rc" "-- got $CU"
 new_board_repo
 # ONLY the cooldown key: copying b1's whole guard would carry its stall count too, and quarantine
 # is checked before cooldown, so the test would pass for the wrong reason.
@@ -240,7 +240,7 @@ assert "B2: a slug inside its breaker cooldown is skipped" $R "-- got: $OUT"
 new_env; REPO="$WORK/rb3"; mkrepo "$REPO"; echo "p" > "$WORK/p.txt"
 export QUEUE_NOPROGRESS_TRIP=3
 status_during b3 'EXIT_SIGNAL: false\nFILES_CHANGED: 3\n'
-for i in 1 2 3 4; do run_row b3 "$REPO" "$WORK/p.txt" >/dev/null; done
+for _ in 1 2 3 4; do run_row b3 "$REPO" "$WORK/p.txt" >/dev/null; done
 assert_eq "B3 NC: a run reporting FILES_CHANGED never trips the breaker" "$(jverdict b3)" "stalled"
 assert_eq "B3 NC: its no-progress counter stayed at zero" "$(guard_num b3 noprogress)" "0"
 
@@ -251,7 +251,7 @@ assert_eq "B3 NC: its no-progress counter stayed at zero" "$(guard_num b3 noprog
 assert_eq "B7: a self-reporting run STILL climbs the stall ladder" "$(guard_num b3 stalls)" "4"
 new_env; new_board_repo
 export QUEUE_BEAT_STALE_SECS=0 QUEUE_BEAT_DEAD_SECS=0
-for i in 1 2 3; do
+for _ in 1 2 3; do
   : > "$RUNDIR/fixboard__ID-001.beat"
   printf 'EXIT_SIGNAL: false\nFILES_CHANGED: 9\nQUESTION: true\n' > "$RUNDIR/fixboard__ID-001.status"
   watch >/dev/null
@@ -279,7 +279,7 @@ assert_eq "B8: and clears the backoff alarm" "$(guard b8 retry_after)" ""
 new_env; REPO="$WORK/rb4"; mkrepo "$REPO"; echo "p" > "$WORK/p.txt"
 export QUEUE_NOPROGRESS_TRIP=2
 during b4 "echo real-work >> \"$REPO/f\""
-for i in 1 2 3; do
+for _ in 1 2 3; do
   run_row b4 "$REPO" "$WORK/p.txt" >/dev/null
   git -C "$REPO" checkout -q -- f     # the operator/session commits or reverts between rows
 done
@@ -291,7 +291,7 @@ assert_eq "B4 NC: its no-progress counter stayed at zero" "$(guard_num b4 noprog
 new_env; REPO="$WORK/rb5"; mkrepo "$REPO"; echo "p" > "$WORK/p.txt"
 export QUEUE_NOPROGRESS_TRIP=2
 status_during b5 'EXIT_SIGNAL: false\nQUESTION: true\n'
-for i in 1 2 3; do run_row b5 "$REPO" "$WORK/p.txt" >/dev/null; done
+for _ in 1 2 3; do run_row b5 "$REPO" "$WORK/p.txt" >/dev/null; done
 assert_eq "B5: a question freezes the counters, no trip" "$(jverdict b5)" "stalled"
 assert_eq "B5: the no-progress counter never advanced" "$(guard_num b5 noprogress)" "0"
 

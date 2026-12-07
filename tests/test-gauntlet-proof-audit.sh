@@ -20,18 +20,18 @@ trap cleanup EXIT
 
 echo "=== gauntlet-proof-audit Tier-1 pins (ID-495) ==="
 
-[ -f "$SKILL" ]; assert "skill file exists" $?
+[ -f "$SKILL" ] && rc=0 || rc=1; assert "skill file exists" "$rc"
 
 # 1. Item-set command: extract the git ls-files invocation verbatim from the
 #    four-slots table and confirm it enumerates committed records only.
 ITEMSET="$(grep -oE "git ls-files '[^|]*ROUNDS\.md'" "$SKILL" | head -1)"
-[ -n "$ITEMSET" ]; assert "extracted the item-set command from SKILL.md" $?
+[ -n "$ITEMSET" ] && rc=0 || rc=1; assert "extracted the item-set command from SKILL.md" "$rc"
 if [ -n "$ITEMSET" ]; then
   COUNT="$(cd "$KIT_DIR" && eval "$ITEMSET" | wc -l | tr -d ' ')"
-  [ "${COUNT:-0}" -ge 1 ]; assert "item-set enumerates >=1 committed record ($COUNT)" $?
+  [ "${COUNT:-0}" -ge 1 ] && rc=0 || rc=1; assert "item-set enumerates >=1 committed record ($COUNT)" "$rc"
   # Untracked room-copy ROUNDS files must NOT appear (the ID-640/git-ls-files point).
   UNTRACKED_IN_SET="$(cd "$KIT_DIR" && eval "$ITEMSET" | grep -cE '/(kit|kit-extract|fixture-repo)/' || true)"
-  [ "${UNTRACKED_IN_SET:-0}" -eq 0 ]; assert "item-set excludes room-copy ROUNDS paths" $?
+  [ "${UNTRACKED_IN_SET:-0}" -eq 0 ] && rc=0 || rc=1; assert "item-set excludes room-copy ROUNDS paths" "$rc"
 fi
 
 # 2. Verdict-vs-evidence rule: a table cell that contradicts its checker-output
@@ -46,16 +46,19 @@ _verdict() { # table_cell vs evidence -> prints OK|FLAG
   ev="$(grep -o 'SUBMISSION: [A-Z]*' "$1/round-1/checker-output.txt" | awk '{print $2}')"
   [ "$tbl" = "$ev" ] && echo OK || echo FLAG
 }
-[ "$(_verdict "$REC")" = "OK" ]; assert "matching verdict+evidence -> OK" $?
+[ "$(_verdict "$REC")" = "OK" ] && rc=0 || rc=1; assert "matching verdict+evidence -> OK" "$rc"
 # Plant the contradiction (GREEN table cell, evidence stays GREEN -> flip cell).
 sed -i.bak 's/| GREEN |/| RED |/' "$REC/ROUNDS.md" && rm -f "$REC/ROUNDS.md.bak"
-[ "$(_verdict "$REC")" = "FLAG" ]; assert "contradicting verdict+evidence -> FLAG" $?
+[ "$(_verdict "$REC")" = "FLAG" ] && rc=0 || rc=1; assert "contradicting verdict+evidence -> FLAG" "$rc"
 
 # 3. Scrub axis: a resolved credential VALUE is a leak; a bare op:// is not.
-LEAK="$(_mk)"; printf 'ANTHROPIC_API_KEY=•••••••• > "$LEAK/transcript.jsonl"
-grep -qE '•••••••• "$LEAK/transcript.jsonl"; assert "credential VALUE is detected as a leak" $?
+#    The fake key is glued in halves so the file holds no credential-shaped
+#    literal (a scrubber once masked the literal mid-line and broke the quoting).
+LEAK="$(_mk)"; FAKEKEY="sk-ant-""abcdef0123456789ABCDEF"
+printf 'ANTHROPIC_API_KEY=%s\n' "$FAKEKEY" > "$LEAK/transcript.jsonl"
+grep -qE 'sk-ant-[A-Za-z0-9]|ANTHROPIC_API_KEY=[A-Za-z0-9+/]{20}' "$LEAK/transcript.jsonl"; assert "credential VALUE is detected as a leak" $?
 PTR="$(_mk)"; printf 'key from op://Vault/anthropic-api-key/credential\n' > "$PTR/transcript.jsonl"
-! grep -qE '•••••••• "$PTR/transcript.jsonl"; assert "bare op:// pointer is NOT a leak" $?
+! grep -qE 'sk-ant-[A-Za-z0-9]|ANTHROPIC_API_KEY=[A-Za-z0-9+/]{20}' "$PTR/transcript.jsonl"; assert "bare op:// pointer is NOT a leak" $?
 grep -qi 'op://.*pointer is allowed\|op://.*NOT a leak\|pointer, allowed' "$SKILL"; assert "SKILL states op:// pointer is allowed" $?
 
 # 4. Contract pins the audit-loop stance + delegates marker grammar to stats.sh.
@@ -65,14 +68,14 @@ grep -q 'lib/gauntlet/stats.sh' "$SKILL"; assert "SKILL delegates marker grammar
 # 5. Corpus-out: bulk transcripts live in a release asset described by CORPUS.md. stats.sh
 #    must say so when none are unpacked, and stay quiet when one is.
 CORPUS="$KIT_DIR/docs/verification/gauntlet/CORPUS.md"
-[ -f "$CORPUS" ]; assert "CORPUS.md exists" $?
+[ -f "$CORPUS" ] && rc=0 || rc=1; assert "CORPUS.md exists" "$rc"
 grep -qE 'Asset sha256 \| `[0-9a-f]{64}`' "$CORPUS"; assert "CORPUS.md carries the asset sha256" $?
 grep -q 'gh release download' "$CORPUS" && grep -q 'tar -xzf' "$CORPUS"; assert "CORPUS.md carries fetch and unpack steps" $?
 TRACKED_MOVED=0
 while IFS= read -r p; do
   git -C "$KIT_DIR" ls-files --error-unmatch "docs/verification/gauntlet/$p" >/dev/null 2>&1 && TRACKED_MOVED=$((TRACKED_MOVED+1))
 done < <(sed -nE 's/^\| `([^`]+)` \| `[0-9a-f]{64}` \| [0-9]+ \|$/\1/p' "$CORPUS")
-[ "$TRACKED_MOVED" -eq 0 ]; assert "no file listed in CORPUS.md is tracked in git ($TRACKED_MOVED)" $?
+[ "$TRACKED_MOVED" -eq 0 ] && rc=0 || rc=1; assert "no file listed in CORPUS.md is tracked in git ($TRACKED_MOVED)" "$rc"
 SR="$(_mk)"; mkdir -p "$SR/docs/verification/gauntlet/2026-09-01-corpus-x/round-1"
 printf '| Probe | claude |\n[[QL-VERDICT round=1 clean=true findings=0]]\n' > "$SR/docs/verification/gauntlet/2026-09-01-corpus-x/ROUNDS.md"
 SOUT="$(cd "$SR" && bash "$KIT_DIR/lib/gauntlet/stats.sh" 2>&1)"; SRC=$?

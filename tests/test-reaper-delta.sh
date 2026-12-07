@@ -92,11 +92,12 @@ new_board_repo() {
 }
 watch() {
   WATCH_QUEUE_CMD="true" bash "$WATCH" --board "$BOARD_REPO/_meta/BACKLOG.md" \
-    --repo-root "$BOARD_REPO" --repo-name fixrepo --journal "$JOURNAL" "$@" 2>&1
+    --repo-root "$BOARD_REPO" --repo-name fixrepo --journal "$JOURNAL" 2>&1
 }
 # snapshot <slug> <repo>: what the conductor records at launch, written by the conductor's own helper.
 snapshot() {
-  ( . "$QUEUE" >/dev/null 2>&1
+  ( # shellcheck source=/dev/null
+    . "$QUEUE" >/dev/null 2>&1
     _launch_snapshot_write "$1" "$2" "$(git -C "$2" rev-parse HEAD)" "$(_branch_tips "$2")" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" )
 }
 dead_beat() { : > "$RUNDIR/$1.beat"; export QUEUE_BEAT_STALE_SECS=0 QUEUE_BEAT_DEAD_SECS=0; }
@@ -106,17 +107,17 @@ new_env; new_board_repo; S=fixrepo__ID-001
 snapshot "$S" "$BOARD_REPO"
 git -C "$BOARD_REPO" commit -q --allow-empty -m "feat: the run's work"
 dead_beat "$S"; printf 'EXIT_SIGNAL: true\n' > "$RUNDIR/$S.status"
-OUT="$(watch)"
+watch >/dev/null
 assert_eq "R1: dead beat + EXIT_SIGNAL true + real delta journals done" "$(jverdict $S)" "done"
 assert_eq "R1: the board row follows to executing" "$(lead "$BOARD_REPO" ID-001)" "executing"
-[ ! -f "$RUNDIR/$S.beat" ] && [ ! -f "$RUNDIR/$S.launch" ]
-assert "R1: the reaper clears the beat and the launch record" $?
+[ ! -f "$RUNDIR/$S.beat" ] && [ ! -f "$RUNDIR/$S.launch" ] && rc=0 || rc=1
+assert "R1: the reaper clears the beat and the launch record" "$rc"
 
 # R2 NEGATIVE CONTROL: the same dead beat with NO delta keeps today's verdict.
 new_env; new_board_repo; S=fixrepo__ID-001
 snapshot "$S" "$BOARD_REPO"
 dead_beat "$S"; printf 'EXIT_SIGNAL: true\n' > "$RUNDIR/$S.status"
-OUT="$(watch)"
+watch >/dev/null
 assert_eq "R2 NC: EXIT_SIGNAL true with no delta stays gated" "$(jverdict $S)" "gated"
 assert_eq "R2 NC: reason stays unverified" "$(jreason $S | cut -c1-10)" "unverified"
 assert_eq "R2 NC: a gated reap parks the row" "$(lead "$BOARD_REPO" ID-001)" "parked"
@@ -125,7 +126,7 @@ assert_eq "R2 NC: a gated reap parks the row" "$(lead "$BOARD_REPO" ID-001)" "pa
 new_env; new_board_repo; S=fixrepo__ID-001
 git -C "$BOARD_REPO" commit -q --allow-empty -m "feat: the run's work"
 dead_beat "$S"; printf 'EXIT_SIGNAL: true\n' > "$RUNDIR/$S.status"
-OUT="$(watch)"
+watch >/dev/null
 assert_eq "R3 NC: no launch record, no verification: gated" "$(jverdict $S)" "gated"
 assert_eq "R3 NC: reason stays unverified" "$(jreason $S | cut -c1-10)" "unverified"
 
@@ -134,7 +135,7 @@ new_env; new_board_repo; S=fixrepo__ID-001
 snapshot "$S" "$BOARD_REPO"
 git -C "$BOARD_REPO" commit -q --allow-empty -m "feat: the run's work"
 dead_beat "$S"; printf 'EXIT_SIGNAL: true\nREASON: needs a look\n' > "$RUNDIR/$S.status"
-OUT="$(watch)"
+watch >/dev/null
 assert_eq "R4 NC: EXIT_SIGNAL true + REASON stays gated" "$(jverdict $S)" "gated"
 assert_eq "R4 NC: the run's own reason is kept" "$(jreason $S)" "needs a look"
 
@@ -143,7 +144,7 @@ new_env; new_board_repo; S=fixrepo__ID-001
 snapshot "$S" "$BOARD_REPO"
 git -C "$BOARD_REPO" commit -q --allow-empty -m "feat: the run's work"
 dead_beat "$S"
-OUT="$(watch)"
+watch >/dev/null
 assert_eq "R5 NC: no EXIT_SIGNAL -> stalled" "$(jverdict $S)" "stalled"
 assert_eq "R5 NC: the stall ladder still climbs" "$(awk -F= '$1=="stalls"{print $2}' "$RUNDIR/$S.guard")" "1"
 assert_eq "R5 NC: a stalled reap leaves the row queued" "$(lead "$BOARD_REPO" ID-001)" "queued"
@@ -153,7 +154,7 @@ new_env; new_board_repo; S=fixrepo__ID-001
 snapshot "$S" "$BOARD_REPO"
 echo "x" > "$BOARD_REPO/CLAUDE.md"; git -C "$BOARD_REPO" add CLAUDE.md; git -C "$BOARD_REPO" commit -qm "feat: touches a protected path"
 dead_beat "$S"; printf 'EXIT_SIGNAL: true\n' > "$RUNDIR/$S.status"
-OUT="$(watch)"
+watch >/dev/null
 assert_eq "R6: a protected-path delta is gated, not done" "$(jverdict $S)" "gated"
 contains "$(jreason $S)" "protected path written"
 assert "R6: ... with the protected-path reason" $? "-- got: $(jreason $S)"
@@ -167,7 +168,7 @@ exec "$FIX/fake-mux" "\$@"
 EOF
 chmod +x "$WORK/mux"
 seed_transcript fixrepo__ID-001 "  RUNNER_DONE"; seed_work fixrepo__ID-001
-OUT="$(MUX_CMD="$WORK/mux" run_rows "$(one_row fixrepo__ID-001 "$REPO" "$WORK/p.txt")")"
+MUX_CMD="$WORK/mux" run_rows "$(one_row fixrepo__ID-001 "$REPO" "$WORK/p.txt")" >/dev/null
 grep -q "^repo=$REPO\$" "$WORK/launch.seen" 2>/dev/null
 assert "C1: the launch record names the repo while the run is live" $?
 grep -q "^head=" "$WORK/launch.seen" 2>/dev/null && grep -q "^since=" "$WORK/launch.seen" 2>/dev/null

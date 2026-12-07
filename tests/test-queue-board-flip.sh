@@ -17,7 +17,6 @@ set -uo pipefail
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 QUEUE="$KIT_DIR/lib/queue/queue.sh"
-WATCH="$KIT_DIR/lib/queue/watch-board.sh"
 FIX="$KIT_DIR/tests/fixtures/queue"
 
 PASS=0; FAIL=0; TOTAL=0
@@ -145,8 +144,8 @@ OUT="$(run_rows "$(one_row plain "$REPO" "$WORK/p.txt")")"
 assert_eq "F7 NC: a hand-authored slug still journals done" "$(jverdict plain)" "done"
 assert_eq "F7 NC: no board row moves" "$(lead "$REPO" ID-001)" "queued"
 contains "$OUT" "BOARD FLIP"
-[ $? -ne 0 ]
-assert "F7 NC: no flip noise for a non-board slug" $? "-- got: $OUT"
+[ $? -ne 0 ] && rc=0 || rc=1
+assert "F7 NC: no flip noise for a non-board slug" "$rc" "-- got: $OUT"
 
 # F8 a failed flip is loud and never changes the journal verdict (a duplicate id makes `set` refuse).
 new_env; REPO="$WORK/fixrepo"; mkrepo "$REPO"; echo p > "$WORK/p.txt"

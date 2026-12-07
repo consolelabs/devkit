@@ -17,6 +17,7 @@ mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || exit 1; printf '%s' "$
 trap 'for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done' EXIT
 
 # fresh fake HOME with an unpinned durable root (no knob set), legacy dir created by the caller
+# shellcheck disable=SC2034 # HH/XX/LEGACY/DURABLE are read through eval'd check strings
 setup() { HH="$(mk)"; XX="$(mk)"; LEGACY="$HH/.claude/dwarves-kit/logs"; DURABLE="$XX/dwarves-kit/logs"; mkdir -p "$HH/.claude/dwarves-kit"; }
 migrate() { env -i PATH="$PATH" HOME="$HH" XDG_STATE_HOME="$XX" KIT_CONFIG_OPERATOR="$HH/none" KIT_CONFIG_ROOT="$HH/none" bash "$KM" 2>"$HH/err.txt"; }
 

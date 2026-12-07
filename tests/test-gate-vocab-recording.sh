@@ -195,15 +195,15 @@ WALL_LN="$(grep -n '^## The 3-fix architecture wall' "$DEBUG_MD" | head -1 | cut
 RED_LN="$(grep -n '^## Red flags' "$DEBUG_MD" | head -1 | cut -d: -f1)"
 REC_LN="$(grep -nE "$REC_RE" "$DEBUG_MD" | head -1 | cut -d: -f1)"
 P4_LN="$(grep -n '^## Phase 4' "$DEBUG_MD" | head -1 | cut -d: -f1)"
-[ -n "$WALL_LN" ] && [ -n "$RED_LN" ] && [ -n "$REC_LN" ] && [ -n "$P4_LN" ] && [ "$REC_LN" -gt "$P4_LN" ] && [ "$REC_LN" -lt "$WALL_LN" ]
-assert "the debug record is inside Phase 4, before the 3-fix wall section" $?
+[ -n "$WALL_LN" ] && [ -n "$RED_LN" ] && [ -n "$REC_LN" ] && [ -n "$P4_LN" ] && [ "$REC_LN" -gt "$P4_LN" ] && [ "$REC_LN" -lt "$WALL_LN" ] && rc=0 || rc=1
+assert "the debug record is inside Phase 4, before the 3-fix wall section" "$rc"
 WALL_BODY="$(sed -n "${WALL_LN},$((RED_LN-1))p" "$DEBUG_MD")"
 case "$WALL_BODY" in *"gate-ledger.sh record"*) wr=1 ;; *) wr=0 ;; esac
 assert "the 3-fix wall section carries no gate-ledger record call" "$wr"
 case "$WALL_BODY" in *"Do not record the \`debug\` gate"*) wn=0 ;; *) wn=1 ;; esac
 assert "the 3-fix wall section says outright not to record the debug gate" "$wn"
-[ "$(grep -cE "$REC_RE" "$DEBUG_MD")" -eq 1 ]
-assert "exactly one debug ran record in the whole file" $?
+[ "$(grep -cE "$REC_RE" "$DEBUG_MD")" -eq 1 ] && rc=0 || rc=1
+assert "exactly one debug ran record in the whole file" "$rc"
 
 echo ""
 echo "=== AC9: dynamic -- the real bug-lane check blocks until debug is recorded ==="

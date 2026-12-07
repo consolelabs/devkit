@@ -39,10 +39,10 @@ echo "=== doc-drift refcheck ==="
 
 echo "-- usage --"
 OUT="$(bash "$SCAN" bogus 2>&1)"; RC=$?
-assert "an unknown verb exits 2" $([ "$RC" -eq 2 ] && echo 0 || echo 1) "-- rc=$RC"
+assert "an unknown verb exits 2" "$([ "$RC" -eq 2 ] && echo 0 || echo 1)" "-- rc=$RC"
 NOTREPO="$(_mk)"
 OUT="$(scan "$NOTREPO")"; RC=$?
-assert "a non-git target is refused" $([ "$RC" -ne 0 ] && echo 0 || echo 1) "-- rc=$RC $OUT"
+assert "a non-git target is refused" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)" "-- rc=$RC $OUT"
 
 echo "-- the noise filter: only the dead in-repo ref is reported --"
 R="$(mkrepo)"
@@ -64,7 +64,7 @@ git -C "$R" add -A && git -C "$R" commit -q -m seed
 OUT="$(scan "$R")"
 has "$OUT" "lib/thing/gone.sh" && A=0 || A=1
 assert "the dead in-repo ref is reported" $A "-- got: $OUT"
-assert "it is the only row" $([ "$(rows "$OUT")" -eq 1 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "it is the only row" "$([ "$(rows "$OUT")" -eq 1 ] && echo 0 || echo 1)" "-- got: $OUT"
 has "$OUT" "live.sh" && B=1 || B=0
 assert "the live ref is not reported" $B
 has "$OUT" "othertool" && B=1 || B=0
@@ -99,9 +99,9 @@ printf 'untracked\n' >"$R/docs/local-only.md"
 printf 'Untracked file present on disk: `docs/local-only.md`.\nDead dir: `docs/gone-dir/`.\n' >"$R/README.md"
 git -C "$R" add tools docs/real.md README.md && git -C "$R" commit -q -m seed
 OUT="$(scan "$R" --docs README.md --docs ':(glob)tools/*/README.md')"
-assert "a dead relative link is reported" $(has "$OUT" "docs/missing.md" && echo 0 || echo 1) "-- got: $OUT"
-assert "a dead directory ref is reported" $(has "$OUT" "docs/gone-dir/" && echo 0 || echo 1) "-- got: $OUT"
-assert "exactly the two dead refs are reported" $([ "$(rows "$OUT")" -eq 2 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "a dead relative link is reported" "$(has "$OUT" "docs/missing.md" && echo 0 || echo 1)" "-- got: $OUT"
+assert "a dead directory ref is reported" "$(has "$OUT" "docs/gone-dir/" && echo 0 || echo 1)" "-- got: $OUT"
+assert "exactly the two dead refs are reported" "$([ "$(rows "$OUT")" -eq 2 ] && echo 0 || echo 1)" "-- got: $OUT"
 printf '%s\n' "$OUT" | tail -1 | grep -q "^SUMMARY	2 docs	"
 assert "--docs overrides the default item set" $?
 

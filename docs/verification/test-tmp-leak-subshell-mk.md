@@ -33,9 +33,19 @@ Same two suites, same command, run from master and from this branch, each with a
 | this branch | 0 |
 | this branch, slowest suite | 0 |
 
-The lint's own control plants the old helper in a fixture dir and must flag it (PASS), then plants the rooted helper and must not (PASS). Run against master's `tests/`, the same scan reports 24 files.
+The lint's own control plants the old helper in a fixture dir and must flag it (PASS), then plants the rooted helper and must not (PASS).
 
-Verdict: PASS (red on master, green here)
+The lint's scan, run against `origin/master` where the suites still carry the register-and-print helper:
+
+```
+Command: git grep -lE 'TMPS\+=\(.*printf' origin/master -- 'tests/*.sh' | wc -l
+Exit: 0
+Output:
+      24
+Verdict: RED, as expected (master still leaks fixture dirs in 24 suites)
+```
+
+The same scan on this branch reports only the lint's own planted-fixture text (`tests/test-tmp-registry-subshell.sh`), which the lint excludes, and the recorded run above is GREEN.
 
 ## Not verified
 

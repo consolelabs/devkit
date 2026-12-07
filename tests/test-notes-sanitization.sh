@@ -136,8 +136,8 @@ assert_eq "A8: newline and tab become spaces, nothing splits the submission" "$O
 BIG="$(printf 'x%.0s' $(seq 1 500))"
 OUT="$(printf '%s' "$BIG" | QUEUE_MAX_PROMPT_CHARS=100 sanitize_cell)"
 present "A9: the truncation is announced, not silent" "[TRUNCATED by sanitize_cell at 100 chars]" "$OUT"
-{ [ "${#OUT}" -gt 100 ] && [ "${#OUT}" -lt 160 ]; }
-assert "A9: the body is capped (marker aside)" $? "-- got ${#OUT} chars"
+{ [ "${#OUT}" -gt 100 ] && [ "${#OUT}" -lt 160 ]; } && rc=0 || rc=1
+assert "A9: the body is capped (marker aside)" "$rc" "-- got ${#OUT} chars"
 # A9b NC: real pointer prompts in this repo reach ~4KB, so the default cap must not touch them.
 OUT="$(printf '%s' "$BIG" | sanitize_cell)"
 absent "A9b NC: the default cap does not truncate a 500-char prompt" "TRUNCATED" "$OUT"

@@ -186,6 +186,7 @@ echo "--- Section D: _status_num + backward compatibility ---"
 
 # D1 _status_num reads the MAX numeric value across a multi-line status file (append-or-rewrite safe).
 new_env
+# shellcheck source=/dev/null
 . "$QUEUE"                                   # source for the helper (main is guarded, does not run)
 printf 'TOOL_CALLS: 3\nTOOL_CALLS: 9\nTOOL_CALLS: 5\n' > "$RUNDIR/e1.status"
 assert_eq "D1: _status_num returns the MAX across lines" "$(_status_num e1 TOOL_CALLS)" "9"

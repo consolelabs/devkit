@@ -50,8 +50,8 @@ echo "=== ledger-durability (SPEC-097 AC1-AC9 + B1 + SEC-1/2 + review fixes) ===
 # --- AC1: durable default is XDG state, not ~/.claude/dwarves-kit ---
 new_env
 run "$GL" record durrun think ran "seed" >/dev/null 2>&1
-[ -f "$DURABLE/runs/durrun.log" ]; assert "AC1: record writes under XDG durable path" $?
-[ ! -f "$LEGACY/runs/durrun.log" ]; assert "AC1: record does NOT write under ~/.claude blast zone" $?
+[ -f "$DURABLE/runs/durrun.log" ] && rc=0 || rc=1; assert "AC1: record writes under XDG durable path" "$rc"
+[ ! -f "$LEGACY/runs/durrun.log" ] && rc=0 || rc=1; assert "AC1: record does NOT write under ~/.claude blast zone" "$rc"
 
 # --- AC2 + AC8: seeded legacy corpus migrates in additively ---
 new_env
@@ -66,16 +66,16 @@ for f in kit-harden-01-eff-val kit-harden-08-megamirror plugin-native-operate-co
   [ -f "$DURABLE/runs/$f.log" ] || MIG_OK=1
 done
 assert "AC2/AC8: seeded kit-harden corpus present at durable path after migration" $MIG_OK
-[ -d "$LEGACY" ]; assert "AC2: legacy dir left intact (migration is additive)" $?
-[ -f "$DURABLE/completeness.log" ]; assert "AC8: completeness.log migrated too" $?
+[ -d "$LEGACY" ] && rc=0 || rc=1; assert "AC2: legacy dir left intact (migration is additive)" "$rc"
+[ -f "$DURABLE/completeness.log" ] && rc=0 || rc=1; assert "AC8: completeness.log migrated too" "$rc"
 
 # --- AC3: survive-reinstall NEGATIVE CONTROL ---
 # wipe the legacy dir (simulated plugin reinstall) -- data must remain readable at durable.
 rm -rf "$HH/.claude/dwarves-kit"
 REP="$(run "$LT" report 2>/dev/null)"; MIS="$(run "$LT" misfires 2>/dev/null)"
-[ ! -d "$HH/.claude/dwarves-kit" ]; assert "AC3 [NC]: legacy dir is gone (reinstall simulated)" $?
+[ ! -d "$HH/.claude/dwarves-kit" ] && rc=0 || rc=1; assert "AC3 [NC]: legacy dir is gone (reinstall simulated)" "$rc"
 { trap '' PIPE; printf '%s%s' "$REP" "$MIS" 2>/dev/null || :; } | grep -q "." ; assert "AC3 [NC]: lane-telemetry still reads records after the wipe" $?
-[ -f "$DURABLE/runs/kit-harden-01-eff-val.log" ]; assert "AC3 [NC]: migrated corpus survives the wipe" $?
+[ -f "$DURABLE/runs/kit-harden-01-eff-val.log" ] && rc=0 || rc=1; assert "AC3 [NC]: migrated corpus survives the wipe" "$rc"
 
 # --- AC4a: idempotent (sentinel short-circuit) ---
 new_env
@@ -84,7 +84,7 @@ run "$KM" >/dev/null 2>&1                           # first migrate copies + dro
 echo "NEW-CONTENT" > "$DURABLE/runs/clash.log"       # durable copy diverges
 run "$KM" >/dev/null 2>&1                           # second migrate must NOT re-copy
 grep -q "NEW-CONTENT" "$DURABLE/runs/clash.log"; assert "AC4a: second migrate does not clobber (sentinel short-circuit)" $?
-[ -f "$DURABLE/.migrated" ]; assert "AC4a: .migrated sentinel present" $?
+[ -f "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "AC4a: .migrated sentinel present" "$rc"
 
 # --- AC4b: REAL cp -Rn no-clobber path (pre-existing durable file BEFORE any sentinel) ---
 new_env
@@ -99,57 +99,57 @@ echo "2026 | START | x" > "$LEGACY/runs/should-not-migrate.log"
 EXPLICIT="$(_mk)/explicit"
 env HOME="$HH" XDG_STATE_HOME="$XX" DWARVES_KIT_LOG_DIR="$EXPLICIT" bash "$KM" >/dev/null 2>&1
 env HOME="$HH" XDG_STATE_HOME="$XX" DWARVES_KIT_LOG_DIR="$EXPLICIT" bash "$GL" record e1 think ran x >/dev/null 2>&1
-[ -f "$EXPLICIT/runs/e1.log" ]; assert "AC5: explicit DWARVES_KIT_LOG_DIR is honored" $?
-[ ! -f "$EXPLICIT/runs/should-not-migrate.log" ]; assert "AC5: env-set path does NOT ingest legacy corpus" $?
+[ -f "$EXPLICIT/runs/e1.log" ] && rc=0 || rc=1; assert "AC5: explicit DWARVES_KIT_LOG_DIR is honored" "$rc"
+[ ! -f "$EXPLICIT/runs/should-not-migrate.log" ] && rc=0 || rc=1; assert "AC5: env-set path does NOT ingest legacy corpus" "$rc"
 
 # --- T3 per-lib wiring smokes: every corpus lib resolves the durable path, none copies ---
 new_env
 run "$PL" override some-slug "a proof override reason" >/dev/null 2>&1 || true
-[ -f "$DURABLE/proof-overrides.log" ]; assert "T3: proof-ledger writes proof-overrides.log to the durable path" $?
+[ -f "$DURABLE/proof-overrides.log" ] && rc=0 || rc=1; assert "T3: proof-ledger writes proof-overrides.log to the durable path" "$rc"
 new_env; echo "2026 | START | x" > "$LEGACY/runs/seed.log"
 run "$PREC" find "durable ledger storage" >/dev/null 2>&1 || true
-[ ! -f "$DURABLE/.migrated" ] && [ ! -f "$DURABLE/runs/seed.log" ]; assert "T3: precedent sources the resolver and does NOT migrate on load" $?
+[ ! -f "$DURABLE/.migrated" ] && [ ! -f "$DURABLE/runs/seed.log" ] && rc=0 || rc=1; assert "T3: precedent sources the resolver and does NOT migrate on load" "$rc"
 new_env; echo "2026 | START | x" > "$LEGACY/runs/seed.log"
 run "$MM" gate somerid normal >/dev/null 2>&1 || true
-[ ! -f "$DURABLE/.migrated" ] && [ ! -f "$DURABLE/runs/seed.log" ]; assert "T3: mega-merge sources the resolver and does NOT migrate on load" $?
+[ ! -f "$DURABLE/.migrated" ] && [ ! -f "$DURABLE/runs/seed.log" ] && rc=0 || rc=1; assert "T3: mega-merge sources the resolver and does NOT migrate on load" "$rc"
 
 # --- runtime never copies; a missed install is visible (drift: a hook ran migration code) ---
 new_env; echo "2026 | START | x" > "$LEGACY/runs/seed.log"
 NOTE="$(run "$GL" record rt1 think ran x 2>&1 >/dev/null)"
-[ -f "$DURABLE/runs/rt1.log" ]; assert "runtime: ledger append still lands in the durable root" $?
-[ ! -e "$DURABLE/runs/seed.log" ] && [ ! -e "$DURABLE/.migrated" ]; assert "runtime: ledger_root copies nothing and drops no sentinel" $?
+[ -f "$DURABLE/runs/rt1.log" ] && rc=0 || rc=1; assert "runtime: ledger append still lands in the durable root" "$rc"
+[ ! -e "$DURABLE/runs/seed.log" ] && [ ! -e "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "runtime: ledger_root copies nothing and drops no sentinel" "$rc"
 printf '%s' "$NOTE" | grep -q "never migrated"; assert "runtime: an unmigrated legacy dir leaves a one-line note on stderr" $?
 run "$KM" >/dev/null 2>&1
 NOTE="$(run "$GL" record rt2 think ran x 2>&1 >/dev/null)"
-[ -f "$DURABLE/runs/seed.log" ] && [ -f "$DURABLE/hooks/.migrated" ]; assert "install: kit-migrate copies the corpus and seals the hooks dir" $?
-[ -z "$NOTE" ]; assert "install: after kit-migrate the note is gone" $?
+[ -f "$DURABLE/runs/seed.log" ] && [ -f "$DURABLE/hooks/.migrated" ] && rc=0 || rc=1; assert "install: kit-migrate copies the corpus and seals the hooks dir" "$rc"
+[ -z "$NOTE" ] && rc=0 || rc=1; assert "install: after kit-migrate the note is gone" "$rc"
 
 # --- the hook named in the drift row: batch-debt-warn resolves the root and copies nothing ---
 new_env; echo "2026 | START | x" > "$LEGACY/runs/seed.log"
 printf '{"session_id":"s1","tool_input":{"command":"gh pr merge 7"}}' \
   | env -u DWARVES_KIT_LOG_DIR HOME="$HH" XDG_STATE_HOME="$XX" CLAUDE_PLUGIN_ROOT="$KIT_DIR" bash "$KIT_DIR/hooks/batch-debt-warn.sh" >/dev/null 2>&1
-[ -f "$DURABLE/merge-watch/s1.log" ]; assert "hook: batch-debt-warn still appends its merge-watch line to the durable root" $?
-[ ! -e "$DURABLE/runs/seed.log" ] && [ ! -e "$DURABLE/.migrated" ]; assert "hook: batch-debt-warn ran no migration (nothing copied, no sentinel)" $?
+[ -f "$DURABLE/merge-watch/s1.log" ] && rc=0 || rc=1; assert "hook: batch-debt-warn still appends its merge-watch line to the durable root" "$rc"
+[ ! -e "$DURABLE/runs/seed.log" ] && [ ! -e "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "hook: batch-debt-warn ran no migration (nothing copied, no sentinel)" "$rc"
 
 # --- the two callers of the one migrate entry point ---
 new_env; echo "2026 | START | x" > "$LEGACY/runs/seed.log"
 TGT="$(_mk)"; git -C "$TGT" init -q 2>/dev/null
 run "$KIT_DIR/lib/adopt.sh" "$TGT" >/dev/null 2>&1
-[ -f "$DURABLE/runs/seed.log" ] && [ -f "$DURABLE/.migrated" ]; assert "adopt: a real adopt runs the one-time migration" $?
+[ -f "$DURABLE/runs/seed.log" ] && [ -f "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "adopt: a real adopt runs the one-time migration" "$rc"
 new_env; echo "2026 | START | x" > "$LEGACY/runs/seed.log"
 TGT="$(_mk)"; git -C "$TGT" init -q 2>/dev/null
 run "$KIT_DIR/lib/adopt.sh" --dry-run "$TGT" >/dev/null 2>&1
-[ ! -e "$DURABLE/.migrated" ]; assert "adopt: --dry-run migrates nothing" $?
+[ ! -e "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "adopt: --dry-run migrates nothing" "$rc"
 grep -q 'lib/telemetry/kit-migrate.sh' "$KIT_DIR/install.sh"; assert "install: install.sh calls the one migrate entry point" $?
 n_cp="$(grep -c 'cp -Rn\|cp -n' "$KIT_DIR/lib/ledger/ledger.sh" "$KIT_DIR/lib/telemetry/kit-log-dir.sh" "$KIT_DIR/lib/telemetry/hook-log-dir.sh" | awk -F: '{s+=$2} END{print s+0}')"
-[ "$n_cp" -eq 0 ]; assert "runtime libs (ledger, kit-log-dir, hook-log-dir) contain no cp" $?
+[ "$n_cp" -eq 0 ] && rc=0 || rc=1; assert "runtime libs (ledger, kit-log-dir, hook-log-dir) contain no cp" "$rc"
 
 # --- fresh-install: no legacy dir ever existed (the [ -d legacy ]-false branch) ---
 fresh_env
 run "$KM" >/dev/null 2>&1
 run "$GL" record fresh think ran x >/dev/null 2>&1
-[ -f "$DURABLE/.migrated" ]; assert "fresh-install: no-legacy branch drops sentinel, no crash" $?
-[ -f "$DURABLE/runs/fresh.log" ]; assert "fresh-install: record still writes to durable" $?
+[ -f "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "fresh-install: no-legacy branch drops sentinel, no crash" "$rc"
+[ -f "$DURABLE/runs/fresh.log" ] && rc=0 || rc=1; assert "fresh-install: record still writes to durable" "$rc"
 
 # --- SEC-2: migration refuses to follow a symlinked legacy dir (no arbitrary-file exfiltration) ---
 new_env
@@ -157,20 +157,20 @@ SECRET="$(_mk)"; echo "TOP-SECRET" > "$SECRET/private.txt"
 rm -rf "$LEGACY"; ln -s "$SECRET" "$LEGACY"          # legacy is now a symlink to a secret dir
 run "$KM" >/dev/null 2>&1 || true
 run "$GL" record symrun think ran x >/dev/null 2>&1 || true
-[ ! -f "$DURABLE/private.txt" ]; assert "SEC-2: migration does NOT follow a symlinked legacy dir (no exfiltration)" $?
-[ -f "$DURABLE/runs/symrun.log" ]; assert "SEC-2: record still works after refusing the symlink" $?
+[ ! -f "$DURABLE/private.txt" ] && rc=0 || rc=1; assert "SEC-2: migration does NOT follow a symlinked legacy dir (no exfiltration)" "$rc"
+[ -f "$DURABLE/runs/symrun.log" ] && rc=0 || rc=1; assert "SEC-2: record still works after refusing the symlink" "$rc"
 
 # --- B1: lane-classify downgrade writer lands where lane-telemetry reads (no split-brain) ---
 new_env
 run "$LC" check tiny "add auth and a data-model migration to the audit-security path" >/dev/null 2>&1 || true
 grep -q "LANE-CHECK" "$DURABLE/completeness.log" 2>/dev/null; assert "B1: lane-classify downgrade writes to the durable completeness.log" $?
-[ ! -f "$LEGACY/completeness.log" ]; assert "B1: downgrade does NOT write the legacy path (no split-brain vs the migrated reader)" $?
+[ ! -f "$LEGACY/completeness.log" ] && rc=0 || rc=1; assert "B1: downgrade does NOT write the legacy path (no split-brain vs the migrated reader)" "$rc"
 
 # --- AC6: blanket override rejected; distinct reason passes; message names it ---
-export DWARVES_KIT_LOG_DIR="$(_mk)/ov"
+DWARVES_KIT_LOG_DIR="$(_mk)/ov"; export DWARVES_KIT_LOG_DIR
 bash "$GL" override ov think "shared blanket reason" >/dev/null 2>&1; assert "AC6: first override accepted" $?
 bash "$GL" override ov design "shared blanket reason" >/dev/null 2>&1
-[ $? -eq 65 ]; assert "AC6: blanket override (same reason, other gate) rejected exit 65" $?
+[ $? -eq 65 ] && rc=0 || rc=1; assert "AC6: blanket override (same reason, other gate) rejected exit 65" "$rc"
 ERRTXT="$(bash "$GL" override ov build "shared blanket reason" 2>&1 >/dev/null)"
 { trap '' PIPE; printf '%s' "$ERRTXT" 2>/dev/null || :; } | grep -q "already used"; assert "AC6: rejection message names the duplicate" $?
 bash "$GL" override ov design "a distinct design reason" >/dev/null 2>&1; assert "AC6: distinct per-gate reason accepted" $?
@@ -180,27 +180,27 @@ bash "$GL" override ov think "shared blanket reason" >/dev/null 2>&1; assert "AC
 unset DWARVES_KIT_LOG_DIR
 
 # --- S3: override guard handles a reason containing ' | ' (DEC-004 \$5..NF reconstruction) ---
-export DWARVES_KIT_LOG_DIR="$(_mk)/ovp"
+DWARVES_KIT_LOG_DIR="$(_mk)/ovp"; export DWARVES_KIT_LOG_DIR
 bash "$GL" override ovp think "vendor timeout | escalated to SRE" >/dev/null 2>&1; assert "S3: first override with a '|'-bearing reason accepted" $?
 bash "$GL" override ovp design "vendor timeout | escalated to SRE" >/dev/null 2>&1
-[ $? -eq 65 ]; assert "S3: blanket reject works for a reason containing ' | ' (would pass if code regressed to bare \$5)" $?
+[ $? -eq 65 ] && rc=0 || rc=1; assert "S3: blanket reject works for a reason containing ' | ' (would pass if code regressed to bare \$5)" "$rc"
 bash "$GL" override ovp build "vendor timeout" >/dev/null 2>&1; assert "S3: a reason sharing only the pre-pipe prefix is NOT rejected (exact full-reason match)" $?
 unset DWARVES_KIT_LOG_DIR
 
 # --- S4: the guard compares a backslash reason literally (awk -v would expand \t, \n, \\) ---
-export DWARVES_KIT_LOG_DIR="$(_mk)/ovb"
+DWARVES_KIT_LOG_DIR="$(_mk)/ovb"; export DWARVES_KIT_LOG_DIR
 bash "$GL" override ovb think 'C:\temp\new' >/dev/null 2>&1; assert "S4: first override with a backslash reason accepted" $?
 bash "$GL" override ovb design 'C:\temp\new' >/dev/null 2>&1
-[ $? -eq 65 ]; assert "S4: blanket reject works for a backslash reason (awk -v expanded the escapes and let it through)" $?
+[ $? -eq 65 ] && rc=0 || rc=1; assert "S4: blanket reject works for a backslash reason (awk -v expanded the escapes and let it through)" "$rc"
 bash "$GL" override ovb think 'C:\temp\new' >/dev/null 2>&1; assert "S4: re-applying a backslash reason to the SAME gate is allowed" $?
 bash "$GL" override ovb build 'C:/temp/new' >/dev/null 2>&1; assert "S4: a reason differing only by slash direction is NOT rejected" $?
 bash "$GL" override ovb ship 'a\\b' >/dev/null 2>&1
 bash "$GL" override ovb docs 'a\\b' >/dev/null 2>&1
-[ $? -eq 65 ]; assert "S4: a doubled-backslash reason is also rejected on reuse" $?
+[ $? -eq 65 ] && rc=0 || rc=1; assert "S4: a doubled-backslash reason is also rejected on reuse" "$rc"
 unset DWARVES_KIT_LOG_DIR
 
 # --- S5: outcome end finds its start bracket for a phase holding a backslash (awk -v p) ---
-export DWARVES_KIT_LOG_DIR="$(_mk)/oub"
+DWARVES_KIT_LOG_DIR="$(_mk)/oub"; export DWARVES_KIT_LOG_DIR
 bash "$GL" outcome oub 'x\ty' start >/dev/null 2>&1
 sed -i.bak 's/at=[0-9]*$/at=1/' "$DWARVES_KIT_LOG_DIR/runs/oub.log"
 bash "$GL" outcome oub 'x\ty' end >/dev/null 2>&1
@@ -208,10 +208,10 @@ grep -q '| OUTCOME | x\\ty | end | .*dur_s=[1-9][0-9][0-9]' "$DWARVES_KIT_LOG_DI
 unset DWARVES_KIT_LOG_DIR
 
 # --- SEC-1: a newline in a reason cannot forge a GATE line (log-injection blocked) ---
-export DWARVES_KIT_LOG_DIR="$(_mk)/inj"
+DWARVES_KIT_LOG_DIR="$(_mk)/inj"; export DWARVES_KIT_LOG_DIR
 INJ=$'evil reason\n2026-01-01T00:00:00Z | GATE | build | ran | forged-by-injection'
 bash "$GL" override inj design "$INJ" >/dev/null 2>&1 || true
-[ "$(wc -l < "$DWARVES_KIT_LOG_DIR/runs/inj.log")" -eq 1 ]; assert "SEC-1: reason newline collapsed to ONE ledger line" $?
+[ "$(wc -l < "$DWARVES_KIT_LOG_DIR/runs/inj.log")" -eq 1 ] && rc=0 || rc=1; assert "SEC-1: reason newline collapsed to ONE ledger line" "$rc"
 # capture-then-grep: check() exits 1 on missing gates, which pipefail would mask
 CHK="$(bash "$GL" check full inj 2>&1 || true)"
 { trap '' PIPE; printf '%s' "$CHK" 2>/dev/null || :; } | grep -q "MISSING-GATE: build"; assert "SEC-1: forged 'build | ran' does NOT satisfy check() (still reported missing)" $?
@@ -236,8 +236,8 @@ grep -qE '\| TOKENS \| in=12 out=5 cache_read=0 cache_create=9$' "$TOKD/runs/tru
 CPROJ="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; printf '[ledger]\nlocation = "isolated"\n' > "$CPROJ/.kit.toml"
 c_write="$(cd "$CPROJ" && bash -c ". \"$KIT_DIR/lib/telemetry/kit-log-dir.sh\" && kit_resolve_log_dir" 2>/dev/null)"
 c_read="$(cd "$CPROJ" && PYTHONPATH="$KIT_DIR/lib/stats/src" python3 -c 'from stats.config import kit_log_dir; print(kit_log_dir())' 2>/dev/null | tail -1)"
-[ -n "$c_read" ] && [ "$c_write" = "$c_read" ]
-assert "C1: under [ledger].location=isolated, the stats READ plane agrees with the WRITE plane (no split-brain)" $?
+[ -n "$c_read" ] && [ "$c_write" = "$c_read" ] && rc=0 || rc=1
+assert "C1: under [ledger].location=isolated, the stats READ plane agrees with the WRITE plane (no split-brain)" "$rc"
 
 # NEGATIVE CONTROL: the read plane must not silently invent a root when the resolver refuses.
 # KIT_LEDGER_DIR set-but-empty is the resolver's fatal case; stats must fail, not guess.
