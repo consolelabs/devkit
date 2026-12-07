@@ -57,11 +57,11 @@ Write to `docs/research/<date>-<slug>-stack.md` (the dispatch prompt supplies `<
 
 ## Return contract (distilled return)
 
-Return a BOUNDED summary to the lead, not a dump:
+Return a BOUNDED summary, not a dump, to the lead:
 
 - **verdict** -- the outcome with evidence, in one line.
 - **key findings** -- only what changes the lead's next move.
 - **artifacts** -- paths you wrote or changed.
 - **read-next** -- `file:line` pointers for detail.
 
-Findings go IN this summary, never re-pasted diffs, logs, or files; full output stays in your transcript. This bounds per-dispatch context to hundreds of tokens.
+Findings go IN this summary, not as a re-paste of diffs, full test logs, or whole files; full output stays recoverable in your transcript. This bounds context growth to hundreds of tokens per dispatch instead of tens of thousands.

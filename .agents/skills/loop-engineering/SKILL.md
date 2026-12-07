@@ -1,6 +1,6 @@
 ---
 name: loop-engineering
-description: Use to design or add a bounded loop to the kit's SDLC orchestration ("design a new loop", "is this worth a loop"), or for Karpathy loop / autoresearch / hill-climb / search-and-select tuning. NOT for a one-off in-session goal (goal-craft), the debug loop (/kit:debug), or building the loop's code.
+description: Use to design or add a bounded loop to the kit's SDLC orchestration ("design a new loop", "is this worth a loop"), or for Karpathy loop / autoresearch / hill-climb / search-and-select tuning. NOT for a one-off in-session Stop-hook goal (use goal-craft), NOT for the debug loop (already exists, use /kit:debug), NOT for building the loop's actual code.
 disable-model-invocation: false
 ---
 

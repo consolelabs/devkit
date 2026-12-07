@@ -10,7 +10,7 @@ A pre-registered, blinded 3 x 3 x 3 ablation eval measured the pruned instructio
 | runtime manifest parity | `bash tests/test-runtime-manifest-parity.sh` | 0 | 6 passed |
 | count claims | `bash tests/test-count-claims.sh` | 0 | 3 passed |
 | description parity | `bash tests/test-desc-parity.sh` | 0 | passed |
-| listing budget | `bash tests/test-listing-budget.sh` | 0 | 22,945 B of 23,500 B ceiling; 3 passed |
+| listing budget | `bash tests/test-listing-budget.sh` | 0 | 23,031 B of 23,500 B ceiling; 3 passed |
 | settings parity | `bash tests/test-settings-parity.sh` | 0 | 4 passed |
 | agent-skill adapters | `bash tests/test-agent-skills.sh` | 0 | 10 adapters fresh |
 | personal paths | `bash tests/test-no-personal-paths.sh` | 0 | none |
@@ -53,10 +53,10 @@ One flagged cell, honest note: task2 probe P08 failed once on B replicate 1 (2/3
 
 | Surface | Baseline | This branch | Delta |
 |---|---:|---:|---:|
-| `commands/` + `agents/` + `.agents/skills/` + `CLAUDE.md` + `WORKFLOW.md` | 875,273 B | 860,368 B | -14,905 B |
-| injected listing (command + skill + agent descriptions) | 25,973 B | 22,945 B | -3,028 B (-11.7%) |
+| `commands/` + `agents/` + `.agents/skills/` + `CLAUDE.md` + `WORKFLOW.md` | 875,273 B | 860,789 B | -14,484 B |
+| injected listing (command + skill + agent descriptions) | 25,973 B | 23,031 B | -2,942 B (-11.3%) |
 
-The listing-budget ceiling drops from 26,500 B to 23,500 B (measured 22,945 B + ~500 B headroom). Negative control still fires: a planted 3,000-byte description fails with `listing budget exceeded by` (exit 1, Verdict: RED on the bloated copy).
+The listing-budget ceiling drops from 26,500 B to 23,500 B (measured 23,031 B + ~500 B headroom). Negative control still fires: a planted 3,000-byte description fails with `listing budget exceeded by` (exit 1, Verdict: RED on the bloated copy).
 
 ## Rollback
 
@@ -71,7 +71,7 @@ Output:
   commands: 39 entries, 9539 B
   skills: 14 entries, 4563 B
   agents: 32 entries, 8843 B
-  listing: 22945 B of 23500 B
+  listing: 23031 B of 23500 B
   test-listing-budget.sh: 3 passed, 0 failed
 Verdict: PASS
 ```

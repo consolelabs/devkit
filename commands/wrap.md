@@ -161,4 +161,7 @@ Print the second report only when follow-through ran, in the same grammar under 
 
 ## What this command does NOT do
 
-Every refusal stated inline above still holds. The only extra rules here are the two operator-named exceptions: `merge --pr <n> --rebase-stacked` may rebase a stacked chain, and a stale worktree may be removed under `--archive-worktrees` once its snapshot is on origin (opt-in, never default flow).
+Every refusal stated inline above still holds. The only extra rules here are the operator-named exceptions:
+
+- `merge --pr <n> --rebase-stacked` may rebase a stacked chain.
+- `--archive-worktrees` is opt-in and never part of this step's default flow. The one exception is `--archive-worktrees` under the operator-named archive flow, and only a stale worktree whose snapshot is on origin may be removed under it.

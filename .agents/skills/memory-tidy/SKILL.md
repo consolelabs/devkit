@@ -1,6 +1,6 @@
 ---
 name: memory-tidy
-description: Use when auditing, consolidating, or cleaning a repo's .claude/memory store, "dọn memory", "memory tidy", the biweekly memory audit, duplicate/stale notes, MEMORY.md index drift. NOT for machine-local auto-memory under ~/.claude/projects or one note (just edit it).
+description: Use when auditing, consolidating, or cleaning a repo's .claude/memory store, "dọn memory", "memory tidy", the biweekly memory audit, duplicate/stale notes, MEMORY.md index drift. NOT for the built-in machine-local auto-memory under ~/.claude/projects, NOT for editing a single note (just edit it).
 disable-model-invocation: false
 ---
 
