@@ -63,12 +63,14 @@
 # wired set from its CURRENT .kit.toml; nothing reads .kit.toml at hook-fire time.
 set -uo pipefail
 
-KIT_ROOT="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}"
+KIT_ROOT="$HOME/.claude/devkit"; [ -d "$KIT_ROOT" ] || KIT_ROOT="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
+KIT_ROOT="${CLAUDE_PLUGIN_ROOT:-$KIT_ROOT}"
 # KIT_ROOT is THIS machine's absolute install path. Never render it into a consumer repo:
 # those files get committed, so an expanded /Users/<operator> leaks a personal home to every
 # reader of that repo. KIT_REF is the portable form the consumer's own shell expands, and it
 # resolves for every install mode because install.sh keeps ~/.claude/dwarves-kit pointing at
-# the install (in place, or via the per-dir compat symlinks). settings.json already writes its
+# the install (the compat link to ~/.claude/devkit, or a checkout cloned there). It stays the old
+# name on purpose: a committed file must resolve on a teammate's host that has not re-run install.sh. settings.json already writes its
 # hook commands as $HOME/.claude/dwarves-kit/hooks/*.sh for the same reason.
 # shellcheck disable=SC2088 # intentional literal tilde rendered into committed consumer files
 KIT_REF="~/.claude/dwarves-kit"

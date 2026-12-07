@@ -9,8 +9,11 @@
 # The key gates the update stream; removing it changes nothing about what runs.
 set -euo pipefail
 API="${FORGE_API:-https://forge-api.infras.workers.dev}"
-KEYFILE="${DWARVES_KIT_LICENSE:-$HOME/.config/dwarves-kit/license}"
-UA="dwarves-kit-activate/1"
+KEYFILE="$HOME/.config/devkit/license"
+# A key stored before the rename stays where it is: read, refreshed and removed in the old dir.
+[ -f "$KEYFILE" ] || [ ! -f "$HOME/.config/dwarves-kit/license" ] || KEYFILE="$HOME/.config/dwarves-kit/license"
+KEYFILE="${DWARVES_KIT_LICENSE:-$KEYFILE}"
+UA="devkit-activate/1"
 
 doctor() { # doctor <key>
   local key="$1" v

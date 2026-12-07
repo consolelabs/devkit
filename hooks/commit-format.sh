@@ -22,7 +22,8 @@ printf '%s' "$CMD" | grep -qE '\bgit\b.*\bcommit\b' || exit 0
 # Off by config? `[gate] commit_format = false` in the project's gate config (or the operator
 # overlay), resolved by lib/gate/gate-policy.sh; this hook reads no config itself.
 # Only exit 1 from the reader means off; a broken reader means on.
-POLICY="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-policy.sh"
+KIT_HOME="$HOME/.claude/devkit"; [ -d "$KIT_HOME" ] || KIT_HOME="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
+POLICY="${CLAUDE_PLUGIN_ROOT:-$KIT_HOME}/lib/gate/gate-policy.sh"
 if [ -f "$POLICY" ]; then
   PRC=0; bash "$POLICY" enabled commit_format "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || PRC=$?
   if [ "$PRC" -eq 1 ]; then

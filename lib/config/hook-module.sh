@@ -28,12 +28,17 @@ _tsv="${KIT_MODULES_FILE:-${0%/*}/modules.tsv}"
 [ -f "$_tsv" ] || exit 1
 _files=("$_tsv"); _layers="t"
 # The kit-root file: the same pick as kit_config_defaults_file in kit-config.sh.
-_r="${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$HOME/.claude/dwarves-kit}}"
+_r="$HOME/.claude/devkit"; [ -d "$_r" ] || _r="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
+_r="${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$_r}}"
+# The operator file: KIT_CONFIG_OPERATOR, else ~/.config/devkit, else the old ~/.config/dwarves-kit.
+_o="${XDG_CONFIG_HOME:-$HOME/.config}/devkit"
+[ -f "$_o/kit.toml" ] || [ ! -f "${_o%/devkit}/dwarves-kit/kit.toml" ] || _o="${_o%/devkit}/dwarves-kit"
+_o="${KIT_CONFIG_OPERATOR:-$_o}"
 if [ -f "$_r/defaults/kit.toml" ]; then _r="$_r/defaults"
 elif [ -L "$_r/kit.toml" ] && [ -f "$_r/lib/../defaults/kit.toml" ]; then _r="$_r/lib/../defaults"; fi
 for _l in "k:${KIT_PROJECT_ROOT:-$PWD}/kit.toml" \
           "p:${KIT_PROJECT_ROOT:-$PWD}/.kit.toml" \
-          "o:${KIT_CONFIG_OPERATOR:-${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit}/kit.toml" \
+          "o:$_o/kit.toml" \
           "r:$_r/kit.toml"; do
   [ -s "${_l#*:}" ] && { _files+=("${_l#*:}"); _layers="$_layers ${_l%%:*}"; }
 done

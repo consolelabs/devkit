@@ -25,7 +25,7 @@ STOP_ACTIVE=$(printf '%s' "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/n
 
 # Debug logging
 if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
-  echo "[dwarves-kit:slop-cleaner] checking recently modified files" >&2
+  echo "[devkit:slop-cleaner] checking recently modified files" >&2
 fi
 
 # Session id from the hook payload (fallback: the parent pid), sanitized for a file name.
@@ -143,11 +143,11 @@ if [ -n "$BLOAT_FILES" ]; then
   mkdir -p "$LOG_DIR"
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | SLOP | $(echo -e "$BLOAT_FILES" | wc -l | tr -d ' ') files | $(pwd)" >> "$LOG_DIR/slop-cleaner.log"
 
-  [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo -e "[dwarves-kit:slop-cleaner] DETECTED:\n$BLOAT_FILES" >&2
+  [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo -e "[devkit:slop-cleaner] DETECTED:\n$BLOAT_FILES" >&2
 
   # Nudge via additionalContext (does NOT block)
   ESCAPED=$(echo -e "$BLOAT_FILES" | tr '\n' ' ' | sed 's/"/\\"/g')
-  echo "{\"additionalContext\": \"[dwarves-kit:slop-check] These recently modified files may have unnecessary complexity: ${ESCAPED}Consider simplifying before continuing.\"}"
+  echo "{\"additionalContext\": \"[devkit:slop-check] These recently modified files may have unnecessary complexity: ${ESCAPED}Consider simplifying before continuing.\"}"
 fi
 
 exit 0

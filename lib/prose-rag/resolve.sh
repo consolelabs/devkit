@@ -47,7 +47,7 @@ _prose_rag_canonical() {
 # Mach-O or ELF engine binary from being treated as unreadable rather than unmarked.
 _prose_rag_is_kit_wrapper() (
   set +o pipefail
-  head -c 200 "$1" 2>/dev/null | grep -a -q 'dwarves-kit CLI shim'
+  head -c 200 "$1" 2>/dev/null | grep -a -q -E '(devkit|dwarves-kit) CLI shim'
 )
 
 # prose_rag_engine_resolve -- the ladder `bin/prose-rag` execs post-fold:

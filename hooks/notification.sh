@@ -23,10 +23,10 @@ esac
 
 # macOS
 if command -v osascript >/dev/null 2>&1; then
-  osascript -e "display notification \"$MSG\" with title \"dwarves-kit\" sound name \"Tink\"" 2>/dev/null &
+  osascript -e "display notification \"$MSG\" with title \"devkit\" sound name \"Tink\"" 2>/dev/null &
 # Linux
 elif command -v notify-send >/dev/null 2>&1; then
-  notify-send "dwarves-kit" "$MSG" 2>/dev/null &
+  notify-send "devkit" "$MSG" 2>/dev/null &
 fi
 
 exit 0

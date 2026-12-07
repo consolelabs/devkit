@@ -575,7 +575,10 @@ def kit_script_entry(label: str, fp: str):
 # ---------------------------------------------------------------------------
 def default_registry_path() -> str:
     xdg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(xdg, "dwarves-kit", "inventory.txt")
+    path = os.path.join(xdg, "devkit", "inventory.txt")
+    old = os.path.join(xdg, "dwarves-kit", "inventory.txt")
+    # A host whose registry still sits in the old dwarves-kit dir keeps reading it there.
+    return old if not os.path.exists(path) and os.path.exists(old) else path
 
 
 def resolve_registry_path(cli_flag):

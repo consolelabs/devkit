@@ -73,6 +73,6 @@ RULES (compaction may have dropped these):
 # SessionStart(compact) output: hookSpecificOutput.additionalContext, built by json.dumps (safe for quotes, backslashes, newlines).
 ESSENTIALS="$ESSENTIALS" python3 -c '
 import json, os
-ctx = "[dwarves-kit post-compaction] Context was compacted. Critical rules re-injected:\n" + os.environ["ESSENTIALS"]
+ctx = "[devkit post-compaction] Context was compacted. Critical rules re-injected:\n" + os.environ["ESSENTIALS"]
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}))
 '

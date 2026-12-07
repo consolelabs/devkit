@@ -8,7 +8,7 @@ You are running a health check on the devkit installation. This command evaluate
 
 ### Step 1: Run automated checks
 
-Include the install-staleness probe: if `~/.claude/dwarves-kit/INSTALL-STAMP`
+Include the install-staleness probe: if `~/.claude/devkit/INSTALL-STAMP`
 exists, compare its `sha=` against `git rev-parse --short HEAD` of the kit repo; a mismatch
 means the pinned install predates the checkout: report "stale install; re-run install.sh"
 (advisory). No stamp + symlinked hooks = an install that predates this probe; recommend re-running
@@ -22,25 +22,25 @@ Execute these checks and collect results:
 
 ```bash
 # 1. File count
-echo "Files: $(find ~/.claude/dwarves-kit -type f | grep -v '.git/' | wc -l)"
+echo "Files: $(find ~/.claude/devkit -type f | grep -v '.git/' | wc -l)"
 
 # 2. Hook executability
-for f in ~/.claude/dwarves-kit/hooks/*.sh; do
+for f in ~/.claude/devkit/hooks/*.sh; do
   [ -x "$f" ] && echo "  [ok] $(basename $f)" || echo "  [FAIL] $(basename $f) not executable"
 done
 
 # 3. Settings.json validity
-jq . ~/.claude/dwarves-kit/settings.json >/dev/null 2>&1 && echo "settings.json: valid" || echo "settings.json: INVALID"
+jq . ~/.claude/devkit/settings.json >/dev/null 2>&1 && echo "settings.json: valid" || echo "settings.json: INVALID"
 
 # 4. All hooks in settings.json point to files that exist
-jq -r '[.hooks | to_entries[] | .value[] | .hooks[] | .command] | .[]' ~/.claude/dwarves-kit/settings.json | while read cmd; do
+jq -r '[.hooks | to_entries[] | .value[] | .hooks[] | .command] | .[]' ~/.claude/devkit/settings.json | while read cmd; do
   SCRIPT=$(echo "$cmd" | sed "s|bash \$HOME|bash $HOME|" | awk '{print $2}')
   SCRIPT=$(eval echo "$SCRIPT")
   [ -f "$SCRIPT" ] && echo "  [ok] $SCRIPT" || echo "  [MISSING] $SCRIPT"
 done
 
 # 5. Hook performance (time each one with sample input)
-for f in ~/.claude/dwarves-kit/hooks/*.sh; do
+for f in ~/.claude/devkit/hooks/*.sh; do
   NAME=$(basename "$f")
   case "$NAME" in
     anti-rationalization.sh)
@@ -59,17 +59,17 @@ for f in ~/.claude/dwarves-kit/hooks/*.sh; do
 done
 
 # 6. No compiled binaries
-BINS=$(find ~/.claude/dwarves-kit -type f \( -name "*.exe" -o -name "*.bin" -o -name "*.so" -o -name "*.dylib" \) | wc -l | tr -d ' ')
+BINS=$(find ~/.claude/devkit -type f \( -name "*.exe" -o -name "*.bin" -o -name "*.so" -o -name "*.dylib" \) | wc -l | tr -d ' ')
 echo "Compiled binaries: $BINS"
 
 # 7. Every command has a description in YAML frontmatter
-for f in ~/.claude/dwarves-kit/commands/*.md; do
+for f in ~/.claude/devkit/commands/*.md; do
   DESC=$(grep '^description:' "$f" | head -1)
   [ -n "$DESC" ] && echo "  [ok] $(basename $f)" || echo "  [MISSING] $(basename $f) has no description"
 done
 
 # 8. Hook logs exist and show recent activity
-LOG_DIR="$HOME/.claude/dwarves-kit/logs"
+LOG_DIR="$HOME/.claude/devkit/logs"
 if [ -d "$LOG_DIR" ]; then
   for f in "$LOG_DIR"/*.log; do
     [ -f "$f" ] || continue
@@ -82,11 +82,11 @@ else
 fi
 
 # 9. Source citations in the credits page
-CREDITS=$(grep -c '^- \[' ~/.claude/dwarves-kit/docs/reference/credits.md)
+CREDITS=$(grep -c '^- \[' ~/.claude/devkit/docs/reference/credits.md)
 echo "Source citations in credits: $CREDITS"
 
 # 10. TODOs/FIXMEs in hook scripts
-TODOS=$(grep -r "TODO\|FIXME" ~/.claude/dwarves-kit/hooks/ 2>/dev/null | wc -l | tr -d ' ')
+TODOS=$(grep -r "TODO\|FIXME" ~/.claude/devkit/hooks/ 2>/dev/null | wc -l | tr -d ' ')
 echo "TODOs/FIXMEs in hooks: $TODOS"
 
 # 11. Release hygiene: a phantom version cut (VERSION names an untagged version)
@@ -115,7 +115,7 @@ fi
 # symlink under the kit root is written by install.sh's compat-mode link step
 # (kit_symlink_hardened, `ln -sfn`), so re-running install.sh always repoints
 # it; this check only detects and reports, it never repairs.
-KIT_ROOT="${DWARVES_KIT:-$HOME/.claude/dwarves-kit}"
+KIT_ROOT="${DWARVES_KIT:-$HOME/.claude/devkit}"
 BROKEN=0
 if [ -d "$KIT_ROOT" ]; then
   while IFS= read -r LINK; do

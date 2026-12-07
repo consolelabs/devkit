@@ -3,7 +3,7 @@
 # context-readiness.sh — SessionStart hook
 # Checks project readiness and injects context into Claude's awareness.
 # stdout from SessionStart becomes Claude's context.
-# Source: Novel (dwarves-kit). Bridges context tools into a single readiness check.
+# Source: Novel (devkit). Bridges context tools into a single readiness check.
 #
 # v1.1: Reduced context noise. Only outputs WARNINGS and critical state.
 # v1.2: Added command suggestions based on project state ("detect, don't dictate").
@@ -17,7 +17,7 @@ SUGGEST=""
 
 # Debug logging
 if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
-  echo "[dwarves-kit:context] running readiness check in $(pwd)" >&2
+  echo "[devkit:context] running readiness check in $(pwd)" >&2
 fi
 
 # Only warn about missing essentials, don't confirm present ones
@@ -124,7 +124,7 @@ OUTPUT=""
 [ -n "$WARNINGS" ] && OUTPUT+="| warn: ${WARNINGS}"
 
 if [ -n "$OUTPUT" ]; then
-  JSON=$(command -v jq >/dev/null 2>&1 && jq -cn --arg ctx "[dwarves-kit] ${OUTPUT}" \
+  JSON=$(command -v jq >/dev/null 2>&1 && jq -cn --arg ctx "[devkit] ${OUTPUT}" \
     '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:(if ($ctx|length)>400 then ($ctx[0:397]+"...") else $ctx end)}}' \
     2>/dev/null) || JSON=""
   if [ -n "$JSON" ]; then printf '%s\n' "$JSON"; else echo "{}"; fi

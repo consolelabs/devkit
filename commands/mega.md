@@ -397,7 +397,7 @@ decision). If you only use Claude, ignore this section; nothing changes.
 **1. Enable the vendor once, in your KIT-ROOT install config:**
 
 ```toml
-# ~/.claude/dwarves-kit/kit.toml   (the OPERATOR's install, NOT a project .kit.toml)
+# ~/.claude/devkit/kit.toml   (the OPERATOR's install, NOT a project .kit.toml)
 [mega]
 enabled_agent_clis = "codex"          # space-separated; "" (default) = claude-only, feature OFF
 ```

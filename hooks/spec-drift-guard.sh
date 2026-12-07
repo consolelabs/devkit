@@ -3,7 +3,7 @@
 # spec-drift-guard.sh — PreToolUse hook, matcher: Write
 # When Claude creates a new file, checks if it's referenced in the spec.
 # Soft warning (allow + additionalContext), not a block.
-# Source: Novel (dwarves-kit). Prevents spec drift without slowing down work.
+# Source: Novel (devkit). Prevents spec drift without slowing down work.
 #
 # Known limitation: uses grep, so "UserService" in spec won't match
 # "user_service.ts" in code. Document this, don't pretend it catches everything.
@@ -16,7 +16,7 @@ FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')
 
 # Debug logging
 if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
-  echo "[dwarves-kit:spec-drift] checking file: $FILE" >&2
+  echo "[devkit:spec-drift] checking file: $FILE" >&2
 fi
 
 # Skip non-source files (config, docs, lockfiles, etc.)
@@ -61,9 +61,9 @@ LOG_DIR="$(kit_hook_log_dir)"
 mkdir -p "$LOG_DIR"
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | DRIFT | $FILE | $(pwd)" >> "$LOG_DIR/spec-drift-guard.log"
 
-[ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[dwarves-kit:spec-drift] DRIFT detected: $FILE not in spec" >&2
+[ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[devkit:spec-drift] DRIFT detected: $FILE not in spec" >&2
 
 # File not found in spec: allow but inject a warning as context
-jq -n --arg ctx "[dwarves-kit] '${FILE}' is not in any active spec (${SPEC_SRCS}). Verify this file is needed." '{hookSpecificOutput: {hookEventName: "PreToolUse"}, additionalContext: $ctx}'
+jq -n --arg ctx "[devkit] '${FILE}' is not in any active spec (${SPEC_SRCS}). Verify this file is needed." '{hookSpecificOutput: {hookEventName: "PreToolUse"}, additionalContext: $ctx}'
 
 exit 0

@@ -24,7 +24,8 @@
 #      BELOW step 3: writing the key ahead of the move must not hide a cursor and reset it.
 #   5. the default: ${XDG_STATE_HOME:-~/.local/state}/dwarves-kit/<name> (state),
 #      ${XDG_CACHE_HOME:-~/.cache}/dwarves-kit/<name> (cache),
-#      <operator config dir>/<name> (config; the dir is KIT_CONFIG_OPERATOR or ~/.config/dwarves-kit)
+#      <operator config dir>/<name> (config; the dir is KIT_CONFIG_OPERATOR or ~/.config/devkit, or the
+#      old ~/.config/dwarves-kit for a file only that dir holds)
 # Config entries skip steps 2 and 4: a root moves state and cache, never the files you edit. A root
 # must be an absolute path (a leading ~/ is expanded); a relative one is ignored.
 #
@@ -148,7 +149,8 @@ _kit_data_root_key() {
   _kit_data_sethome
   # kit-config.sh reads $HOME; with HOME unset (a bare env) the key is not consulted.
   [ -n "${HOME:-}" ] || return 0
-  local op="${KIT_CONFIG_OPERATOR:-${XDG_CONFIG_HOME:-$_KD_HOME/.config}/dwarves-kit}/kit.toml"
+  _kit_data_opdir kit.toml
+  local op="$_KD_OPDIR/kit.toml"
   [ -f "$op" ] || return 0
   # A hook pays for this on every run: skip the TOML reader unless the file has a [data] section.
   local txt=""
@@ -187,13 +189,22 @@ _kit_data_holds() {
   return 1
 }
 
+# _kit_data_opdir <file> -- sets _KD_OPDIR, the operator config dir for <file>: KIT_CONFIG_OPERATOR,
+# else ~/.config/devkit, else the old ~/.config/dwarves-kit while only it holds <file>. Needs _KD_HOME.
+_kit_data_opdir() {
+  if [ -n "${KIT_CONFIG_OPERATOR:-}" ]; then _KD_OPDIR="$KIT_CONFIG_OPERATOR"; return 0; fi
+  local b="${XDG_CONFIG_HOME:-$_KD_HOME/.config}"
+  _KD_OPDIR="$b/devkit"
+  if [ ! -e "$b/devkit/$1" ] && [ -e "$b/dwarves-kit/$1" ]; then _KD_OPDIR="$b/dwarves-kit"; fi
+}
+
 # _kit_data_default <kind> <name> -- sets _KD_DEF, the path a user with no legacy data gets.
 _kit_data_default() {
   _kit_data_sethome
   case "$1" in
     state) _KD_DEF="${XDG_STATE_HOME:-$_KD_HOME/.local/state}/dwarves-kit/$2" ;;
     cache) _KD_DEF="${XDG_CACHE_HOME:-$_KD_HOME/.cache}/dwarves-kit/$2" ;;
-    config) _KD_DEF="${KIT_CONFIG_OPERATOR:-${XDG_CONFIG_HOME:-$_KD_HOME/.config}/dwarves-kit}/$2" ;;
+    config) _kit_data_opdir "$2"; _KD_DEF="$_KD_OPDIR/$2" ;;
   esac
 }
 

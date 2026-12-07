@@ -1,5 +1,5 @@
 ---
-description: "Adopt a repo into the dwarves-kit operate-contract: write the AGENTS.md pointer (never over a repo's own file), CLAUDE.md loader, WORKFLOW pointer, and proof marker, idempotently; wire the lane/loop-type/proof classifiers so the ship-gate engages."
+description: "Adopt a repo into the devkit operate-contract: write the AGENTS.md pointer (never over a repo's own file), CLAUDE.md loader, WORKFLOW pointer, and proof marker, idempotently; wire the lane/loop-type/proof classifiers so the ship-gate engages."
 ---
 
 You are adopting a repo into the devkit operating layer. This installs the operate-contract
@@ -16,7 +16,7 @@ or `--single-source` (see below).
 2. Run the driver (idempotent, non-destructive):
 
    ```
-   bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/adopt.sh" [--check] [--with <a,b,c>] <target>
+   bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/devkit}/lib/adopt.sh" [--check] [--with <a,b,c>] <target>
    ```
 
 3. Report what it created (or that the repo was already adopted). Tell the user the one next

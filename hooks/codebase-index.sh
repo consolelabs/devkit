@@ -1,6 +1,6 @@
 #!/bin/bash
 # codebase-index.sh -- Opt-in SessionStart hook that keeps the current repo indexed in codebase-memory-mcp for structural queries.
-# codebase-index.sh , SessionStart hook (OPT-IN), dwarves-kit
+# codebase-index.sh , SessionStart hook (OPT-IN), devkit
 #
 # Keeps the current repo indexed in codebase-memory-mcp so kit commands can query a
 # structural index (search_code / search_graph / get_architecture / trace_path)
@@ -21,7 +21,7 @@ set -euo pipefail
 # OPT-IN: only act when the tool is on PATH.
 if ! command -v codebase-memory-mcp >/dev/null 2>&1; then
   [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && \
-    echo "[dwarves-kit:index] codebase-memory-mcp not installed; commands will grep. Install it for index-aware kit." >&2
+    echo "[devkit:index] codebase-memory-mcp not installed; commands will grep. Install it for index-aware kit." >&2
   exit 0
 fi
 
@@ -38,5 +38,5 @@ nohup codebase-memory-mcp cli index_repository "{\"repo_path\":\"$REPO\"}" \
 disown 2>/dev/null || true
 
 [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && \
-  echo "[dwarves-kit:index] refreshing codebase-memory index for $(basename "$REPO") in background" >&2
+  echo "[devkit:index] refreshing codebase-memory index for $(basename "$REPO") in background" >&2
 exit 0

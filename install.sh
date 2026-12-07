@@ -1,5 +1,5 @@
 #!/bin/bash
-# dwarves-kit installer
+# devkit installer
 # Merges hooks into ~/.claude/settings.json, symlinks commands and skills.
 # Idempotent: safe to re-run.
 #
@@ -24,7 +24,7 @@ set -euo pipefail
 # the front door must refuse before any write happens).
 for prereq in jq git; do
   if ! command -v "${prereq}" >/dev/null 2>&1; then
-    echo "dwarves-kit install requires '${prereq}' (docs/reference/install.md: Requirements)." >&2
+    echo "devkit install requires '${prereq}' (docs/reference/install.md: Requirements)." >&2
     echo "Install it first (brew/apt, or a static binary on PATH), then re-run." >&2
     exit 1
   fi
@@ -32,6 +32,14 @@ done
 
 KIT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CLAUDE_DIR="${CLAUDE_DIR:-$HOME/.claude}"   # overridable for fixture installs (SPEC-066)
+# The install root is ~/.claude/devkit. The old root ~/.claude/dwarves-kit stays a symlink to it, so
+# every hook command, shim and doc path that still names the old root resolves to the same files.
+KIT_HOME="$CLAUDE_DIR/devkit"
+KIT_LEGACY_HOME="$CLAUDE_DIR/dwarves-kit"
+# An --uninstall on a host never upgraded works on the old root, which is still a real directory.
+if [ "${1:-}" = "--uninstall" ] && [ ! -e "$KIT_HOME" ] && [ ! -L "$KIT_HOME" ] && [ -d "$KIT_LEGACY_HOME" ]; then
+  KIT_HOME="$KIT_LEGACY_HOME"
+fi
 SETTINGS_FILE="$CLAUDE_DIR/settings.json"
 BACKUP_DIR="$CLAUDE_DIR/backups"
 
@@ -136,7 +144,7 @@ KIT_JQ_STRIP_HOOKS='def strip_kit_hooks:
       (.value | length) as $before
       | .value |= (if type == "array" then map(
           if type == "object" and (.hooks | type) == "array" and (.hooks | length) > 0
-          then .hooks |= map(select((.command? // "") | tostring | contains("dwarves-kit") | not)) | select(.hooks | length > 0)
+          then .hooks |= map(select((.command? // "") | tostring | (contains("dwarves-kit") or contains("/.claude/devkit/")) | not)) | select(.hooks | length > 0)
           else . end) else . end)
       | select($before == 0 or (.value | length) > 0))
   end;'
@@ -145,7 +153,7 @@ KIT_JQ_STRIP_HOOKS='def strip_kit_hooks:
 # at it, one `key=value` line each. `deny=<rule>` is a permissions.deny rule that was not in
 # settings.json before the kit merged it; `agent=<file> <git blob id>` is an agent file as copied.
 # Written by every install mode that adds one, the in-place one included (gitignored there).
-KIT_MANIFEST="$CLAUDE_DIR/dwarves-kit/INSTALL-MANIFEST"
+KIT_MANIFEST="$KIT_HOME/INSTALL-MANIFEST"
 kit_manifest_get() { sed -n "s/^$1=//p" "$KIT_MANIFEST" 2>/dev/null || true; }
 # kit_manifest_set <key> <values, one per line> -- replace every <key> line, keep the rest.
 kit_manifest_set() {
@@ -162,7 +170,7 @@ kit_owns_command_link() {
   local target root
   [ -L "$1" ] || return 1
   target="$(readlink "$1")"
-  case "$target" in "$KIT_DIR"/*|"$CLAUDE_DIR/dwarves-kit"/*) return 0 ;; esac
+  case "$target" in "$KIT_DIR"/*|"$KIT_HOME"/*|"$KIT_LEGACY_HOME"/*) return 0 ;; esac
   [ "$1" -ef "$KIT_DIR/commands/${1##*/}" ] && return 0   # the same file through another spelling of the path
   root="${target%/commands/*}"
   [ "$root" != "$target" ] && [ -f "$root/install.sh" ] \
@@ -205,7 +213,7 @@ kit_drop_mod_dirs() {
 # called <name> (its plugin.json name, else the folder name; a leading ~ is HOME), print one [skip]
 # line, drop the kit's own entries for <name> so it never loads twice, and return 0. Else return 1.
 kit_mod_skip_dup() {
-  local name="$1" own_copy="$CLAUDE_DIR/dwarves-kit/$KIT_MOD_BASE/$1" own_checkout="$KIT_DIR/$KIT_MOD_BASE/$1" entry resolved found
+  local name="$1" own_copy="$KIT_HOME/$KIT_MOD_BASE/$1" own_checkout="$KIT_DIR/$KIT_MOD_BASE/$1" entry resolved found
   [ -f "$SETTINGS_FILE" ] || return 1
   while IFS= read -r entry; do
     [ -n "$entry" ] || continue
@@ -263,6 +271,140 @@ kit_link_agent_skills() {
   done
 }
 
+# What an old install root may hold: the files the installer wrote there, and the data hooks keep there.
+KIT_LEGACY_OWNED="AGENTS.md WORKFLOW.md VERSION bin docs hooks lib integrations settings.json kit.toml INSTALL-MANIFEST INSTALL-STAMP .DS_Store"
+KIT_LEGACY_DATA="logs state tool-policy.json"
+
+# kit_merge_tree <src> <dst> <check|apply> -- move each entry of <src> into <dst>, never over one.
+# A dir on both sides merges entry by entry; a stale link, or a file equal to the one in <dst>, is
+# dropped from <src>; two different files are a conflict. check moves nothing and returns 1 on a conflict.
+kit_merge_tree() {
+  local src="$1" dst="$2" mode="$3" e name rc=0
+  for e in "$src"/* "$src"/.[!.]* "$src"/..?*; do
+    { [ -e "$e" ] || [ -L "$e" ]; } || continue
+    name="${e##*/}"
+    if [ ! -e "$dst/$name" ] && [ ! -L "$dst/$name" ]; then
+      [ "$mode" = check ] || mv "$e" "$dst/$name"
+    elif [ -d "$e" ] && [ ! -L "$e" ] && [ -d "$dst/$name" ]; then
+      kit_merge_tree "$e" "$dst/$name" "$mode" || rc=1
+      [ "$mode" = check ] || rmdir "$e" 2>/dev/null || true
+    elif [ -L "$e" ] || { [ -f "$e" ] && [ -f "$dst/$name" ] && cmp -s "$e" "$dst/$name"; }; then
+      [ "$mode" = check ] || rm "$e"
+    else
+      echo "[conflict] $e differs from $dst/$name" >&2
+      rc=1
+    fi
+  done
+  return "$rc"
+}
+
+# kit_migrate_legacy_root -- turn the old root ~/.claude/dwarves-kit into ~/.claude/devkit plus a
+# symlink back. A symlinked checkout keeps its target under the new name; a checkout cloned into the
+# old root stays put and the new name links to it. A real install dir moves entry by entry: logs/
+# and state/ merge without overwriting, the installer's own files move (or go to $BACKUP_DIR when the
+# new root has them already), stale links are dropped. Nothing moves while the old root holds a name
+# this list does not know or a data file that differs from the new root's: the install stops instead.
+kit_migrate_legacy_root() {
+  local old="$KIT_LEGACY_HOME" new="$KIT_HOME" e name unknown="" stash=""
+  if [ -L "$old" ]; then
+    [ "$(readlink "$old")" = devkit ] && return 0
+    if [ -e "$new" ] || [ -L "$new" ]; then
+      if [ "$old" -ef "$new" ]; then
+        rm "$old" && ln -s devkit "$old" && echo "[ok] $old now links to devkit"
+        return 0
+      fi
+      echo "[error] $old links to $(readlink "$old") and $new also exists; keep one, then re-run." >&2
+      return 1
+    fi
+    mv "$old" "$new" && ln -s devkit "$old"
+    echo "[ok] Moved the install link to $new; $old now links to it"
+    return 0
+  fi
+  [ -d "$old" ] || return 0
+  if [ -e "$old/.git" ] && [ -f "$old/install.sh" ]; then
+    if [ ! -e "$new" ] && [ ! -L "$new" ]; then
+      ln -s dwarves-kit "$new" && echo "[ok] $old is a checkout; $new now links to it"
+      return 0
+    fi
+    [ "$new" -ef "$old" ] && return 0
+    echo "[error] $old is a checkout and $new also exists; keep one, then re-run." >&2
+    return 1
+  fi
+  for e in "$old"/* "$old"/.[!.]* "$old"/..?*; do
+    { [ -e "$e" ] || [ -L "$e" ]; } || continue
+    [ -L "$e" ] && continue
+    name="${e##*/}"
+    case " $KIT_LEGACY_OWNED $KIT_LEGACY_DATA " in *" $name "*) continue ;; esac
+    case "$name" in *.pre-symlink.bak.*) continue ;; esac
+    unknown="$unknown $name"
+  done
+  if [ -n "$unknown" ]; then
+    echo "[error] $old holds files the kit does not know:$unknown" >&2
+    echo "        Nothing was moved. Move them out of $old, then re-run install.sh." >&2
+    return 1
+  fi
+  if { [ -e "$new" ] || [ -L "$new" ]; } && [ ! -d "$new" ]; then
+    echo "[error] $new exists and is not a directory; nothing was moved." >&2
+    return 1
+  fi
+  if [ -d "$new" ]; then
+    for name in $KIT_LEGACY_DATA; do
+      e="$old/$name"
+      { [ -e "$e" ] && [ ! -L "$e" ]; } || continue
+      { [ -e "$new/$name" ] || [ -L "$new/$name" ]; } || continue
+      if [ -d "$e" ] && [ -d "$new/$name" ]; then
+        kit_merge_tree "$e" "$new/$name" check || unknown="$unknown $name"
+      elif ! { [ -f "$e" ] && [ -f "$new/$name" ] && cmp -s "$e" "$new/$name"; }; then
+        echo "[conflict] $e differs from $new/$name" >&2
+        unknown="$unknown $name"
+      fi
+    done
+    if [ -n "$unknown" ]; then
+      echo "[error] $old and $new both hold different data in:$unknown" >&2
+      echo "        Nothing was moved. Merge them by hand, then re-run install.sh." >&2
+      return 1
+    fi
+  fi
+  mkdir -p "$new"
+  for e in "$old"/* "$old"/.[!.]* "$old"/..?*; do
+    { [ -e "$e" ] || [ -L "$e" ]; } || continue
+    name="${e##*/}"
+    if [ ! -e "$new/$name" ] && [ ! -L "$new/$name" ]; then
+      mv "$e" "$new/$name"
+    elif [ -L "$e" ]; then
+      rm "$e"
+    else
+      case " $KIT_LEGACY_DATA " in
+        *" $name "*)
+          if [ -d "$e" ]; then kit_merge_tree "$e" "$new/$name" apply && rmdir "$e"; else rm "$e"; fi ;;
+        *)
+          [ -n "$stash" ] || { stash="$BACKUP_DIR/dwarves-kit-legacy-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$stash"; }
+          mv "$e" "$stash/$name" ;;
+      esac
+    fi
+  done
+  if ! rmdir "$old" 2>/dev/null; then
+    echo "[error] $old is not empty after the move; left as a directory. Check it, then re-run." >&2
+    return 1
+  fi
+  ln -s devkit "$old"
+  echo "[ok] Moved $old to $new (logs and state kept); $old now links to it"
+  [ -z "$stash" ] || echo "[ok] Older copies of kit files the new root already had: $stash"
+}
+
+# kit_ensure_root_link -- the old root name points at the new root, unless something already sits there.
+kit_ensure_root_link() {
+  { [ -e "$KIT_LEGACY_HOME" ] || [ -L "$KIT_LEGACY_HOME" ]; } && return 0
+  ln -s devkit "$KIT_LEGACY_HOME"
+  echo "[ok] compat link $KIT_LEGACY_HOME -> devkit"
+}
+
+# kit_drop_root_link <path> <target> -- remove <path> only when it is the installer's link to <target>.
+kit_drop_root_link() {
+  [ -L "$1" ] && [ "$(readlink "$1")" = "$2" ] || return 0
+  rm "$1" && echo "[ok] Removed root link: $1"
+}
+
 # ============================================================
 # USAGE (--help / -h before any write; an unknown flag reuses it, exit 64)
 # ============================================================
@@ -301,7 +443,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     exit 64
   fi
   kit_settings_preflight
-  echo "=== dwarves-kit uninstaller ==="
+  echo "=== devkit uninstaller ==="
 
   # Remove command symlinks that point into a kit; a user's file or foreign link stays.
   for CMD_FILE in "$KIT_DIR/commands/"*.md; do
@@ -365,19 +507,19 @@ EOF
   # (a fixture run keeps the real HOME) or a user's own script stays. A shim is a few hundred bytes.
   if [ -d "$HOME/.local/bin" ]; then
     while IFS= read -r SHIM; do
-      [ -n "$SHIM" ] && grep -qF "exec \"$CLAUDE_DIR/dwarves-kit/bin/" "$SHIM" || continue
+      [ -n "$SHIM" ] && grep -qF -e "exec \"$KIT_HOME/bin/" -e "exec \"$KIT_LEGACY_HOME/bin/" "$SHIM" || continue
       rm "$SHIM"
       echo "[ok] Removed CLI shim: $SHIM"
     done <<EOF
-$(find "$HOME/.local/bin" -maxdepth 1 -type f -size -8 -exec grep -lF '# dwarves-kit CLI shim' {} + 2>/dev/null || true)
+$(find "$HOME/.local/bin" -maxdepth 1 -type f -size -8 -exec grep -lE '# (devkit|dwarves-kit) CLI shim' {} + 2>/dev/null || true)
 EOF
   fi
 
-  # Detect an in-place install (checkout IS $CLAUDE_DIR/dwarves-kit, directly, via symlink,
+  # Detect an in-place install (checkout IS $KIT_HOME, directly, via symlink,
   # or through a case-variant path on case-insensitive filesystems). Compare by inode (-ef).
   # Uninstall only removes what install created outside the checkout; checkout files stay intact.
   UNINSTALL_IN_PLACE=0
-  if [ -e "$CLAUDE_DIR/dwarves-kit" ] && [ "$KIT_DIR" -ef "$CLAUDE_DIR/dwarves-kit" ]; then
+  if [ -e "$KIT_HOME" ] && [ "$KIT_DIR" -ef "$KIT_HOME" ]; then
     UNINSTALL_IN_PLACE=1
   fi
 
@@ -385,7 +527,7 @@ EOF
     echo "[skip] In-place checkout ($KIT_DIR); keeping checkout hooks, lib, bin, docs, settings.json, and kit.toml"
   else
     # Remove the hook links/copies we created (and the dir if it is now empty).
-    HOOKS_DEST="$CLAUDE_DIR/dwarves-kit/hooks"
+    HOOKS_DEST="$KIT_HOME/hooks"
     if [ -L "$HOOKS_DEST" ]; then
       rm "$HOOKS_DEST"
       echo "[ok] Removed hooks symlink: $HOOKS_DEST"
@@ -408,53 +550,53 @@ EOF
     fi
 
     # Remove the bin/ stable-entrypoint dir we deployed (SPEC-184).
-    BIN_DEST="$CLAUDE_DIR/dwarves-kit/bin"
+    BIN_DEST="$KIT_HOME/bin"
     if [ -L "$BIN_DEST" ]; then
       rm "$BIN_DEST" && echo "[ok] Removed bin symlink: $BIN_DEST"
-    elif [ -d "$BIN_DEST" ] && [ -f "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" ]; then
+    elif [ -d "$BIN_DEST" ] && [ -f "$KIT_HOME/INSTALL-STAMP" ]; then
       rm -rf "$BIN_DEST" && echo "[ok] Removed copied bin dir: $BIN_DEST"
     fi
 
     # Remove the lib we deployed (SPEC-045; symlink pre-066, real dir post-066).
-    LIB_DEST="$CLAUDE_DIR/dwarves-kit/lib"
+    LIB_DEST="$KIT_HOME/lib"
     if [ -L "$LIB_DEST" ]; then
       rm "$LIB_DEST" && echo "[ok] Removed lib symlink: $LIB_DEST"
-    elif [ -d "$LIB_DEST" ] && [ -f "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" ]; then
+    elif [ -d "$LIB_DEST" ] && [ -f "$KIT_HOME/INSTALL-STAMP" ]; then
       rm -rf "$LIB_DEST" && echo "[ok] Removed copied lib dir: $LIB_DEST"
     fi
 
     # Remove the docs/impl-playbook/ dir we deployed (review-team agent reference rules).
-    PLAYBOOK_DEST="$CLAUDE_DIR/dwarves-kit/docs/impl-playbook"
+    PLAYBOOK_DEST="$KIT_HOME/docs/impl-playbook"
     if [ -L "$PLAYBOOK_DEST" ]; then
       rm "$PLAYBOOK_DEST" && echo "[ok] Removed docs/impl-playbook symlink: $PLAYBOOK_DEST"
-    elif [ -d "$PLAYBOOK_DEST" ] && [ -f "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" ]; then
+    elif [ -d "$PLAYBOOK_DEST" ] && [ -f "$KIT_HOME/INSTALL-STAMP" ]; then
       rm -rf "$PLAYBOOK_DEST" && echo "[ok] Removed copied docs/impl-playbook dir: $PLAYBOOK_DEST"
     fi
 
     # Remove the settings.json template we deployed (compat symlink or out-of-place copy).
-    SETTINGS_TEMPLATE_DEST="$CLAUDE_DIR/dwarves-kit/settings.json"
+    SETTINGS_TEMPLATE_DEST="$KIT_HOME/settings.json"
     if [ -L "$SETTINGS_TEMPLATE_DEST" ]; then
       rm "$SETTINGS_TEMPLATE_DEST" && echo "[ok] Removed settings.json symlink: $SETTINGS_TEMPLATE_DEST"
-    elif [ -f "$SETTINGS_TEMPLATE_DEST" ] && [ -f "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" ]; then
+    elif [ -f "$SETTINGS_TEMPLATE_DEST" ] && [ -f "$KIT_HOME/INSTALL-STAMP" ]; then
       rm "$SETTINGS_TEMPLATE_DEST" && echo "[ok] Removed copied settings.json template: $SETTINGS_TEMPLATE_DEST"
     fi
 
     # The VERSION link a compat install makes; a full install never writes one.
-    if [ -L "$CLAUDE_DIR/dwarves-kit/VERSION" ]; then
-      rm "$CLAUDE_DIR/dwarves-kit/VERSION" && echo "[ok] Removed VERSION symlink: $CLAUDE_DIR/dwarves-kit/VERSION"
+    if [ -L "$KIT_HOME/VERSION" ]; then
+      rm "$KIT_HOME/VERSION" && echo "[ok] Removed VERSION symlink: $KIT_HOME/VERSION"
     fi
 
     # Remove the operate-contract files (SPEC-049 symlinks, or SPEC-066 copies recorded in
     # the stamp's managed= list; a user's own file is never in the list and never removed).
-    UNMANAGED="$(grep '^managed=' "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" 2>/dev/null | cut -d= -f2- || true)"
+    UNMANAGED="$(grep '^managed=' "$KIT_HOME/INSTALL-STAMP" 2>/dev/null | cut -d= -f2- || true)"
     for CONTRACT in AGENTS.md WORKFLOW.md docs/WORKFLOW.md; do
-      LINK="$CLAUDE_DIR/dwarves-kit/$CONTRACT"
+      LINK="$KIT_HOME/$CONTRACT"
       if [ -L "$LINK" ]; then rm "$LINK" && echo "[ok] Removed $CONTRACT symlink: $LINK"
       elif [ -f "$LINK" ] && printf '%s' " $UNMANAGED " | grep -q " $CONTRACT "; then
         rm "$LINK" && echo "[ok] Removed kit-managed $CONTRACT: $LINK"
       fi
     done
-    [ -f "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" ] && rm "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" && echo "[ok] Removed install stamp"
+    [ -f "$KIT_HOME/INSTALL-STAMP" ] && rm "$KIT_HOME/INSTALL-STAMP" && echo "[ok] Removed install stamp"
   fi
 
   # Clean settings.json: the kit's hooks, its statusLine, and the permissions.deny rules the manifest
@@ -466,7 +608,7 @@ EOF
     kit_settings_update --argjson deny "$KIT_DENY_ADDED" "$KIT_JQ_STRIP_HOOKS"'
       strip_kit_hooks
       | if .hooks == {} then del(.hooks) else . end
-      | if ((.statusLine.command? // "") | tostring | contains("dwarves-kit/hooks/statusline.sh")) then del(.statusLine) else . end
+      | if ((.statusLine.command? // "") | tostring | test("(dwarves-kit|\\.claude/devkit)/hooks/statusline\\.sh")) then del(.statusLine) else . end
       | if ($deny | length) > 0 and (.permissions.deny? | type) == "array" then
           .permissions.deny -= $deny
           | if .permissions.deny == [] then del(.permissions.deny) else . end
@@ -481,10 +623,10 @@ EOF
 
   # Claude Code mods: drop only OUR paths (copy and checkout forms) from env.CLAUDE_CODE_PLUGIN_DIRS
   # (any other entry stays), drop the key when it ends empty, and remove the copied mod files.
-  # An in-place install (the clone IS ~/.claude/dwarves-kit) keeps its files: they are the repo's own.
+  # An in-place install (the clone IS ~/.claude/devkit) keeps its files: they are the repo's own.
   _mod_paths=()
   for _m in $KIT_MODS; do
-    _mod_paths+=("$CLAUDE_DIR/dwarves-kit/$KIT_MOD_BASE/$_m" "$KIT_DIR/$KIT_MOD_BASE/$_m")
+    _mod_paths+=("$KIT_HOME/$KIT_MOD_BASE/$_m" "$KIT_DIR/$KIT_MOD_BASE/$_m")
   done
   if [ -f "$SETTINGS_FILE" ]; then
     kit_drop_mod_dirs "${_mod_paths[@]}"
@@ -492,21 +634,25 @@ EOF
   fi
   if [ "$UNINSTALL_IN_PLACE" -eq 0 ]; then
     for _m in $KIT_MODS; do
-      if [ -d "$CLAUDE_DIR/dwarves-kit/$KIT_MOD_BASE/$_m" ]; then
-        rm -rf "$CLAUDE_DIR/dwarves-kit/$KIT_MOD_BASE/$_m"
-        echo "[ok] Removed copied mod files: $CLAUDE_DIR/dwarves-kit/$KIT_MOD_BASE/$_m"
+      if [ -d "$KIT_HOME/$KIT_MOD_BASE/$_m" ]; then
+        rm -rf "$KIT_HOME/$KIT_MOD_BASE/$_m"
+        echo "[ok] Removed copied mod files: $KIT_HOME/$KIT_MOD_BASE/$_m"
       fi
     done
-    rmdir "$CLAUDE_DIR/dwarves-kit/$KIT_MOD_BASE" "$CLAUDE_DIR/dwarves-kit/integrations" 2>/dev/null || true
+    rmdir "$KIT_HOME/$KIT_MOD_BASE" "$KIT_HOME/integrations" 2>/dev/null || true
 
     # Remove the module manifest (ID-277 SG-04); only for out-of-place installs.
-    if [ -L "$CLAUDE_DIR/dwarves-kit/kit.toml" ] || [ -f "$CLAUDE_DIR/dwarves-kit/kit.toml" ]; then
-      rm "$CLAUDE_DIR/dwarves-kit/kit.toml"
+    if [ -L "$KIT_HOME/kit.toml" ] || [ -f "$KIT_HOME/kit.toml" ]; then
+      rm "$KIT_HOME/kit.toml"
       echo "[ok] Removed module manifest: kit.toml"
     fi
   fi
   unset _m _mod_paths
   rm -f "$KIT_MANIFEST"
+
+  # The link between the two root names is the installer's own; the data behind it (logs/, state/) stays.
+  kit_drop_root_link "$KIT_LEGACY_HOME" devkit
+  kit_drop_root_link "$CLAUDE_DIR/devkit" dwarves-kit
 
   echo ""
   echo "=== Uninstall complete ==="
@@ -518,7 +664,7 @@ fi
 # ============================================================
 # INSTALL
 # ============================================================
-echo "=== dwarves-kit installer ==="
+echo "=== devkit installer ==="
 echo "Kit location: $KIT_DIR"
 echo ""
 
@@ -555,12 +701,12 @@ kit_write_cli_shim() {
     "$HOME"/*) ;;
     *) echo "[skip] $name shim: target $target is outside \$HOME (fixture install)"; return 0 ;;
   esac
-  if [ -e "$dst" ] && [ ! -L "$dst" ] && ! grep -q "dwarves-kit CLI shim" "$dst" 2>/dev/null; then
+  if [ -e "$dst" ] && [ ! -L "$dst" ] && ! grep -qE "(devkit|dwarves-kit) CLI shim" "$dst" 2>/dev/null; then
     echo "[warn] $dst exists and is not kit-managed; left untouched"
     return 0
   fi
   mkdir -p "$HOME/.local/bin"
-  printf '#!/usr/bin/env bash\n# dwarves-kit CLI shim (installed by install.sh; re-run install.sh to refresh)\nexec "%s" "$@"\n' "$target" > "$dst.tmp.$$"
+  printf '#!/usr/bin/env bash\n# devkit CLI shim (installed by install.sh; re-run install.sh to refresh)\nexec "%s" "$@"\n' "$target" > "$dst.tmp.$$"
   chmod +x "$dst.tmp.$$"
   mv -f "$dst.tmp.$$" "$dst"
 }
@@ -697,8 +843,8 @@ kit_settings_preflight
 # the README warns about. So on a plugin machine this script REFUSES to wire hooks.
 #
 # It does a COMPAT-ONLY install instead: symlink the legacy
-# ~/.claude/dwarves-kit paths (lib, hooks, WORKFLOW.md, AGENTS.md) that docs still
-# call as plain bash (`bash ~/.claude/dwarves-kit/lib/<x>.sh`, where
+# ~/.claude/devkit paths (lib, hooks, WORKFLOW.md, AGENTS.md) that docs still
+# call as plain bash (`bash ~/.claude/devkit/lib/<x>.sh`, where
 # CLAUDE_PLUGIN_ROOT is not set). No settings.json hooks, no flat commands. The
 # symlinks track this checkout (KIT_DIR), which is also the marketplace source,
 # so a `git pull` updates them. `--force-both` wires the hooks anyway (they then fire twice).
@@ -718,6 +864,12 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ] && [ -n "$KIT_
   exit 64
 fi
 
+# --- Install root: ~/.claude/devkit, with ~/.claude/dwarves-kit linked to it -----
+# Before any other write, so a refusal leaves the old root exactly as it was.
+kit_migrate_legacy_root || exit 1
+mkdir -p "$KIT_HOME"
+kit_ensure_root_link
+
 # --- One-time log migration -----------------------------------------------
 # Old run and hook logs move into the durable ledger root here, once, and never from a hook or a
 # resolver (lib/telemetry/kit-migrate.sh). Runs before the compat branch below so both modes get it.
@@ -727,12 +879,12 @@ bash "$KIT_DIR/lib/telemetry/kit-migrate.sh" || true
 # when LINKNAME already exists as a REAL (non-symlink) directory: -n only guards
 # against LINKNAME being a symlink-to-dir, so ln instead treats LINKNAME as a
 # directory and links TARGET's basename INSIDE it, leaving LINKNAME itself
-# unchanged (observed: a stale real ~/.claude/dwarves-kit/hooks/ dir that never
+# unchanged (observed: a stale real ~/.claude/devkit/hooks/ dir that never
 # auto-updated). Move a real non-empty dir aside first, loudly, before linking.
 kit_symlink_hardened() {
   local target="$1" linkname="$2"
-  # Self-link guard: on a dev machine ~/.claude/dwarves-kit is itself a symlink
-  # to this checkout, so $CLAUDE_DIR/dwarves-kit/hooks and $KIT_DIR/hooks name
+  # Self-link guard: on a dev machine ~/.claude/devkit is itself a symlink
+  # to this checkout, so $KIT_HOME/hooks and $KIT_DIR/hooks name
   # the SAME path. Linking one to the other moves the real dir aside and leaves
   # a symlink pointing at itself: every hook and bin then dies with ELOOP.
   # Compare the resolved paths and skip.
@@ -771,7 +923,9 @@ kit_register_mod_dir() {
 
 # The plugin's cache dir, when there is one (a roster-only plugin has none): the source of the
 # agents the plugin serves.
-PLUGIN_LIB="$(ls -d "$CLAUDE_DIR"/plugins/cache/dwarves-marketplace/kit/*/lib 2>/dev/null | sort -V | tail -1 || true)"
+# The marketplace is `devkit`; a host not yet re-added still caches it under `dwarves-marketplace`.
+PLUGIN_LIB="$(ls -d "$CLAUDE_DIR"/plugins/cache/devkit/kit/*/lib 2>/dev/null | sort -V | tail -1 || true)"
+[ -n "$PLUGIN_LIB" ] || PLUGIN_LIB="$(ls -d "$CLAUDE_DIR"/plugins/cache/dwarves-marketplace/kit/*/lib 2>/dev/null | sort -V | tail -1 || true)"
 
 # kit_retire_bare_command_links -- the plugin serves every command under the kit: prefix, so a
 # bare-name symlink a previous shell install left behind duplicates the slash menu and shadows
@@ -790,7 +944,7 @@ kit_retire_bare_command_links() {
 }
 
 if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
-  echo "[plugin detected] kit@dwarves-marketplace is installed (mode: $KIT_INSTALL_MODE); runtime comes from the plugin."
+  echo "[plugin detected] the kit plugin is installed (mode: $KIT_INSTALL_MODE); runtime comes from the plugin."
   echo "[refused] Not wiring kit hooks into settings.json: the plugin already registers every kit hook,"
   echo "          so a second set would fire each hook twice. Doing a COMPAT-ONLY install instead"
   echo "          (legacy path shims). To wire the bash hooks anyway: bash install.sh --force-both"
@@ -823,25 +977,25 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
       fi
     done
   fi
-  mkdir -p "$CLAUDE_DIR/dwarves-kit/docs"
+  mkdir -p "$KIT_HOME/docs"
   for f in bin lib hooks WORKFLOW.md AGENTS.md VERSION settings.json docs/WORKFLOW.md docs/impl-playbook; do
-    kit_symlink_hardened "$KIT_DIR/$f" "$CLAUDE_DIR/dwarves-kit/$f"
-    echo "[ok] compat symlink ~/.claude/dwarves-kit/$f -> $KIT_DIR/$f"
+    kit_symlink_hardened "$KIT_DIR/$f" "$KIT_HOME/$f"
+    echo "[ok] compat symlink ~/.claude/devkit/$f -> $KIT_DIR/$f"
   done
   # kit.toml links to the shipped defaults. When the install dir IS this checkout, kit.toml there is
   # the repo's own project config, and the resolver already finds defaults/kit.toml beside it.
-  if [ "$KIT_DIR" -ef "$CLAUDE_DIR/dwarves-kit" ]; then
-    echo "[skip] $CLAUDE_DIR/dwarves-kit is this checkout; its defaults/kit.toml is read in place"
+  if [ "$KIT_DIR" -ef "$KIT_HOME" ]; then
+    echo "[skip] $KIT_HOME is this checkout; its defaults/kit.toml is read in place"
   else
-    kit_symlink_hardened "$KIT_DIR/defaults/kit.toml" "$CLAUDE_DIR/dwarves-kit/kit.toml"
-    echo "[ok] compat symlink ~/.claude/dwarves-kit/kit.toml -> $KIT_DIR/defaults/kit.toml"
+    kit_symlink_hardened "$KIT_DIR/defaults/kit.toml" "$KIT_HOME/kit.toml"
+    echo "[ok] compat symlink ~/.claude/devkit/kit.toml -> $KIT_DIR/defaults/kit.toml"
   fi
   # CLI shims too: a plugin/compat machine is a dev machine, so expose every
   # module's CLIs (module gating only applies to the full bash install, which is
   # the only path that resolves an enabled set).
   for _mod in $KIT_KNOWN_MODULES; do
     for _cli in $(kit_module_clis "$_mod"); do
-      kit_write_cli_shim "$_cli" "$CLAUDE_DIR/dwarves-kit/bin/$_cli"
+      kit_write_cli_shim "$_cli" "$KIT_HOME/bin/$_cli"
     done
   done
   unset _mod _cli
@@ -855,7 +1009,7 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
     for _m in $KIT_MODS; do
       [ -d "$KIT_DIR/$KIT_MOD_BASE/$_m" ] || continue
       kit_mod_skip_dup "$_m" && continue
-      kit_register_mod_dir "$KIT_DIR/$KIT_MOD_BASE/$_m" "$CLAUDE_DIR/dwarves-kit/$KIT_MOD_BASE/$_m"
+      kit_register_mod_dir "$KIT_DIR/$KIT_MOD_BASE/$_m" "$KIT_HOME/$KIT_MOD_BASE/$_m"
     done
     unset _m
   fi
@@ -878,7 +1032,7 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
   done
   kit_link_agent_skills
   echo ""
-  echo "Legacy doc paths (bash ~/.claude/dwarves-kit/lib/*.sh) now resolve."
+  echo "Legacy doc paths (bash ~/.claude/devkit/lib/*.sh) now resolve."
   echo "Full bash install anyway (hooks then fire twice): bash install.sh --force-both"
   exit 0
 fi
@@ -892,24 +1046,23 @@ chmod +x "$KIT_DIR/hooks/"*.sh
 echo "[ok] Hook scripts are executable"
 
 # 1b. Ensure the hook scripts exist at the path settings.json references.
-# settings.json hard-codes $HOME/.claude/dwarves-kit/hooks/<script>.sh, so the
-# scripts must live there. Two layouts:
-#   in-place : the kit was cloned to ~/.claude/dwarves-kit (docs/reference/install.md, Option 3), so
-#              KIT_DIR already IS ~/.claude/dwarves-kit and the scripts are in
+# settings.json hard-codes $HOME/.claude/dwarves-kit/hooks/<script>.sh, the old root name, which
+# the compat link resolves to ~/.claude/devkit. So the scripts must live there. Two layouts:
+#   in-place : the kit was cloned to ~/.claude/devkit (docs/reference/install.md, Option 3), so
+#              KIT_DIR already IS ~/.claude/devkit and the scripts are in
 #              place. Linking would point each script at itself, so skip it.
 #   elsewhere: a dev checkout, CI, or template dir. Link each hooks/*.sh into
-#              ~/.claude/dwarves-kit/hooks/ (per-file, like commands, so repo
+#              ~/.claude/devkit/hooks/ (per-file, like commands, so repo
 #              edits stay live). Without this every hook fails at runtime with
 #              "No such file or directory".
-# NOTE: detection relies on ~/.claude/dwarves-kit NOT existing yet on a first
-# out-of-place install. Do not mkdir "$CLAUDE_DIR/dwarves-kit" before this block,
-# or the in-place branch could false-match and skip linking.
+# Detection compares resolved paths, so the empty root made by the migration step above never
+# false-matches: only a root that IS this checkout (or links to it) counts as in place.
 KIT_REAL="$(cd "$KIT_DIR" && pwd -P)"
-DEST_REAL="$(cd "$CLAUDE_DIR/dwarves-kit" 2>/dev/null && pwd -P || true)"
+DEST_REAL="$(cd "$KIT_HOME" 2>/dev/null && pwd -P || true)"
 if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
-  echo "[ok] Kit is installed in place; hooks already at \$HOME/.claude/dwarves-kit/hooks/"
+  echo "[ok] Kit is installed in place; hooks already at \$HOME/.claude/devkit/hooks/"
 else
-  HOOKS_DEST="$CLAUDE_DIR/dwarves-kit/hooks"
+  HOOKS_DEST="$KIT_HOME/hooks"
   # A previous run may have left a directory symlink here; drop it so we own a real dir.
   [ -L "$HOOKS_DEST" ] && rm "$HOOKS_DEST"
   mkdir -p "$HOOKS_DEST"
@@ -941,12 +1094,12 @@ fi
 # 1c. Deploy lib/ so the gates (proof-ledger, gate-ledger) resolve from the stable
 # install path even when pushing a CONSUMER repo (SPEC-045). A consumer repo has no
 # lib/, and bash-install mode has no CLAUDE_PLUGIN_ROOT, so without this the ship-gate
-# fails open in every repo but dwarves-kit itself. Copied, not symlinked (SPEC-066).
+# fails open in every repo but the kit itself. Copied, not symlinked (SPEC-066).
 if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
-  echo "[ok] Kit is installed in place; lib already at \$HOME/.claude/dwarves-kit/lib/"
+  echo "[ok] Kit is installed in place; lib already at \$HOME/.claude/devkit/lib/"
 else
-  LIB_DEST="$CLAUDE_DIR/dwarves-kit/lib"
-  mkdir -p "$CLAUDE_DIR/dwarves-kit"
+  LIB_DEST="$KIT_HOME/lib"
+  mkdir -p "$KIT_HOME"
   [ -L "$LIB_DEST" ] && rm "$LIB_DEST"
   [ -d "$LIB_DEST" ] && [ ! -L "$LIB_DEST" ] && rm -rf "$LIB_DEST"
   # Skip gitignored build output: a venv is not relocatable and `bin/stats` (`uv run --project`)
@@ -957,7 +1110,7 @@ else
     --exclude='.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='lib/*/rust/target' --exclude='lib/*/bin/*-rs' \
     --exclude='lib/*/tests' --exclude='lib/*/*/tests' lib) \
-    | tar -xpf - -C "$CLAUDE_DIR/dwarves-kit"
+    | tar -xpf - -C "$KIT_HOME"
   echo "[ok] Copied lib into $LIB_DEST (pinned, SPEC-066; build output and module tests skipped)"
 fi
 
@@ -966,10 +1119,10 @@ fi
 # $DWARVES_KIT/bin/<name>, never a deep lib path, so an internal lib reorg never breaks
 # them. Copied next to lib/ so each wrapper's `../lib/...` resolution holds in the install.
 if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
-  echo "[ok] Kit is installed in place; bin already at \$HOME/.claude/dwarves-kit/bin/"
+  echo "[ok] Kit is installed in place; bin already at \$HOME/.claude/devkit/bin/"
 else
-  BIN_DEST="$CLAUDE_DIR/dwarves-kit/bin"
-  mkdir -p "$CLAUDE_DIR/dwarves-kit"
+  BIN_DEST="$KIT_HOME/bin"
+  mkdir -p "$KIT_HOME"
   [ -L "$BIN_DEST" ] && rm "$BIN_DEST"
   [ -d "$BIN_DEST" ] && [ ! -L "$BIN_DEST" ] && rm -rf "$BIN_DEST"
   cp -R "$KIT_DIR/bin" "$BIN_DEST"
@@ -984,19 +1137,19 @@ fi
 # is now just a thin pointer stub, so skipping the docs/ copy would leave every installed
 # consumer's gate machinery reading an empty/pointer-only file (404 in effect).
 if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
-  echo "[ok] Kit is installed in place; AGENTS.md + WORKFLOW.md + docs/WORKFLOW.md already at \$HOME/.claude/dwarves-kit/"
+  echo "[ok] Kit is installed in place; AGENTS.md + WORKFLOW.md + docs/WORKFLOW.md already at \$HOME/.claude/devkit/"
 else
-  mkdir -p "$CLAUDE_DIR/dwarves-kit/docs"
+  mkdir -p "$KIT_HOME/docs"
   # A real file is kit-managed ONLY if a prior run recorded it in the stamp's managed=
   # list; presence of the stamp alone is not enough (review HIGH: the stamp is written by
   # the same run that first sees the user's file, so stamp-presence destroys it on run 2).
   PRIOR_MANAGED=""
-  [ -f "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" ] \
-    && PRIOR_MANAGED="$(grep '^managed=' "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" 2>/dev/null | cut -d= -f2- || true)"
+  [ -f "$KIT_HOME/INSTALL-STAMP" ] \
+    && PRIOR_MANAGED="$(grep '^managed=' "$KIT_HOME/INSTALL-STAMP" 2>/dev/null | cut -d= -f2- || true)"
   MANAGED_CONTRACTS=""
   COPIED_CONTRACTS=""
   for CONTRACT in AGENTS.md WORKFLOW.md docs/WORKFLOW.md; do
-    LINK="$CLAUDE_DIR/dwarves-kit/$CONTRACT"
+    LINK="$KIT_HOME/$CONTRACT"
     if [ -L "$LINK" ]; then
       rm "$LINK"                              # refresh a stale symlink
     elif [ -e "$LINK" ] && ! printf '%s' " $PRIOR_MANAGED " | grep -q " $CONTRACT "; then
@@ -1010,7 +1163,7 @@ else
     COPIED_CONTRACTS="$COPIED_CONTRACTS $CONTRACT"
   done
   if [ -n "$COPIED_CONTRACTS" ]; then
-    echo "[ok] Copied$COPIED_CONTRACTS into $CLAUDE_DIR/dwarves-kit/ (pinned, SPEC-066)"
+    echo "[ok] Copied$COPIED_CONTRACTS into $KIT_HOME/ (pinned, SPEC-066)"
   else
     echo "[ok] Contract files left as user files (none kit-managed)"
   fi
@@ -1018,15 +1171,15 @@ fi
 
 # 1d-bis. Deploy docs/impl-playbook/ -- the STABLE reference path the review-team agents
 # (security-reviewer, code-reviewer, infra-reviewer, frontend-reviewer, test-writer) cite by
-# absolute path (~/.claude/dwarves-kit/docs/impl-playbook/<file>.md). A bare repo-relative
+# absolute path (~/.claude/devkit/docs/impl-playbook/<file>.md). A bare repo-relative
 # citation only resolves when the agent's cwd happens to be the kit's own checkout, never true
 # when reviewing a CONSUMER repo, the actual real-world dispatch. Copied like lib/bin (SPEC-066:
 # copy, never symlink, so a branch switch mid-session can't silently swap the rule content).
 if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
-  echo "[ok] Kit is installed in place; docs/impl-playbook already at \$HOME/.claude/dwarves-kit/docs/impl-playbook/"
+  echo "[ok] Kit is installed in place; docs/impl-playbook already at \$HOME/.claude/devkit/docs/impl-playbook/"
 else
-  PLAYBOOK_DEST="$CLAUDE_DIR/dwarves-kit/docs/impl-playbook"
-  mkdir -p "$CLAUDE_DIR/dwarves-kit/docs"
+  PLAYBOOK_DEST="$KIT_HOME/docs/impl-playbook"
+  mkdir -p "$KIT_HOME/docs"
   [ -L "$PLAYBOOK_DEST" ] && rm "$PLAYBOOK_DEST"
   [ -d "$PLAYBOOK_DEST" ] && [ ! -L "$PLAYBOOK_DEST" ] && rm -rf "$PLAYBOOK_DEST"
   mkdir -p "$PLAYBOOK_DEST"
@@ -1042,10 +1195,10 @@ fi
 # enabled module hooks into a project's .claude/settings.json. Copied rather than symlinked;
 # any prior compat symlink is dropped first so we never write through into the checkout.
 if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
-  echo "[ok] Kit is installed in place; settings.json already at \$HOME/.claude/dwarves-kit/settings.json"
+  echo "[ok] Kit is installed in place; settings.json already at \$HOME/.claude/devkit/settings.json"
 elif [ -f "$KIT_DIR/settings.json" ]; then
-  SETTINGS_TEMPLATE_DEST="$CLAUDE_DIR/dwarves-kit/settings.json"
-  mkdir -p "$CLAUDE_DIR/dwarves-kit"
+  SETTINGS_TEMPLATE_DEST="$KIT_HOME/settings.json"
+  mkdir -p "$KIT_HOME"
   [ -L "$SETTINGS_TEMPLATE_DEST" ] && rm "$SETTINGS_TEMPLATE_DEST"
   cp "$KIT_DIR/settings.json" "$SETTINGS_TEMPLATE_DEST"
   echo "[ok] Copied settings.json into $SETTINGS_TEMPLATE_DEST (pinned)"
@@ -1060,8 +1213,8 @@ if [ -z "$DEST_REAL" ] || [ "$KIT_REAL" != "$DEST_REAL" ]; then
     echo "sha=$(git -C "$KIT_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
     echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "managed=${MANAGED_CONTRACTS# }"
-  } > "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP"
-  echo "[ok] Stamped install: $(tr '\n' ' ' < "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP")"
+  } > "$KIT_HOME/INSTALL-STAMP"
+  echo "[ok] Stamped install: $(tr '\n' ' ' < "$KIT_HOME/INSTALL-STAMP")"
 fi
 
 # 1f. Resolve the enabled module set (spine always; optionals additive across
@@ -1076,9 +1229,9 @@ fi
 #       module hook in settings.json. An existing install keeps what it has: a change to the
 #       core set reaches new installs, never a re-run on a machine that already chose.
 # --prune drops (a)+(b)+(d) and trims to exactly --with (spine-only if --with is empty).
-KIT_TOML="$CLAUDE_DIR/dwarves-kit/kit.toml"
+KIT_TOML="$KIT_HOME/kit.toml"
 # In place, the checkout's root kit.toml is the repo's own project config; the defaults sit apart.
-if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then KIT_TOML="$CLAUDE_DIR/dwarves-kit/defaults/kit.toml"; fi
+if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then KIT_TOML="$KIT_HOME/defaults/kit.toml"; fi
 
 KIT_PRIOR_MODULES=""
 # A kit.toml that is a symlink is a compat install's link into the checkout, not an install record.
@@ -1091,7 +1244,7 @@ if [ -f "$SETTINGS_FILE" ] && command -v jq >/dev/null 2>&1; then
   KIT_EXISTING_CMDS="$(jq -r '(.hooks // {}) | to_entries[]? | .value[]? | .hooks[]? | .command // empty' "$SETTINGS_FILE" 2>/dev/null || true)"
   for _mod in $KIT_KNOWN_MODULES; do
     for _h in $(kit_module_hooks "$_mod"); do
-      if printf '%s\n' "$KIT_EXISTING_CMDS" | grep -q "dwarves-kit/hooks/${_h}"; then
+      if printf '%s\n' "$KIT_EXISTING_CMDS" | grep -qE "(dwarves-kit|\.claude/devkit)/hooks/${_h}"; then
         KIT_EXISTING_WIRED_MODULES="$KIT_EXISTING_WIRED_MODULES $_mod"
         break
       fi
@@ -1103,7 +1256,7 @@ fi
 KIT_DEFAULT_MODULES=""
 if [ -z "$KIT_PRIOR_MODULES" ] && [ -z "$KIT_EXISTING_WIRED_MODULES" ] \
   && { [ ! -f "$KIT_TOML" ] || [ -L "$KIT_TOML" ] \
-    || { [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ] && { [ ! -f "$SETTINGS_FILE" ] || ! grep -q 'dwarves-kit/hooks/' "$SETTINGS_FILE" 2>/dev/null; }; }; }; then
+    || { [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ] && { [ ! -f "$SETTINGS_FILE" ] || ! grep -qE '(dwarves-kit|\.claude/devkit)/hooks/' "$SETTINGS_FILE" 2>/dev/null; }; }; }; then
   KIT_DEFAULT_MODULES="$KIT_CORE_MODULES"
 fi
 
@@ -1169,7 +1322,7 @@ else
   cp "$SETTINGS_FILE" "$BACKUP_DIR/settings-pre-install-$(date +%Y%m%d-%H%M%S).json"
   echo "[ok] Backed up existing settings.json"
 
-  # First drop any existing dwarves-kit hooks (idempotent reinstall), then merge: CONCAT arrays
+  # First drop any existing kit hooks (idempotent reinstall), then merge: CONCAT arrays
   # (don't deduplicate by matcher), which preserves the user's existing hooks alongside ours.
   kit_settings_update --slurpfile kit "$KIT_SETTINGS_FILTERED" "$KIT_JQ_STRIP_HOOKS"'
     strip_kit_hooks
@@ -1213,7 +1366,7 @@ else
     # install still succeeds.
     echo "[warn] shipped defaults not found at $KIT_DIR/defaults/kit.toml; writing a minimal [modules]-only manifest"
     {
-      echo "# dwarves-kit module manifest. Generated by install.sh -- do not hand-edit;"
+      echo "# devkit module manifest. Generated by install.sh -- do not hand-edit;"
       echo "# use \`install.sh --with <modules>\` (or \`--prune --with <modules>\` to trim) to change it."
       echo "# This is a shell-install RECORD, not a runtime feature-registry: no hook reads it."
       echo ""
@@ -1246,7 +1399,7 @@ elif [ ! -d "$KIT_DIR/$KIT_MOD_BASE" ]; then
 else
   for _m in $KIT_MODS; do
     _mod_rel="$KIT_MOD_BASE/$_m"
-    KIT_MOD_PATH="$CLAUDE_DIR/dwarves-kit/$_mod_rel"
+    KIT_MOD_PATH="$KIT_HOME/$_mod_rel"
     if [ ! -d "$KIT_DIR/$_mod_rel" ]; then
       echo "[skip] mod $_m not in this checkout"
       continue
@@ -1371,7 +1524,7 @@ $AGENT_NAME $(git hash-object --no-filters "$AGENT_FILE")"
 fi
 
 # 5. Create log directory
-mkdir -p "$CLAUDE_DIR/dwarves-kit/logs"
+mkdir -p "$KIT_HOME/logs"
 echo "[ok] Log directory ready"
 
 # 5b. Expose the enabled modules' CLIs on PATH (~/.local/bin), each an exec-shim to
@@ -1385,7 +1538,7 @@ done
 KIT_CLI_NAMES="$(echo "$KIT_CLI_NAMES" | xargs)"
 if [ -n "$KIT_CLI_NAMES" ]; then
   for _cli in $KIT_CLI_NAMES; do
-    kit_write_cli_shim "$_cli" "$CLAUDE_DIR/dwarves-kit/bin/$_cli"
+    kit_write_cli_shim "$_cli" "$KIT_HOME/bin/$_cli"
   done
   unset _cli
   echo "[ok] CLI shims on ~/.local/bin: $KIT_CLI_NAMES"
@@ -1512,7 +1665,7 @@ echo "  bash $KIT_DIR/lib/adopt.sh <repo-dir>      # or run /kit:adopt from insi
 echo ""
 echo "Tip: the quality gates (proof_of_done, lane_gates, understanding_gate, commit_format) are"
 echo "OFF by default. Turn one on per repo in <repo>/.kit.toml [gate] (adopt seeds the block with"
-echo "each key explained), or machine-wide in ~/.config/dwarves-kit/kit.toml. Safety gates are"
+echo "each key explained), or machine-wide in ~/.config/devkit/kit.toml. Safety gates are"
 echo "always on. Detail: $KIT_DIR/lib/gate/README.md 'Turning a gate on'."
 echo ""
 echo "Tip: opt into a module ($(echo "$KIT_KNOWN_MODULES" | sed 's/ /, /g')):"

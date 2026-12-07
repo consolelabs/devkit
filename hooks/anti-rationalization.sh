@@ -26,7 +26,8 @@ RESPONSE=$(echo "$INPUT" | jq -r '.assistant_response // empty')
 # Off by config? `[gate] understanding_gate = false` in the project's gate config (or the
 # operator overlay), resolved by lib/gate/gate-policy.sh; this hook reads no config itself.
 # Only exit 1 from the reader means off; a broken reader means on.
-POLICY="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-policy.sh"
+KIT_HOME="$HOME/.claude/devkit"; [ -d "$KIT_HOME" ] || KIT_HOME="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
+POLICY="${CLAUDE_PLUGIN_ROOT:-$KIT_HOME}/lib/gate/gate-policy.sh"
 if [ -f "$POLICY" ]; then
   PRC=0; bash "$POLICY" enabled understanding_gate "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || PRC=$?
   if [ "$PRC" -eq 1 ]; then
@@ -39,7 +40,7 @@ fi
 
 # Debug logging
 if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
-  echo "[dwarves-kit:anti-rat] checking response (${#RESPONSE} chars)" >&2
+  echo "[devkit:anti-rat] checking response (${#RESPONSE} chars)" >&2
 fi
 
 # Pattern match for rationalization cop-outs
@@ -60,7 +61,7 @@ for PATTERN in "${PATTERNS[@]}"; do
     mkdir -p "$LOG_DIR"
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED | $PATTERN | ${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}" >> "$LOG_DIR/anti-rationalization.log"
 
-    [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[dwarves-kit:anti-rat] BLOCKED on pattern: $PATTERN" >&2
+    [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[devkit:anti-rat] BLOCKED on pattern: $PATTERN" >&2
 
     echo "{\"decision\":\"block\",\"reason\":\"Rationalization detected: your response contains '${PATTERN}'. If this work is genuinely out of scope, state why explicitly. Otherwise, finish what you started before stopping.\"}"
     exit 2
@@ -104,7 +105,7 @@ if [ -d ".claude/debug" ]; then
         mkdir -p "$LOG_DIR"
         echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED-GUESSFIX | $PATTERN | ${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}" >> "$LOG_DIR/anti-rationalization.log"
 
-        [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[dwarves-kit:anti-rat] BLOCKED guess-fix: $PATTERN" >&2
+        [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[devkit:anti-rat] BLOCKED guess-fix: $PATTERN" >&2
 
         echo "{\"decision\":\"block\",\"reason\":\"Guess-fix detected during an open debug session: a .claude/debug ledger still has an empty '## Root cause'. Find and record the root cause first (debug Phase 1). No fix without a recorded root cause.\"}"
         exit 2
@@ -128,7 +129,7 @@ if grep -qiE '\b(all done|done\b|complete|completed|finished|ready for review|re
     mkdir -p "$LOG_DIR"
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED-PHANTOM | ${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}" >> "$LOG_DIR/anti-rationalization.log"
 
-    [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[dwarves-kit:anti-rat] BLOCKED phantom-impl" >&2
+    [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[devkit:anti-rat] BLOCKED phantom-impl" >&2
 
     echo "{\"decision\":\"block\",\"reason\":\"Completion claimed but the diff still adds an unimplemented stub (NotImplementedError / unimplemented!() / panic or throw 'not implemented'). Implement it for real or remove the claim before stopping.\"}"
     exit 2
