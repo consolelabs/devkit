@@ -28,7 +28,8 @@
 # An owner comment is a PR comment with the line `Second yes: <full head sha>`
 # from a login in maintainers. On a PR by the sole maintainer or by agent_author
 # it stands in for the approving review, for MRG-06 and MRG-04. With two or more
-# maintainers the PR author's own comment never counts. The comment records who
+# maintainers the PR author's own comment never counts, and an edited comment
+# never counts. The comment records who
 # read which commit; it cannot tell a person from an agent on the same account.
 # The merge is pinned to the head that was judged, so a push after the check
 # makes GitHub refuse it.
@@ -45,7 +46,7 @@ while [ $# -gt 0 ]; do
     shift
     case "$arg" in
     -h | --help)
-        sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
     --dry-run) dry=1 ;;
@@ -308,13 +309,15 @@ if [ -n "$harness_hits" ] || [ -n "$door_hits" ]; then
     fi
     if [ -n "$maintainers" ] && [ -n "$author" ] && { [ "$author" = "$solo" ] || [ "$author" = "$agent_author" ]; }; then
         owner_fix=", or a maintainer reads the diff (gh pr diff $number) and comments on the PR: Second yes: $head"
-        # A comment list that cannot be read is no yes.
+        # A comment list that cannot be read is no yes, and neither is an edited comment:
+        # anyone with write access can edit another person's comment.
         if comments_raw="$(gh api "repos/{owner}/{repo}/issues/$number/comments" --paginate 2>/dev/null)"; then
             # shellcheck disable=SC2016
             owner_yes="$(printf '%s\n' "$comments_raw" | jq -rs --arg head "$head" --arg author "$author" --arg solo "$solo" --argjson listed "$listed_json" '
                 [ (add // [])[]
                   | (.user.login | ascii_downcase) as $who
                   | select(($listed | index($who) != null) and ($who != $author or $who == $solo))
+                  | select(.created_at != null and .updated_at == .created_at)
                   | select((.body // "") | split("\n") | map(sub("[ \t\r]+$"; "")) | index("Second yes: " + $head) != null)
                 ] | if length > 0 then 1 else 0 end
             ')"

@@ -4,9 +4,8 @@
 #   bash scripts/secret-scan.sh
 #
 # A grep scanner, no download and no network: bash, git and grep. It reads every
-# tracked file of the current checkout (not the git history), also one that
-# .gitattributes marks binary; only the media, font, archive and database
-# extensions in SKIP_BINARY are left out. It looks for:
+# tracked file of the current checkout (not the git history), whatever its
+# extension or .gitattributes say, for:
 #   - a private key block
 #   - a cloud, source host, chat, payment or model API token with a known prefix
 #   - a quoted value of 16+ characters assigned to a name like password, secret,
@@ -27,13 +26,6 @@ EXCLUDE_FIXTURES=(
     ':(exclude)tests/fixtures/harvest-sweep/credential-evidence.txt'
 )
 
-# Skipped by extension, never by the binary attribute: a committed .gitattributes
-# line must not hide a file from the scan.
-SKIP_BINARY=()
-for ext in png jpg jpeg gif webp ico pdf woff woff2 ttf otf zip gz tar dmg icns mp4 mov sqlite db; do
-    SKIP_BINARY+=(":(exclude,icase)*.$ext")
-done
-
 fails=0
 report() { # report <what> <file:line>...
     local what="$1"
@@ -48,9 +40,10 @@ report() { # report <what> <file:line>...
 # scan <what> <extra git grep flag or ""> <regex>: report file:line for each hit.
 scan() {
     local what="$1" flag="$2" re="$3" hits rc=0
-    # -a reads every file as text; LC_ALL=C keeps grep and cut from stopping at a stray byte.
+    # -a reads every file as text, so neither a binary attribute nor a .png name hides a key.
+    # LC_ALL=C keeps grep and cut from stopping at a stray byte.
     # shellcheck disable=SC2086
-    hits="$(LC_ALL=C git grep -anE $flag -e "$re" -- . "${EXCLUDE_FIXTURES[@]}" "${SKIP_BINARY[@]}" 2>/dev/null | LC_ALL=C cut -d: -f1,2)" || rc=$?
+    hits="$(LC_ALL=C git grep -anE $flag -e "$re" -- . "${EXCLUDE_FIXTURES[@]}" 2>/dev/null | LC_ALL=C cut -d: -f1,2)" || rc=$?
     if [ "$rc" -gt 1 ]; then
         echo "FAIL  secret-scan (BLD-06): git grep failed (exit $rc) looking for $what"
         fails=$((fails + 1))

@@ -58,6 +58,10 @@ eq "bare push with no upstream passes" "$(hook scripts/agent-guard.sh "$A" 'git 
 git -C "$A" config branch.feat/x.remote origin; git -C "$A" config branch.feat/x.merge refs/heads/main
 eq "bare push from feat/x tracking origin/main blocks" "$(hook scripts/agent-guard.sh "$A" 'git push')" 2
 eq "push that names the branch passes" "$(hook scripts/agent-guard.sh "$A" 'git push -u origin feat/x')" 0
+git -C "$A" config push.default upstream
+eq "push.default upstream: naming only the branch blocks" "$(hook scripts/agent-guard.sh "$A" 'git push -u origin feat/x')" 2
+eq "push.default upstream: naming both sides passes" "$(hook scripts/agent-guard.sh "$A" 'git push -u origin feat/x:refs/heads/feat/x')" 0
+git -C "$A" config --unset push.default
 git -C "$A" config branch.feat/x.merge refs/heads/feat/x
 eq "bare push tracking its own branch passes" "$(hook scripts/agent-guard.sh "$A" 'git push')" 0
 for bad in 'not json' '' '[]'; do

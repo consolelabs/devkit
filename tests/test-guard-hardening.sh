@@ -80,7 +80,7 @@ printf 'id = %s%s\n' AKIA ABCDEFGHIJKLMNOP > "$R/conf.txt"; git -C "$R" add -A
 eq "a key in a file marked binary fails" "$(rc scan)" 1
 eq "the finding names the file" "$(said 'conf.txt:1')" yes
 git -C "$R" mv conf.txt conf.png
-eq "a real binary extension is skipped" "$(rc scan)" 0
+eq "a .png name does not hide the key" "$(rc scan)" 1
 
 echo "== pr-merge: a yes names the head commit =="
 G="$WORK/gh"; mkdir -p "$G/bin"
@@ -105,7 +105,7 @@ STUB
 chmod +x "$G/bin/gh"
 DOORS='door_paths = ["hooks/"]'; SOLO=$'\nmaintainers = ["Owner"]'
 review() { printf '[{"user":{"login":"%s"},"state":"APPROVED","commit_id":"%s","submitted_at":"2026-01-01T00:00:00Z"}]' "$1" "$2"; }
-comment() { printf '[{"user":{"login":"%s"},"body":"read it\\nSecond yes: %s\\r\\n"}]' "$1" "$2"; }
+comment() { printf '[{"user":{"login":"%s"},"created_at":"t1","updated_at":"%s","body":"read it\\nSecond yes: %s\\r\\n"}]' "$1" "${3:-t1}" "$2"; }
 merge() { # merge <author> <file> <toml> <reviews> <comments> -> exit code of a dry run
   printf '%s\n' "$1" > "$G/author"; printf '%s' "$2" > "$G/file"; printf '%s\n' "$3" > "$G/toml"
   printf '%s' "$4" > "$G/reviews"; printf '%s' "$5" > "$G/comments"
@@ -150,6 +150,7 @@ eq "outsider's harness PR: the maintainer's approval passes" "$(merge alice scri
 eq "sole maintainer's harness PR with no yes refuses" "$(merge owner scripts/a.sh "$DOORS$SOLO" '[]' '[]')" 1
 eq "sole maintainer's harness PR with a head comment passes" "$(merge owner scripts/a.sh "$DOORS$SOLO" '[]' "$(comment owner headsha)")" 0
 eq "a comment for an old head refuses" "$(merge owner scripts/a.sh "$DOORS$SOLO" '[]' "$(comment owner oldsha)")" 1
+eq "an edited comment refuses" "$(merge owner scripts/a.sh "$DOORS$SOLO" '[]' "$(comment owner headsha t2)")" 1
 eq "a comment by someone else refuses" "$(merge owner scripts/a.sh "$DOORS$SOLO" '[]' "$(comment mallory headsha)")" 1
 eq "agent door PR with the owner's head comment passes" "$(merge bot hooks/a.sh "$DOORS$SOLO$AGENT" '[]' "$(comment owner headsha)")" 0
 eq "agent door PR with the agent's own comment refuses" "$(merge bot hooks/a.sh "$DOORS$SOLO$AGENT" '[]' "$(comment bot headsha)")" 1

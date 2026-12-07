@@ -234,12 +234,12 @@ check_git() { # check_git <words...>, the words after `git`
             [ "$tags" -eq 0 ] || return 0
             if is_main "$b"; then block "$msg" "$fix"; fi
             # Read from config, not @{u}, which needs a fetched tracking ref. push.default can
-            # send this push elsewhere, but naming the branch is cheap and always safe.
+            # send this push elsewhere, but naming both sides is cheap and always safe.
             local up=""
             [ -z "$b" ] || up="$(git -C "$dir" config --get "branch.$b.merge" 2>/dev/null || true)"
             if is_main "${up#refs/heads/}"; then
                 block "$b tracks ${up#refs/heads/}, so a push with no branch name can land there; $msg" \
-                    "git push -u origin $b   (name the branch), then gh pr create"
+                    "git push -u origin $b:refs/heads/$b   (name both sides), then gh pr create"
             fi
             return 0
         fi
@@ -265,6 +265,18 @@ check_git() { # check_git <words...>, the words after `git`
             esac
             dst="${dst#refs/heads/}"
             if is_main "$dst"; then block "$msg" "$fix"; fi
+            # With push.default = upstream, git sends a branch named without a : to its upstream.
+            case "$r:$(git -C "$dir" config --get push.default 2>/dev/null || true)" in
+            *:*:*) ;;
+            *:upstream | *:tracking)
+                local to
+                to="$(git -C "$dir" config --get "branch.$dst.merge" 2>/dev/null || true)"
+                if is_main "${to#refs/heads/}"; then
+                    block "push.default sends $dst to its upstream, ${to#refs/heads/}; $msg" \
+                        "git push -u origin $dst:refs/heads/$dst   (name both sides), then gh pr create"
+                fi
+                ;;
+            esac
             if [ "$dst" = "HEAD" ] && is_main "$b"; then block "$msg" "$fix"; fi
         done
         ;;
