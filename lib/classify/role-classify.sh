@@ -70,12 +70,12 @@ agent_for() {
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
-  classify) [ -n "${1:-}" ] || { echo "usage: role-classify.sh classify \"<task>\"" >&2; exit 2; }
+  classify) [ -n "${1:-}" ] || { echo "usage: role-classify.sh classify \"<task>\"" >&2; exit 64; }
             _role_match "$*" | cut -f1 ;;
-  explain)  [ -n "${1:-}" ] || { echo "usage: role-classify.sh explain \"<task>\"" >&2; exit 2; }
+  explain)  [ -n "${1:-}" ] || { echo "usage: role-classify.sh explain \"<task>\"" >&2; exit 64; }
             _role_match "$*" | awk -F'\t' '{print $1"  <- matched: "$2}' ;;
   domains)  printf '%s\n' $DOMAINS ;;
-  agent-for) [ -n "${1:-}" ] || { echo "usage: role-classify.sh agent-for <domain>" >&2; exit 2; }
+  agent-for) [ -n "${1:-}" ] || { echo "usage: role-classify.sh agent-for <domain>" >&2; exit 64; }
             agent_for "$1" ;;
-  *) echo "usage: role-classify.sh {classify|explain|domains|agent-for} [\"<task>\"|<domain>]" >&2; exit 2 ;;
+  *) echo "usage: role-classify.sh {classify|explain|domains|agent-for} [\"<task>\"|<domain>]" >&2; exit 64 ;;
 esac

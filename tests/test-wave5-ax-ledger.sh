@@ -165,6 +165,27 @@ printf 'all: ; @true\n' > "$PR3/Makefile"; git -C "$PR3" add Makefile; git -C "$
 printf '2026-01-01T00:00:00Z | %s | legacy | OVERRIDE | pre-binding entry\n' "$TD/proofrepo3" >> "$PLOG/proof-overrides.log"
 chk "a legacy entry without head= still covers its slug" "$( (cd "$PR3" && DWARVES_KIT_LOG_DIR="$PLOG" bash "$PL" check "$PR3" "$BASE3" legacy) >/dev/null 2>&1; echo $?)"
 
+echo "=== usage errors exit 64 (EX_USAGE) ==="
+# rc_of <cmd...>: the exit code, output discarded.
+rc_of() { "$@" >/dev/null 2>&1; echo $?; }
+chk "bin/classify unknown verb exits 64" "$([ "$(rc_of bash "$KIT_DIR/bin/classify" bogus)" -eq 64 ]; echo $?)"
+chk "lib/classify/classify.sh unknown verb exits 64" "$([ "$(rc_of bash "$KIT_DIR/lib/classify/classify.sh" bogus)" -eq 64 ]; echo $?)"
+chk "bin/gate unknown verb exits 64" "$([ "$(rc_of bash "$KIT_DIR/bin/gate" bogus)" -eq 64 ]; echo $?)"
+chk "lib/gate/gate.sh unknown verb exits 64" "$([ "$(rc_of bash "$KIT_DIR/lib/gate/gate.sh" bogus)" -eq 64 ]; echo $?)"
+RC="$KIT_DIR/lib/classify/role-classify.sh"
+for v in classify explain agent-for bogus; do
+  chk "role-classify $v with no argument exits 64" "$([ "$(rc_of bash "$RC" "$v")" -eq 64 ]; echo $?)"
+done
+chk "role-classify with no verb exits 64" "$([ "$(rc_of bash "$RC")" -eq 64 ]; echo $?)"
+chk "classify role (forwarded) with no argument exits 64" "$([ "$(rc_of bash "$KIT_DIR/bin/classify" role classify)" -eq 64 ]; echo $?)"
+RS="$KIT_DIR/lib/classify/route-suggest.sh"
+chk "route-suggest with no arguments exits 64" "$([ "$(rc_of bash "$RS")" -eq 64 ]; echo $?)"
+chk "route-suggest with one argument exits 64" "$([ "$(rc_of bash "$RS" "$TD/none.tsv")" -eq 64 ]; echo $?)"
+chk "route-suggest abstain on a missing ledger stays exit 2 (not a usage error)" "$([ "$(rc_of bash "$RS" "$TD/none.tsv" task)" -eq 2 ]; echo $?)"
+chk "classify --help still exits 0" "$([ "$(rc_of bash "$KIT_DIR/bin/classify" --help)" -eq 0 ]; echo $?)"
+chk "gate --help still exits 0" "$([ "$(rc_of bash "$KIT_DIR/bin/gate" --help)" -eq 0 ]; echo $?)"
+chk "role-classify domains still exits 0" "$([ "$(rc_of bash "$RC" domains)" -eq 0 ]; echo $?)"
+
 echo
 echo "wave5-ax-ledger: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
