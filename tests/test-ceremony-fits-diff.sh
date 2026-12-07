@@ -17,8 +17,8 @@ PL="${PROOF_LEDGER_LIB:-$KIT/lib/gate/proof-ledger.sh}"
 LC="${LANE_CLASSIFY_LIB:-$KIT/lib/classify/lane-classify.sh}"
 SR="${SHIP_RULES_LIB:-$KIT/lib/gate/ship-rules.sh}"
 
-FAILS=0; TMPS=()
-_mk() { local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1; TMPS+=("$d"); printf '%s' "$d"; }
+FAILS=0; TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS=("$TMPROOT")
+_mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || return 1; printf '%s' "$d"; }
 cleanup() { local d; for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d" 2>/dev/null; done; }
 trap cleanup EXIT
 pass() { echo "PASS $1"; }

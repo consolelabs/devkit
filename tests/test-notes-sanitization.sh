@@ -30,8 +30,8 @@ assert_eq() { TOTAL=$((TOTAL+1)); if [ "$2" = "$3" ]; then echo -e "  ${GREEN}PA
 absent() { TOTAL=$((TOTAL+1)); case "$3" in *"$2"*) echo -e "  ${RED}FAIL${NC} $1 (still contains '$2')"; FAIL=$((FAIL+1)) ;; *) echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)) ;; esac; }
 present() { TOTAL=$((TOTAL+1)); case "$3" in *"$2"*) echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)) ;; *) echo -e "  ${RED}FAIL${NC} $1 (missing '$2')"; FAIL=$((FAIL+1)) ;; esac; }
 
-TMPS=()
-_mk() { local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1; TMPS+=("$d"); printf '%s' "$d"; }
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS=("$TMPROOT")
+_mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || return 1; printf '%s' "$d"; }
 cleanup() { local d; for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d" 2>/dev/null; done; }
 trap cleanup EXIT
 
@@ -136,8 +136,8 @@ assert_eq "A8: newline and tab become spaces, nothing splits the submission" "$O
 BIG="$(printf 'x%.0s' $(seq 1 500))"
 OUT="$(printf '%s' "$BIG" | QUEUE_MAX_PROMPT_CHARS=100 sanitize_cell)"
 present "A9: the truncation is announced, not silent" "[TRUNCATED by sanitize_cell at 100 chars]" "$OUT"
-{ [ "${#OUT}" -gt 100 ] && [ "${#OUT}" -lt 160 ]; }
-assert "A9: the body is capped (marker aside)" $? "-- got ${#OUT} chars"
+{ [ "${#OUT}" -gt 100 ] && [ "${#OUT}" -lt 160 ]; } && rc=0 || rc=1
+assert "A9: the body is capped (marker aside)" "$rc" "-- got ${#OUT} chars"
 # A9b NC: real pointer prompts in this repo reach ~4KB, so the default cap must not touch them.
 OUT="$(printf '%s' "$BIG" | sanitize_cell)"
 absent "A9b NC: the default cap does not truncate a 500-char prompt" "TRUNCATED" "$OUT"

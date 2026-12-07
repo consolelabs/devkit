@@ -17,7 +17,6 @@ set -uo pipefail
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 QUEUE="$KIT_DIR/lib/queue/queue.sh"
-WATCH="$KIT_DIR/lib/queue/watch-board.sh"
 FIX="$KIT_DIR/tests/fixtures/queue"
 
 PASS=0; FAIL=0; TOTAL=0
@@ -26,8 +25,8 @@ assert() { TOTAL=$((TOTAL+1)); if [ "$2" -eq 0 ]; then echo -e "  ${GREEN}PASS${
 assert_eq() { TOTAL=$((TOTAL+1)); if [ "$2" = "$3" ]; then echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)); else echo -e "  ${RED}FAIL${NC} $1 (expected '$3', got '$2')"; FAIL=$((FAIL+1)); fi; }
 contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 
-TMPS=()
-_mk() { local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1; TMPS+=("$d"); printf '%s' "$d"; }
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS=("$TMPROOT")
+_mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || return 1; printf '%s' "$d"; }
 cleanup() { local d; for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d" 2>/dev/null; done; }
 trap cleanup EXIT
 
@@ -145,8 +144,8 @@ OUT="$(run_rows "$(one_row plain "$REPO" "$WORK/p.txt")")"
 assert_eq "F7 NC: a hand-authored slug still journals done" "$(jverdict plain)" "done"
 assert_eq "F7 NC: no board row moves" "$(lead "$REPO" ID-001)" "queued"
 contains "$OUT" "BOARD FLIP"
-[ $? -ne 0 ]
-assert "F7 NC: no flip noise for a non-board slug" $? "-- got: $OUT"
+[ $? -ne 0 ] && rc=0 || rc=1
+assert "F7 NC: no flip noise for a non-board slug" "$rc" "-- got: $OUT"
 
 # F8 a failed flip is loud and never changes the journal verdict (a duplicate id makes `set` refuse).
 new_env; REPO="$WORK/fixrepo"; mkrepo "$REPO"; echo p > "$WORK/p.txt"

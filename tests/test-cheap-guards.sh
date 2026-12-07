@@ -27,8 +27,8 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
 assert() { TOTAL=$((TOTAL+1)); if [ "$2" -eq 0 ]; then echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)); else echo -e "  ${RED}FAIL${NC} $1 ${3:-}"; FAIL=$((FAIL+1)); fi; }
 assert_eq() { TOTAL=$((TOTAL+1)); if [ "$2" = "$3" ]; then echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)); else echo -e "  ${RED}FAIL${NC} $1 (expected '$3', got '$2')"; FAIL=$((FAIL+1)); fi; }
 
-TMPS=()
-_mk() { local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1; TMPS+=("$d"); printf '%s' "$d"; }
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS=("$TMPROOT")
+_mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || return 1; printf '%s' "$d"; }
 cleanup() { local d; for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d" 2>/dev/null; done; }
 trap cleanup EXIT
 chmod +x "$FIX/fake-mux" 2>/dev/null || true
@@ -186,6 +186,7 @@ echo "--- Section D: _status_num + backward compatibility ---"
 
 # D1 _status_num reads the MAX numeric value across a multi-line status file (append-or-rewrite safe).
 new_env
+# shellcheck source=/dev/null
 . "$QUEUE"                                   # source for the helper (main is guarded, does not run)
 printf 'TOOL_CALLS: 3\nTOOL_CALLS: 9\nTOOL_CALLS: 5\n' > "$RUNDIR/e1.status"
 assert_eq "D1: _status_num returns the MAX across lines" "$(_status_num e1 TOOL_CALLS)" "9"

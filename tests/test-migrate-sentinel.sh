@@ -12,11 +12,12 @@ KM="$KIT_DIR/lib/telemetry/kit-migrate.sh"
 PASS=0; FAIL=0
 check() { if eval "$2"; then echo "  PASS $1"; PASS=$((PASS+1)); else echo "  FAIL $1"; FAIL=$((FAIL+1)); fi; }
 
-TMPS=()
-mk() { local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS+=("$d"); printf '%s' "$d"; }
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS=("$TMPROOT")
+mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || exit 1; printf '%s' "$d"; }
 trap 'for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done' EXIT
 
 # fresh fake HOME with an unpinned durable root (no knob set), legacy dir created by the caller
+# shellcheck disable=SC2034 # HH/XX/LEGACY/DURABLE are read through eval'd check strings
 setup() { HH="$(mk)"; XX="$(mk)"; LEGACY="$HH/.claude/dwarves-kit/logs"; DURABLE="$XX/dwarves-kit/logs"; mkdir -p "$HH/.claude/dwarves-kit"; }
 migrate() { env -i PATH="$PATH" HOME="$HH" XDG_STATE_HOME="$XX" KIT_CONFIG_OPERATOR="$HH/none" KIT_CONFIG_ROOT="$HH/none" bash "$KM" 2>"$HH/err.txt"; }
 
