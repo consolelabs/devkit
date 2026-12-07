@@ -7,6 +7,7 @@
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$KIT_DIR" || exit 1
+export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 
 # _mc_vars_in_line -- reads one line on stdin, prints each variable assigned from
 # `$(mktemp` on it (a line may carry two: `out=...; err=...`).
@@ -84,7 +85,7 @@ trap 'rm -rf "$tmp"' EXIT
 # Negative control: an unguarded mktemp must be flagged.
 cat > "$tmp/bad.sh" <<'EOF'
 #!/usr/bin/env bash
-x="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
+x="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 printf 'work in %s\n' "$x"
 EOF
 if _mc_check_file "$tmp/bad.sh" >/dev/null 2>&1; then
@@ -96,11 +97,11 @@ fi
 # mktemp-keep marker.
 cat > "$tmp/good.sh" <<'EOF'
 #!/usr/bin/env bash
-a="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"; rm -f "$a"
-b="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"; mv -f "$b" ./x
-c="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"; trap 'rm -rf "$c"' EXIT
-d="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"; _alias="$d"; rm -f "$_alias"
-e="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"  # mktemp-keep: the dir is the deliverable
+a="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; rm -f "$a"
+b="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mv -f "$b" ./x
+c="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$c"' EXIT
+d="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; _alias="$d"; rm -f "$_alias"
+e="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1  # mktemp-keep: the dir is the deliverable
 printf '%s\n' "$e"
 EOF
 if ! _mc_check_file "$tmp/good.sh" >/dev/null 2>&1; then

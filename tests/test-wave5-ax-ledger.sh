@@ -106,20 +106,20 @@ echo "=== gate-ledger: .gate-check.cache write ==="
 CLOG="$TD/clogs"; mkdir -p "$CLOG/runs"
 startrow() { printf '2026-01-01T00:00:00Z | START | lane=tiny classified=tiny type=t ctype=t repo=r\n' > "$CLOG/runs/$1.log"; }
 for i in 1 2 3 4 5 6 7 8 9 10 11 12; do startrow "c$i"; done
-sleep 2.2   # the put refuses a ledger whose ctime is under 2 s old, and ctime cannot be set
+sleep 2.5   # the put refuses a ledger whose ctime is under 2 s old, and ctime cannot be set
 for i in 1 2 3 4 5 6 7 8 9 10 11 12; do glc "$CLOG" check tiny "c$i" >/dev/null 2>&1 & done
 wait
 n="$(tail -n +2 "$CLOG/.gate-check.cache" 2>/dev/null | grep -c .)"
 chk "12 concurrent checks keep all 12 cache entries (got $n)" "$([ "$n" -eq 12 ]; echo $?)"
 left=0; for f in "$CLOG"/.gate-check.cache.*; do [ -e "$f" ] && left=1; done
 chk "no lock or temp file is left beside the cache" "$left"
-startrow tr; sleep 2.2
+startrow tr; sleep 2.5
 out="$(cd "$NOGIT" && DWARVES_KIT_LOG_DIR="$CLOG" bash -c 'trap "echo CALLER-EXIT" EXIT; source "$1" check tiny tr; echo "rc=$?"' _ "$GL" 2>/dev/null)"
 has "a sourced check that writes the cache returns 0" "$out" "rc=0"
 has "a sourced check that writes the cache keeps the caller's EXIT trap" "$out" "CALLER-EXIT"
 has "the sourced check did write its entry" "$(cat "$CLOG/.gate-check.cache")" "	tr	"
 mkdir "$CLOG/.gate-check.cache.lock"; printf '999999\n' > "$CLOG/.gate-check.cache.lock/pid"
-startrow st; sleep 2.2
+startrow st; sleep 2.5
 glc "$CLOG" check tiny st >/dev/null 2>&1
 has "a lock left by a dead writer is reclaimed" "$(cat "$CLOG/.gate-check.cache")" "	st	"
 chk "the reclaimed lock is gone afterwards" "$([ ! -e "$CLOG/.gate-check.cache.lock" ]; echo $?)"
