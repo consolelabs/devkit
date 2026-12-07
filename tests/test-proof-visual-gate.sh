@@ -326,16 +326,27 @@ D="$(new_repo c19)"; visual_on "$D"
 echo "body { color: red }" > "$D/app/site.css"       # .css: not a source-code remainder
 proof_ok "$D" </dev/null
 blocks "case 19: no image, no override -> blocked" "$D"
-( cd "$D" && bash "$LIB" override vf "battery: audited visual override" >/dev/null 2>&1 )
-if gate "$D" >/dev/null 2>&1; then
+# An override binds to the head it is logged at, so it is logged on the shipped commit.
+# gate_ov <repo>: gate(), with the override logged after the fixture commit.
+gate_ov() {
+  local b rc; b="$(git -C "$1" rev-parse HEAD)"
+  git -C "$1" add -A -- . ':!.kit' ':!.kit.toml'; git -C "$1" commit -qm ship || exit 3
+  ( cd "$1" && bash "$LIB" override vf "battery: audited visual override" >/dev/null 2>&1 )
+  bash "$LIB" check "$1" "$b" vf 2>&1; rc=$?
+  git -C "$1" reset -q "$b"; return "$rc"
+}
+if gate_ov "$D" >/dev/null 2>&1; then
   pass "case 19: a logged override clears the visual block"
 else
   fail "case 19: the override should clear the visual block (BLOCKED, want ACCEPT)"
 fi
 D="$(new_repo c19b)"; visual_on "$D"
 ui_diff "$D"; proof_ok "$D" </dev/null               # .tsx IS a source-code remainder
-( cd "$D" && bash "$LIB" override vf "battery: audited visual override" >/dev/null 2>&1 )
-blocks "case 19b: the override still rejects a source remainder (.tsx)" "$D"
+if gate_ov "$D" >/dev/null 2>&1; then
+  fail "case 19b: the override still rejects a source remainder (.tsx) (ACCEPTED, want BLOCK)"
+else
+  pass "case 19b: the override still rejects a source remainder (.tsx)"
+fi
 
 echo
 [ "$fails" -eq 0 ] && { echo "test-proof-visual-gate: all $total passed"; exit 0; } \

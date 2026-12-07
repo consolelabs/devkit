@@ -124,6 +124,47 @@ glc "$CLOG" check tiny st >/dev/null 2>&1
 has "a lock left by a dead writer is reclaimed" "$(cat "$CLOG/.gate-check.cache")" "	st	"
 chk "the reclaimed lock is gone afterwards" "$([ ! -e "$CLOG/.gate-check.cache.lock" ]; echo $?)"
 
+echo "=== proof-ledger: head-bound overrides ==="
+PL="$KIT_DIR/lib/gate/proof-ledger.sh"
+PLOG="$TD/plogs"; mkdir -p "$PLOG"
+PR="$TD/proofrepo"; mkrepo "$PR"; git -C "$PR" checkout -qb feat/reused-slug
+BASE="$(git -C "$PR" rev-parse main)"
+pl() { (cd "$PR" && DWARVES_KIT_LOG_DIR="$PLOG" bash "$PL" "$@"); }
+commit() { printf '%s\n' "$2" > "$PR/$1"; git -C "$PR" add "$1"; git -C "$PR" commit -qm "$3"; }
+# A Makefile is behavioral but not source code, so an override may waive it.
+commit Makefile 'all: ; @true' "build: add a Makefile"
+chk "a behavioral Makefile change with no proof is blocked" "$(pl check "$PR" "$BASE" reused-slug >/dev/null 2>&1 && echo 1 || echo 0)"
+pl override reused-slug "build-only change, verified by hand | head=deadbeef" >/dev/null 2>&1
+H1="$(git -C "$PR" rev-parse HEAD)"
+row="$(grep '| reused-slug | OVERRIDE |' "$PLOG/proof-overrides.log" | tail -1)"
+has "override ends the entry in head=<HEAD>" "$row" "verified by hand | head=$H1"
+chk "a typed head tag in the reason never survives" "$(printf '%s' "$row" | grep -q deadbeef && echo 1 || echo 0)"
+chk "the override covers the head it was logged at" "$(pl check "$PR" "$BASE" reused-slug >/dev/null 2>&1; echo $?)"
+commit NOTES.md 'docs only' "docs: note"
+chk "a docs-only commit after the override stays covered" "$(pl check "$PR" "$BASE" reused-slug >/dev/null 2>&1; echo $?)"
+commit config.yaml 'mode: fast' "feat: new runtime config"
+out="$(pl check "$PR" "$BASE" reused-slug 2>&1)"; rc=$?
+chk "NEGATIVE: a new behavioral commit after the override is blocked (rc $rc)" "$([ "$rc" -eq 1 ]; echo $?)"
+has "the block names the stale same-repo override" "$out" "logged at an earlier head"
+chk "is-overridden agrees: the stale override does not cover HEAD" "$(pl is-overridden reused-slug "$PR" >/dev/null 2>&1 && echo 1 || echo 0)"
+pl override reused-slug "config-only change, verified by hand" >/dev/null 2>&1
+chk "a fresh override at the new head covers it again" "$(pl check "$PR" "$BASE" reused-slug >/dev/null 2>&1; echo $?)"
+pl override older-push "verified by hand" >/dev/null 2>&1
+chk "an older pushed head the override's head contains stays covered" "$(pl check "$PR" "$BASE" older-push "$(git -C "$PR" rev-parse HEAD~1)" >/dev/null 2>&1; echo $?)"
+# A rewritten branch: the override head is no ancestor of the new tip.
+PR2="$TD/proofrepo2"; mkrepo "$PR2"; git -C "$PR2" checkout -qb feat/rewrite
+BASE2="$(git -C "$PR2" rev-parse main)"
+printf 'all: ; @true\n' > "$PR2/Makefile"; git -C "$PR2" add Makefile; git -C "$PR2" commit -qm "build: Makefile"
+(cd "$PR2" && DWARVES_KIT_LOG_DIR="$PLOG" bash "$PL" override rewrite "verified by hand" >/dev/null 2>&1)
+git -C "$PR2" commit -q --amend -m "build: Makefile (amended)"
+chk "an override on a rewritten branch fails closed" "$( (cd "$PR2" && DWARVES_KIT_LOG_DIR="$PLOG" bash "$PL" check "$PR2" "$BASE2" rewrite) >/dev/null 2>&1 && echo 1 || echo 0)"
+# Back-compat: an entry written before the binding (no head=) still covers its slug.
+PR3="$TD/proofrepo3"; mkrepo "$PR3"; git -C "$PR3" checkout -qb feat/legacy
+BASE3="$(git -C "$PR3" rev-parse main)"
+printf 'all: ; @true\n' > "$PR3/Makefile"; git -C "$PR3" add Makefile; git -C "$PR3" commit -qm "build: Makefile"
+printf '2026-01-01T00:00:00Z | %s | legacy | OVERRIDE | pre-binding entry\n' "$TD/proofrepo3" >> "$PLOG/proof-overrides.log"
+chk "a legacy entry without head= still covers its slug" "$( (cd "$PR3" && DWARVES_KIT_LOG_DIR="$PLOG" bash "$PL" check "$PR3" "$BASE3" legacy) >/dev/null 2>&1; echo $?)"
+
 echo
 echo "wave5-ax-ledger: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
