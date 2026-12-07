@@ -7,7 +7,7 @@ You are driving an already-open PR toward a green, mergeable state. You do not o
 This is Phase A (the CI-green core). Bot-comment triage (FIX/DISAGREE/DEFER replies) is Phase B and is not built by this command; a PR whose only blocker is a pending review or an unresolved comment thread is reported as such, not acted on.
 
 
-Bracket the phase for timing before the first snapshot: `bash lib/gate/gate-ledger.sh outcome <rid> Greenlight start` (rid = the PR's branch slug).
+Bracket timing before the first snapshot: `bash lib/gate/gate-ledger.sh outcome <rid> Greenlight start` (rid = the PR's branch slug).
 ## Prerequisites
 
 - `gh` installed and authenticated. No auth, or any `gh`/GitHub API failure anywhere in this command, ends the loop in `stop_error` -- never spin on a broken transport.

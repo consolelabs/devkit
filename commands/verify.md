@@ -15,7 +15,7 @@ If no spec exists, say so, list the specs under `docs/specs/`, and stop. Do not 
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> verify start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> verify start`.
 
 ### Step 1: Resolve the active spec
 
@@ -171,7 +171,7 @@ Also record the verdict for lane telemetry, one line (`verify` carries no matrix
 row of its own -- this is RUN_REPORT observability, never a new required gate):
 `bash lib/gate/gate-ledger.sh record <rid> verify ran "<PASS|FAIL>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> verify end caught=<true if the verdict is FAIL, else false>`.
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> verify end caught=<true if the verdict is FAIL, else false>`.
 
 Gate what the proof needs by the spec's **proof class** (`lib/gate/proof-gate.sh class
 "<spec title or task>"`):

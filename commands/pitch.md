@@ -23,7 +23,7 @@ narrative could leak in (the same discipline `lib/explain.sh` uses for the diff)
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> pitch start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> pitch start`.
 
 ### Step 1: Run the engine
 
@@ -57,7 +57,7 @@ gate):
 bash lib/gate/gate-ledger.sh record <rid> pitch ran "ref=<rid>"
 ```
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> pitch end` (assembly only, no verdict; the verb's own `false` default stands).
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> pitch end` (assembly only, no verdict; the verb's own `false` default stands).
 
 ## Rules
 

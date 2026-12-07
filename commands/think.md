@@ -12,7 +12,7 @@ In a kit-adopted repo this owns the idea step that superpowers:brainstorming wou
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> Think start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> Think start`.
 
 1. Ask the user to describe their idea in 2-3 sentences. If they already described it in the conversation, use that. Derive `<slug>`: a kebab-case slug for the idea (the same one that will name the spec, `SPEC-NNN-<slug>.md`, if this goes to `/kit:spec`). Reuse `<slug>` for the brief filename below so parallel ideas never overwrite each other's brief.
 
@@ -76,4 +76,4 @@ Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outc
 After the verdict, record it for lane telemetry, one line:
 `bash lib/gate/gate-ledger.sh record <rid> Think ran "<verdict> <one-line thesis>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> Think end caught=<true if verdict is RETHINK or KILL, else false>`.
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> Think end caught=<true if verdict is RETHINK or KILL, else false>`.

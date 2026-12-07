@@ -9,7 +9,7 @@ Ported from mattpocock/skills `wayfinder` (MIT), re-based onto files + the kit b
 
 **Router check first (upstream's admitted failure mode is over-reach).** Wayfind is slower and denser than a single grill. A well-scoped feature belongs on `/kit:grill` + `/kit:spec`; a decomposable build with a clear route belongs on `/kit:mega`. Reach for wayfind only when the OPEN QUESTIONS outnumber the stateable ones.
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> Wayfind start` (rid = the umbrella effort's branch when one exists, else the session's own).
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> Wayfind start` (rid = the umbrella effort's branch when one exists, else the session's own).
 
 ## Plan, don't do
 
@@ -117,4 +117,4 @@ Nothing left to decide: hand off, never straight to execute.
 
 Record the beat when a wayfind session ends: `bash lib/gate/gate-ledger.sh record <rid> Wayfind ran "mode=<chart|work> ticket=<NN|-> frontier=<N-remaining>"` (same rid as the opening bracket).
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> Wayfind end` (no verdict to derive `caught=` from; the verb's own `false` default stands. A session whose ticket resolution killed or re-routed the effort is `caught=true`).
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> Wayfind end` (no verdict to derive `caught=` from; the verb's own `false` default stands. A session whose ticket resolution killed or re-routed the effort is `caught=true`).

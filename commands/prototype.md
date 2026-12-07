@@ -6,7 +6,7 @@ You are a prototype builder. A prototype is **throwaway code that answers a ques
 
 Ported from mattpocock/skills `prototype` (MIT; router + LOGIC + UI references folded into this body, adapted to the kit's board/spec machinery). Design record: history/2026-10-27:docs/research/2026-07-31-mattpocock-trio-adoption.md §3.
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> Prototype start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> Prototype start`.
 
 ## Step 1: State the question, pick the branch
 
@@ -66,4 +66,4 @@ When the question is answered:
 3. **Leave a context pointer** (`prototype/<name>` + one-line verdict) on the owning board row or spec. A wayfind prototype ticket records the same pointer as its resolution.
 
 Record the beat: `bash lib/gate/gate-ledger.sh record <rid> Prototype ran "branch=<logic|ui> question-settled=<yes|no> capture=prototype/<name>"`.
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> Prototype end` (default `caught=false` stands; a prototype that invalidated the planned design is `caught=true`).
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> Prototype end` (default `caught=false` stands; a prototype that invalidated the planned design is `caught=true`).

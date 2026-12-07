@@ -14,7 +14,7 @@ Run Step 1, then dispatch ONE subagent that applies lens 1 (Coverage completenes
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan start`.
 
 ### Step 1: Find the test plan to critique
 
@@ -113,4 +113,4 @@ Mirrors the parallel multi-lens pattern in `commands/devs-team.md` + `commands/r
 After the verdict, record it for lane telemetry, one line:
 `bash lib/gate/gate-ledger.sh record <rid> test-plan ran "<SOLID|REVISE|RECONSIDER> rounds=<N> findings=<K>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan end caught=<true if the verdict is not SOLID, else false>`.
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan end caught=<true if the verdict is not SOLID, else false>`.
