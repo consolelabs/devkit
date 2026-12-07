@@ -81,6 +81,19 @@ violation; skip anything tooling already enforces.
 - Middle Man (unit that mostly delegates) -> cut it, call direct
 - Refused Bequest (implementer ignores most of what it inherits) -> composition over inheritance
 
+**UI smell pass (weight: medium, diff-gated)**
+Diff gate: run this pass ONLY when the Step 1 changed-file list holds a UI or copy file (`.tsx`, `.jsx`, `.html`, `.css`, `.scss`, `.vue`, `.svelte`, `.swift`, `.xib`, `.storyboard`, or a UI string file). No such file: skip the pass, write "UI smell pass: skipped, no UI files", and raise nothing.
+Every visual or copy move must have a motive. Check the UI hunks for these 8 smells:
+1. Unmotivated decoration: animations, gradients, blurs or borders that show no state or hierarchy.
+2. Monospace eyebrows or decorative numbering (`01 // OVERVIEW - ACTIVE`).
+3. Fake telemetry: `LIVE`, `ACTIVE`, `SYNCED`, `VERIFIED` badges or pulsing dots on a static or normal state. A badge marks a dynamic or exceptional state only.
+4. Context leakage in copy: tech stack, backend queue phrasing, DB field names, or prompt or spec jargon shown to end users.
+5. Performative copy: marketing filler, hints that repeat the button label, disabled buttons written as instructions, captions that narrate what the UI already shows.
+6. Card inception or rigid equal-card grids where whitespace or type should separate content.
+7. Emojis used as icons in headings or controls instead of one consistent icon set.
+8. The "tasteful AI" cliche: `#FBF9F5` cream, Fraunces or Playfair, JetBrains Mono, terracotta or sage, `//` headings, with no motive in the domain.
+Output contract: each smell is a Step 3 item with finding-key prefix `ui-smell:`, an exact `File: path:line`, and a concrete `Fix:` (the replacement class, token or copy). Never vague taste commentary: no line and no fix means no finding.
+
 ### Step 2b: Consult the rejected-findings ledger (fail-open)
 
 Before scoring and outputting findings, check every candidate finding from Step 2 against
