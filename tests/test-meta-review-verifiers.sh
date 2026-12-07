@@ -697,6 +697,34 @@ RC=0; { grep -qiE 'converge' "$DMPROOF" && grep -qiE 'cap-out|round 3|round cap 
 assert_eq "done-modes proof carries the 3 quiescence fixtures + plain-REVISE regression (SPEC-112)" 0 $RC
 
 echo ""
+echo "=== /kit:review UI smell pass (diff-gated, 8 points) ==="
+# Assert inside the section only: review.md already holds "Fix:" and "smell" elsewhere,
+# so a whole-file grep would pass with the section deleted.
+UISMELL=$(awk '/^\*\*UI smell pass/ { on = 1 } /^### Step 2b/ { on = 0 } on' "$REVIEW_CMD")
+RC=0; [ -n "$UISMELL" ] || RC=1
+assert_eq "review.md carries the UI smell pass section" 0 $RC
+RC=0; printf '%s\n' "$UISMELL" | grep -qF 'run this pass ONLY when the Step 1 changed-file list holds a UI or copy file' || RC=1
+assert_eq "UI smell pass is diff-gated on the changed-file list" 0 $RC
+RC=0; printf '%s\n' "$UISMELL" | grep -qF 'skip the pass' || RC=1
+assert_eq "UI smell pass is skipped on a non-UI diff" 0 $RC
+for EXT in .tsx .jsx .html .css .scss .vue .svelte .swift .xib .storyboard; do
+  RC=0; printf '%s\n' "$UISMELL" | grep -qF "\`$EXT\`" || RC=1
+  assert_eq "UI smell gate names $EXT" 0 $RC
+done
+for POINT in '1. Unmotivated decoration' '2. Monospace eyebrows' '3. Fake telemetry' \
+  '4. Context leakage in copy' '5. Performative copy' '6. Card inception' \
+  '7. Emojis used as icons' '8. The "tasteful AI" cliche'; do
+  RC=0; printf '%s\n' "$UISMELL" | grep -qF "$POINT" || RC=1
+  assert_eq "UI smell point present: $POINT" 0 $RC
+done
+RC=0; printf '%s\n' "$UISMELL" | grep -qF 'finding-key prefix `ui-smell:`' || RC=1
+assert_eq "UI smell findings use the ui-smell: finding-key prefix" 0 $RC
+RC=0; { printf '%s\n' "$UISMELL" | grep -qF 'File: path:line' && printf '%s\n' "$UISMELL" | grep -qF 'concrete `Fix:`'; } || RC=1
+assert_eq "UI smell output contract demands file:line and a concrete fix" 0 $RC
+RC=0; printf '%s\n' "$UISMELL" | grep -qF -e $'\xe2\x80\x94' -e $'\xe2\x80\x93' && RC=1
+assert_eq "UI smell section holds no em or en dash" 0 $RC
+
+echo ""
 echo "=== Results ==="
 # ============================================================
 echo -e "Passed: ${GREEN}${PASS}${NC} / ${TOTAL}"
