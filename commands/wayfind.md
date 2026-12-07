@@ -24,6 +24,8 @@ _meta/megagoals/<slug>/
   ROADMAP.md                # (later) the do-half; written at graduation, not by wayfind
 ```
 
+`_meta/megagoals/` is optional and maintainer-local. A repo without `_meta/` keeps the same layout under `docs/plans/<slug>/` or its own plans folder.
+
 Co-location is deliberate: wayfind is the decide-half of the folder whose do-half is the mega-goal ROADMAP. Graduation happens in place. The board carries **ONE umbrella row per map**; tickets are NEVER duplicated as board rows.
 
 ### map.md

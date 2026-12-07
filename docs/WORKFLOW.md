@@ -626,8 +626,8 @@ the gates as they ship; it does not promote them.
 ## Command emit coverage
 
 The gate-ledger's `RUN_REPORT.md` (`/kit:mega`'s per-sub-goal gate matrix) can only show a phase
-as covered if SOME command actually calls `gate-ledger.sh` for it. A 2026-07-04 audit of every
-file under `commands/` found 11 of 29 commands with a real `bash lib/gate/gate-ledger.sh <verb>` call
+as covered if SOME command actually calls `gate-ledger.sh` for it. Dated snapshot of `commands/`:
+the 2026-07-04 audit found 11 of 29 commands with a real `bash lib/gate/gate-ledger.sh <verb>` call
 and 18 dark, with no distinction between "this phase genuinely has no ledger concern" and "nobody
 wired it yet" -- the RUN_REPORT under-counts silently either way (`commands/` has grown since; the
 exemption table below plus `tests/test-command-emit-sweep.sh` are the live count, never this
@@ -636,7 +636,7 @@ source of truth for that distinction (parsed by `tests/test-command-emit-sweep.s
 copy): every command in `commands/` either contains a `gate-ledger` call, or is listed below with
 a reason it legitimately does not need one.
 
-**9 commands wired this pass**: `spec.md`, `spec-validate.md`, `verify.md`,
+**9 commands wired after that 2026-07-04 audit**: `spec.md`, `spec-validate.md`, `verify.md`,
 `think.md`, `design.md`, `ui-design.md`, `docs.md`, `retro.md`, `explain.md` -- each now records
 one line (`record <rid> <Phase> ran "<summary>"`) at its natural hand-off point, the same
 single-line convention `test-plan.md` / `review.md` / `devs-team.md` already use. `verify` and
