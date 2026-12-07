@@ -3,7 +3,7 @@
 The kit holds every rule and every number. A Hermes agent only needs to know when to run which kit command. So the Hermes layer is a set of short SKILL.md files, and nothing else.
 
 ```
- operator's repo (config + poster)         dwarves-kit (the logic)               Hermes agent (the voice)
+ operator's repo (config + poster)         devkit (the logic)                    Hermes agent (the voice)
  ---------------------------------         -----------------------               ------------------------
  board.json  (flags as JSON)  ----read---> bin/board brief|health|sweep|status
  poster      (where it posts) <--payload-- lib/sync/sweep/board-brief
@@ -28,8 +28,8 @@ Rules for this layer:
 
 - A skill holds no logic: no counting, no thresholds, no formatting. If a skill needs a number, the kit command prints it.
 - A skill only runs read-only forms (`--dry-run`) of a command that can post.
-- The operator's flags come from the kit config file (`--config`, `$DWARVES_BOARD_CONFIG`, or `~/.config/dwarves-kit/board.json`), so a skill never carries an operator's boards, channels, or paths.
-- `board hermes link` installs the skills into one profile (the master or spokesperson), stamps the install with a digest of the skill files, records the link and the cluster's rail and boards in `~/.config/dwarves-kit/hermes-links.json`, and proves it with one agent turn (the agent must run `board health run --dry-run --force` and answer a nonce). `/kit:onboard` offers it. Re-running refreshes.
+- The operator's flags come from the kit config file (`--config`, `$DWARVES_BOARD_CONFIG`, or `~/.config/devkit/board.json`, falling back to `~/.config/dwarves-kit/board.json`), so a skill never carries an operator's boards, channels, or paths.
+- `board hermes link` installs the skills into one profile (the master or spokesperson), stamps the install with a digest of the skill files, records the link and the cluster's rail and boards in `~/.config/devkit/hermes-links.json` (or legacy `~/.config/dwarves-kit/hermes-links.json`), and proves it with one agent turn (the agent must run `board health run --dry-run --force` and answer a nonce). `/kit:onboard` offers it. Re-running refreshes.
 - `board sweep` runs `board hermes check --record` every tick. A linked profile whose stamp differs from the installed kit is stale, and `board brief` raises one decision line, `kit skills on <label> are stale: re-run board hermes link`.
 
 ```

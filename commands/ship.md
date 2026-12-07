@@ -18,7 +18,7 @@ Do not silently skip the review check. The user must explicitly choose to ship w
 
 ### Step 1b: Completeness log (warn, not block)
 
-Read `~/.claude/dwarves-kit/logs/completeness.log` (the warn+log sink from the WORKFLOW completeness clauses). Surface any entries since the last ship/tag: lost build-decisions (decision-translation) and un-updated companion docs (doc-update, per the WORKFLOW doc-impact map). REPORT them so the maintainer decides; do NOT auto-block on completeness. Hard blocks stay reserved for the spec's `## Review` DO-NOT-SHIP verdict and the safety gates. If the log is absent or empty, say "completeness: clean".
+Read `~/.claude/devkit/logs/completeness.log` (the warn+log sink from the WORKFLOW completeness clauses). Surface any entries since the last ship/tag: lost build-decisions (decision-translation) and un-updated companion docs (doc-update, per the WORKFLOW doc-impact map). REPORT them so the maintainer decides; do NOT auto-block on completeness. Hard blocks stay reserved for the spec's `## Review` DO-NOT-SHIP verdict and the safety gates. If the log is absent or empty, say "completeness: clean".
 
 ### Step 1c: End-user guide check (warn, not block)
 
@@ -203,7 +203,7 @@ If on main: warn that they should have used a feature branch.
 
 Run this only once the version bump commit is merged into the default branch and the project is released from GitHub. Skip it silently when there is no version file or no `origin`. A cut without a tag or Release leaves GitHub showing an old release as Latest (kit 2.1.0 to 2.3.0 shipped that way). Let `V` be the bare version from `VERSION` and `SHA` the release merge commit on the default branch (`git log -1 --format=%H origin/<default>` after a fetch, or the PR's `mergeCommit`).
 
-1. **Tag.** Skip if `git ls-remote --tags origin "v$V"` already lists it. Otherwise: `git tag -a "v$V" "$SHA" -m "dwarves-kit $V"` (use the project name for non-kit repos), then a plain single `git push origin "v$V"`.
+1. **Tag.** Skip if `git ls-remote --tags origin "v$V"` already lists it. Otherwise: `git tag -a "v$V" "$SHA" -m "devkit $V"` (use the project name for non-kit repos), then a plain single `git push origin "v$V"`.
 2. **Notes file.** If `docs/releases/$V.md` exists, copy it to a scratch file and rewrite relative image paths (`](assets/...`) to `https://raw.githubusercontent.com/<owner>/<repo>/<default-branch>/docs/releases/assets/...`, and the relative changelog link (`../CHANGELOG.md`) to its absolute `https://github.com/<owner>/<repo>/blob/<default-branch>/docs/CHANGELOG.md`. Otherwise take that version's section from the changelog (Step 5 file) and append a link to the full changelog.
 3. **Release.** `gh release create "v$V" --verify-tag --title "v$V" --notes-file <file> --latest`. The title is the bare tag, matching every existing release. Never pass a free-text title.
 4. **Verify.** `gh release list --limit 3` shows `v$V` as Latest, and `git ls-remote --tags origin "v$V"` lists the tag. Report both lines in the Step 9 summary.

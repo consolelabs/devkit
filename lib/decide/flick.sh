@@ -66,13 +66,16 @@ fail_all() {
 # Which files: exactly two, fixed by paths the operator owns, never by the caller's environment. A
 # direnv .envrc or a project shell must not be able to point KIT_CONFIG_*, XDG_CONFIG_HOME or
 # DWARVES_KIT at a file that switches the word gate off, edits deny_words, or names a token command.
-# The kit root is this script's own root; the operator file is $HOME/.config/dwarves-kit/kit.toml.
+# The kit root is this script's own root; the operator file is $HOME/.config/devkit/kit.toml (or the
+# old $HOME/.config/dwarves-kit/kit.toml while only that one exists).
 # Only FLICK_TEST=1 (the same switch as FLICK_URL) honours KIT_CONFIG_OPERATOR and KIT_CONFIG_ROOT.
+_flick_op="${HOME:-}/.config/devkit"
+[ -f "$_flick_op/kit.toml" ] || [ ! -f "${HOME:-}/.config/dwarves-kit/kit.toml" ] || _flick_op="${HOME:-}/.config/dwarves-kit"
 if [ "${FLICK_TEST:-}" = 1 ]; then
-  KIT_CONFIG_OPERATOR="${KIT_CONFIG_OPERATOR:-${HOME:-}/.config/dwarves-kit}"
+  KIT_CONFIG_OPERATOR="${KIT_CONFIG_OPERATOR:-$_flick_op}"
   KIT_CONFIG_ROOT="${KIT_CONFIG_ROOT:-$KIT_ROOT}"
 else
-  KIT_CONFIG_OPERATOR="${HOME:-}/.config/dwarves-kit"
+  KIT_CONFIG_OPERATOR="$_flick_op"
   KIT_CONFIG_ROOT="$KIT_ROOT"
 fi
 export KIT_CONFIG_OPERATOR KIT_CONFIG_ROOT
@@ -656,7 +659,7 @@ main() {
     FLICK_URL_OK="$FLICK_URL"
   fi
 
-  local input parsed point line n=0 id cand hit ex
+  local input parsed point line n=0 cand hit
   IFS= read -r -d '' input || true
   [ "${#input}" -le 262144 ] || fail_input bad_input
   parsed="$(printf '%s' "$input" | jq -r "$PARSE_PROG" 2>/dev/null)" || fail_input bad_input
@@ -665,7 +668,7 @@ main() {
     case "$n" in
       0) NORM="$line" ;;
       1) point="$line" ;;
-      *) IFS="$RS" read -r id cand hit ex <<<"$line"; Q_CAND[$((n-2))]="$cand"; Q_HIT[$((n-2))]="$hit" ;;
+      *) IFS="$RS" read -r _ cand hit _ <<<"$line"; Q_CAND[$((n-2))]="$cand"; Q_HIT[$((n-2))]="$hit" ;;
     esac
     n=$((n+1))
   done <<<"$parsed"

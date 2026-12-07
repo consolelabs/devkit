@@ -128,7 +128,7 @@ if [ -f "$CODEX_MANIFEST" ] && [ -f "$CODEX_HOOKS_FILE" ]; then
     LOADER_HOME="$TEST_DIR/codex-home"
     mkdir -p "$LOADER_HOME"
     if CODEX_HOME="$LOADER_HOME" codex_bounded "${CODEX_LOADER_TIMEOUT_S:-60}" codex plugin marketplace add "$KIT_DIR" --json >/dev/null 2>&1 \
-      && CODEX_HOME="$LOADER_HOME" codex_bounded "${CODEX_LOADER_TIMEOUT_S:-60}" codex plugin add kit@dwarves-marketplace --json >/dev/null 2>&1; then
+      && CODEX_HOME="$LOADER_HOME" codex_bounded "${CODEX_LOADER_TIMEOUT_S:-60}" codex plugin add kit@devkit --json >/dev/null 2>&1; then
       pass "Codex loader accepts and installs the package"
     else
       fail "Codex loader accepts and installs the package"

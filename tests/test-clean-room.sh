@@ -194,7 +194,7 @@ fi
 
 # --- preconditions: the room is really clean ---------------------------------------------------
 echo "== preconditions =="
-eq "no ~/.config/dwarves-kit in the fake HOME" "$([ -e "$HOME_DIR/.config/dwarves-kit" ] && echo present || echo absent)" "absent"
+eq "no ~/.config/devkit or dwarves-kit in the fake HOME" "$({ [ -e "$HOME_DIR/.config/devkit" ] || [ -e "$HOME_DIR/.config/dwarves-kit" ]; } && echo present || echo absent)" "absent"
 eq "no ~/.claude in the fake HOME" "$([ -e "$HOME_DIR/.claude" ] && echo present || echo absent)" "absent"
 eq "op is not on the clean PATH" "$(cr sh -c 'command -v op' 2>/dev/null)" ""
 eq "direnv is not on the clean PATH" "$(cr sh -c 'command -v direnv' 2>/dev/null)" ""
@@ -221,7 +221,7 @@ cr git -C "$REPO" add -A && cr git -C "$REPO" commit -qm "chore: init"
 
 run bash "$KIT_DIR/install.sh"
 eq "install.sh exits 0" "$RC" "0"
-has "install announces the kit location" "$OUT" "dwarves-kit installer"
+has "install announces the kit location" "$OUT" "devkit installer"
 KIT="$HOME_DIR/.claude/dwarves-kit"
 chk "installed engine has bin/config" "$([ -x "$KIT/bin/config" ] || [ -f "$KIT/bin/config" ]; echo $?)"
 chk "installed engine has hooks/ship-gate.sh" "$([ -f "$KIT/hooks/ship-gate.sh" ]; echo $?)"
@@ -335,7 +335,7 @@ eq "...and nothing appears under the old ~/.claude/dwarves-kit/state" "$([ -e "$
 # --- the sandbox rules --------------------------------------------------------------------------
 echo "== writes stay in the sandbox; nothing names the host =="
 assert_writes_land_only_in "after the full run" "$SANDBOX" "$SNAP_BEFORE" "${ALLOWED_WRITE_DIRS[@]}" "${HARNESS_PATHS[@]}"
-eq "no operator config appeared in the fake HOME" "$([ -e "$HOME_DIR/.config/dwarves-kit" ] && echo present || echo absent)" "absent"
+eq "no operator config appeared in the fake HOME" "$({ [ -e "$HOME_DIR/.config/devkit" ] || [ -e "$HOME_DIR/.config/dwarves-kit" ]; } && echo present || echo absent)" "absent"
 
 # The whole shipped kit.toml is scanned, comments included: every install copies it to a stranger.
 assert_no_host_leak "generated files" \

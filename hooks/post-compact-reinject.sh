@@ -28,6 +28,7 @@ ESSENTIALS+="BRANCH: ${BRANCH}"$'\n'
 # ambiguous. A spec with no Status header counts as open. Without the lib no spec is resolved.
 SPEC=""; AMBIG=""
 SPEC_ACTIVE_SH="$(dirname "${BASH_SOURCE[0]}")/../lib/spec/spec-active.sh"
+# shellcheck source=lib/spec/spec-active.sh
 if [ -r "$SPEC_ACTIVE_SH" ] && . "$SPEC_ACTIVE_SH" 2>/dev/null; then
   OUT=$(spec_active --live --branch "$(git branch --show-current 2>/dev/null || true)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" 2>/dev/null || true)
   SPEC=$(printf '%s\n' "$OUT" | awk -F'\t' '$1 != "ambiguous" && $2 != "" { print $2; exit }')
@@ -73,6 +74,6 @@ RULES (compaction may have dropped these):
 # SessionStart(compact) output: hookSpecificOutput.additionalContext, built by json.dumps (safe for quotes, backslashes, newlines).
 ESSENTIALS="$ESSENTIALS" python3 -c '
 import json, os
-ctx = "[dwarves-kit post-compaction] Context was compacted. Critical rules re-injected:\n" + os.environ["ESSENTIALS"]
+ctx = "[devkit post-compaction] Context was compacted. Critical rules re-injected:\n" + os.environ["ESSENTIALS"]
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}))
 '

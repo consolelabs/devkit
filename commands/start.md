@@ -156,6 +156,6 @@ When `$ARGUMENTS` is `--full`, append these blocks after the standard output:
 ## Source
 
 Pattern: CCGS /start router (detects project stage and routes to the right agent).
-Adapted: reads docs/specs/SPEC-NNN-<slug>.md status field and dwarves-kit command names instead of game-dev-specific state.
+Adapted: reads docs/specs/SPEC-NNN-<slug>.md status field and devkit command names instead of game-dev-specific state.
 
 Tiered output (`--brief` / default / `--full`): GSD v1.43-rc2 `gsd-help --brief|--full|<topic>` pattern. Adapted to `--brief` + default + `--full` only, no `<topic>` mode (the kit's state space is small enough that section-level help is overkill).

@@ -69,7 +69,9 @@ lane_known() {
 # overlay lanes a vertical kit drops into lanes.d as <lane>.plan (the same directory `gate-ledger.sh plan` reads).
 # Overlay lanes carry a plan only: they have no gate data, so `check` still fails closed on them.
 lane_declared_names() {
-  local d="${DWARVES_KIT_LANES_D:-$HOME/.config/dwarves-kit/lanes.d}" f n out="$LANE_NAMES"
+  local d="${DWARVES_KIT_LANES_D:-$HOME/.config/devkit/lanes.d}" f n out="$LANE_NAMES"
+  # A host whose drop-ins still sit in the old ~/.config/dwarves-kit/lanes.d keeps reading them there.
+  [ -d "$d" ] || [ -n "${DWARVES_KIT_LANES_D:-}" ] || d="$HOME/.config/dwarves-kit/lanes.d"
   for f in "$d"/*.plan; do
     [ -f "$f" ] || continue
     n="${f##*/}"; n="${n%.plan}"

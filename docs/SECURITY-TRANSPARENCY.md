@@ -24,8 +24,8 @@ Every hook runs through `hooks/anchor-root.sh`, which skips any hook whose modul
 
 | Path | Contents | Written by |
 |---|---|---|
-| `~/.claude/dwarves-kit/` | The installed kit payload (bash scripts, manifests) | `install.sh` |
-| `~/.local/state/dwarves-kit/logs/` | Hook run logs (`BLOCKED`/`ALLOWED`, one line per event) | `lib/ledger/hook-log-dir.sh` |
+| `~/.claude/devkit/` | The installed kit payload (bash scripts, manifests; automatic backward-compatible `~/.claude/dwarves-kit` symlink) | `install.sh` |
+| `~/.local/state/devkit/logs/` | Hook run logs (`BLOCKED`/`ALLOWED`, one line per event; falls back to `~/.local/state/dwarves-kit/logs/` if present) | `lib/ledger/hook-log-dir.sh` |
 | `~/.local/state/wrap/locks/<sha1>` | Shared re-entrant per-repo `flock` for `wrap` mutating verbs (`WRAP_LOCK_WAIT_SECS`, default 120) | `lib/wrap/wrap-common.sh` |
 | `~/.local/state/wrap/` | Wrap activity log, husks, review snapshots | `lib/wrap/` |
 | `~/.agents/skills/kit-*` | Generated skill adapter links for `agy`, Codex, Devin | `lib/registry/agent-skills.sh` |

@@ -55,7 +55,7 @@ yes_if "no temp file is left beside settings.json" test -z "$(find "$A/.claude" 
 yes_if "settings.json keeps its mode" test "$(stat -c '%a' "$S" 2>/dev/null || stat -f '%Lp' "$S")" = 640
 yes_if "positive control: statusLine is set" jq -e '.statusLine.command' "$S"
 yes_if "positive control: a kit deny rule is merged" jq -e '.permissions.deny | index("Read(~/.ssh/**)")' "$S"
-yes_if "positive control: CLI shims exist" grep -rlF "exec \"$A/.claude/dwarves-kit/bin/" "$A/.local/bin"
+yes_if "positive control: CLI shims exist" grep -rlF "exec \"$A/.claude/devkit/bin/" "$A/.local/bin"
 yes_if "positive control: a kit agent is copied" test -f "$A/.claude/agents/$AGENT2"
 yes_if "install leaves the user's agent under a kit name" grep -qx "my own reviewer, kit name" "$A/.claude/agents/$AGENT"
 yes_if "install leaves a user's command file under a kit name" grep -qx "my review command" "$A/.claude/commands/review.md"
@@ -100,7 +100,7 @@ yes_if "positive control: the VERSION link exists" test -L "$D/.claude/dwarves-k
 run "$D" --uninstall; is_rc "compat uninstall exits 0" $? 0
 no_if "the VERSION link is gone" test -L "$D/.claude/dwarves-kit/VERSION"
 no_if "the kit.toml link is gone" test -L "$D/.claude/dwarves-kit/kit.toml"
-no_if "the compat CLI shims are gone" grep -rlF "dwarves-kit CLI shim" "$D/.local/bin"
+no_if "the compat CLI shims are gone" grep -rlE "(devkit|dwarves-kit) CLI shim" "$D/.local/bin"
 
 echo "== the install dir is the checkout: its own kit.toml is never replaced =="
 E="$(mk e)"; plugin "$E"; mkdir "$E/kit"

@@ -1,14 +1,19 @@
 # Changelog
 
-All notable changes to dwarves-kit are documented here.
+All notable changes to devkit are documented here.
 
 ## [Unreleased]
 
 ### Added
 - Command prompt (`/kit:review` Step 2, additive, no new gate): a diff-gated 8-point UI smell pass runs only when the changed files include UI or copy files, and each `ui-smell:` finding must cite `File: path:line` with a concrete `Fix:`. Proof: `docs/verification/review-ui-smell-pass.md`.
+- Release surface (`.github/workflows/release.yml`, additive): a `v*` tag push (or a manual `workflow_dispatch` naming an existing tag) verifies the tag against `VERSION`, extracts the matching `CHANGELOG.md` section, builds a checksummed source tarball, and creates or updates the GitHub Release. `contents: write` is scoped to the release job only; the workflow's top-level permission stays `contents: read`.
+- Docs surface (contributor-ready refresh, no behavior change): `CONTRIBUTING.md` gains a three-command fast dev loop (`tests/run-all.sh --changed`, `scripts/check.sh`, `shellcheck -S warning` on changed scripts) and spells out the `_meta`/board-row contract for external contributors; `README.md` reads as the v2.4.0 multi-agent front door; and the public/print docs name devkit and the `kit@devkit` plugin consistently across `docs/MANUAL.md`, `docs/QUICKSTART.md`, `docs/WORKFLOW.md`, `docs/SYSTEM-DESIGN.md`, the `docs/reference/` set (PHILOSOPHY, architecture, install, hooks, operations, project-structure, consumer-contract, data-flow, hermes-layering, wrap, skills), `docs/product/` and `docs/team/OWNERS.md`.
 
 ### Fixed
 - Test surface (no runtime change): 24 suites registered each fixture dir in a `TMPS` array from inside a command substitution (`d="$(_mk)"`), so the append died in the subshell and the EXIT trap removed nothing; a run of the slowest one left 32 copies of `lib/` (about 21 MB each) in `$TMPDIR`. Each suite now makes one root in the main shell and the helper creates its dirs under it. New lint `tests/test-tmp-registry-subshell.sh` (with a planted negative control) rejects the register-and-print helper. Proof: `docs/verification/test-tmp-leak-subshell-mk.md`.
+
+### COMPAT (contract surfaces, per forge kit-versioning.md)
+- Install and config surface (dwarves-kit renamed to devkit, BEHAVIOR CHANGE with a kept dual path): the install root is now `~/.claude/devkit`, the plugin marketplace is `devkit` (`/plugin install kit@devkit`; a host that added `dwarves-marketplace` keeps updating by that name), and the operator config dir is `~/.config/devkit`. `install.sh` migrates an existing `~/.claude/dwarves-kit` in place: a real install dir moves entry by entry with `logs/`, `state/` and `tool-policy.json` merged without overwriting, a checkout cloned at the old name stays put with `devkit` linked to it, and the old name always ends as a symlink to `devkit`, so `settings.json` hook commands, docs and `lib/adopt.sh`'s `KIT_REF` (which stays `~/.claude/dwarves-kit`) keep resolving. The move refuses instead of clobbering when the old root holds a name the kit does not own, or when both roots hold different data (exit 1, nothing moved). Config readers fall back to `~/.config/dwarves-kit` only while it alone holds the file (`kit.toml`, `license`, `lanes.d`, `board.json`, `hermes-links.json`, `inventory.txt`); `${XDG_STATE_HOME:-~/.local/state}/dwarves-kit` and the `DWARVES_*` env var names are unchanged by design. `--uninstall` drops only the kit's own link, keeps the compat link while data remains, and still works on a never-upgraded old root. Proof: `docs/verification/contributor-ready-devkit-rename.md`.
 
 ## [2.4.0] - 2026-12-07
 

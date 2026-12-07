@@ -41,7 +41,7 @@ Present a summary:
 
 ### Step 1b: Doc-impact + completeness sweep
 
-Run the pinned diff (the integration branch's merge-base) against the WORKFLOW doc-impact map and list any companion doc the diff should have updated but did not. Also read `~/.claude/dwarves-kit/logs/completeness.log` and surface un-cleared decision/doc warnings from this cycle. Report the gaps as retro signal, not a block; a recurring gap is a candidate to promote the clause to a hook (PHILOSOPHY section 5 bar). Source: the doc-impact-sweep design.
+Run the pinned diff (the integration branch's merge-base) against the WORKFLOW doc-impact map and list any companion doc the diff should have updated but did not. Also read `~/.claude/devkit/logs/completeness.log` and surface un-cleared decision/doc warnings from this cycle. Report the gaps as retro signal, not a block; a recurring gap is a candidate to promote the clause to a hook (PHILOSOPHY section 5 bar). Source: the doc-impact-sweep design.
 
 ### Step 1c: Decision-capture nudge (advisory)
 
@@ -49,7 +49,7 @@ Ask once: **did this cycle make a non-obvious, reversible-with-cost decision tha
 
 If yes, suggest drafting `docs/decisions/NNNN-<slug>.md` (next number after the highest existing; match the style of the existing ADRs in `docs/decisions/`, there is no separate template file) capturing: context, the decision, why, and the rejected alternatives in one or two lines each.
 
-This is **advisory, never a block** (PHILOSOPHY "Detect, don't dictate": the kit reports completeness as retro signal, never a mid-flight gate). If the operator declines, log one line to `~/.claude/dwarves-kit/logs/completeness.log` (`decision-capture: declined <cycle/slug>`) so a recurring skip is visible as retro signal, exactly like Step 1b. Source: the decision-capture nudge design (absorbed from repository-harness's decision-capture flow, A4-lite).
+This is **advisory, never a block** (PHILOSOPHY "Detect, don't dictate": the kit reports completeness as retro signal, never a mid-flight gate). If the operator declines, log one line to `~/.claude/devkit/logs/completeness.log` (`decision-capture: declined <cycle/slug>`) so a recurring skip is visible as retro signal, exactly like Step 1b. Source: the decision-capture nudge design (absorbed from repository-harness's decision-capture flow, A4-lite).
 
 ### Step 1d: Lane telemetry sweep
 
@@ -105,7 +105,7 @@ Sprint: [date range]
 - [ ] [concrete change] -- owner: @[github-handle] -- deadline: [date]
 
 ## Kit feedback
-[note any dwarves-kit friction: hooks that false-positived, commands that were awkward, missing workflows]
+[note any devkit friction: hooks that false-positived, commands that were awkward, missing workflows]
 ```
 
 ### Step 3b: Report the action items

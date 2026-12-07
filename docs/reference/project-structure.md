@@ -3,7 +3,7 @@
 Top-level directory layout of the kit repository. The `docs/` map lives in [`../README.md`](../README.md), per-module CLI contracts in [`../../lib/README.md`](../../lib/README.md), generated feature rows in [`FEATURES.md`](FEATURES.md), and component fit in [`architecture.md`](architecture.md).
 
 ```text
-dwarves-kit/
+devkit/
   AGENTS.md                  Tool-agnostic operate-contract front door (any runtime reads it first)
   CLAUDE.md                  Claude Code layer on top of AGENTS.md
   WORKFLOW.md                Compact spine summary copied into adopted repos (full spec in docs/WORKFLOW.md)
@@ -15,7 +15,7 @@ dwarves-kit/
   LICENSE / VERSION          MIT license and current release version
   tool.toml                  Kit metadata (name, version, language=bash, deps)
   kit.toml                   This repo's own config: `[repo]` for Repokit, `[dev.*]` for kit overrides
-  defaults/kit.toml          Shipped harness defaults; `install.sh` renders or links them to `~/.claude/dwarves-kit/kit.toml`
+  defaults/kit.toml          Shipped harness defaults; `install.sh` renders or links them to `~/.claude/devkit/kit.toml`
   install.sh / settings.json Bash installer and root Claude Code hook settings
   skills -> .agents/skills   Compatibility symlink to the portable skills root
   .agents/skills/            Portable SKILL.md playbooks (Claude Code, Antigravity, Codex, Devin)
@@ -23,7 +23,7 @@ dwarves-kit/
   .claude-plugin/            Claude Code marketplace and plugin manifests
   .codex-plugin/             Codex plugin manifest
   .githooks/                 Opt-in local pre-commit and pre-push git hooks
-  .github/                   Issue forms, PR template, repokit PR workflow, sharded test.yml matrix
+  .github/                   Issue forms, PR template, repokit PR workflow, sharded test.yml matrix, release.yml
   agents/                    Subagent prompts dispatched by commands (roster in docs/MANUAL.md)
   bin/                       Stable `<subsystem> <verb>` consumer entrypoints forwarding to lib/<subsystem>/
   commands/                  Markdown `/kit:*` slash-command prompts (roster in docs/MANUAL.md)
@@ -37,7 +37,7 @@ dwarves-kit/
   scripts/                   Multi-contributor harness scripts (`check.sh`, `doctor.sh`, `pr-shape.sh`, `check-owners.sh`, `secret-scan.sh`, `pr-merge.sh`, `release-notes.sh`)
   templates/                 Consumer starter guide (`GUIDE.template.md`) and path-scoped `rules/`
   tests/                     Hermetic bash test suites, fixtures, sharded `run-all.sh`, and `gauntlet/`
-  _meta -> dwarves-kit-internal  Maintainer-only gitignored symlink to the private board repo (absent in public clones)
+  _meta -> <private-board>   Maintainer-only gitignored symlink to the private board repo (absent in public clones)
 ```
 
 ## Key `lib/` entrypoints

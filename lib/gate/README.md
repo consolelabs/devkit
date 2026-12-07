@@ -201,7 +201,7 @@ Those three default on; a repo opts out with `<key> = false` in a committed
 the next hook fire, no re-adopt, no restart:
 
 ```toml
-# machine-wide, every repo: ~/.config/dwarves-kit/kit.toml (the operator overlay)
+# machine-wide, every repo: ~/.config/devkit/kit.toml (the operator overlay)
 # per repo: <repo>/.kit.toml, committed (adopt seeds this block with each key explained)
 [gate]
 proof_of_done      = true    # ship-gate: proof-of-done check (ADR-0025)

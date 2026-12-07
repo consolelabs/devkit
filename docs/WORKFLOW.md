@@ -320,7 +320,7 @@ the question actually needs judgment.
   (`cmd > out.txt; grep -n X out.txt`) instead of letting it all stream back.
 - **Non-Bash tools:** the `output-offload.sh` PostToolUse hook detects a `tool_response` over
   `OFFLOAD_MAX_TOKENS` (~2000), writes the FULL payload to a recoverable file under
-  `~/.cache/dwarves-kit/offload/`, and injects a terse pointer. It cannot strip the current
+  `~/.cache/devkit/offload/` (falling back to `~/.cache/dwarves-kit/offload/`), and injects a terse pointer. It cannot strip the current
   turn's output (PostToolUse runs after capture), so treat the pointer as a nudge: read the file
   or narrow the next call (`offset`/`limit`, `head`, `grep`) rather than re-requesting the whole
   output.
@@ -551,7 +551,7 @@ auditable after the fact. The `[lane.<name>]` blocks in `kit.toml` are the singl
 source for which gates a lane *requires*; `lib/gate/gate-ledger.sh` reads them through
 `lib/gate/lane-data.sh`, and the matrix above is their human view (its `measure-twice` cells).
 
-- **One rid per run, derived from the branch (SPEC-070):** `<rid>` is `$(bash "${DWARVES_KIT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-ledger.sh" rid)` (the branch slug with the `type/` prefix stripped, the same key `hooks/ship-gate.sh` checks at push, so assign-time records and ship-time enforcement meet with no mirror re-records). Derive it after the work branch exists; the verb refuses master/main/detached.
+- **One rid per run, derived from the branch (SPEC-070):** `<rid>` is `$(bash "${DEVKIT_ROOT:-${DWARVES_KIT:-$HOME/.claude/devkit}}/lib/gate/gate-ledger.sh" rid)` (the branch slug with the `type/` prefix stripped, the same key `hooks/ship-gate.sh` checks at push, so assign-time records and ship-time enforcement meet with no mirror re-records). Derive it after the work branch exists; the verb refuses master/main/detached.
 - **Run legibility and grill disposition (SPEC-063):** right after a lane is committed, print the checklist with `bash lib/gate/gate-ledger.sh plan <lane>`; at each phase entry, print position with `bash lib/gate/gate-ledger.sh progress <rid> <lane>` (`<rid> · <lane> · step k/n (<phase>)` plus the checklist); inspect the full story of a past or in-flight run with `bash lib/telemetry/lane-telemetry.sh trace <rid>`. Record `/kit:grill` either way (`gate-ledger.sh record <rid> grill ran "<N> branches resolved"` or `... record <rid> grill skipped "<why>"`) so skips stay visible to telemetry.
 - **Phase order (`descent`):** the lane plan is the V-model descent order; `bash lib/gate/gate-ledger.sh descent <rid> <lane>` names out-of-order records, surfaced at ship as an advisory.
 - **Record each gate as you run it:** `bash lib/gate/gate-ledger.sh record <rid> <Phase> ran "<note>"`, where `<Phase>` is a matrix row name (Spec, Validate, Build, Review, Docs, Ship, ...). Record a deliberate skip as `... <Phase> skipped "<why>"` so the skip is visible, not silent. Log actions with `action <rid> "<what>"`.
@@ -754,7 +754,7 @@ session start
                           queue (CHANGELOG is the canonical shipped record).
 ```
 
-**Freeform front door.** `/kit:assign` accepts freeform intent, not only an `ID-NNN`. Given freeform, it delegates the interview to `/kit:think`, pauses for approval, then allocates the ID + BACKLOG row before routing as usual; the ID-first path is unchanged. **Detector/mutator split.** `/kit:start` and `/kit:next` only read and render; `/kit:assign` is the only mutator. **Activator-agnostic.** `/kit:assign` writes only the `.claude/goals/<slug>.md` draft and surfaces its body; activation (starting the loop) is done by whatever primitive is present (the built-in `/goal`, the `ralph-loop` plugin, or the `goal-craft` skill). The kit NEVER writes `<repo>/.claude/last-goal.md`; if no activator exists, the draft is a plain reusable file. **"Even the goal loop follows WORKFLOW"** is delivered honestly: the safety subset is hard-enforced by existing hooks (anti-rationalization, the verification pipeline, the push-to-main blocker); decision/doc completeness is warned + logged to `~/.claude/dwarves-kit/logs/completeness.log` and reviewed at `/kit:ship` + `/kit:retro`, not hard-blocked mid-loop (PHILOSOPHY rejects hard-gating process completeness).
+**Freeform front door.** `/kit:assign` accepts freeform intent, not only an `ID-NNN`. Given freeform, it delegates the interview to `/kit:think`, pauses for approval, then allocates the ID + BACKLOG row before routing as usual; the ID-first path is unchanged. **Detector/mutator split.** `/kit:start` and `/kit:next` only read and render; `/kit:assign` is the only mutator. **Activator-agnostic.** `/kit:assign` writes only the `.claude/goals/<slug>.md` draft and surfaces its body; activation (starting the loop) is done by whatever primitive is present (the built-in `/goal`, the `ralph-loop` plugin, or the `goal-craft` skill). The kit NEVER writes `<repo>/.claude/last-goal.md`; if no activator exists, the draft is a plain reusable file. **"Even the goal loop follows WORKFLOW"** is delivered honestly: the safety subset is hard-enforced by existing hooks (anti-rationalization, the verification pipeline, the push-to-main blocker); decision/doc completeness is warned + logged to `~/.local/state/devkit/logs/completeness.log` and reviewed at `/kit:ship` + `/kit:retro`, not hard-blocked mid-loop (PHILOSOPHY rejects hard-gating process completeness).
 
 ## Mid-flight amend
 Canonical rule. You are mid-`/kit:execute` on a `VALIDATED` spec and the work
@@ -816,7 +816,7 @@ The questions the report answers, and what each signal means:
 | Untracked runs (no START line) | ~0 | work is entering lanes outside /kit:assign: wire the entry point |
 
 Telemetry proposes; the human at retro disposes ("Detect, don't dictate"). No daemon, no new
-store: the pipe-delimited ledgers under `~/.claude/dwarves-kit/logs/` are the only substrate.
+store: the pipe-delimited ledgers under `${XDG_STATE_HOME:-~/.local/state}/devkit/logs/` are the only substrate.
 
 #### Review escalation
 
@@ -865,7 +865,7 @@ specific spec's test plan, the per-spec answer to "are the test scenarios we des
 good"; gate `skip`/`ovr` per lane flags ceremony misfit.
 
 ### Completeness clauses (warn + log, reviewed at ship)
-Two self-check clauses run during Build/Reflect. Both WARN and LOG to `~/.claude/dwarves-kit/logs/completeness.log` (the `spec-drift-guard` logging shape); neither hard-blocks. `/kit:ship` and `/kit:retro` review that log at the gate. Hard blocks stay reserved for the safety subset (PHILOSOPHY rejects hard-gating process completeness).
+Two self-check clauses run during Build/Reflect. Both WARN and LOG to `~/.local/state/devkit/logs/completeness.log` (the `spec-drift-guard` logging shape); neither hard-blocks. `/kit:ship` and `/kit:retro` review that log at the gate. Hard blocks stay reserved for the safety subset (PHILOSOPHY rejects hard-gating process completeness).
 
 - **Decision-translation.** Each decision in a spec's optional **Build decisions** sub-list (the decisions that imply implementation, tagged under a `### Build decisions` heading or a `Build:` prefix in the Decision Log) must be referenced by ID or `Implements:` target in a task or acceptance criterion; an orphan is warned + logged. Scope: ONLY the Build-decisions list. Rationale, rejected-alternative, and `(validation)`/`(reconciliation)` decisions are exempt. If a spec has no Build-decisions list, the clause is a no-op.
 - **Doc-update.** The diff against the integration branch's merge-base (pinned, not a floating base) is checked against the doc-impact map below; a change that touches X without its companion docs is warned + logged. Normal/full lanes only (tiny-lane ship suppresses it).
@@ -955,7 +955,7 @@ is a violation of this contract.
 
 Convergence follows the kit's "Detect, don't dictate" principle. A worker
 writing to a hands-off surface is warned and logged to
-`~/.claude/dwarves-kit/logs/completeness.log`; it is never a hard block.
+`~/.local/state/devkit/logs/completeness.log`; it is never a hard block.
 The lead reviews the log at `/kit:ship` before integrating. Hard blocks are
 reserved for the safety subset (safety-gate hook, push-to-main blocker).
 
@@ -1151,7 +1151,7 @@ fallback because it alone can run with neither a spec nor a brief.
 | `## UI design` + `## Visual critique` (`/kit:ui-design`; `/kit:visual-team`) | active spec, else the pre-spec brief (visual-team: else inline-only) | spec-first | both write `## Visual critique` to the same heading + location; replace-not-stack dedups |
 | `docs/briefs/DECISION-BRIEF-<slug>.md` (legacy: `DECISION-BRIEF.md` in `docs/briefs/`) | working-tree file | one per feature slug (pre-spec) | exists during `/think`+`/design` before a SPEC-NNN exists; `/spec` folds it into the spec's `## Solution`, after which the spec is the carrier. Slugged per feature (not just per worktree) since these files get committed and merged, so two features sharing a worktree/branch history must not collide |
 | `## Review` (`/kit:review`, `/kit:review-team`) | in the active spec | per-spec | review verdict + findings + TODOs; replace-not-stack; inline in chat if no spec exists |
-| kit logs | `~/.claude/dwarves-kit/...` | namespaced by worktree id | shared-path writes isolated per worktree |
+| kit logs | `~/.local/state/devkit/logs/...` | namespaced by worktree id | shared-path writes isolated per worktree |
 
 The pre-spec brief is the one artifact that cannot be per-spec (no SPEC-NNN exists
 yet); in that window it is named per feature slug (`DECISION-BRIEF-<slug>.md`), and
@@ -1453,7 +1453,7 @@ The edges that fire when the happy path does not hold.
    a committed `.kit.toml` (read at the merge base) opts out. A ledger `review ran` record
    alone never satisfies this; only the verdict line counts.
 7. **Completeness warn + log (not a block).** Two self-checks (decision-translation and
-   doc-update) warn + log to `~/.claude/dwarves-kit/logs/completeness.log` without
+   doc-update) warn + log to `~/.local/state/devkit/logs/completeness.log` without
    blocking; `/kit:ship` and `/kit:retro` review that log at the gate. (Full rule: the
    "## Completion contract" above.)
 

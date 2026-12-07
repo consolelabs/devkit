@@ -14,10 +14,10 @@ A `SessionStart` (matcher `startup`) hook that tells the user when a newer dwarv
 ## What the user sees
 
 ```
-dwarves-kit 2.4.0 is available (installed: 2.3.0). Run: claude plugin marketplace update dwarves-marketplace && claude plugin update kit@dwarves-marketplace, then restart Claude Code.
+devkit 2.4.0 is available (installed: 2.3.0). Run: claude plugin marketplace update devkit && claude plugin update kit@devkit, then restart Claude Code.
 ```
 
-Outside plugin mode (`CLAUDE_PLUGIN_ROOT` unset) the command part reads `Pull the dwarves-kit checkout and re-run install.sh, then restart Claude Code.`
+Outside plugin mode (`CLAUDE_PLUGIN_ROOT` unset) the command part reads `Pull the devkit checkout and re-run install.sh, then restart Claude Code.`
 
 ## Turning it off
 

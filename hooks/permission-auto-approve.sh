@@ -57,7 +57,7 @@ CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null ||
 
 debug() {
   if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
-    echo "[dwarves-kit:permission] $1" >&2
+    echo "[devkit:permission] $1" >&2
   fi
 }
 

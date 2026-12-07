@@ -4,7 +4,7 @@ To use the kit, start with the repo [`README.md`](../README.md) and [`QUICKSTART
 
 Two install-time facts. `lib/adopt.sh` (`/kit:adopt`) seeds `[gate] proof_of_done = true` and `lane_gates = true` into a fresh `.kit.toml`, so an adopted repo starts with both gates on; a raw `install.sh` leaves every gate off. `install.sh` and `lib/adopt.sh` also run the one-time migration of old kit logs into the durable ledger root (`lib/telemetry/kit-migrate.sh`).
 
-The kit's own board, staging buffer, and mega-goals live in the private `dwarves-kit-internal` repo; a maintainer links them in as a local `_meta` symlink, and a public clone has none.
+Maintainers keep the kit's own board, staging buffer, and mega-goals in a private internal repo linked locally as `_meta/`, so a public clone has no `_meta/` directory. External contributors do not need `_meta/`.
 
 ## 1. Getting started
 
@@ -102,6 +102,6 @@ The kit's own board, staging buffer, and mega-goals live in the private `dwarves
 
 ## Dated records and archive boundary
 
-Release history lives in [`../CHANGELOG.md`](../CHANGELOG.md). [`verification/`](verification/) keeps its `README.md` marker (which `ship-gate` keys on), the runtime rule and baseline files (`task-types.md`, `test-design-standard.md`, `rejected-findings.md`, `COUNTS.md`, `done-modes.md`), and the [`verification/gauntlet/`](verification/gauntlet/) corpus. Per-branch working logs (`implementation-notes/`, `retro/`, `absorption/`, `research/`, and one-off `verification/*.md` proof logs) stay as dated records during a cycle and archive into a git tag `history/<date>` in `dwarves-kit-internal` at release cuts (see [`reference/operations.md#archive-tags`](reference/operations.md#archive-tags)).
+Release history lives in [`../CHANGELOG.md`](../CHANGELOG.md). [`verification/`](verification/) keeps its `README.md` marker (which `ship-gate` keys on), the runtime rule and baseline files (`task-types.md`, `test-design-standard.md`, `rejected-findings.md`, `COUNTS.md`, `done-modes.md`), and the [`verification/gauntlet/`](verification/gauntlet/) corpus. Per-branch working logs (`implementation-notes/`, `retro/`, `absorption/`, `research/`, and one-off `verification/*.md` proof logs) stay as dated records during a cycle and archive into a git tag `history/<date>` in the maintainers' private archive repo at release cuts (see [`reference/operations.md#archive-tags`](reference/operations.md#archive-tags)).
 
 No counts live in this map on purpose; enumerate specs with `bash lib/spec/spec-index.sh`.

@@ -40,7 +40,7 @@ One root, shared by the write-side ledger and the read-side `stats` projection. 
 2. `$DWARVES_KIT_LOG_DIR` env var, back-compat alias.
 3. `[ledger].location` in `.kit.toml` (project) / `kit.toml` (kit-root): `"isolated"` ->
    `$PWD/.kit/logs`, `"shared"`/unset -> the XDG default, anything else -> that literal path.
-4. `${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs` -- the hardcoded default, outside
+4. `${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs` (with `dwarves-kit/logs` fallback) -- the hardcoded default, outside
    `~/.claude` so a plugin reinstall can never wipe the corpus.
 
 Pick **shared** (default) when several adopted projects should feed one run corpus for
@@ -51,8 +51,8 @@ project's ledger must not mix with anything else on the machine.
 
 Seeded once by `/kit:adopt` under `[dev.*]` (never overwritten after creation; appends `[dev.modules]` and `[dev.gate]` if `kit.toml` already exists with `[repo]`; `--with a,b,c` seeds those modules `true` instead of inheriting the kit-root default). A fresh seed also writes `[dev.gate] lane_gates = true` and `proof_of_done = true`, so an adopted repo enforces both gates; a raw install keeps the `kit.toml` defaults, both off. Only the keys you set win; everything you omit inherits legacy `.kit.toml` (`[*]`), then the operator `kit.toml`, then the kit-root `kit.toml` default (`lib/config/kit-config.sh` resolves project `kit.toml [dev.*]` > project `.kit.toml [*]` > operator > kit-root > default; a missing file at any layer is skipped). `[repo].door_paths` in `kit.toml` (or `door_paths` in `repokit.toml`) is automatically inherited into devkit's hard-path lane floor alongside `[dev.lanes] extra_hard_paths`.
 
-The operator file lives at `${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit/kit.toml`
-(`KIT_CONFIG_OPERATOR` overrides the directory). It holds the keys that name per-operator
+The operator file lives at `${XDG_CONFIG_HOME:-$HOME/.config}/devkit/kit.toml`
+(falling back to `${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit/kit.toml`; `KIT_CONFIG_OPERATOR` overrides the directory). It holds the keys that name per-operator
 paths, such as `wrap.activity_log` and `precedent.registry`, so they survive a kit upgrade
 instead of living in the kit checkout. It carries the same trust as the kit root: it sits on
 the operator's machine and never rides inside a pull request, so `kit_config_get_root` reads
@@ -77,7 +77,7 @@ The adopt-injected `CLAUDE.md` block already does this for you:
 | `bin/gate` | `lib/gate/gate.sh` |
 | `bin/goal` | `lib/goal/goal.sh` |
 | `bin/mega` | `lib/mega/mega.sh` |
-| `bin/precedent` | `lib/precedent/precedent.sh` (`find "<words>" --surface records\|inventory\|all`, `--quiet` the close-out form, `--explain <label>`; registry rows are `<kind> <path> [label=NAME] [depth=N]` for `repo\|scripts\|skills\|crons\|memory\|learnings\|exec\|commands\|agents` (`learnings` = a browser-harness per-site recipe dir, one `manifest.json` per site; `exec` = executables under a dir to `depth` levels; `skills` walks category dirs; `commands` and `agents` read `<dir>/*.md`; the last four take a glob and `label` names the source harness or tenant), `find` takes `--layer\|--cluster\|--kind` filters and prints a query equal to an item name (or `kit:<name>`) first in an `exact` section, `index [--layer\|--cluster\|--kind] [--out <file>]` prints a markdown page of every item grouped by cluster, layer and kind with the declared `estate` fields (SKILL.md/agent/command `metadata.estate`, tool.toml `[estate]`, script header `# estate: k=v`), resolved `--registry` > `PRECEDENT_REGISTRY` > `kit.toml [precedent] registry` (operator or kit-root only, never a project `.kit.toml`) > `${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit/inventory.txt`) |
+| `bin/precedent` | `lib/precedent/precedent.sh` (`find "<words>" --surface records\|inventory\|all`, `--quiet` the close-out form, `--explain <label>`; registry rows are `<kind> <path> [label=NAME] [depth=N]` for `repo\|scripts\|skills\|crons\|memory\|learnings\|exec\|commands\|agents` (`learnings` = a browser-harness per-site recipe dir, one `manifest.json` per site; `exec` = executables under a dir to `depth` levels; `skills` walks category dirs; `commands` and `agents` read `<dir>/*.md`; the last four take a glob and `label` names the source harness or tenant), `find` takes `--layer\|--cluster\|--kind` filters and prints a query equal to an item name (or `kit:<name>`) first in an `exact` section, `index [--layer\|--cluster\|--kind] [--out <file>]` prints a markdown page of every item grouped by cluster, layer and kind with the declared `estate` fields (SKILL.md/agent/command `metadata.estate`, tool.toml `[estate]`, script header `# estate: k=v`), resolved `--registry` > `PRECEDENT_REGISTRY` > `kit.toml [precedent] registry` (operator or kit-root only, never a project `.kit.toml`) > `${XDG_CONFIG_HOME:-$HOME/.config}/devkit/inventory.txt`) |
 | `bin/queue` | `lib/queue/queue.sh` |
 | `bin/reflect` | `lib/reflect/reflect.sh` (`reflect debt <list\|collect\|mark-paid>`, `reflect propose`, `reflect drain`; renamed from `learn` by ADR-0036) |
 | `bin/session` | `lib/session/session.sh` (`session <intel\|observe\|recall\|report\|semantic>`, ex the five `bin/session-*`) |

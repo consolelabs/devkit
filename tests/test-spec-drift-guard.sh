@@ -86,7 +86,7 @@ assert_drift_note() {
   local label="$1"
   local file="$2"
   local spec="$3"
-  local want="[dwarves-kit] '${file}' is not in any active spec (${spec}). Verify this file is needed."
+  local want="[devkit] '${file}' is not in any active spec (${spec}). Verify this file is needed."
   if [ ! -s "$OUT_FILE" ]; then
     fail "$label (empty stdout)"
     return

@@ -229,7 +229,8 @@ _log() { mkdir -p "$LOG_DIR" 2>/dev/null && printf '%s | %s | %s | %s\n' \
 
 # Per-repo opt-out: `[gate] board_row_gate = false` in the committed, clean project config (default
 # ON). Asked only now, so a commit with no new row never pays for it. Only exit 1 means off.
-POLICY="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-policy.sh"
+kit_home="$HOME/.claude/devkit"; [ -d "$kit_home/lib" ] || kit_home="$HOME/.claude/dwarves-kit"   # the old root until install.sh fills devkit
+POLICY="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-policy.sh"
 if [ -f "$POLICY" ]; then
   PRC=0; bash "$POLICY" enabled board_row_gate "$ROOT" || PRC=$?
   [ "$PRC" -eq 1 ] && { _log OFF-BY-CONFIG; exit 0; }

@@ -2,11 +2,11 @@
 
 One row per hook wired in `hooks/hooks.json` and `settings.json`. Find the hook behind a message you see, the knobs that tune it, and its source file.
 
-Searching the installed kit with plain `rg` or `fd` finds nothing, because every entry under `~/.claude/dwarves-kit` is a symlink. Follow links, or name the `hooks` directory as the search root:
+Searching the installed kit with plain `rg` or `fd` finds nothing, because every entry under `~/.claude/devkit` (and its backward-compatible `~/.claude/dwarves-kit` symlink) is a symlink. Follow links, or name the `hooks` directory as the search root:
 
 ```
-rg -L "Context ceiling" ~/.claude/dwarves-kit
-rg "Context ceiling" ~/.claude/dwarves-kit/hooks
+rg -L "Context ceiling" ~/.claude/devkit
+rg "Context ceiling" ~/.claude/devkit/hooks
 ```
 
 The plugin `hooks/hooks.json` runs every Claude Code hook except `secrets-guard` through `hooks/anchor-root.sh`, which changes to the repo root first. Codex, agy, and Devin share the same entry via `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` and `hooks/entry-normalize.jq`, wired by `hooks/codex-hooks.json`, `hooks/agy-hooks.json`, and `hooks/devin-hooks.json`.
@@ -14,7 +14,7 @@ The plugin `hooks/hooks.json` runs every Claude Code hook except `secrets-guard`
 Two env vars apply to groups of hooks, not all of them:
 
 - `DWARVES_KIT_DEBUG=1` prints a `[dwarves-kit:<name>]` trace line to stderr. These hooks honor it: anti-rationalization, auto-format, codebase-index, context-readiness, permission-auto-approve, safety-gate, slop-cleaner, spec-drift-guard.
-- Hook logs live in `hooks/` under the ledger root: `~/.local/state/dwarves-kit/logs/hooks/<hook>.log` by default. `lib/telemetry/hook-log-dir.sh` resolves the root with the same precedence as the ledgers (`KIT_LEDGER_DIR`, then `DWARVES_KIT_LOG_DIR`, then `[ledger].location`, then the XDG default), so one setting moves both. `DWARVES_KIT_LOG_DIR=/x` puts the logs in `/x/hooks`. These hooks log there: anti-rationalization, board-row-gate, citation-guard, commit-format, safety-gate, secrets-guard, ship-gate, slop-cleaner, spec-drift-guard. On first use the helper copies any old log from `~/.claude/dwarves-kit/logs` with `cp -n` and never deletes the old directory. The logs survive a plugin reinstall and build the eval corpus for future optimization.
+- Hook logs live in `hooks/` under the ledger root: `~/.local/state/devkit/logs/hooks/<hook>.log` by default (falling back to `~/.local/state/dwarves-kit/logs/hooks/` if present). `lib/telemetry/hook-log-dir.sh` resolves the root with the same precedence as the ledgers (`KIT_LEDGER_DIR`, then `DWARVES_KIT_LOG_DIR`, then `[ledger].location`, then the XDG default), so one setting moves both. `DWARVES_KIT_LOG_DIR=/x` puts the logs in `/x/hooks`. These hooks log there: anti-rationalization, board-row-gate, citation-guard, commit-format, safety-gate, secrets-guard, ship-gate, slop-cleaner, spec-drift-guard. On first use the helper copies any old log from `~/.claude/dwarves-kit/logs` with `cp -n` and never deletes the old directory. The logs survive a plugin reinstall and build the eval corpus for future optimization.
 
 A `[gate]` key in the committed project kit config switches a gate off. `lib/gate/gate-policy.sh` reads it. See `lib/gate/README.md`.
 
@@ -32,7 +32,7 @@ Module is the `install.sh --with` group that enables the hook. Spine hooks alway
 | anti-rationalization | Stop | `Rationalization detected:`, `Guess-fix detected during an open debug session`, `Completion claimed but the diff still adds an unimplemented stub`. Exits 2. | config `understanding_gate` | spine | `hooks/anti-rationalization.sh` |
 | board-row-gate | PreToolUse (Bash) | `BLOCKED: board-row-gate.` when a commit adds a board row with no `board-row-ok:` line. Exits 2. | `DWARVES_KIT_SKIP_BOARD_ROW_GATE=1`; config `board_row_gate` | board | `hooks/board-row-gate.sh` |
 | backlog-stage | SessionEnd; SessionStart (`--surface`) | `backlog-stage: fired detached` on stderr. A no-op unless enabled. | `BACKLOG_STAGE_AUTO=1` (opt-in), `BACKLOG_STAGE_STAGING`, `BACKLOG_STAGE_BACKLOG`, `BACKLOG_STAGE_MIN_INTERVAL`, `BACKLOG_STAGE_MAXCHARS`, `BACKLOG_STAGE_PREFILTER`, `BACKLOG_STAGE_EXTRACTOR`, `BACKLOG_STAGE_SYNC`, `BACKLOG_STAGE_STATE_DIR`, `REPO_ROOT` | board | `hooks/backlog-stage.sh` |
-| kit-update-notice | SessionStart (startup) | One user line: `dwarves-kit <latest> is available (installed: <installed>). Run: claude plugin marketplace update dwarves-marketplace && claude plugin update kit@dwarves-marketplace, then restart Claude Code.` Only when the latest release is newer. Fetches at most once per 24h (2s cap), never installs, silent on any failure. | `KIT_UPDATE_CHECK=0` (off), `KIT_UPDATE_CHECK_URL`, `KIT_UPDATE_STATE_DIR` | update_check | `hooks/kit-update-notice.sh` |
+| kit-update-notice | SessionStart (startup) | One user line: `devkit <latest> is available (installed: <installed>). Run: claude plugin marketplace update devkit && claude plugin update kit@devkit, then restart Claude Code.` Only when the latest release is newer. Fetches at most once per 24h (2s cap), never installs, silent on any failure. | `KIT_UPDATE_CHECK=0` (off), `KIT_UPDATE_CHECK_URL`, `KIT_UPDATE_STATE_DIR` | update_check | `hooks/kit-update-notice.sh` |
 | context-readiness | SessionStart | `[dwarves-kit]` then `<state> \| next: <suggestion> \| warn: <warnings>`. | none | session | `hooks/context-readiness.sh` |
 | post-compact-reinject | SessionStart (compact) | `[dwarves-kit post-compaction] Context was compacted. Critical rules re-injected:` | none | session | `hooks/post-compact-reinject.sh` |
 | codebase-index | SessionStart | Silent. Debug trace `[dwarves-kit:index]`. Starts a background index when `codebase-memory-mcp` is on PATH. | none | cosmetic | `hooks/codebase-index.sh` |
@@ -43,7 +43,7 @@ Module is the `install.sh --with` group that enables the hook. Spine hooks alway
 | context-budget | UserPromptSubmit | User line: `Context budget: this session holds Nk tokens of live context, at or past the 200k budget`, then `Context ceiling: ... at or past the 250k ceiling`. Model line: `CONTEXT BUDGET:` and `CONTEXT CEILING:`. | `KIT_CTX_WARN_TOKENS` (default 200000), `KIT_CTX_STRONG_TOKENS` (default 250000); legacy percent-of-window mode only when `KIT_CTX_WARN_PCT` or `KIT_CTX_STRONG_PCT` is set (window from `KIT_CTX_WINDOW`) | session | `hooks/context-budget.sh` |
 | batch-debt-warn | PreToolUse (Bash) | `Batch-debt warning:` on the second `gh pr merge` of a session with no lane START in the ledger. Once per session. | none | session | `hooks/batch-debt-warn.sh` |
 | context-hints | UserPromptSubmit | `Session time: <elapsed> elapsed, <idle> since your last prompt.` and `Maybe-relevant skills:`. | `CONTEXT_HINTS_SKILLMAP`, `CONTEXT_HINTS_STATE`, `CONTEXT_HINTS_NOW`, `CONTEXT_HINTS_TEMPORAL=0` | advisor | `hooks/context-hints.sh` |
-| tool-policy-guard | PreToolUse (all tools) | `tool-policy-guard: <tool> is DENIED by policy` (exit 2) or `is policy-controlled` (warning). Silent without a policy file. | `KIT_TOOL_POLICY` (default `~/.claude/dwarves-kit/tool-policy.json`) | advisor | `hooks/tool-policy-guard.sh` |
+| tool-policy-guard | PreToolUse (all tools) | `tool-policy-guard: <tool> is DENIED by policy` (exit 2) or `is policy-controlled` (warning). Silent without a policy file. | `KIT_TOOL_POLICY` (default `~/.config/devkit/tool-policy.json`) | advisor | `hooks/tool-policy-guard.sh` |
 | auto-format | PostToolUse (Write\|Edit) | Silent. Runs prettier, gofmt, ruff or black, or rustfmt by file type. | `RUSTFMT_TOOLCHAIN` (default `stable`) | cosmetic | `hooks/auto-format.sh` |
 | slop-cleaner | Stop | `[dwarves-kit:slop-check] These recently modified files may have unnecessary complexity:`. Context only. | `DWARVES_KIT_SESSION_MARKER` | cosmetic | `hooks/slop-cleaner.sh` |
 | notification | Notification | A desktop notice titled `dwarves-kit`: "Claude needs permission to proceed", "Claude is waiting for your input", or "Claude needs your attention". | none | cosmetic | `hooks/notification.sh` |

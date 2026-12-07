@@ -26,7 +26,7 @@ The agent needs the absolute path of the kit's own runner. Never use a path insi
 
 | Install | Runner path |
 |---|---|
-| Claude Code plugin | `~/.claude/plugins/cache/dwarves-marketplace/kit/<version>/lib/ui-verify/run.mjs` (find it with `ls -d ~/.claude/plugins/cache/dwarves-marketplace/kit/*/lib/ui-verify/run.mjs`) |
+| Claude Code plugin | `~/.claude/plugins/cache/devkit/kit/<version>/lib/ui-verify/run.mjs` (find it with `ls -d ~/.claude/plugins/cache/devkit/kit/*/lib/ui-verify/run.mjs`) |
 | `install.sh` | `~/.claude/dwarves-kit/lib/ui-verify/run.mjs` |
 | kit checkout | `lib/ui-verify/run.mjs` in the checkout (kit maintainers) |
 
