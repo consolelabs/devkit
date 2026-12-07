@@ -662,7 +662,7 @@ try:
 except ImportError:
     print("SKIP no tomllib"); sys.exit(0)
 d = sys.argv[1]
-for f in ("kit.toml", ".kit.toml"):
+for f in ("kit.toml", "defaults/kit.toml"):
     try:
         data = tomllib.load(open(f"{d}/{f}", "rb"))
     except Exception as e:
