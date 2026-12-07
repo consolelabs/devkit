@@ -20,6 +20,17 @@ _scan_verdict() {
   esac
 }
 
+# _scan_ahead_behind <repo> <def> -- "<ahead> <behind>" of HEAD against origin/<def>, each a
+# count or `?` when git cannot answer.
+_scan_ahead_behind() {
+  local ahead behind
+  ahead="$(git -C "$1" rev-list --count "origin/${2}..HEAD" 2>/dev/null)" # merged-ok: ahead and behind counts for the scan report, which deletes nothing
+  behind="$(git -C "$1" rev-list --count "HEAD..origin/${2}" 2>/dev/null)" # merged-ok: ahead and behind counts for the scan report, which deletes nothing
+  case "$ahead" in ''|*[!0-9]*) ahead='?' ;; esac
+  case "$behind" in ''|*[!0-9]*) behind='?' ;; esac
+  printf '%s %s\n' "$ahead" "$behind"
+}
+
 _scan_repo() {
   local repo="$1" ghs="$2"
   _is_repo "$repo" || { echo "== ${repo}: not a git repo, skipped"; return 0; }
@@ -37,10 +48,7 @@ _scan_repo() {
   echo "-- checkout on: ${cur:-<detached>}"
 
   local ahead behind
-  ahead="$(git -C "$repo" rev-list --count "origin/${def}..HEAD" 2>/dev/null)" # merged-ok: ahead and behind counts for the scan report, which deletes nothing
-  behind="$(git -C "$repo" rev-list --count "HEAD..origin/${def}" 2>/dev/null)" # merged-ok: ahead and behind counts for the scan report, which deletes nothing
-  case "$ahead" in ''|*[!0-9]*) ahead='?' ;; esac
-  case "$behind" in ''|*[!0-9]*) behind='?' ;; esac
+  read -r ahead behind <<< "$(_scan_ahead_behind "$repo" "$def")"
   echo "-- vs origin/${def}: ahead=${ahead} behind=${behind}"
 
   echo "-- dirty files (do NOT assume they are yours):"
@@ -95,10 +103,9 @@ _scan_repo_json() {
     return 0
   fi
   cur="$(git -C "$repo" branch --show-current 2>/dev/null)"
-  ahead="$(git -C "$repo" rev-list --count "origin/${def}..HEAD" 2>/dev/null)" # merged-ok: ahead and behind counts for the scan report, which deletes nothing
-  behind="$(git -C "$repo" rev-list --count "HEAD..origin/${def}" 2>/dev/null)" # merged-ok: ahead and behind counts for the scan report, which deletes nothing
-  case "$ahead" in ''|*[!0-9]*) ahead=null ;; esac
-  case "$behind" in ''|*[!0-9]*) behind=null ;; esac
+  read -r ahead behind <<< "$(_scan_ahead_behind "$repo" "$def")"
+  [ "$ahead" != '?' ] || ahead=null
+  [ "$behind" != '?' ] || behind=null
   for b in $(git -C "$repo" for-each-ref --format='%(refname:lstrip=2)' refs/heads/); do
     case "$b" in "$def"|main|master) continue ;; esac
     v="$(_scan_verdict "$repo" "$def" "$ghs" "$b")"
