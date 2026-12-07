@@ -425,8 +425,9 @@ _branch_husk() {
     git -C "$cdir" rev-parse --is-inside-work-tree >/dev/null 2>&1 || continue
     # The reflog list is captured, never piped into `grep -q`: an early grep exit
     # SIGPIPEs the writer, and under pipefail that 141 reads as "never moved" and
-    # lets a live branch's husk delete through.
-    moves="$(git -C "$cdir" log -g --format=%gs HEAD 2>/dev/null)" || continue
+    # lets a live branch's husk delete through. A failed read fails closed the
+    # same way: keep the branch.
+    moves="$(git -C "$cdir" log -g --format=%gs HEAD 2>/dev/null)" || return 1
     case $'\n'"${moves}"$'\n' in *"moving from ${b} to "*) return 1 ;; esac
   done <<EOF_BM_HUSK
 $(printf '%s\n' "$wl" | awk '/^worktree / { print substr($0, 10) }')

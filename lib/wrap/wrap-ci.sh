@@ -117,7 +117,7 @@ _ci_checks_wait() {
     fi
     sleep 10; waited=$(( waited + 10 ))
   done
-  _wrap_lock_resume
   CI_WAIT_END="$state"
+  _wrap_lock_resume
 }
 

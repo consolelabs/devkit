@@ -147,7 +147,8 @@ _land_pr_checks_gate() {
   local wt="$1" url="$2" n="$3" waited="${4:-0}" proll pnum failed
   grep -rqE 'pull_request' "$wt/.github/workflows" 2>/dev/null || return 0
   if [ "$waited" != 1 ]; then
-    _land_register_wait "$wt" "$url" "$n"
+    _land_register_wait "$wt" "$url" "$n" \
+      || { echo "     MERGE REFUSED #${n}: the repo lock was taken during the checks wait; PR left open" >&2; return 2; }
     [ "${CI_WAIT_END:-}" = "NONEW" ] && ! _ci_on_merge && _land_unfiltered_pr_workflow "$wt" \
       && echo "     no checks registered on #${n} after ${KIT_WRAP_LAND_REGISTER_SECS}s; merging with none" >&2
   fi
@@ -879,7 +880,9 @@ _land_run() {
   if _ci_on_merge; then
     _ci_label_sync "$url" "$n"; rc=$?
     case "$rc" in
-      0) _ci_checks_wait "$url" "$n"; ci_waited=1 ;;
+      0) _ci_checks_wait "$url" "$n" \
+           || { echo "     MERGE REFUSED #${n}: the repo lock was taken during the checks wait; PR left open" >&2; return 2; }
+         ci_waited=1 ;;
       1) ;;
       *) echo "     MERGE FAILED #${n}: the ci label could not be set" >&2; return 2 ;;
     esac
@@ -986,6 +989,9 @@ _land_run() {
       # The pending-only wait holds no grace: a push that starts no checks pays nothing.
       # An unreadable read ends it at once; the single judgment below reads the last
       # answer either way. The repo lock is dropped for the wait, same as the label one.
+      # Its resume stays best-effort: the merge commit is already on origin, so a lock
+      # that could not be re-taken only logs the note; the tidy's own token handshake
+      # still refuses to touch a foreign dir.
       _wrap_lock_pause
       pwaited=0
       while :; do

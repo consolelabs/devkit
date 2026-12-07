@@ -139,13 +139,17 @@ _autoland_carry() {
   if _ci_on_merge; then
     _ci_label_sync "$url" "$n"; rc=$?
     case "$rc" in
-      0) _ci_checks_wait "$url" "$n" ;;
+      0) _ci_checks_wait "$url" "$n" \
+           || { echo "     SKIP land ${branch}: the repo lock was taken during the checks wait; PR #${n} left open"; return 1; } ;;
       2) echo "     SKIP land ${branch}: PR #${n} is unlabeled on a ci-gated repo; left open"; return 1 ;;
     esac
   else rc=1; fi
   if [ "$rc" -eq 1 ]; then
   # Pending: a check still running, or no check reported yet on a merge state that is not
-  # CLEAN, which is what a PR opened seconds ago shows before its checks register.
+  # CLEAN, which is what a PR opened seconds ago shows before its checks register. The
+  # repo lock parks across the wait, the same as the label wait above, so a second
+  # worker's `wrap start` is not starved to its acquire bound.
+  _wrap_lock_pause
   while :; do
     pending="$(gh pr view "$n" --repo "$url" --json statusCheckRollup,mergeStateStatus 2>/dev/null | jq -r "${CI_JQ_DEFS}"'
       (.statusCheckRollup // []) as $r
@@ -154,6 +158,8 @@ _autoland_carry() {
     [ "${pending:-0}" -gt 0 ] 2>/dev/null && [ "$waited" -lt "$KIT_WRAP_CARRY_CHECKS_SECS" ] || break
     sleep 10; waited=$(( waited + 10 ))
   done
+  _wrap_lock_resume \
+    || { echo "     SKIP land ${branch}: the repo lock was taken during the checks wait; PR #${n} left open"; return 1; }
   fi
   tip="$(gh pr view "$n" --repo "$url" --json headRefOid 2>/dev/null | jq -r '.headRefOid // ""' 2>/dev/null)"
   if [ "$tip" != "$want" ]; then

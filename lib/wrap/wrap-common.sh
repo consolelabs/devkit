@@ -735,6 +735,7 @@ _WRAP_LOCK_GATE=""
 _WRAP_LOCK_TOKEN=""
 _WRAP_LOCK_KEY=""
 _WRAP_LOCK_NESTED=0
+_WRAP_LOCK_PID=""
 
 # _wrap_path_sha1 <path> -- the sha1 the lock dir and writer-mark names key on, so two
 # different paths never collide the way a / -> - rewrite does.
@@ -830,7 +831,7 @@ _wrap_repo_lock_acquire() {
     return 0
   fi
   _WRAP_LOCK_NESTED=0
-  _WRAP_LOCK_DIR=""; _WRAP_LOCK_KEY=""
+  _WRAP_LOCK_DIR=""; _WRAP_LOCK_KEY=""; _WRAP_LOCK_PID=""
   _WRAP_LOCK_GATE="${XDG_STATE_HOME:-$HOME/.local/state}/wrap/locks/${key}.gate"
   mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/wrap/locks" 2>/dev/null || true
   mypid="${BASHPID:-}"
@@ -840,6 +841,7 @@ _wrap_repo_lock_acquire() {
     if _wrap_repo_lock_acquire_once "$key" "$mypid"; then
       _WRAP_LOCK_KEY="$key"
       _WRAP_LOCK_REPO="$repo"
+      _WRAP_LOCK_PID="$mypid"
       _WRAP_HELD_LOCKS="${_WRAP_HELD_LOCKS}${key}"$'\n'
       # stderr: `wrap start` contracts to emit only the worktree path on stdout,
       # and ship/adopt read it through `wt="$(cmd_start ...)"`.
@@ -876,7 +878,7 @@ _wrap_repo_lock_release() {
     [ "$cur_tok" = "$_WRAP_LOCK_TOKEN" ] && rm -rf "$_WRAP_LOCK_DIR" 2>/dev/null || true
   fi
   _WRAP_HELD_LOCKS="$(printf '%s\n' "${_WRAP_HELD_LOCKS}" | awk -v k="${_WRAP_LOCK_KEY}" 'NF && $0 != k')"
-  _WRAP_LOCK_DIR=""; _WRAP_LOCK_TOKEN=""; _WRAP_LOCK_GATE=""; _WRAP_LOCK_KEY=""
+  _WRAP_LOCK_DIR=""; _WRAP_LOCK_TOKEN=""; _WRAP_LOCK_GATE=""; _WRAP_LOCK_KEY=""; _WRAP_LOCK_PID=""
   _wrap_lock_traps_disarm
   [ "$took_gate" = 1 ] && _sweep_lock_gate_leave
   return 0
@@ -930,10 +932,18 @@ _wrap_lock_traps_disarm() {
 # caller's post-merge tidy mutates refs or worktrees. Pausing is a real release; resume
 # re-acquires (waiting the usual bound when another worker took it mid-wait) and puts
 # back the nested marker the paused frame carried so an outer land -> merge hand keeps
-# its no-op release.
+# its no-op release. Resume exits 1 when the re-acquire times out: a caller whose next
+# step mutates pre-merge refuses on that (the interleave a re-acquired lock exists to
+# prevent), while a post-merge tidy stays best-effort on the printed note alone.
 _WRAP_LOCK_PAUSED=0
 _wrap_lock_pause() {
   [ -n "${_WRAP_LOCK_DIR:-}" ] || return 0
+  local mypid="${BASHPID:-}"
+  [ -n "$mypid" ] || mypid="$(exec sh -c 'echo $PPID' 2>/dev/null)"
+  # Only the acquiring process may drop the dir: a subshell inherits the held-lock
+  # variables but owns nothing, so a `( cmd_merge ... )` capture never parks the
+  # parent's lock out from under it.
+  [ "$mypid" = "${_WRAP_LOCK_PID:-}" ] || return 0
   _WRAP_LOCK_PAUSED=1
   _WRAP_LOCK_PAUSE_NESTED="${_WRAP_LOCK_NESTED:-0}"
   _WRAP_LOCK_NESTED=0
@@ -942,8 +952,9 @@ _wrap_lock_pause() {
 _wrap_lock_resume() {
   [ "${_WRAP_LOCK_PAUSED:-0}" = 1 ] || return 0
   _WRAP_LOCK_PAUSED=0
-  if ! _wrap_repo_lock_acquire "${_WRAP_LOCK_REPO:-}"; then
-    echo "     note: repo lock was taken during the wait; the tail runs unguarded" >&2
-  fi
+  local lrc=0
+  _wrap_repo_lock_acquire "${_WRAP_LOCK_REPO:-}" || lrc=1
   _WRAP_LOCK_NESTED="${_WRAP_LOCK_PAUSE_NESTED:-0}"
+  [ "$lrc" -eq 0 ] || echo "     note: repo lock was taken during the wait; the tail runs unguarded" >&2
+  return "$lrc"
 }
