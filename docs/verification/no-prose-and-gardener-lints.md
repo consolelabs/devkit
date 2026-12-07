@@ -15,6 +15,23 @@ Adds the reusable `no-prose` agent-text audit skill (`skills/no-prose/SKILL.md`,
 | shellcheck | `shellcheck -S warning scripts/check.sh tests/test-agent-text-links.sh tests/test-suppression-creep.sh tests/test-hard-rules-enforcers.sh` | 0 | 0 warnings |
 | bash 3.2 parse | `bash tests/test-bash32-parse.sh` | 0 | 274 shipped shell files parsed under `/bin/bash` 3.2 |
 | full check | `bash scripts/check.sh` | 0 | all checks clear (meta 971/971) |
+| changed suites | `bash tests/run-all.sh --changed` | 0 | 68/68 suites passed, 0 skipped |
+
+```text
+Command: bash tests/test-suppression-creep.sh && bash tests/test-agent-text-links.sh && bash tests/test-hard-rules-enforcers.sh && bash tests/test-listing-budget.sh
+Exit: 0
+Output:
+  suppressions: 914 files scanned, 259 total, 83 justified, 176 baseline, 0 new-unjustified
+  test-suppression-creep.sh: 5 passed, 0 failed
+  agent text: 89 docs, 373 refs checked
+  agent anchors/models: 93 docs, 5 anchors checked, 0 dead, 0 retired models
+  test-agent-text-links.sh: 6 passed, 0 failed
+  hard-rules: 30 rows (30 wired enforcers, 0 judgment-only)
+  test-hard-rules-enforcers.sh: 5 passed, 0 failed
+  listing: 23190 B of 23500 B
+  test-listing-budget.sh: 3 passed, 0 failed
+Verdict: PASS
+```
 
 ## Negative controls (must go RED)
 
