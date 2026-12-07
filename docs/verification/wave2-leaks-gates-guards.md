@@ -101,6 +101,15 @@ Output: tests/test-lint.sh   (the always-on lint alone, not the 4-suite glob;
 Verdict: PASS
 ```
 
+## Rollback
+
+Everything ships inside one PR; nothing touches a live service or data store.
+Before merge: close the PR and delete `feat/wave2-leaks-gates-guards-latency`.
+After merge: `git revert -m 1 <merge-sha>` on master (merge commit) or revert the
+three integration commits; the builder commits `03e805fa` and `0156148c` revert
+independently since they touch disjoint files. The push-time guards only gain
+stricter checks, so a rollback restores the previous, looser behavior.
+
 ## Integration notes
 
 - Merge conflict on `docs/reference/FEATURES.md` only; resolved by regenerating with
