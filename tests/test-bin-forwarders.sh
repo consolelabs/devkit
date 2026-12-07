@@ -12,8 +12,8 @@
 #   3. `reflect propose` (SPEC-195) and `reflect drain` (SPEC-196) are both LIVE; their dispatch
 #      is smoke-tested here (deep behavior: tests/test-reflect-propose.sh, test-reflect-drain.sh).
 #      The unknown-verb NC below still proves the router refuses what it does not own.
-#   4. `bin/learn` is the ADR-0036 deprecation forwarder: one release only, one stderr line,
-#      then the exact same dispatch as `bin/reflect`.
+#   4. `bin/learn` was the ADR-0036 one-release deprecation forwarder: retired at 2.4.0
+#      (ID-839). `bin/reflect` is the only entry now; test-meta-plugin-hooks.sh pins the removal.
 #
 # Hermetic: learn-debt reads point DWARVES_KIT_LOG_DIR at a temp dir; board promote runs
 # in an empty temp repo. `stats` needs uv (the module's own dependency) -- SKIPs cleanly
@@ -38,7 +38,7 @@ echo "== census: bin/ is exactly the ADR-0034 SG-04 target set =="
 # answers with its own contract. A bin/ entry with no such block is still the drift this
 # census exists to catch. test-affected.timeouts is data, not an executable: the one per-suite
 # timeout table that bin/test-affected and tests/run-all.sh both read.
-EXPECTED="activate audit board classify config flick gate goal intake learn lint mega plugin-check precedent proof-asset proof-capture prose-rag queue reflect release session skill-improve skill-review spec stats test-affected test-affected.timeouts worktree-provision wrap"
+EXPECTED="activate audit board classify config flick gate goal intake lint mega plugin-check precedent proof-asset proof-capture prose-rag queue reflect release session skill-improve skill-review spec stats test-affected test-affected.timeouts worktree-provision wrap"
 ACTUAL="$(ls -1 "$KIT_DIR/bin" | sort | tr '\n' ' ' | sed 's/ $//')"
 EXPECTED_SORTED="$(printf '%s\n' $EXPECTED | sort | tr '\n' ' ' | sed 's/ $//')"
 if [ "$ACTUAL" = "$EXPECTED_SORTED" ]; then
@@ -49,7 +49,7 @@ fi
 
 echo "== census NC: every retired entry stays gone =="
 for retired in add-backlog session-intel session-observe session-recall session-report session-semantic; do
-  assert_true "bin/$retired absent" "$([ ! -e "$KIT_DIR/bin/$retired" ]; echo $?)"
+  v=0; [ -e "$KIT_DIR/bin/$retired" ] && v=1; assert_true "bin/$retired absent" "$v"
 done
 
 echo "== activate + release: the two non-forwarder CLIs in bin/ answer with their own contract =="
@@ -71,7 +71,7 @@ out="$(DWARVES_KIT_LOG_DIR="$TMPLOG" "$KIT_DIR/bin/reflect" debt collect --all-r
 assert_true "reflect debt collect exits 0 through bin/reflect" "$rc"
 assert_true "reflect debt collect emits the digest header" "$(grep -q 'Weekend batch: debt paydown' <<<"$out"; echo $?)"
 out="$(DWARVES_KIT_LOG_DIR="$TMPLOG" "$KIT_DIR/bin/reflect" debt mark-paid no-such-rid 2>&1)"; rc=$?
-assert_true "reflect debt mark-paid reaches the engine (engine's own no-ledger error, nonzero)" "$([ $rc -ne 0 ] && grep -q 'mark-paid: no ledger file' <<<"$out"; echo $?)"
+v=0; { [ $rc -ne 0 ] && grep -q 'mark-paid: no ledger file' <<<"$out"; } || v=1; assert_true "reflect debt mark-paid reaches the engine (engine's own no-ledger error, nonzero)" "$v"
 
 echo "== reflect: propose dispatches to the SPEC-195 distiller (deep behavior: test-reflect-propose.sh) =="
 out="$("$KIT_DIR/bin/reflect" propose --help 2>&1)"; rc=$?
@@ -84,13 +84,7 @@ out="$(BACKLOG_STAGE_STAGING="$TMPSTAGE" "$KIT_DIR/bin/reflect" drain 2>&1)"; rc
 assert_true "reflect drain exits 0 through bin/reflect (no staging file)" "$rc"
 assert_true "reflect drain reports nothing staged (honest-empty)" "$(grep -q 'nothing staged' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/reflect" bogus-verb 2>&1)"; rc=$?
-assert_true "reflect rejects an unknown verb (exit 1)" "$([ $rc -eq 1 ]; echo $?)"
-
-echo "== learn: the ADR-0036 deprecation forwarder (one release only) =="
-out="$("$KIT_DIR/bin/learn" propose --help 2>&1)"; rc=$?
-assert_true "bin/learn propose --help exits 0 (forwards to bin/reflect)" "$rc"
-assert_true "bin/learn prints its deprecation line" "$(grep -q 'bin/learn: deprecated' <<<"$out"; echo $?)"
-assert_true "bin/learn's output still reaches the real usage after the deprecation line" "$(grep -q 'usage: reflect propose' <<<"$out"; echo $?)"
+v=0; [ $rc -eq 1 ] || v=1; assert_true "reflect rejects an unknown verb (exit 1)" "$v"
 
 echo "== session: all five verbs route through the one dispatcher =="
 out="$("$KIT_DIR/bin/session" observe --help 2>&1)"
@@ -104,7 +98,7 @@ assert_true "session report reaches its tool" "$(grep -q 'usage: session-report'
 out="$("$KIT_DIR/bin/session" semantic --help 2>&1)"
 assert_true "session semantic reaches its tool" "$(grep -q 'usage: session-semantic' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/session" bogus-verb 2>&1)"; rc=$?
-assert_true "session rejects an unknown verb (exit 1)" "$([ $rc -eq 1 ]; echo $?)"
+v=0; [ $rc -eq 1 ] || v=1; assert_true "session rejects an unknown verb (exit 1)" "$v"
 
 echo "== board: promote folds the human gate (ex add-backlog) =="
 EMPTY="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
@@ -130,14 +124,14 @@ EMPTY_PRECEDENT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 out="$(cd "$EMPTY_PRECEDENT" && "$KIT_DIR/bin/precedent" find "spec drift" --surface records 2>&1)"; rc=$?
 assert_true "precedent find --surface records dispatches end to end (empty repo, no hits)" "$rc"
 out="$("$KIT_DIR/bin/precedent" find x --surface bogus 2>&1)"; rc=$?
-assert_true "precedent find rejects an unknown surface (exit 64)" "$([ $rc -eq 64 ]; echo $?)"
+v=0; [ $rc -eq 64 ] || v=1; assert_true "precedent find rejects an unknown surface (exit 64)" "$v"
 
 echo "== intake: forwarder reaches intake.sh (deep behavior: test-intake.sh) =="
 out="$("$KIT_DIR/bin/intake" --help 2>&1)"; rc=$?
 assert_true "intake forwarder exits 0 (--help)" "$rc"
 assert_true "intake --help prints intake.sh's own usage" "$(grep -q 'intake.sh gate' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/intake" nosuchverb 2>&1)"; rc=$?
-assert_true "intake rejects an unknown verb (exit 64)" "$([ $rc -eq 64 ]; echo $?)"
+v=0; [ $rc -eq 64 ] || v=1; assert_true "intake rejects an unknown verb (exit 64)" "$v"
 
 echo "== wrap: forwarder reaches wrap.sh (deep behavior: test-wrap.sh) =="
 out="$("$KIT_DIR/bin/wrap" --help 2>&1)"; rc=$?
@@ -148,12 +142,12 @@ out="$("$KIT_DIR/bin/wrap" scan "$WRAP_EMPTY" 2>&1)"; rc=$?
 assert_true "wrap scan dispatches end to end (non-repo argument, exit 0)" "$rc"
 assert_true "wrap scan prints the not-a-repo skip line" "$(grep -q 'not a git repo, skipped' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/wrap" bogus-verb 2>&1)"; rc=$?
-assert_true "wrap rejects an unknown verb (exit 64)" "$([ $rc -eq 64 ]; echo $?)"
+v=0; [ $rc -eq 64 ] || v=1; assert_true "wrap rejects an unknown verb (exit 64)" "$v"
 
 echo "== proof-capture: the shim reaches the module entry (deep behavior: lib/proof-capture/tests) =="
 if [ -x "$KIT_DIR/lib/proof-capture/bin/proof-capture" ]; then
   out="$("$KIT_DIR/bin/proof-capture" 2>&1)"; rc=$?
-  assert_true "proof-capture with no arguments exits 64 (the module's usage)" "$([ $rc -eq 64 ]; echo $?)"
+  v=0; [ $rc -eq 64 ] || v=1; assert_true "proof-capture with no arguments exits 64 (the module's usage)" "$v"
   assert_true "proof-capture prints the module's own usage" "$(grep -q 'usage: proof-capture run page' <<<"$out"; echo $?)"
 else
   skip "proof-capture dispatch (lib/proof-capture is absent; the shim then exits 69, checked by tests/test-proof-capture-route.sh)"

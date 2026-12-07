@@ -21,7 +21,7 @@ board, rewrites a ledger, or edits a skill / CLAUDE.md.
 
 ## The callables
 
-Entry point is `bin/reflect <verb>` (stable; SPEC-184; `bin/learn` forwards to it for one release). Three verbs, all live.
+Entry point is `bin/reflect <verb>` (stable; SPEC-184; `bin/learn` was the one-release forwarder, removed at 2.4.0). Three verbs, all live.
 
 | Verb | Script | What it does |
 |---|---|---|

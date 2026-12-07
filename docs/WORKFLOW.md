@@ -709,7 +709,7 @@ loop?" Advisory by construction -- nothing below ever blocks a correct build.
   one ledger (`gate-ledger.sh debt-response`, an additive `| DEBT |` line). Every response still
   merges the PR; the only real failure is UNTRACKED debt, not deferred or accepted debt.
 - **Weekend batch (ADR-0031 §3, SPEC-126).** Han-invoked only, no scheduled job:
-  `bin/reflect debt collect` (this repo; engine `lib/reflect/weekend-batch.sh`, renamed from `learn` by ADR-0036, `bin/learn` kept one release as a deprecation forwarder) reads the `| DEBT |` ledger and surfaces the week's
+  `bin/reflect debt collect` (this repo; engine `lib/reflect/weekend-batch.sh`, renamed from `learn` by ADR-0036) reads the `| DEBT |` ledger and surfaces the week's
   LOGGED/ACCEPTED/DEFERRED items (the old `waved` disposition is split in two; legacy `wave` rows
   read the same). The digest is the hand-off. The `weekend-debt-paydown` skill that would take it
   is not shipped; the operator's own learning skills (`learning-day-process`, `learning-ledger`,

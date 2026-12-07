@@ -37,9 +37,17 @@
 #                                     or inert); else exit 1 + what is missing. A proof counts only
 #                                     as committed at <head> (default HEAD): its name, its text and
 #                                     its images are read from that commit, never from the tree.
-#                                     A <head> that is not a commit exits 1
-#   override <slug> <reason>          log a human override for this branch (leaves a trace)
-#   is-overridden <slug>              exit 0 if an override is logged
+#                                     A <head> that is not a commit exits 1. --json prints one AX
+#                                     envelope instead (schema devkit.proof.check/1)
+#   override <slug> <reason>          log a human override for this branch (leaves a trace); inside
+#                                     a git repo the entry ends in ` | head=<HEAD>`
+#   is-overridden <slug> [root] [head]
+#                                     exit 0 if an override is logged that covers <head> (default
+#                                     HEAD of <root>): an entry bound to head=H covers H, any commit
+#                                     H contains, and a later commit whose H..head diff is inert. A
+#                                     behavioral or stateful commit after H, an unknown H, or a
+#                                     rewritten branch fails closed. An entry with no head= (written
+#                                     before the binding) covers the slug as before
 #   proof-files <root> <base> [head]  the proof files base..head (default HEAD) committed, one per line
 #   captured-output <proof-file>      the real lines under the file's Output: slots
 #   images <proof-file> <root>        "link<TAB>repo path" per embedded image that exists
@@ -293,8 +301,8 @@ _repo_id() {
 negctl() { bash "$PROOF_LEDGER_DIR/negctl.sh" "$@"; }
 
 is_overridden() {
-  local slug repo
-  slug="$(slugify "${1:-}")"; repo="$(_repo_id "${2:-.}")"
+  local slug repo root="${2:-.}" want="${3:-}" heads h
+  slug="$(slugify "${1:-}")"; repo="$(_repo_id "$root")"
   [ -n "$slug" ] || return 1
   [ -f "$OVERRIDE_LOG" ] || return 1
   # FIELD-anchored match (+ review security lens): compare the repo/slug FIELDS by
@@ -305,16 +313,36 @@ is_overridden() {
   # mishandled); fields are trimmed. repo has "|" stripped and slug is charset-restricted, so
   # the reason (field 5+) can never shift or forge fields 2/3/4. Legacy entries carry no repo
   # field ($4 != OVERRIDE) so they match no repo -> fail CLOSED.
-  awk -F'|' -v r="$repo" -v s="$slug" '
+  # One line per matching entry: the head it was logged at, or "-" for an entry with no head=.
+  heads="$(awk -F'|' -v r="$repo" -v s="$slug" '
     function trim(x){ gsub(/^[ \t]+|[ \t]+$/,"",x); return x }
-    trim($2)==r && trim($3)==s && trim($4)=="OVERRIDE" { found=1; exit }
-    END { exit(found?0:1) }' "$OVERRIDE_LOG"
+    trim($2)==r && trim($3)==s && trim($4)=="OVERRIDE" {
+      h = trim($NF); if (NF > 5 && h ~ /^head=[0-9a-f]+$/) print substr(h, 6); else print "-"
+    }' "$OVERRIDE_LOG")"
+  [ -n "$heads" ] || return 1
+  # Head binding: an override logged at H waives the branch as it stood at H. It still covers
+  # <head> when <head> is H, when H contains <head> (an older commit pushed), or when every
+  # commit after H is inert. A reused slug with a new behavioral commit after H owes its own
+  # proof or a fresh override; an H this repo cannot place (unknown, or the branch was
+  # rewritten) fails closed.
+  [ -n "$want" ] || want="$(git -C "$root" rev-parse --verify -q HEAD 2>/dev/null || true)"
+  while IFS= read -r h; do
+    [ "$h" = "-" ] && return 0
+    [ -n "$want" ] || continue
+    [ "$h" = "$want" ] && return 0
+    git -C "$root" merge-base --is-ancestor "$want" "$h" 2>/dev/null && return 0
+    git -C "$root" merge-base --is-ancestor "$h" "$want" 2>/dev/null || continue
+    [ "$(classify "$root" "$h" "$want")" = inert ] && return 0
+  done <<< "$heads"
+  return 1
 }
 
 override() {
   local slug raw reason repo
   raw="${1:-}"; shift 2>/dev/null || { echo "usage: override <slug> <reason>" >&2; return 64; }
   reason="${*:-}"; slug="$(slugify "$raw")"
+  # A typed trailing head tag would read as the binding: drop it, the verb stamps the real HEAD.
+  reason="$(printf '%s' "$reason" | tr '\n\r' '  ' | sed -E 's/ [|] head=[0-9a-f]+$//')"
   [ -n "$slug" ] && [ -n "$reason" ] || { echo "usage: override <slug> <reason>" >&2; return 64; }
   # CONTRACT: the override is scoped to the repo it is logged FROM, so run it from
   # inside that repo's tree. Refuse when cwd is not a git repo, rather than log a cwd-keyed
@@ -326,8 +354,9 @@ override() {
     return 66
   fi
   repo="$(_repo_id ".")"
-  ledger_append "$OVERRIDE_STREAM" "$(printf '%s | %s | %s | OVERRIDE | %s' "$(now)" "$repo" "$slug" "$reason")" || return 1
-  echo "proof-of-done override logged for slug '$slug' in repo '$repo' (trace: $OVERRIDE_LOG)"
+  local head; head="$(git -C . rev-parse --verify -q HEAD 2>/dev/null || true)"
+  ledger_append "$OVERRIDE_STREAM" "$(printf '%s | %s | %s | OVERRIDE | %s%s' "$(now)" "$repo" "$slug" "$reason" "${head:+ | head=$head}")" || return 1
+  echo "proof-of-done override logged for slug '$slug' in repo '$repo'${head:+ at head ${head:0:12}} (trace: $OVERRIDE_LOG)"
 }
 
 # _committed_images <proof-file> <root>: one "link<TAB>repo-relative path" line per embedded
@@ -790,7 +819,7 @@ _check() {
   # proof doc, then could never pass again once the proof doc existed, because this
   # check short-circuited on the override every time). Checking the real proof first
   # closes that trap without weakening the override's own docs-only restriction below.
-  if [ -n "$slug" ] && is_overridden "$slug" "$root"; then
+  if [ -n "$slug" ] && is_overridden "$slug" "$root" "$head"; then
     # cc-hyg-04: an override excuses docs / deploy-inert work, NOT application source
     # code. A blanket override that silently passes an unproven SOURCE change is the
     # rtk-611 hole (2026-07-01: an overridden branch shipped a broken source change,
@@ -878,6 +907,9 @@ _check() {
     # different repo (legacy unqualified, a sibling repo, or a non-root/wrong-worktree cwd),
     # so it does not apply here. Say so, or the operator re-logs and it still "does nothing".
     if [ -n "$slug" ] && [ -f "$OVERRIDE_LOG" ] \
+       && awk -F'|' -v r="$(_repo_id "$root")" -v s="$slug" 'function trim(x){gsub(/^[ \t]+|[ \t]+$/,"",x);return x} trim($2)==r && trim($3)==s && trim($4)=="OVERRIDE"{f=1;exit} END{exit(f?0:1)}' "$OVERRIDE_LOG"; then
+      echo "  Note: an override for '$slug' in this repo was logged at an earlier head and does not cover the commits since (a behavioral change, or a rewritten branch); re-log it at this head if it still applies."
+    elif [ -n "$slug" ] && [ -f "$OVERRIDE_LOG" ] \
        && awk -F'|' -v s="$slug" 'function trim(x){gsub(/^[ \t]+|[ \t]+$/,"",x);return x} trim($3)==s && trim($4)=="OVERRIDE"{f=1;exit} END{exit(f?0:1)}' "$OVERRIDE_LOG"; then
       echo "  Note: an override for '$slug' exists in the log but is scoped to a different repo; re-log it from THIS repo's root."
     fi
@@ -885,7 +917,36 @@ _check() {
   return 1
 }
 
+# check --json: check runs as a child of this script with the flag stripped, so the plain path
+# stays byte-identical, and its result is wrapped in the AX envelope {schema:
+# devkit.proof.check/1, ok, code, exit_code, state, warnings}. code is OK on exit 0, REFUSED on a
+# block (exit 1), else ERROR. The block text on stderr becomes the warnings.
+_check_json() {
+  local a out err rc=0 class="" head="" code args=()
+  for a in "$@"; do [ "$a" = --json ] || args+=("$a"); done
+  command -v jq >/dev/null 2>&1 || { echo "proof-ledger.sh: --json needs jq on PATH" >&2; return 1; }
+  err="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
+  out="$(bash "$PROOF_LEDGER_DIR/proof-ledger.sh" check ${args[@]+"${args[@]}"} 2>"$err")" || rc=$?
+  if [ -n "${args[0]:-}" ] && [ -n "${args[1]:-}" ]; then
+    head="$(git -C "${args[0]}" rev-parse --verify -q "${args[3]:-HEAD}^{commit}" 2>/dev/null || true)"
+    git -C "${args[0]}" rev-parse --verify -q "${args[1]}" >/dev/null 2>&1 && class="$(classify "${args[0]}" "${args[1]}" "${args[3]:+$head}")"
+  fi
+  if [ "$rc" -eq 0 ]; then code=OK; elif [ "$rc" -eq 1 ]; then code=REFUSED; else code=ERROR; fi
+  jq -n --argjson rc "$rc" --arg code "$code" --arg root "${args[0]:-}" --arg base "${args[1]:-}" \
+    --arg slug "${args[2]:-}" --arg head "$head" --arg class "$class" --arg w "$(cat "$err")$out" \
+    'def n: if . == "" then null else . end;
+     {schema: "devkit.proof.check/1", ok: ($rc == 0), code: $code, exit_code: $rc,
+      state: {root: ($root | n), base: ($base | n), slug: ($slug | n), head: ($head | n), class: ($class | n),
+              blocked: ($rc == 1), overridden: ($w | test("proof-of-done: OVERRIDDEN"))},
+      warnings: ($w | split("\n") | map(select(length > 0)))}'
+  rm -f "$err"
+  return "$rc"
+}
+
 cmd="${1:-}"; shift 2>/dev/null || true
+if [ "$cmd" = check ]; then
+  for _a in "$@"; do [ "$_a" != --json ] || { _check_json "$@"; exit $?; }; done; unset _a
+fi
 case "$cmd" in
   classify)      classify "$@" ;;
   check)         check "$@" ;;
@@ -897,5 +958,5 @@ case "$cmd" in
   deployable)    deployable "$@" ;;
   delivery-ratio) delivery_ratio "$@" ;;
   negctl)        negctl "$@" ;;
-  *) echo "usage: proof-ledger.sh {classify|check|override|is-overridden|proof-files|captured-output|images|deployable|delivery-ratio|negctl} ..." >&2; exit 64 ;;
+  *) echo "usage: proof-ledger.sh {classify|check [--json]|override|is-overridden|proof-files|captured-output|images|deployable|delivery-ratio|negctl} ..." >&2; exit 64 ;;
 esac

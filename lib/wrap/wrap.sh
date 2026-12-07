@@ -2,7 +2,7 @@
 # wrap.sh -- the landing step after ship. One pass over every repo a session
 # touched, with seventeen verbs:
 #
-#   wrap.sh scan  [--under <root>]... <repo> [<repo>...]    report only, exit 0
+#   wrap.sh scan  [--json] [--under <root>]... <repo> [<repo>...]   report only, exit 0; --json: schema devkit.wrap.scan/1
 #   wrap.sh session --json|--summary [--transcript <jsonl>] [--prs <owner/name#n>,...] [--mark-dir <dir> [--since <epoch>] [--self <worktree>]...] [--follow-mode lanes|all] [<repo>...]   one read-only session gather, schema wrap-session/1
 #   wrap.sh session --writers [--since <epoch>] [--check-mark <state>] [--mark <state>] [--self <worktree>]... [--text] <repo>   live per-worktree foreign-writer facts, schema wrap-writers/1
 #   wrap.sh apply [--apply] [--worktrees] [--archive-unmerged] [--archive-worktrees] [--pull-only|--no-pull] [--own <path>]... [--under <root>]... <repo> [...]  dry-run by default
@@ -19,7 +19,7 @@
 #   wrap.sh ship  <repo> <branch> --carry <path>... --message-file F [--title T] [--body-file F] [--proof-override "<reason>"] [--no-pull]   start --carry, commit the named paths, land
 #       an override is logged only when --proof-override gives the reason; every refusal start and land make still stops it, with their exit code
 #   wrap.sh log   "<slug>: <one sentence>" [--date YYYY-MM-DD]
-#   wrap.sh default-branch <repo>                           prints the detected name
+#   wrap.sh default-branch [--json] <repo>                  prints the detected name; --json: schema devkit.wrap.default-branch/1
 #   wrap.sh knowledge-root <repo>                           the fenced knowledge dir
 #   wrap.sh follow-mode [lanes|all]                         step 10's mode and lanes, report only
 #   wrap.sh deploy-wait <owner>/<name> <sha> [--check S]... [--timeout N]  step 4's push-deploy wait
@@ -203,6 +203,23 @@ _verb_usage() {
 
 # --------------------------------------------------------------------------- entry
 
+# _default_branch_verb [--json] <repo> -- `default-branch`; --json wraps cmd_default_branch's answer,
+# message and exit code in the AX envelope {schema: devkit.wrap.default-branch/1, ok, code,
+# exit_code, state: {repo, default_branch}, warnings}.
+_default_branch_verb() {
+  local a json=0 args=() out err rc=0
+  for a in "$@"; do if [ "$a" = --json ]; then json=1; else args+=("$a"); fi; done
+  [ "$json" = 1 ] || { cmd_default_branch "$@"; return $?; }
+  err="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
+  out="$(cmd_default_branch ${args[@]+"${args[@]}"} 2>"$err")" || rc=$?
+  jq -n --argjson rc "$rc" --arg repo "${args[0]:-}" --arg def "$out" --arg w "$(cat "$err")" \
+    '{schema: "devkit.wrap.default-branch/1", ok: ($rc == 0), code: (if $rc == 0 then "OK" else "ERROR" end),
+      exit_code: $rc, state: {repo: (if $repo == "" then null else $repo end), default_branch: (if $def == "" then null else $def end)},
+      warnings: ($w | split("\n") | map(select(length > 0)))}'
+  rm -f "$err"
+  return "$rc"
+}
+
 main() {
   local verb="${1:-}"
   [ $# -gt 0 ] && shift
@@ -226,7 +243,7 @@ main() {
     start)          cmd_start "$@" ;;
     ship)           cmd_ship "$@" ;;
     log)            cmd_log "$@" ;;
-    default-branch) cmd_default_branch "$@" ;;
+    default-branch) _default_branch_verb "$@" ;;
     knowledge-root) cmd_knowledge_root "$@" ;;
     follow-mode)    cmd_follow_mode "$@" ;;
     deploy-wait)    cmd_deploy_wait "$@" ;;

@@ -25,7 +25,7 @@ main() {
     significance)   exec bash "$CLASSIFY_DIR/significance-classify.sh" "$@" ;;
     route-suggest)  exec bash "$CLASSIFY_DIR/route-suggest.sh" "$@" ;;
     -h|--help|help|"") usage ;;
-    *) echo "classify: unknown verb '$verb' (try: classify --help)" >&2; exit 1 ;;
+    *) echo "classify: unknown verb '$verb' (try: classify --help)" >&2; exit 64 ;;
   esac
 }
 

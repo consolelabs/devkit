@@ -256,6 +256,31 @@ if [ "$RC" -eq 1 ] && [ "$RC2" -eq 1 ] && grep -q '^run-all: FAILED ->.*test-red
    && ! grep -qE '^test-(alpha|beta|gamma|delta|eps) ' "$TMP/red3.out"; then ok "only the red suite ran, red stays red, exit 1 both times"; else no "rc=$RC/$RC2"; fi
 mv -f "$K3/tests/test-red3.sh" "$TMP/red3.discard"
 
+echo "[13] a stale 50,000-line log answers in <1s, from the newest cap lines only"
+BIG="$TMP/big.tsv"
+awk 'BEGIN{
+  for (i = 1; i <= 30000; i++) printf "2026-10-01T00:00:00Z\tabc\ttest-bulk\t999\t0\t1\n"
+  for (i = 1; i <= 20000; i++) printf "2026-11-01T00:00:00Z\tabc\ttest-bulk\t%d\t0\t1\n", i % 4 + 2
+}' >"$BIG"
+[ "$(wc -l <"$BIG" | tr -d ' ')" = 50000 ] || no "fixture has $(wc -l <"$BIG" | tr -d ' ') lines"
+# The newest 20000 lines carry secs 2,3,4,5 (median 3, p95 5); the older 30000 say 999.
+# Median 3 and p95 5 below are the negative control: an unbounded read would report 999.
+if command -v perl >/dev/null 2>&1; then
+  T0=$(perl -MTime::HiRes=time -e 'printf "%d", time * 1000')
+  OUT="$(printf 'test-bulk\n' | KIT_SUITE_TIMES_FILE="$BIG" RA "$K" --times expected 2>&1)"; RC=$?
+  EL=$(( $(perl -MTime::HiRes=time -e 'printf "%d", time * 1000') - T0 ))
+  [ "$EL" -lt 1000 ] && ok "expected answered in ${EL}ms (<1s) on 50,000 lines" || no "expected took ${EL}ms on 50,000 lines"
+else
+  OUT="$(printf 'test-bulk\n' | KIT_SUITE_TIMES_FILE="$BIG" RA "$K" --times expected 2>&1)"; RC=$?
+fi
+[ "$RC" -eq 0 ] && grep -q 'expected wall about 3s' <<<"$OUT" && ok "expected reads the window only (median 3s, not the stale 999s)" || no "rc=$RC out=$OUT"
+T0=$(perl -MTime::HiRes=time -e 'printf "%d", time * 1000' 2>/dev/null || echo 0)
+OUT="$(KIT_SUITE_TIMES_FILE="$BIG" RA "$K" --times p95 2>&1)"; RC=$?
+EL=$(( $(perl -MTime::HiRes=time -e 'printf "%d", time * 1000' 2>/dev/null || echo 0) - T0 ))
+if [ "$RC" -eq 0 ] && grep -qE '^test-bulk +20000 runs +p95 5s$' <<<"$OUT"; then ok "p95 reads the window only (p95 5s over 20000 lines)"
+else no "rc=$RC out=$OUT"; fi
+if [ "$T0" != 0 ]; then [ "$EL" -lt 1000 ] && ok "p95 answered in ${EL}ms (<1s) on 50,000 lines" || no "p95 took ${EL}ms"; fi
+
 echo
 echo "run-all-times: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

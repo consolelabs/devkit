@@ -87,16 +87,26 @@ ROOT=""
 _git() { git -C "$ROOT" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
 # _commit <message>: commit everything staged, quietly.
 _commit() { _git add -A -f >/dev/null 2>&1; _git commit -q -m "$1" >/dev/null 2>&1; }
+# _cp_fast <src> <dst>: clonefile/reflink copy where the filesystem supports it, else cp -R.
+_cp_fast() { cp -Rc "$1" "$2" 2>/dev/null || cp -R --reflink=auto "$1" "$2" 2>/dev/null || cp -R "$1" "$2"; }
+# mkrepo builds each fixture once as a template keyed on the args (same convention as land_cached
+# in tests/lib/wrap-stub.sh) and later calls clone it; the repo state a caller sees is identical.
+_MK_T=
 mkrepo() {   # mkrepo [true|false] [branch]: the lane_gates value committed on the default branch (default true), and its name (default main)
-  ROOT="$(_mk)"
-  git init -q -b "${2:-main}" "$ROOT" >/dev/null 2>&1
-  git -C "$ROOT" config user.email t@users.noreply.github.com; git -C "$ROOT" config user.name t
-  mkdir -p "$ROOT/docs/verification" "$ROOT/docs/specs"
-  echo m > "$ROOT/docs/verification/README.md"
-  printf '[gate]\nlane_gates = %s\n' "${1:-true}" > "$ROOT/.kit.toml"
-  echo hi > "$ROOT/README.md"
-  _commit "chore: init"
-  _git checkout -q -b feat/x >/dev/null 2>&1
+  [ -n "$_MK_T" ] || _MK_T="$(_mk)"
+  local tpl
+  tpl="$_MK_T/mk$(printf '%s\0' "${1:-true}" "${2:-main}" | cksum | cut -d' ' -f1)"
+  if [ ! -d "$tpl" ]; then _mk_build "$tpl.wip" "${1:-true}" "${2:-main}" && mv "$tpl.wip" "$tpl"; fi
+  ROOT="$(_mk)/r"; _cp_fast "$tpl" "$ROOT"
+}
+_mk_build() {  # _mk_build <dir> <lane_gates> <branch>
+  git init -q -b "$3" "$1" >/dev/null 2>&1
+  git -C "$1" config user.email t@users.noreply.github.com; git -C "$1" config user.name t
+  mkdir -p "$1/docs/verification" "$1/docs/specs"
+  echo m > "$1/docs/verification/README.md"
+  printf '[gate]\nlane_gates = %s\n' "$2" > "$1/.kit.toml"
+  echo hi > "$1/README.md"
+  local save="${ROOT:-}"; ROOT="$1"; _commit "chore: init"; _git checkout -q -b feat/x >/dev/null 2>&1; ROOT="$save"
 }
 # addfile <path> <content>: add one file and commit it on the branch.
 addfile() {
@@ -457,7 +467,7 @@ case_floor_timing() {
   printf '[gate]\nlane_gates = true\n[lanes]\nextra_hard_paths = "^payments/|^ledger/"\n' > "$ROOT/.kit.toml"; _commit "chore: extras"
   _git branch -q timebase >/dev/null 2>&1
   mkdir -p "$ROOT/pad" "$ROOT/zz/auth"
-  local i; for i in $(seq 1 1000); do seq 1 20 > "$ROOT/pad/f$i.txt"; done   # 1000 files, 20000 added lines
+  awk -v r="$ROOT/pad" 'BEGIN{for(i=1;i<=1000;i++){f=r"/f"i".txt";for(j=1;j<=20;j++)print j>f;close(f)}}'   # 1000 files, 20000 added lines
   echo x > "$ROOT/zz/auth/z.ts"; echo 'x = 1' > "$ROOT/pad/code.py"
   _commit "chore: padding"
   local t0 t1 out; t0="$(_now)"; out="$(lcx floor "$ROOT" timebase 2>/dev/null)"; t1="$(_now)"
@@ -562,13 +572,23 @@ CASES
 }
 
 # A remote fixture: bare origin, default branch <name>, origin/HEAD set, then the working repo pushed to it.
-mkrepo_remote() {   # mkrepo_remote <default-branch>
-  mkrepo true "$1"
-  local bare; bare="$(_mk)/origin.git"
-  git init -q --bare -b "$1" "$bare" >/dev/null 2>&1
-  _git remote add origin "$bare" >/dev/null 2>&1
-  _git push -q origin "$1" >/dev/null 2>&1
-  _git remote set-head origin "$1" >/dev/null 2>&1
+mkrepo_remote() {   # mkrepo_remote <default-branch>: template pair (repo + bare) cloned per call; the
+                    # copy's origin URL still names the template bare, so it is repointed at its own.
+  [ -n "$_MK_T" ] || _MK_T="$(_mk)"
+  local tpl d
+  tpl="$_MK_T/mr$(printf '%s\0' "$1" | cksum | cut -d' ' -f1)"
+  if [ ! -d "$tpl/w" ]; then
+    _mk_build "$tpl.wip/w" true "$1"
+    git init -q --bare -b "$1" "$tpl.wip/origin.git" >/dev/null 2>&1
+    ROOT="$tpl.wip/w"
+    _git remote add origin "$tpl.wip/origin.git" >/dev/null 2>&1
+    _git push -q origin "$1" >/dev/null 2>&1
+    _git remote set-head origin "$1" >/dev/null 2>&1
+    mv "$tpl.wip" "$tpl"
+  fi
+  d="$(_mk)"; ROOT="$d/w"
+  _cp_fast "$tpl/w" "$ROOT"; _cp_fast "$tpl/origin.git" "$d/origin.git"
+  _git remote set-url origin "$d/origin.git" >/dev/null 2>&1
 }
 
 # The base is origin/HEAD, not a local branch: unpushed commits on local master ride the diff.

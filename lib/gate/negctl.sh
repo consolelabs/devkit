@@ -212,7 +212,7 @@ if [ -n "$at_sha" ]; then
   git -C "$root" rev-parse --verify "${at_sha}^{commit}" >/dev/null 2>&1 \
     || { echo "negctl: '$at_sha' does not resolve to a commit in $root" >&2; exit 64; }
   tmp_base="${TMPDIR:-/tmp}"
-  export_dir="$(mktemp -d "${tmp_base%/}/negctl-at.XXXXXX")" || { echo "negctl: mktemp failed" >&2; exit 1; }
+  export_dir="$(mktemp -d "${tmp_base%/}/negctl-at.XXXXXX")" || { echo "negctl: mktemp failed" >&2; exit 1; }  # mktemp-keep: --at export is the deliverable; the path prints as 'Export:'
   if ! git -C "$root" archive "$at_sha" ${at_path:+"$at_path"} | tar -x -C "$export_dir"; then
     echo "negctl: failed to export $at_sha${at_path:+ ($at_path)} from $root into $export_dir" >&2
     exit 1
