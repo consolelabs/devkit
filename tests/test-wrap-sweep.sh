@@ -227,22 +227,42 @@ chk "mixed JSON reports skipped=1 and 2 repos" \
   "$(jq -e '.summary.repos == 2 and .summary.skipped == 1' "$SW_MIX" >/dev/null 2>&1; echo $?)"
 rm -rf "$LOCK_DIR"
 
-# SIGTERM cleanup: killing an active sweep cleans up its lock directory
-SIG_BIN="$TMPD/sig-bin"; mkdir -p "$SIG_BIN"
-cat > "$SIG_BIN/gh" <<'STUB'
+# SIGTERM cleanup: killing an active sweep cleans up its lock directory. Each stub marks the
+# moment it is reached, so the signal lands at a known point instead of racing a poll.
+SIG_BIN="$TMPD/sig-bin"; mkdir -p "$SIG_BIN/held" "$SIG_BIN/handshake"
+sw_term() { # <stub dir> <label>: start a sweep, TERM it once <stub dir>.mark appears, wait for it
+  local n=0
+  PATH="$1:$PATH" "$WRAP" sweep --worktrees --json "$EST/org1/app1" >/dev/null 2>&1 &
+  sw_pid=$!
+  while [ ! -e "$1.mark" ] && [ "$n" -lt 600 ]; do sleep 0.05; n=$(( n + 1 )); done
+  chk "SIGTERM $2: the sweep got there with its lock dir in place" "$([ -e "$1.mark" ] && [ -d "$LOCK_DIR" ]; echo $?)"
+  kill -TERM "$sw_pid" 2>/dev/null || true
+  touch "$1.go"
+  wait "$sw_pid" 2>/dev/null; rc=$?
+  chk "SIGTERM $2: the sweep exits 143" "$([ "$rc" -eq 143 ]; echo $?)"
+  chk "SIGTERM $2: cleaned up lock dir" "$([ ! -d "$LOCK_DIR" ]; echo $?)"
+  rm -rf "$LOCK_DIR"
+}
+# Lock held: gh runs after the handshake, so the token is in place when it marks.
+cat > "$SIG_BIN/held/gh" <<STUB
 #!/usr/bin/env bash
-[ "${1:-}" = auth ] && exit 0
-sleep 10
+[ "\${1:-}" = auth ] && exit 0
+[ -e "$LOCK_DIR/token" ] && touch "$SIG_BIN/held.mark"
+sleep 2
 STUB
-chmod +x "$SIG_BIN/gh"
-PATH="$SIG_BIN:$PATH" "$WRAP" sweep --worktrees --json "$EST/org1/app1" >/dev/null 2>&1 &
-sw_pid=$!
-w_i=0
-while [ ! -d "$LOCK_DIR" ] && [ "$w_i" -lt 40 ]; do sleep 0.05; w_i=$(( w_i + 1 )); done
-chk "active sweep created lock dir" "$([ -d "$LOCK_DIR" ]; echo $?)"
-kill -TERM "$sw_pid" 2>/dev/null || true
-wait "$sw_pid" 2>/dev/null || true
-chk "SIGTERM cleaned up lock dir" "$([ ! -d "$LOCK_DIR" ]; echo $?)"
+# Mid-handshake: ps reads the holder's start time after the mkdir and before the token exists.
+cat > "$SIG_BIN/handshake/ps" <<STUB
+#!/usr/bin/env bash
+if [ -d "$LOCK_DIR" ] && [ ! -e "$LOCK_DIR/token" ]; then
+  touch "$SIG_BIN/handshake.mark"
+  n=0; while [ ! -e "$SIG_BIN/handshake.go" ] && [ "\$n" -lt 600 ]; do sleep 0.05; n=\$(( n + 1 )); done
+  sleep 1
+fi
+exec "$(command -v ps)" "\$@"
+STUB
+chmod +x "$SIG_BIN/held/gh" "$SIG_BIN/handshake/ps"
+sw_term "$SIG_BIN/held" "with the lock held"
+sw_term "$SIG_BIN/handshake" "inside the lock handshake"
 
 # ===========================================================================
 echo "=== 02 per-repo error isolation: broken remote -> exit 2, sibling still runs ==="

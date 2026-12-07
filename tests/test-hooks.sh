@@ -330,7 +330,10 @@ case "$*" in
 esac
 GHEOF
 chmod +x "$SM_DIR/gh"
-SM_OUT=$(PATH="$SM_DIR:$PATH" bash "$KIT_DIR/lib/goal/stack-merge.sh" next 10 --dry-run 2>&1)
+# stack-merge reads the merge command of the repo it runs in, and this checkout sets one. The
+# plain squash path needs a repo and an operator layer that set none.
+git init -q "$SM_DIR/repo"; mkdir "$SM_DIR/operator"
+SM_OUT=$(cd "$SM_DIR/repo" && KIT_CONFIG_OPERATOR="$SM_DIR/operator" PATH="$SM_DIR:$PATH" bash "$KIT_DIR/lib/goal/stack-merge.sh" next 10 --dry-run 2>&1)
 # the ordering that prevents the auto-close gotcha: retarget BEFORE merge BEFORE reconcile
 assert_output_contains "stack-merge: retargets the child first" "retarget #11 (feat/child) -> master" "$SM_OUT"
 assert_output_contains "stack-merge: dry-run executes nothing" "DRY: gh pr merge 10 --squash --delete-branch" "$SM_OUT"

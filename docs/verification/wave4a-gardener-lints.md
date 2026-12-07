@@ -42,9 +42,29 @@ Verdict: PASS
 
 Each suite also passes under stock macOS `/bin/bash` 3.2.
 
-## Known red, not from this branch
+## CI reliability fixes
 
-`bash tests/run-all.sh --changed --time` ran 84 suites: 83 passed, `test-hooks` failed 2 of 843 checks. Both are `stack-merge` dry-run checks, and master CI fails the same two at `e85a4b70`. The checks expect a plain squash merge, but the repo `kit.toml` now sets `[dev.merge] command`, so `stack-merge` takes the project merge command instead. Ubuntu CI also fails one `test-wrap-land` check (`PW6`) on both master and this branch; its cause is not known.
+Three suites were red or flaky on master before this branch. All three are fixed here.
+
+| Suite | Cause | Fix |
+|---|---|---|
+| `test-hooks` (two `stack-merge` checks) | The test ran inside devkit, so it correctly read devkit's own `[dev.merge] command` | The test runs in a temp repo with an empty operator layer |
+| `test-wrap-land` (`PW6`) | A fast land took and dropped the lock between two 0.5 s polls | A `gh` shim marks the lock state at `pr create` and at the checks wait |
+| `test-wrap-sweep` (SIGTERM) | Product bug: a signal inside the lock handshake found no lock dir to release, so the lock leaked | `_sweep_lock_signal` holds the signal until the handshake ends; a `ps` stub pins the signal inside it |
+
+Negative control for the sweep fix, the same test block against the old and the new `lib/wrap/wrap-sweep.sh`:
+
+```
+Command: the SIGTERM block of tests/test-wrap-sweep.sh, old lib/wrap/wrap-sweep.sh
+Exit: 1 check failed of 6
+Output:
+  ok   SIGTERM inside the lock handshake: the sweep got there with its lock dir in place
+  ok   SIGTERM inside the lock handshake: the sweep exits 143
+  FAIL SIGTERM inside the lock handshake: cleaned up lock dir
+Verdict: RED, as expected
+```
+
+With the new file the block passes 6 of 6, three times under bash 3.2 and once under bash 5.
 
 ## Negative controls (must go RED)
 
@@ -116,4 +136,4 @@ Verdict: RED, as expected, six of six. Each suite also runs its own negative con
 
 ## Rollback
 
-Revert the merge commit. Only tests, `scripts/check.sh` and text change; no hook, gate or installer does.
+Revert the merge commit. Tests, `scripts/check.sh`, text and the signal handler in `lib/wrap/wrap-sweep.sh` change; no hook, gate or installer does.

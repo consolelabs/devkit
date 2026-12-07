@@ -2497,18 +2497,30 @@ PWLK_REPO="$TMPD/ld-repo-pwlk"
 pwlk_common="$(git -C "$PWLK_REPO" rev-parse --path-format=absolute --git-common-dir)"
 pwlk_common="$(cd "$(dirname "$pwlk_common")" && pwd -P)"
 PWLK_LOCK="$XDG_STATE_HOME/wrap/locks/$(printf '%s' "$pwlk_common" | shasum -a 1 | cut -d' ' -f1)"
+# A gh shim notes the lock at the two moments that matter, because a fast land takes and drops
+# it between two polls: `pr create` runs before the wait, a rollup read with no lock is the wait.
+mkdir -p "$TMPD/pwlk-bin"
+cat > "$TMPD/pwlk-bin/gh" <<STUB
+#!/usr/bin/env bash
+case "\$*" in
+  "pr create"*) [ -d "$PWLK_LOCK" ] && touch "$TMPD/pwlk.held" ;;
+  "pr view"*statusCheckRollup*) [ -e "$TMPD/pwlk.held" ] && [ ! -d "$PWLK_LOCK" ] && touch "$TMPD/pwlk.parked" ;;
+esac
+exec "$(command -v gh)" "\$@"
+STUB
+chmod +x "$TMPD/pwlk-bin/gh"
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 env GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 GH_STUB_LAND_REPO="$PG_WT" GH_STUB_LAND_REMOTE="$TMPD/ld-bare-pwlk" \
+  PATH="$TMPD/pwlk-bin:$PATH" \
   GH_STUB_LAND_BRANCH=feat/land GH_STUB_LAND_DEF=main KIT_WRAP_LAND_GRACE_SECS=30 \
   KIT_WRAP_CI_ON_MERGE=1 KIT_WRAP_CARRY_CHECKS_SECS=300 \
   GH_STUB_PR_42='{"number":42,"statusCheckRollup":[{"name":"test","status":"IN_PROGRESS","conclusion":""}]}' \
   "$WRAP" land "$PG_WT" >"$TMPD/pwlk.out" 2>&1 &
 pwlk_pid=$!
-i=0; while [ ! -d "$PWLK_LOCK" ] && [ "$i" -lt 40 ]; do sleep 0.5; i=$(( i + 1 )); done
-chk "PW6: land takes the repo lock before the checks wait" "$([ -d "$PWLK_LOCK" ] && echo 0 || echo 1)"
-i=0; while [ -d "$PWLK_LOCK" ] && [ "$i" -lt 40 ]; do sleep 0.5; i=$(( i + 1 )); done
+i=0; while [ ! -e "$TMPD/pwlk.parked" ] && kill -0 "$pwlk_pid" 2>/dev/null && [ "$i" -lt 240 ]; do sleep 0.25; i=$(( i + 1 )); done
+chk "PW6: land takes the repo lock before the checks wait" "$([ -e "$TMPD/pwlk.held" ] && echo 0 || echo 1)"
 chk "PW6: the checks wait drops the lock while land still runs" \
-  "$( { [ ! -d "$PWLK_LOCK" ] && kill -0 "$pwlk_pid" 2>/dev/null; } && echo 0 || echo 1)"
+  "$( { [ -e "$TMPD/pwlk.parked" ] && [ ! -d "$PWLK_LOCK" ] && kill -0 "$pwlk_pid" 2>/dev/null; } && echo 0 || echo 1)"
 out="$(WRAP_LOCK_WAIT_SECS=3 "$WRAP" start "$PWLK_REPO" feat/pwlk-side 2>&1)"; rc=$?
 chk "PW6: a concurrent wrap start under the parked land exits 0" "$rc"
 chk "PW6: start stdout is only the worktree path" \
