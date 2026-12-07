@@ -121,8 +121,8 @@ BEST VARIANT of one thing (search-select)?
   or the round cap hits.
 
   This fixes the engine's real cost problem. N parallel model dispatches every round cost too
-  much when most findings are mechanical. See `history/2026-10-27:docs/research/2026-07-30-loop-engine-prior-art.md`
-  for the worked cost comparison.
+  much when most findings are mechanical. The worked cost comparison is archived, not in the
+  tree: `git show history/2026-10-27:docs/research/2026-07-30-loop-engine-prior-art.md`.
 
 - **Campaign / worklist iteration.** Use this when you drive an existing loop across many
   items. It is not a new engine. It wraps an existing one.
@@ -156,8 +156,8 @@ BEST VARIANT of one thing (search-select)?
   budget (never "loop forever until interrupted"), and an honest-halt report at the end, what
   improved, what plateaued, which variant won. Kit targets already queued for this shape, and
   their corpus bar (10-30+ real transcripts, not yet met): `docs/reference/PHILOSOPHY.md` "AutoResearch
-  optimization". Full source verification and adoption verdict:
-  `history/2026-10-27:docs/research/2026-07-31-karpathy-autoresearch-loop.md`.
+  optimization". Full source verification and adoption verdict, archived, not in the tree:
+  `git show history/2026-10-27:docs/research/2026-07-31-karpathy-autoresearch-loop.md`.
 
 ## Step 2b: The loop's survival set (mandatory before "designed")
 

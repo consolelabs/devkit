@@ -230,6 +230,16 @@ _sweep_lock_release() {
   return 0
 }
 
+# _sweep_lock_signal <exit code> -- the INT/TERM/HUP handler of one repo's sweep. Between the
+# mkdir and the return of the acquire, the dir exists but $_SWEEP_LOCK_DIR does not name it yet,
+# so a release there removes nothing and leaks the lock. A signal in that window is only noted;
+# _sweep_one_repo replays it once the handshake is over.
+_sweep_lock_signal() {
+  if [ "${_SWEEP_HANDSHAKE:-0}" = 1 ]; then _SWEEP_SIGNAL="$1"; return 0; fi
+  _sweep_lock_release
+  exit "$1"
+}
+
 _sweep_one_repo() {
   local repo="$1" out_json="$2" out_human="$3" ghs="$4"
   local lock_base="${XDG_STATE_HOME:-$HOME/.local/state}/wrap/locks"
@@ -243,9 +253,11 @@ _sweep_one_repo() {
   _SWEEP_LOCK_GATE="${lock_dir}.gate"
   _SWEEP_LOCK_TOKEN="${mypid}.${RANDOM}.$$"
   _SWEEP_IN_GATE=0
+  _SWEEP_HANDSHAKE=0
+  _SWEEP_SIGNAL=""
   trap '_sweep_lock_release' EXIT
-  trap '_sweep_lock_release; exit 130' INT
-  trap '_sweep_lock_release; exit 143' TERM HUP
+  trap '_sweep_lock_signal 130' INT
+  trap '_sweep_lock_signal 143' TERM HUP
 
   if _wrap_repo_lock_held "$held_key"; then
     # This process already owns the repo lock (a verb's nested sweep, e.g. land's
@@ -256,11 +268,14 @@ _sweep_one_repo() {
     _WRAP_LOCK_GATE="$_SWEEP_LOCK_GATE"
     _WRAP_LOCK_TOKEN="$_SWEEP_LOCK_TOKEN"
     _WRAP_LOCK_DIR=""
+    _SWEEP_HANDSHAKE=1
     if _wrap_repo_lock_acquire_once "$held_key" "$mypid"; then
       stale_msg="$_WRAP_LOCK_STALE"
       _SWEEP_LOCK_DIR="$_WRAP_LOCK_DIR"
       lock_acquired=1
     fi
+    _SWEEP_HANDSHAKE=0
+    [ -z "$_SWEEP_SIGNAL" ] || _sweep_lock_signal "$_SWEEP_SIGNAL"
   fi
   if [ "$lock_acquired" != 1 ]; then
     _SWEEP_LOCK_DIR=""

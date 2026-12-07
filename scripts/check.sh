@@ -73,6 +73,9 @@ fi
 
 # Repo-specific fast checks (full dev loop: bash tests/run-all.sh).
 if [ -f tests/test-no-personal-paths.sh ]; then step "no personal paths" bash tests/test-no-personal-paths.sh; fi
+for lint in agent-text-links runtime-manifest-parity count-claims desc-parity listing-budget settings-parity; do
+    if [ -f "tests/test-$lint.sh" ]; then step "gardener: $lint" bash "tests/test-$lint.sh"; fi
+done
 if [ -f tests/test-meta.sh ]; then step "meta structural integrity" bash tests/test-meta.sh; fi
 
 if [ "$fails" -ne 0 ]; then

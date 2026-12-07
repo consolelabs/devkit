@@ -340,6 +340,12 @@ test-test-affected-replay 1
 test-tool-policy-guard 1
 test-understanding-wiring 1
 test-verbatim-rows 1
+test-agent-text-links 1
+test-runtime-manifest-parity 1
+test-count-claims 1
+test-desc-parity 1
+test-listing-budget 1
+test-settings-parity 1
 lib-session-test-parse-transcript 0
 test-audit-scanner-contract 0
 test-audit-verdict-grammar 0

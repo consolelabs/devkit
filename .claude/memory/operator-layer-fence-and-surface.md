@@ -1,12 +1,12 @@
 ---
 name: operator-layer-fence-and-surface
-description: A test suite that reads config must pin KIT_CONFIG_OPERATOR to an empty dir, and every config-reading surface must resolve through kit-config.sh, or an operator preference turns the suite red and the CLI lies about the effective value.
+description: Pin KIT_CONFIG_OPERATOR to an empty dir in config-reading tests; resolve every config surface through kit-config.sh.
 metadata:
   type: feedback
 ---
 
-Two faults surfaced together when `adopt.single_source = true` landed in the operator kit.toml. test-adopt read the live operator file, so 14 of its cases failed on master with no code change. `bin/config get|explain|list` built its own precedence chain without the operator layer, so it printed `false` for keys the resolver returned as `true`, and had done so for as long as the operator file existed.
+`adopt.single_source = true` in the operator kit.toml exposed two faults. test-adopt read the live file: 14 cases failed on clean master. `bin/config get|explain|list` had its own chain without the operator layer, so it always printed `false` where the resolver returned `true`.
 
-**Why:** the operator kit.toml is a per-machine preference layer. A test that inherits it asserts the operator's taste, not the kit's default. A CLI that skips it shows a value nothing runs with.
+**Why:** that file is a per-machine preference. A test inheriting it asserts the operator's taste; a CLI skipping it shows a value nothing runs with.
 
-**How to apply:** every test that calls a config-reading path exports `KIT_CONFIG_OPERATOR="$(mktemp -d)"` at the top (`tests/test-adopt.sh`, `tests/test-config-seams.sh`, `tests/test-config-registry.sh`, `tests/test-wrap-carry.sh`, `tests/test-wrap-apply.sh` do; `tests/test-wrap.sh` does not; copy the test-adopt shape), and a section that needs its own operator file restores the pin instead of `unset`. Every new surface that reports or acts on a knob calls `kit_config_get` / `kit_config_get_root`, never a hand-built chain. The negative control for a new knob: set it in a scratch operator file, run the suite unpinned, watch it go red, then pin. Related: [[gate-ledger-keys-by-spec-slug]].
+**How to apply:** a config-reading test exports `KIT_CONFIG_OPERATOR="$(mktemp -d)"` at the top (copy `tests/test-adopt.sh`; config-seams, config-registry, wrap-carry, wrap-apply do it, `tests/test-wrap.sh` does not). A section with its own operator file restores the pin, never `unset`. Surfaces that report or act on a knob call `kit_config_get` / `kit_config_get_root`. Negative control for a new knob: set it in a scratch operator file, run unpinned, see red, pin. Related: [[gate-ledger-keys-by-spec-slug]].
