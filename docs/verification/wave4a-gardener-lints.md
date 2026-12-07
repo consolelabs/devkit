@@ -15,7 +15,36 @@ Six deterministic lints run in `scripts/check.sh` and in the always-on set of `t
 | all six together | same six, one after another | 0 | about 3 seconds |
 | repokit harness | `go run ./cmd/repokit check <repo>` | 0 | `Level: M2 enforced`, `31 of 32 pass, 1 waived` (BLD-05), no BLD-04 warning |
 
+```
+Command: the six lints, one after another (`ok` lines dropped)
+Exit: 0
+Output:
+  agent text: 88 docs, 374 refs checked
+  test-agent-text-links.sh: 3 passed, 0 failed
+  claude: 12 guards (9 PreToolUse, 3 Stop)
+  codex: 12 guards
+  agy: 12 guards
+  devin: 12 guards
+  test-runtime-manifest-parity.sh: 6 passed, 0 failed
+  on disk: 39 commands, 14 skills, 26 hooks, 32 agents
+  test-count-claims.sh: 3 passed, 0 failed
+  95 descriptions read, 10 adapters compared
+  test-desc-parity.sh: 5 passed, 0 failed
+  commands: 39 entries, 10191 B
+  skills: 14 entries, 5788 B
+  agents: 32 entries, 9994 B
+  listing: 25973 B of 26500 B
+  test-listing-budget.sh: 3 passed, 0 failed
+  hooks/hooks.json: 28 hooks, settings.json: 28 hooks
+  test-settings-parity.sh: 4 passed, 0 failed
+Verdict: PASS
+```
+
 Each suite also passes under stock macOS `/bin/bash` 3.2.
+
+## Known red, not from this branch
+
+`bash tests/run-all.sh --changed --time` ran 84 suites: 83 passed, `test-hooks` failed 2 of 843 checks. Both are `stack-merge` dry-run checks, and master CI fails the same two at `e85a4b70`. The checks expect a plain squash merge, but the repo `kit.toml` now sets `[dev.merge] command`, so `stack-merge` takes the project merge command instead.
 
 ## Negative controls (must go RED)
 
