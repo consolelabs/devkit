@@ -46,10 +46,47 @@ KIT_MOD_PARTS=".claude-plugin hooks src types LICENSE VENDORED.md"
 # Out-of-place installs copy only these files instead of unreferenced playbooks.
 KIT_IMPL_PLAYBOOKS="cloudflare.md coding-hygiene.md exploratory-testing.md financial-data-handling.md frontend-design-engineering.md red-team-engagement.md security.md test-case-design.md testing-strategy.md threat-modeling.md"
 
-# Temp files: every mktemp joins KIT_TMPS, and one EXIT trap removes what is left.
+# Temp files: every mktemp joins KIT_TMPS, and one EXIT trap removes what is left. Under --json the
+# same trap prints the envelope first.
 KIT_TMPS=()
-kit_cleanup_tmps() { [ "${#KIT_TMPS[@]}" -eq 0 ] || rm -rf "${KIT_TMPS[@]}"; }
+KIT_JSON=0
+kit_cleanup_tmps() {
+  local rc=$?
+  [ "$KIT_JSON" != 1 ] || kit_json_emit "$rc"
+  [ "${#KIT_TMPS[@]}" -eq 0 ] || rm -rf "${KIT_TMPS[@]}"
+}
 trap kit_cleanup_tmps EXIT
+
+# --json: stdout carries one AX envelope instead of the prose, {schema:
+# devkit.install.<install|uninstall>/1, ok, code, exit_code, state, warnings}. The prose and stderr
+# go to temp files while the installer runs; the EXIT trap replays stderr and parses the tagged
+# lines: state.ok/skipped/refused are the [ok]/[skip]/[refused] lines, warnings the [warn] lines
+# plus every stderr line. A missing jq or git still refuses in prose, before this point.
+_kit_args=()
+for _arg in "$@"; do if [ "$_arg" = --json ]; then KIT_JSON=1; else _kit_args+=("$_arg"); fi; done
+set -- ${_kit_args[@]+"${_kit_args[@]}"}
+unset _arg _kit_args
+KIT_JSON_MODE=install
+[ "${1:-}" != "--uninstall" ] || KIT_JSON_MODE=uninstall
+if [ "$KIT_JSON" = 1 ]; then
+  KIT_JSON_OUT="$(mktemp "${TMPDIR:-/tmp}/kit-install.XXXXXX")"
+  KIT_JSON_ERR="$(mktemp "${TMPDIR:-/tmp}/kit-install.XXXXXX")"
+  KIT_TMPS+=("$KIT_JSON_OUT" "$KIT_JSON_ERR")
+  exec 3>&1 4>&2 1>"$KIT_JSON_OUT" 2>"$KIT_JSON_ERR"
+fi
+kit_json_emit() {
+  exec 1>&3 2>&4
+  cat "$KIT_JSON_ERR" >&2
+  jq -n --argjson rc "$1" --arg mode "$KIT_JSON_MODE" --arg out "$(cat "$KIT_JSON_OUT")" --arg err "$(cat "$KIT_JSON_ERR")" \
+    --arg claude "$CLAUDE_DIR" --arg kit "$KIT_DIR" --arg inst "${KIT_INSTALL_MODE:-}" --arg mods "${KIT_ENABLED_MODULES:-}" '
+    def lines: split("\n") | map(select(length > 0));
+    def tagged(t): ($out + "\n" + $err) | lines | map(select(startswith("[" + t + "] ")) | ltrimstr("[" + t + "] "));
+    {schema: "devkit.install.\($mode)/1", ok: ($rc == 0), code: (if $rc == 0 then "OK" else "ERROR" end), exit_code: $rc,
+     state: {mode: $mode, claude_dir: $claude, kit_dir: $kit, install_mode: (if $inst == "" then null else $inst end),
+             enabled_modules: ($mods | split(" ") | map(select(length > 0))),
+             ok: tagged("ok"), skipped: tagged("skip"), refused: tagged("refused")},
+     warnings: (tagged("warn") + ($err | lines))}'
+}
 
 # kit_settings_preflight -- refuse before any write when settings.json is not one JSON object. The
 # file is left as is, with a copy in backups/. An absent or empty file is fine: nothing to lose.
@@ -229,15 +266,16 @@ kit_link_agent_skills() {
 # ============================================================
 kit_usage() {
   cat <<'USAGE'
-usage: bash install.sh [--with <a,b,c>] [--prune] [--no-mods] [--force-both]
-       bash install.sh --uninstall
+usage: bash install.sh [--with <a,b,c>] [--prune] [--no-mods] [--force-both] [--json]
+       bash install.sh --uninstall [--json]
        bash install.sh --help
 
   --with <a,b,c>   enable opt-in modules (also --with=a,b,c); additive on re-run
   --prune          with --with: trim the enabled set to exactly the named modules
   --no-mods        skip registering the Claude Code mods in settings.json
   --force-both     wire hooks even when the Claude Code plugin is installed
-  --uninstall      remove what the installer added (must be the only argument)
+  --uninstall      remove what the installer added (must be the only argument besides --json)
+  --json           print one JSON envelope (schema devkit.install.<install|uninstall>/1) instead of the prose
   -h, --help       print this usage and exit 0
 
 Installs into $CLAUDE_DIR (default ~/.claude) and ~/.local/bin. Idempotent.

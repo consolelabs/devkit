@@ -272,6 +272,29 @@ chk "scan --json with no repo: exit 64, code ERROR" "$([ "$rc" -eq 64 ] && [ "$(
 has "scan without --json keeps the prose report" "$(bash "$WRAPB" scan "$WR" 2>/dev/null)" "merged-one  [SAFE-d: ancestor of origin/main]"
 unset _WRAP_GH_STATE
 
+echo "=== install.sh --json ==="
+IH="$TD/ihome"; mkdir -p "$IH/cwd" "$IH/tmp" "$IH/.claude"
+# inst <args...>: install.sh in a fresh HOME, stdout in $IH/out, stderr in $IH/err, exit code echoed.
+inst() {
+  ( cd "$IH/cwd" && env -u CLAUDE_DIR -u DWARVES_KIT -u KIT_CONFIG_ROOT -u KIT_FORCE_FULL -u XDG_STATE_HOME -u XDG_CONFIG_HOME \
+      -u KIT_LEDGER_DIR HOME="$IH" TMPDIR="$IH/tmp" KIT_CONFIG_OPERATOR="$IH/none" bash "$KIT_DIR/install.sh" "$@" ) > "$IH/out" 2> "$IH/err"
+  echo $?
+}
+rc="$(inst --json)"
+env_ok "install.sh --json" "$(cat "$IH/out")" devkit.install.install/1 "$rc"
+chk "install --json: stdout is the envelope alone" "$(jq -e 'type == "object"' "$IH/out" >/dev/null 2>&1 && [ "$(jq -s length "$IH/out")" -eq 1 ]; echo $?)"
+chk "install --json: state lists the [ok] steps and the enabled modules" "$(jq -e '(.state.ok | length) > 10 and (.state.enabled_modules | length) > 0 and .state.mode == "install"' "$IH/out" >/dev/null; echo $?)"
+chk "install --json: the install really happened (settings.json written)" "$(jq -e '.hooks' "$IH/.claude/settings.json" >/dev/null 2>&1; echo $?)"
+chk "install --json: no temp file left behind" "$([ -z "$(ls -A "$IH/tmp")" ]; echo $?)"
+rc="$(inst --json --bogus)"
+env_ok "install.sh --json with an unknown flag" "$(cat "$IH/out")" devkit.install.install/1 "$rc"
+chk "install --json --bogus: exit 64, the error is a warning and still on stderr" "$([ "$rc" -eq 64 ] && jq -e '.warnings[0] | startswith("[error] unknown argument")' "$IH/out" >/dev/null && grep -q 'unknown argument' "$IH/err"; echo $?)"
+rc="$(inst --uninstall --json)"
+env_ok "install.sh --uninstall --json" "$(cat "$IH/out")" devkit.install.uninstall/1 "$rc"
+chk "uninstall --json: settings.json no longer carries a kit hook" "$(jq -e '[(.hooks // {})[][]?.hooks[]?.command] | map(select(test("dwarves-kit"))) | length == 0' "$IH/.claude/settings.json" >/dev/null 2>&1; echo $?)"
+rc="$(inst --no-mods)"
+chk "install without --json keeps the prose (exit 0)" "$([ "$rc" -eq 0 ] && grep -q '^=== Done ===' "$IH/out"; echo $?)"
+
 echo
 echo "wave5-ax-ledger: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
