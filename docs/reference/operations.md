@@ -80,11 +80,10 @@ The public release tree carries the kit, its design record, and its living docs.
 - Files code, tests, or commands read at runtime: `docs/verification/README.md`, `task-types.md`, `test-design-standard.md`, `rejected-findings.md`, `COUNTS.md`, `done-modes.md`, the lanes-as-data baseline, and the ceremony-lens baseline
 - Every `README.md` and `TEMPLATE.md` in the pruned folders
 
-**Read or restore an archived file:** a prune removes files in a single commit without rewriting git history. The private `dwarvesf/dwarves-kit-internal` repo keeps the pre-release history at `history/master-pre-squash` and release archive tags (starting with `history/2026-10-27`). Maintainers with access inspect or restore an archived file there:
+**Read or restore an archived file:** a prune removes files in a single commit without rewriting git history. Maintainers keep the pre-release history at `history/master-pre-squash` and release archive tags (starting with `history/2026-10-27`) in a private archive repo:
 
 ```bash
-git clone git@github.com:dwarvesf/dwarves-kit-internal.git
-git -C dwarves-kit-internal show history/2026-10-27:docs/verification/advisor.md
+git -C <private-archive-repo> show history/2026-10-27:docs/verification/advisor.md
 ```
 
 Specs, decisions, and `CHANGELOG.md` keep their historical paths as written; living docs and code comments cite archived files as `history/<date>:<path>`. Nothing changes for new work: proof of done still goes in `docs/verification/`, implementation notes in `docs/implementation-notes/`, retros in `docs/retro/`, research in `docs/research/`, and working briefs in `docs/briefs/`.

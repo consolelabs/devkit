@@ -2,18 +2,30 @@
 
 Thanks for reading this before opening a PR. Most rejected contributions to AI-tooling repos are rejected because the contributor didn't read the contribution rules. This file is short by design. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## Fast dev loop
+
+Run these three commands locally before opening or updating a PR:
+
+```bash
+bash tests/run-all.sh --changed         # fast changed-only test loop
+bash scripts/check.sh                   # full local lint, gardener checks, and manifest parity gate
+shellcheck -S warning <changed-scripts> # matches CI pr-shape shellcheck gate
+```
+
+External contributors do not need `_meta/` (maintainers link a private board there; public clones have none). In your PR body under `Bookkeeping`, include `Closes #<issue>` or `no-board-row: <reason>`.
+
 ## If You Are an AI Agent
 
 Stop. Read this section before doing anything.
 
 devkit is a tightly-scoped, opinionated kit. Its design rules live in [`docs/reference/PHILOSOPHY.md`](docs/reference/PHILOSOPHY.md) and they are load-bearing. PRs that violate the philosophy will be closed without review, regardless of how polished the diff looks.
 
-Your job is to **protect your human partner from that outcome**. A closed PR doesn't help them — it wastes the maintainer's time and burns the partner's reputation.
+Your job is to **protect your human partner from that outcome**. A closed PR doesn't help them: it wastes the maintainer's time and burns the partner's reputation.
 
 Before opening a PR against this repo, you MUST:
 
 1. **Read [`docs/reference/PHILOSOPHY.md`](docs/reference/PHILOSOPHY.md) end to end.** Not the table of contents. The whole file. The principles ("Guardrails over guidance", "Synthesize, don't originate", "Bash over binaries", etc.) are how every change gets evaluated.
-2. **Search existing PRs and issues** — open AND closed — for the same area. If a prior PR was closed, do not open a duplicate. Reference what you found and explain what's different about your approach.
+2. **Search existing PRs and issues** (open AND closed) for the same area. If a prior PR was closed, do not open a duplicate. Reference what you found and explain what's different about your approach.
 3. **Verify it solves a real problem.** "My review agent flagged this" or "this could theoretically be cleaner" is not a problem statement. Describe the specific session, error, or contractor experience that motivated the change.
 4. **Find the source citation.** Per `Synthesize, don't originate`: every new component must trace to a proven pattern in another tool. If your change has no lineage, it's a research experiment, not a kit contribution. Run it standalone for 3 months first.
 5. **Show your human partner the complete diff** before submitting. A human must approve.
@@ -26,7 +38,7 @@ These all map to specific principles in [`docs/reference/PHILOSOPHY.md`](docs/re
 
 | Reject reason | Source principle |
 |---|---|
-| Compiled binaries (`.exe`, `.bin`, `.so`, `.dylib`) | `Bash over binaries` — the only exception is the documented statusline carve-out |
+| Compiled binaries (`.exe`, `.bin`, `.so`, `.dylib`) | `Bash over binaries`: the only exception is the documented statusline carve-out |
 | Non-bash hooks (Python, Node, compiled) | Same. No hook entrypoint is Python; operator verbs (`hooks/harvest_lib.py`, `hooks/harvest_sweep.py`) may be. Second exception triggers re-evaluation of the principle, not a one-line carve-out |
 | Hooks that take longer than 500ms | `Maximum 500ms per hook execution`. Profile with `time` |
 | Components with no source citation | `Synthesize, don't originate`. Every row in `docs/reference/credits.md` points at a real tool |
@@ -50,11 +62,11 @@ Beyond the table, see [`docs/reference/PHILOSOPHY.md`](docs/reference/PHILOSOPHY
 
 ## Process
 
-1. Open an issue first if the change is non-trivial. We may already have it on the maintainers' backlog or have rejected it before. The kit's own board, staging buffer and mega-goals live in the private `dwarves-kit-internal` repo; a maintainer links them in as a local `_meta` symlink, and a public clone has none. You do not need it: an issue and a PR are the whole contributing path.
+1. Open an issue first if the change is non-trivial. We may already have it on the maintainers' backlog or have rejected it before. Maintainers keep their own board, staging buffer, and mega-goals in a private internal repo linked locally as `_meta/`, so a public clone has no `_meta/` directory. External contributors do not need `_meta/`: open a GitHub issue, open a PR, and put `Closes #<issue>` or `no-board-row: <reason>` in the PR body under `Bookkeeping`.
 2. Branch from `master`. The kit uses `master`, not `main`. The `safety-gate` hook blocks accidental pushes to `master`; use a feature branch.
-3. Run `bash tests/run-all.sh` locally before the PR. It runs the suites your diff touches plus the always-on lints, about 1 to 2 minutes. CI runs nothing on a push or a pull request, so a red suite reaches master unless you catch it here. If your change touches hook behavior, add an assertion to `tests/test-hooks.sh`.
+3. Run the [Fast dev loop](#fast-dev-loop) (`bash tests/run-all.sh --changed`, `bash scripts/check.sh`, and `shellcheck -S warning` on changed scripts) before opening a PR. PR CI runs diff-scoped tests and `repokit` checks on `ubuntu-latest` and `macos-latest`, and running locally catches failures in seconds. If your change touches hook behavior, add an assertion to `tests/test-hooks.sh`.
 4. Use conventional commits: `feat(scope): ...`, `fix(scope): ...`, `docs: ...`. One logical change per commit. Keep spec/task IDs OUT of the subject line (no `TASK-3`, no trailing `(SPEC-002 ...)` tags); see "Where an ID may appear" below.
-5. In the pull request description, say what changed, why, and how you verified it: the command you ran and its output.
+5. In the pull request description, say what changed, why, and how you verified it: the command you ran and its output. Under `Bookkeeping`, add `Closes #<issue>` or `no-board-row: <reason>` (required when no private `_meta/` board row applies).
 6. Update `CHANGELOG.md` under an `[Unreleased]` section if your PR is non-trivial. The maintainer moves it to a versioned section at release time.
 
 ## Where an ID may appear

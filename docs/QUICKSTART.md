@@ -12,7 +12,7 @@ In a Claude Code session:
 
 ```
 /plugin marketplace add consolelabs/devkit
-/plugin install kit@dwarves-marketplace
+/plugin install kit@devkit
 ```
 
 The plugin registers every hook, so nothing else needs wiring. Start a new session after you install, so the hooks load.

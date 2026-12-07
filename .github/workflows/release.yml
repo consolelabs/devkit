@@ -1,0 +1,129 @@
+name: release
+
+# Automated GitHub Release on v* tag push or manual dispatch.
+# Verifies tag matches VERSION, extracts matching CHANGELOG.md section,
+# builds a checksummed source tarball, and creates or updates the release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to publish (for example v2.4.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Resolve release tag
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            tag="$INPUT_TAG"
+          else
+            tag="$REF_NAME"
+          fi
+          case "$tag" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *)
+              echo "release: tag '$tag' must match vX.Y.Z" >&2
+              exit 1
+              ;;
+          esac
+          version="${tag#v}"
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag=$tag version=$version"
+
+      # Pinned to release SHA to defend against tag-replay supply-chain attack.
+      - name: Checkout release tag
+        uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify VERSION matches tag
+        env:
+          VERSION_EXPECTED: ${{ steps.tag.outputs.version }}
+        run: |
+          if [ ! -f VERSION ]; then
+            echo "release: VERSION file not found" >&2
+            exit 1
+          fi
+          actual="$(tr -d '[:space:]' < VERSION)"
+          if [ "$actual" != "$VERSION_EXPECTED" ]; then
+            echo "release: VERSION ($actual) does not match tag version ($VERSION_EXPECTED)" >&2
+            exit 1
+          fi
+          echo "Verified VERSION=$actual"
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          VERSION_EXPECTED: ${{ steps.tag.outputs.version }}
+        run: |
+          awk -v want="## [${VERSION_EXPECTED}]" '
+            /^## / || /^\[[^]]+\]: / {
+              if (on) exit
+              on = (index($0, want) == 1)
+              found = found || on
+              next
+            }
+            on { print }
+            END { if (!found) exit 3 }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "release: CHANGELOG.md section for ${VERSION_EXPECTED} is empty" >&2
+            exit 1
+          fi
+          wc -l release-notes.md
+
+      - name: Build checksummed release archive
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          archive="devkit-${RELEASE_TAG}.tar.gz"
+          git archive --format=tar.gz --prefix="devkit-${RELEASE_VERSION}/" "$RELEASE_TAG" -o "$archive"
+          sha256sum "$archive" > "${archive}.sha256"
+          cat "${archive}.sha256"
+
+      - name: Publish or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          archive="devkit-${RELEASE_TAG}.tar.gz"
+          checksum="${archive}.sha256"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; updating notes and assets"
+            gh release edit "$RELEASE_TAG" \
+              --title "devkit ${RELEASE_TAG}" \
+              --notes-file release-notes.md
+            gh release upload "$RELEASE_TAG" "$archive" "$checksum" --clobber
+          else
+            echo "Creating release $RELEASE_TAG"
+            gh release create "$RELEASE_TAG" \
+              "$archive" "$checksum" \
+              --title "devkit ${RELEASE_TAG}" \
+              --notes-file release-notes.md \
+              --verify-tag
+          fi

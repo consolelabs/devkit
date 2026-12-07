@@ -1,6 +1,6 @@
 # Product Roadmap
 
-Engineering milestones for `consolelabs/devkit` (the dwarves-kit workflow toolkit). Status is honest: `Shipped` means merged to `master`, `In progress` means a wave branch is open, `Planned` means specced and not started. Product direction lives in [`DIRECTION.md`](DIRECTION.md); work the kit defers on purpose lives in [`../reference/roadmap.md`](../reference/roadmap.md).
+Engineering milestones for `consolelabs/devkit` (the devkit workflow toolkit). Status is honest: `Shipped` means merged to `master`, `In progress` means a wave branch is open, `Planned` means specced and not started. Product direction lives in [`DIRECTION.md`](DIRECTION.md); work the kit defers on purpose lives in [`../reference/roadmap.md`](../reference/roadmap.md).
 
 ```text
 v2.3.0 (baseline)              v2.4.0 program (waves)                          post-v2.4.0

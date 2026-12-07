@@ -10,7 +10,7 @@ Three supported entries; all land the same payload. Claude Code enforces the ful
 Entry A: Claude Code plugin          Entry B: standalone bash         Entry C: non-Claude runtimes
 -------------------------------      ----------------------------     --------------------------------
 claude plugin marketplace add   ->   bash install.sh [--with mods] -> bash install.sh, then register
-consolelabs/devkit plugin            writes ~/.claude/dwarves-kit       the runtime hook manifest:
+consolelabs/devkit plugin            writes ~/.claude/devkit            the runtime hook manifest:
   then enable the kit plugin         + merges settings.json             codex-hooks.json / agy-hooks.json
                                      (atomic, timestamped backups)      / devin-hooks.json, plus owner-
                                      ~/.agents/skills/kit-* links       registered DEVKIT_ROOT, plus the
@@ -19,7 +19,7 @@ consolelabs/devkit plugin            writes ~/.claude/dwarves-kit       the runt
 
 | Step | What happens | What it touches |
 |---|---|---|
-| 1. Install | Copies the kit into `~/.claude/dwarves-kit/` (or plugin dir), writes `settings.json` entries atomically | `install.sh`, `hooks/hooks.json` |
+| 1. Install | Copies the kit into `~/.claude/devkit/` (with backward-compatible `~/.claude/dwarves-kit` symlink, or plugin dir), writes `settings.json` entries atomically | `install.sh`, `hooks/hooks.json` |
 | 2. Adapters | `lib/registry/agent-skills.sh` renders the 10 `kit-*` skill links into `~/.agents/skills/` | `integrations/agent-skills/` |
 | 3. First session | SessionStart hook fires: anchor-root checks modules, context hooks inject board state and lane hints | `hooks/anchor-root.sh`, `hooks/session/` |
 | 4. Verify | `bash tests/test-hooks.sh` in the kit repo; non-Claude runtimes re-trust `/hooks` (Codex) or confirm the manifest registration | `tests/` |

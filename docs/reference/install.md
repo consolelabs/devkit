@@ -47,7 +47,7 @@ In any Claude Code session:
 
 ```
 /plugin marketplace add consolelabs/devkit
-/plugin install kit@dwarves-marketplace
+/plugin install kit@devkit
 ```
 
 That's it. Hooks, commands, agents, and the skill all install automatically. No bash, no `jq`, no symlinks. Updates via `/plugin update kit`.
@@ -62,7 +62,7 @@ All three non-Claude runtimes route the 12 shared PreToolUse and Stop guards (`s
 
 ```bash
 codex plugin marketplace add consolelabs/devkit
-codex plugin add kit@dwarves-marketplace
+codex plugin add kit@devkit
 ```
 
 `hooks/codex-hooks.json` wires all 12 PreToolUse and Stop guards through `hooks/anchor-root.sh --runtime codex --event <PreToolUse|Stop>` and `hooks/entry-normalize.jq`. Open `/hooks` after installation to trust the exact hook definitions, and **re-trust them in `/hooks` whenever the kit updates**. Each command pins SHA-256 hashes of `anchor-root.sh`, `entry-normalize.jq`, and the guard script (maintained by `lib/codex/repin.sh`), so changed code fails closed before execution and changes the trust definition when refreshed.
@@ -95,15 +95,15 @@ only in environments without Claude Code's plugin system (CI, project templates,
 versions), or as a kit maintainer:
 
 ```bash
-git clone https://github.com/consolelabs/devkit.git ~/.claude/dwarves-kit
-cd ~/.claude/dwarves-kit && bash install.sh
+git clone https://github.com/consolelabs/devkit.git ~/.claude/devkit
+cd ~/.claude/devkit && bash install.sh
 ```
 
 Needs `jq` and `git` (see Requirements above). No root / no package manager (CI images, locked-down containers): drop a static `jq` binary onto PATH instead, e.g. `mkdir -p ~/bin && curl -fsSL -o ~/bin/jq https://github.com/jqlang/jq/releases/latest/download/jq-linux-arm64 && chmod +x ~/bin/jq && export PATH="$HOME/bin:$PATH"` (pick the asset for your arch). Do not hand-copy the kit's files around a missing `jq`: the settings/hooks merge is the step that arms the guardrails, and a partial copy silently ships without them.
 
 **Hooks arm only in a NEW Claude Code session.** The installer registers hooks in `settings.json`, but a session that was already running (and any single-shot headless run: `claude -p`, CI agents) never re-reads them, so every gate is advisory there: gate-ledger calls still work and record, but nothing blocks. Restart the session after installing; treat headless runs as unguarded by design.
 
-Cloning in place is simplest, but `install.sh` also runs from a checkout anywhere. To uninstall: `bash ~/.claude/dwarves-kit/install.sh --uninstall`.
+Cloning in place is simplest, but `install.sh` also runs from a checkout anywhere, installing into the canonical `~/.claude/devkit` root (with an automatic backward-compatible `~/.claude/dwarves-kit` symlink for existing installs). To uninstall: `bash ~/.claude/devkit/install.sh --uninstall`.
 
 **What the installer touches, and takes back:**
 
@@ -133,23 +133,23 @@ line. `--json` composes with `--with`, `--prune`, `--force-both`, and `--uninsta
 
 ## Pick one (the bash installer is plugin-aware)
 
-The two paths no longer collide. If the plugin is already installed, `install.sh` detects it (the same detector `/kit:onboard` shows, `lib/onboard-detect.sh`), says it **refused** to wire hooks, and does a **compat-only** install: it symlinks the legacy `~/.claude/dwarves-kit/{lib,WORKFLOW.md,AGENTS.md}` paths, so docs that still call `bash ~/.claude/dwarves-kit/lib/<x>.sh` (plain bash, where `${CLAUDE_PLUGIN_ROOT}` is unset) keep resolving, and skips the hook + command registration the plugin already owns. No double-registered hooks. A `--with` on a plugin machine is refused with exit 64 before any write. Wire the bash hooks anyway with `bash install.sh --force-both` (e.g. for the `statusLine` HUD, which the v1 plugin schema does not configure); every hook then fires twice. `lib/adopt.sh` follows the same rule: on a plugin machine it wires no per-repo hooks.
+The two paths no longer collide. If the plugin is already installed, `install.sh` detects it (the same detector `/kit:onboard` shows, `lib/onboard-detect.sh`), says it **refused** to wire hooks, and does a **compat-only** install: it symlinks the `~/.claude/devkit/{lib,WORKFLOW.md,AGENTS.md}` paths (and maintains the `~/.claude/dwarves-kit` compatibility symlink), so docs that call `bash ~/.claude/devkit/lib/<x>.sh` (plain bash, where `${CLAUDE_PLUGIN_ROOT}` is unset) keep resolving, and skips the hook + command registration the plugin already owns. No double-registered hooks. A `--with` on a plugin machine is refused with exit 64 before any write. Wire the bash hooks anyway with `bash install.sh --force-both` (e.g. for the `statusLine` HUD, which the v1 plugin schema does not configure); every hook then fires twice. `lib/adopt.sh` follows the same rule: on a plugin machine it wires no per-repo hooks.
 
 **Invocation differs by path:** installed as the plugin, commands are namespaced `/kit:<name>` (e.g. `/kit:spec`); via the bash installer they resolve bare `/<name>` (e.g. `/spec`). The manual uses the plugin form.
 
 ## Product name and CLI stability
 
-Reader-facing docs refer to the product as **devkit** (one word, lowercase) alongside the existing `dwarves-kit` package name. Machine-typed names stay stable so existing shell scripts, hooks, and project configs keep working without edits:
+Reader-facing docs refer to the product as **devkit** (one word, lowercase). Canonical paths use `devkit` with automatic backward-compatible fallbacks to legacy `dwarves-kit` names so existing shell scripts, hooks, and project configs keep working without edits:
 
-| Surface | Stable spelling |
+| Surface | Canonical spelling (with compat fallback) |
 |---|---|
-| GitHub repository | `consolelabs/devkit` (moved from `dwarvesf/dwarves-kit`; private archive `dwarvesf/dwarves-kit-internal`) |
-| Plugin and marketplace | `kit`, `dwarves-marketplace`, `kit@dwarves-marketplace` |
+| GitHub repository | `consolelabs/devkit` |
+| Plugin and marketplace | `kit`, `devkit`, `kit@devkit` |
 | Slash commands | `/kit:*` (for example `/kit:start`, `/kit:spec`, `/kit:ship`) |
-| Project and kit config | `.kit.toml`, `kit.toml`, `.kit/` |
-| Install and runtime paths | `~/.claude/dwarves-kit`, `~/.config/dwarves-kit`, `~/.local/state/dwarves-kit`, `~/.cache/dwarves-kit`, `~/Library/Logs/dwarves-kit` |
-| Environment variables | `KIT_*`, `DWARVES_*`, `DEVKIT_ROOT` |
-| Hook banners and traces | `[dwarves-kit]` and `[dwarves-kit:<name>]` |
+| Project and kit config | `kit.toml` (unified), `.kit.toml`, `.kit/` |
+| Install and runtime paths | `~/.claude/devkit` (with `~/.claude/dwarves-kit` compat symlink), `~/.config/devkit` (fallback `~/.config/dwarves-kit`), `~/.local/state/devkit`, `~/.cache/devkit` |
+| Environment variables | `KIT_*`, `DEVKIT_ROOT`, `DWARVES_*` (compat) |
+| Hook banners and traces | `[devkit]` / `[dwarves-kit]` and `[dwarves-kit:<name>]` |
 | Historical records | Existing `CHANGELOG.md` entries, specs, ADRs, retros, research, and verification records |
 
 <!-- provenance: ADR-0024 -->
