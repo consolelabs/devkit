@@ -457,7 +457,7 @@ detect_misplaced_record() {
 
         unchecked=$(mg_boxes "$slug" "$(box_chars open parked)")
         n_un=$(printf '%s' "$unchecked" | grep -c .)
-        n_ok=$(mg_boxes "$slug" "$(box_chars done)" | grep -c .)
+        n_ok=$(mg_boxes "$slug" "$(box_chars 'done')" | grep -c .)
         first_un=$(printf '%s\n' "$unchecked" | head -1)
 
         if [ "$n_un" -gt 0 ]; then

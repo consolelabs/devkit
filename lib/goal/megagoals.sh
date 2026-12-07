@@ -84,7 +84,7 @@ find_roadmaps() { # <repo>
 # unfinished boxes are parked is still listed, marked "(parked)", so it is not forgotten.
 count_subgoals() { # <roadmap-file>
   local dre ore pre
-  dre="$(box_re done)"; ore="$(box_re open)"; pre="$(box_re parked)"
+  dre="$(box_re 'done')"; ore="$(box_re 'open')"; pre="$(box_re 'parked')"
   DRE="$dre" ORE="$ore" PRE="$pre" awk '
     BEGIN { dre = ENVIRON["DRE"]; ore = ENVIRON["ORE"]; pre = ENVIRON["PRE"] }
     /^## Sub-goals/ { insec=1; next }

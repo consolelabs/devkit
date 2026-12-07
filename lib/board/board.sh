@@ -536,7 +536,7 @@ SHIM
 # harness-agnostic "file this" verb: Claude Code, Codex and pi all just
 # run `board capture "<title>" [-b <notes>]`.
 cmd_capture() {
-  local backlog="" title="" notes="" a
+  local backlog="" title="" notes=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --backlog-file) backlog="${2:-}"; shift 2 ;;
@@ -631,9 +631,9 @@ cmd_sync() {
   # flag per `opt` row, one env secret per `secret` row. A manifest error is global and loud. An `opt`
   # row of scope root and every `secret` row read the operator and kit-root files only, because a
   # project .kit.toml rides inside an untrusted PR and these pick the host and the secret it receives.
-  local rows rdir rflag rkey rscope rapp rmode renv rval fks
+  local rows rflag rkey rscope rapp rmode renv rval fks
   rows="$(adapters_rows app)" || exit 1
-  while IFS=$'\t' read -r rdir rapp rmode; do
+  while IFS=$'\t' read -r _ rapp rmode; do
     [ -n "$rapp" ] || continue
     case "$rmode" in
       two-way) fks="only_tags skip_tags intake" ;;
@@ -646,7 +646,7 @@ cmd_sync() {
     done
   done <<< "$rows"
   rows="$(adapters_rows opt)" || exit 1
-  while IFS=$'\t' read -r rdir rflag rkey rscope _; do
+  while IFS=$'\t' read -r _ rflag rkey rscope _; do
     [ -n "$rflag" ] || continue
     if [ "$rscope" = root ]; then
       v="$(kit_config_get_root "sync.$rkey" "")"; _sync_note_shadow "sync.$rkey" "$v"
@@ -658,7 +658,7 @@ cmd_sync() {
   # a secret rides the environment, never argv (ps leaks argv): root-only ref, Keychain-cached read
   # first, raw `op read` as the fallback, skipped when the variable is already set
   rows="$(adapters_rows secret)" || exit 1
-  while IFS=$'\t' read -r rdir renv rkey; do
+  while IFS=$'\t' read -r _ renv rkey; do
     [ -n "$renv" ] || continue
     v="$(kit_config_get_root "sync.$rkey" "")"; _sync_note_shadow "sync.$rkey" "$v"
     if [ -n "$v" ] && [ -z "${!renv:-}" ]; then
@@ -707,7 +707,7 @@ cmd_publish() {
     || { echo "board publish: $backlog is not in a git repo" >&2; return 2; }
   local branch; branch="$(git -C "$root" symbolic-ref --quiet --short HEAD)" \
     || { echo "board publish: detached HEAD; refusing to publish" >&2; return 2; }
-  local rel="${absdir}/$(basename "$backlog")"; rel="${rel#"$root"/}"
+  local rel; rel="${absdir}/$(basename "$backlog")"; rel="${rel#"$root"/}"
   # :(literal) everywhere: a board path with glob characters must never
   # widen the pathspec to unrelated files in an auto-pushed commit
   local spec=":(literal)$rel"
