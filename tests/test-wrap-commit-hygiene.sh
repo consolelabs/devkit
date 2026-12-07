@@ -33,22 +33,30 @@ chk_eq "strip_ai: keeps body text and trims trailing blank lines" \
 chk_no "strip_ai: no Co-Authored-By remains" "$stripped" "Co-Authored-By"
 chk_no "strip_ai: no co-authored-by remains" "$stripped" "co-authored-by"
 
-echo "--- strip_ai_coauthors: preserves human Co-Authored-By lines (standalone and mixed)"
-human_only=$'Summary line.\n\nDetails paragraph.\n\nCo-Authored-By: Jane Doe <jane@example.com>\nCo-Authored-By: Han Ngo <han@d.foundation>\nCo-Authored-By: John Raider <john@example.com>'
+echo "--- strip_ai_coauthors: preserves human Co-Authored-By lines (standalone, named Claude/Devin/Gemini, and mixed)"
+human_only=$'Summary line.\n\nDetails paragraph.\n\nCo-Authored-By: Jane Doe <jane@example.com>\nCo-Authored-By: Han Ngo <han@d.foundation>\nCo-Authored-By: John Raider <john@example.com>\nCo-Authored-By: Claude Monet <claude@example.com>\nCo-Authored-By: Devin Smith <devin@company.com>\nCo-Authored-By: Gemini Nguyen <gemini@d.foundation>'
 stripped_human="$(printf '%s\n' "$human_only" | _wrap_strip_ai_coauthors)"
-chk_eq "strip_human: standalone human trailers preserved verbatim" \
+chk_eq "strip_human: standalone human trailers (incl Claude/Devin/Gemini) preserved verbatim" \
   "$stripped_human" "$human_only"
 
-mixed_body=$'Summary line.\n\nDetails paragraph.\n\nCo-Authored-By: Jane Doe <jane@example.com>\nCo-Authored-By: Claude <noreply@anthropic.com>\nCo-Authored-By: Han Ngo <han@d.foundation>\nCo-Authored-By: copilot-swe-agent[bot] <copilot@github.com>\n\n'
-expected_mixed=$'Summary line.\n\nDetails paragraph.\n\nCo-Authored-By: Jane Doe <jane@example.com>\nCo-Authored-By: Han Ngo <han@d.foundation>'
+mixed_body=$'Summary line.\n\nDetails paragraph.\n\nCo-Authored-By: Jane Doe <jane@example.com>\nCo-Authored-By: Claude <noreply@anthropic.com>\nCo-Authored-By: Claude Monet <claude@example.com>\nCo-Authored-By: Devin Smith <devin@company.com>\nCo-Authored-By: devin-ai-integration[bot] <158243242+devin-ai-integration[bot]@users.noreply.github.com>\nCo-Authored-By: Gemini Nguyen <gemini@d.foundation>\nCo-Authored-By: Gemini <gemini@google.com>\nCo-Authored-By: Han Ngo <han@d.foundation>\nCo-Authored-By: copilot-swe-agent[bot] <copilot@github.com>\n\n'
+expected_mixed=$'Summary line.\n\nDetails paragraph.\n\nCo-Authored-By: Jane Doe <jane@example.com>\nCo-Authored-By: Claude Monet <claude@example.com>\nCo-Authored-By: Devin Smith <devin@company.com>\nCo-Authored-By: Gemini Nguyen <gemini@d.foundation>\nCo-Authored-By: Han Ngo <han@d.foundation>'
 stripped_mixed="$(printf '%s' "$mixed_body" | _wrap_strip_ai_coauthors)"
-chk_eq "strip_mixed: keeps human trailers and strips AI trailers cleanly" \
+chk_eq "strip_mixed: keeps human trailers (incl Claude/Devin/Gemini) and strips AI trailers cleanly" \
   "$stripped_mixed" "$expected_mixed"
 
 only_ai=$'Co-Authored-By: Claude <noreply@anthropic.com>\n\n'
 stripped_only_ai="$(printf '%s' "$only_ai" | _wrap_strip_ai_coauthors)"
 chk_eq "strip_only_ai: body with only AI trailers becomes empty" \
   "$stripped_only_ai" ""
+
+echo "--- validate_merge_title: rejects empty/whitespace titles (fail closed)"
+for empty_t in "" "   "; do
+  err="$(_wrap_validate_merge_title "$empty_t" 2>&1)"; rc=$?
+  chk_nz "reject_empty_title: rejects '${empty_t}'" "$rc"
+  chk_has "reject_empty_title: explains empty/unreadable title for '${empty_t}'" "$err" \
+    "PR title is empty or unreadable"
+done
 
 echo "--- validate_merge_title: rejects offending orchestration tokens (fail closed)"
 bad_titles=(
@@ -57,6 +65,10 @@ bad_titles=(
   "docs(design): Phase 0 architecture"
   "fix(hub): wave 6b fix"
   "chore(w5a): ledger"
+  "feat(hub): w5a ledger"
+  "docs(design): p0 draft"
+  "feat(hub): v07 routing"
+  "feat(hub): v0.6 metrics"
   "feat(wrap): wave1 cleanup"
   "feat(wrap): wave 1 cleanup"
   "feat(wrap): wave-5b integration"
@@ -85,6 +97,8 @@ good_titles=(
   "chore(release): prepare next cut"
   "feat(routing,otel): add per-repo routing overrides and OTLP export"
   "fix(wrap): strip AI co-author trailers on squash merge"
+  "chore(ci): bump node v20"
+  "chore(ci): upgrade node v18"
   "feat(audio): waveform renderer"
   "fix(physics): phase-shift calculation"
   "feat(rollout): phased rollout"
@@ -191,6 +205,20 @@ out="$(GH_STUB_PR_98='{"number":98,"title":"chore(w5a): ledger","body":"text"}' 
   _gh_merge_retry 98 "o/r" "2222222222222222222222222222222222222222" 2>&1)"; rc=$?
 chk_nz "retry_fallback_bad: exits non-zero" "$rc"
 chk_eq "retry_fallback_bad: aborts BEFORE calling gh pr merge" "$(grep -c '^pr merge' "$GH_STUB_CALLS")" "0"
+
+: > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
+out="$(GH_STUB_FAIL_VIEW_99_1=1 \
+  _gh_merge_retry 99 "o/r" "3333333333333333333333333333333333333333" 2>&1)"; rc=$?
+chk_nz "retry_fallback_view_fail: exits non-zero when gh pr view fails" "$rc"
+chk_has "retry_fallback_view_fail: prints refusal reason" "$out" "failed to read PR #99 title/body"
+chk_eq "retry_fallback_view_fail: aborts BEFORE calling gh pr merge" "$(grep -c '^pr merge' "$GH_STUB_CALLS")" "0"
+
+: > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
+out="$(GH_STUB_PR_100='{"number":100,"title":"","body":"text"}' \
+  _gh_merge_retry 100 "o/r" "4444444444444444444444444444444444444444" 2>&1)"; rc=$?
+chk_nz "retry_fallback_empty_title: exits non-zero when PR title is empty" "$rc"
+chk_has "retry_fallback_empty_title: prints refusal reason" "$out" "PR title is empty or unreadable"
+chk_eq "retry_fallback_empty_title: aborts BEFORE calling gh pr merge" "$(grep -c '^pr merge' "$GH_STUB_CALLS")" "0"
 
 echo "---"
 echo "test-wrap-commit-hygiene: $PASS passed, $FAIL FAILED"

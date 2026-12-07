@@ -137,8 +137,9 @@ _pr_url_from_create() {
 }
 
 # _wrap_strip_ai_coauthors [text] -- remove AI/bot Co-Authored-By: trailer lines
-# (case-insensitive) while strictly preserving human Co-Authored-By: lines and
-# trimming redundant trailing blank lines left behind by stripped trailers.
+# (case-insensitive) while strictly preserving human Co-Authored-By: lines
+# (including humans named Claude/Devin/Gemini) and trimming redundant trailing
+# blank lines left behind by stripped trailers.
 # Reads stdin when called with no arguments, or processes $1 when supplied.
 _wrap_strip_ai_coauthors() {
   if [ $# -gt 0 ]; then
@@ -152,7 +153,34 @@ _wrap_strip_ai_coauthors() {
       if (low ~ /^[[:space:]]*co-authored-by:[[:space:]]*/) {
         rest = low
         sub(/^[[:space:]]*co-authored-by:[[:space:]]*/, "", rest)
-        if (rest ~ /(^|[^a-z0-9])(claude|anthropic\.com|noreply@anthropic\.com|devin-ai-integration\[bot\]|devin|cognition\.ai|devin\.ai|codex|openai|openai\.com|gemini|antigravity|gemini-code-assist|copilot|copilot@github\.com|copilot-swe-agent|cursor|cursoragent|cursor\.sh|cursor\.com|aider|aider\.chat)([^a-z0-9]|$)/) {
+        name = rest
+        email = ""
+        lt = index(rest, "<")
+        if (lt > 0) {
+          name = substr(rest, 1, lt - 1)
+          email = substr(rest, lt + 1)
+          gt = index(email, ">")
+          if (gt > 0) {
+            email = substr(email, 1, gt - 1)
+          }
+        }
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", email)
+
+        is_ai = 0
+        # 1. Known AI bot logins, emails, and vendor domains.
+        if (rest ~ /(^|[^a-z0-9])(anthropic\.com|cognition\.ai|devin\.ai|devin-ai-integration\[bot\]|openai\.com|copilot@github\.com|copilot-swe-agent|gemini-code-assist|cursoragent|cursor\.sh|cursor\.com|aider\.chat)([^a-z0-9]|$)/) {
+          is_ai = 1
+        } else if (rest ~ /\[bot\]/ && rest ~ /(^|[^a-z0-9])(claude|devin|codex|openai|gemini|antigravity|copilot|cursor|aider)([^a-z0-9]|$)/) {
+          is_ai = 1
+        # 2. Compound AI agent names (never match human first+last names).
+        } else if (name ~ /(^|[^a-z0-9])(claude[[:space:]_-]+(opus|sonnet|haiku|code|fable|ai|bot|assistant)|devin[[:space:]_-]+(ai|bot|assistant)|openai([[:space:]_-]+(codex|assistant|bot|ai))?|github[[:space:]_-]+copilot|copilot|gemini[[:space:]_-]+(code[[:space:]_-]+assist|cli|ai|bot|pro|flash|ultra)|antigravity|cursor[[:space:]_-]+(agent|ai|bot)|aider|codex[[:space:]_-]+(ai|bot|cli|agent))([^a-z0-9]|$)/) {
+          is_ai = 1
+        # 3. Exact single-word agent names with no surname when email is noreply, an AI/vendor domain, or absent.
+        } else if (name ~ /^(claude|devin|codex|gemini|cursor)$/ && (email == "" || email ~ /(^|[^a-z0-9])(noreply|anthropic\.com|cognition\.ai|devin\.ai|openai\.com|google\.com|github\.com|cursor\.com|cursor\.sh|aider\.chat)([^a-z0-9]|$)/)) {
+          is_ai = 1
+        }
+        if (is_ai) {
           next
         }
       }
@@ -171,12 +199,21 @@ _wrap_strip_ai_coauthors() {
 }
 
 # _wrap_validate_merge_title <title> -- fail closed (exit 1) when a PR merge
-# title or scope contains internal orchestration tokens (wave/phase labels, or
-# milestone/version tags outside legitimate release commits). Case-insensitive
-# and Bash 3.2 compatible.
+# title is empty/unreadable or when the title/scope contains internal
+# orchestration tokens (wave/phase labels, or milestone/version tags outside
+# legitimate release commits). Case-insensitive and Bash 3.2 compatible.
 _wrap_validate_merge_title() {
-  local raw="${1:-}" low reason="" is_release=0 scope=""
-  low="$(printf '%s' "$raw" | env LC_ALL=C tr 'A-Z' 'a-z')"
+  local raw="${1:-}" trimmed low reason="" is_release=0 scope=""
+  trimmed="$(printf '%s' "$raw" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  if [ -z "$trimmed" ]; then
+    echo "wrap: merge refused - PR title is empty or unreadable" >&2
+    echo "  Use a clean conventional commit title describing the change, e.g.:" >&2
+    echo "    feat(routing,otel): add per-repo routing overrides and OTLP export" >&2
+    echo "  Verify the PR title (gh pr view <number> --json title) and retry." >&2
+    return 1
+  fi
+
+  low="$(printf '%s' "$trimmed" | env LC_ALL=C tr 'A-Z' 'a-z')"
 
   # Legitimate release commits are exempt from milestone/version checks,
   # though wave/phase orchestration tokens remain forbidden.
@@ -194,11 +231,15 @@ _wrap_validate_merge_title() {
     reason="wave label"
   elif [ -n "$scope" ] && printf '%s\n' "$scope" | grep -qE '(^|[^a-z0-9])w[0-9]+[a-z]?([^a-z0-9]|$)'; then
     reason="wave scope token"
+  elif printf '%s\n' "$low" | grep -qE '(^|[^a-z0-9])w[0-9]+[a-z]([^a-z0-9]|$)'; then
+    reason="wave label"
   elif printf '%s\n' "$low" | grep -qE '(^|[^a-z0-9])phase([[:space:]_-]?[0-9]+[a-z]?)([^a-z0-9]|$)'; then
     reason="phase label"
-  elif [ -n "$scope" ] && printf '%s\n' "$scope" | grep -qE '(^|[^a-z0-9])p[0-9]+([^a-z0-9]|$)'; then
-    reason="phase scope token"
-  elif [ "$is_release" -eq 0 ] && printf '%s\n' "$low" | grep -qE '(^|[^a-z0-9])v([0-9]+\.[0-9]+(\.[0-9]+)?|0[0-9]+|[0-9]{2,})([^a-z0-9]|$)'; then
+  elif printf '%s\n' "$low" | grep -qE '(^|[^a-z0-9])p[0-9]+([^a-z0-9]|$)'; then
+    reason="phase label"
+  elif [ "$is_release" -eq 0 ] && [ -n "$scope" ] && printf '%s\n' "$scope" | grep -qE '(^|[^a-z0-9])v[0-9]+(\.[0-9]+)*([^a-z0-9]|$)'; then
+    reason="milestone/version token in non-release scope"
+  elif [ "$is_release" -eq 0 ] && printf '%s\n' "$low" | grep -qE '(^|[^a-z0-9])v([0-9]+\.[0-9]+(\.[0-9]+)?|0[0-9]+)([^a-z0-9]|$)'; then
     reason="milestone/version token in non-release commit"
   fi
 
@@ -215,10 +256,11 @@ _wrap_validate_merge_title() {
 # _gh_merge_retry <pr> <repo-url> <head-oid> [<title> <body>] -- `gh pr merge`
 # behind a bounded transient-error retry: WRAP_MERGE_RETRY_MAX attempts (default 3)
 # with attempt * WRAP_MERGE_RETRY_SLEEP seconds of backoff (default 5). Enforces
-# commit-message hygiene before merging: rejects orchestration tokens in the merge
-# title and strips AI Co-Authored-By: trailers, always passing explicit --subject
-# and --body so GitHub never synthesizes a squash body with raw branch trailers.
-# A real refusal returns on the first try with its original exit code and output.
+# commit-message hygiene before merging: rejects empty/unresolvable titles or
+# orchestration tokens in the merge title and strips AI Co-Authored-By: trailers,
+# always passing explicit --subject and --body so GitHub never synthesizes a
+# squash body with raw branch trailers. A real refusal returns on the first try
+# with its original exit code and output.
 WRAP_MERGE_RETRY_MAX=${WRAP_MERGE_RETRY_MAX:-3}
 WRAP_MERGE_RETRY_SLEEP=${WRAP_MERGE_RETRY_SLEEP:-5}
 WRAP_MERGE_HYGIENE_REFUSED=0
@@ -232,7 +274,11 @@ _gh_merge_retry() {
     body="${5:-}"
   fi
   if [ "$has_meta" -eq 0 ]; then
-    pr_meta="$(gh pr view "$n" --repo "$url" --json title,body 2>/dev/null)"
+    if ! pr_meta="$(gh pr view "$n" --repo "$url" --json title,body 2>/dev/null)" || [ -z "$pr_meta" ]; then
+      echo "wrap: merge refused - failed to read PR #${n} title/body via gh pr view" >&2
+      WRAP_MERGE_HYGIENE_REFUSED=1
+      return 2
+    fi
     title="$(printf '%s' "$pr_meta" | jq -r '.title // ""' 2>/dev/null)"
     body="$(printf '%s' "$pr_meta" | jq -r '.body // ""' 2>/dev/null)"
   fi
@@ -241,6 +287,11 @@ _gh_merge_retry() {
     return 2
   fi
   clean_subject="$(_wrap_strip_ai_coauthors "$title")"
+  if [ -z "$clean_subject" ]; then
+    echo "wrap: merge refused - PR #${n} merge subject is empty after sanitization" >&2
+    WRAP_MERGE_HYGIENE_REFUSED=1
+    return 2
+  fi
   clean_body="$(_wrap_strip_ai_coauthors "$body")"
   local attempt=1 out rc
   while :; do
