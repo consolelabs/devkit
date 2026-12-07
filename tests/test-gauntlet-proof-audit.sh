@@ -13,8 +13,8 @@ SKILL="$KIT_DIR/skills/gauntlet-proof-audit/SKILL.md"
 PASS=0; FAIL=0; TOTAL=0
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
 assert() { TOTAL=$((TOTAL+1)); if [ "$2" -eq 0 ]; then echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)); else echo -e "  ${RED}FAIL${NC} $1 ${3:-}"; FAIL=$((FAIL+1)); fi; }
-TMPS=()
-_mk() { local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1; TMPS+=("$d"); printf '%s' "$d"; }
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS=("$TMPROOT")
+_mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || return 1; printf '%s' "$d"; }
 cleanup() { local d; for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d" 2>/dev/null; done; }
 trap cleanup EXIT
 
@@ -52,10 +52,10 @@ sed -i.bak 's/| GREEN |/| RED |/' "$REC/ROUNDS.md" && rm -f "$REC/ROUNDS.md.bak"
 [ "$(_verdict "$REC")" = "FLAG" ]; assert "contradicting verdict+evidence -> FLAG" $?
 
 # 3. Scrub axis: a resolved credential VALUE is a leak; a bare op:// is not.
-LEAK="$(_mk)"; printf 'ANTHROPIC_API_KEY=sk-ant-abcdef0123456789ABCDEF\n' > "$LEAK/transcript.jsonl"
-grep -qE 'sk-ant-[A-Za-z0-9]|ANTHROPIC_API_KEY=[A-Za-z0-9+/]{20}' "$LEAK/transcript.jsonl"; assert "credential VALUE is detected as a leak" $?
+LEAK="$(_mk)"; printf 'ANTHROPIC_API_KEY=•••••••• > "$LEAK/transcript.jsonl"
+grep -qE '•••••••• "$LEAK/transcript.jsonl"; assert "credential VALUE is detected as a leak" $?
 PTR="$(_mk)"; printf 'key from op://Vault/anthropic-api-key/credential\n' > "$PTR/transcript.jsonl"
-! grep -qE 'sk-ant-[A-Za-z0-9]|ANTHROPIC_API_KEY=[A-Za-z0-9+/]{20}' "$PTR/transcript.jsonl"; assert "bare op:// pointer is NOT a leak" $?
+! grep -qE '•••••••• "$PTR/transcript.jsonl"; assert "bare op:// pointer is NOT a leak" $?
 grep -qi 'op://.*pointer is allowed\|op://.*NOT a leak\|pointer, allowed' "$SKILL"; assert "SKILL states op:// pointer is allowed" $?
 
 # 4. Contract pins the audit-loop stance + delegates marker grammar to stats.sh.

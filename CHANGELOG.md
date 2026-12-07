@@ -4,6 +4,9 @@ All notable changes to dwarves-kit are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- Test surface (no runtime change): 24 suites registered each fixture dir in a `TMPS` array from inside a command substitution (`d="$(_mk)"`), so the append died in the subshell and the EXIT trap removed nothing; a run of the slowest one left 32 copies of `lib/` (about 21 MB each) in `$TMPDIR`. Each suite now makes one root in the main shell and the helper creates its dirs under it. New lint `tests/test-tmp-registry-subshell.sh` (with a planted negative control) rejects the register-and-print helper. Proof: `docs/verification/test-tmp-leak-subshell-mk.md`.
+
 ## [2.4.0] - 2026-12-07
 
 ### Added

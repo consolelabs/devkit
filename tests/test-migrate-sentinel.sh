@@ -12,8 +12,8 @@ KM="$KIT_DIR/lib/telemetry/kit-migrate.sh"
 PASS=0; FAIL=0
 check() { if eval "$2"; then echo "  PASS $1"; PASS=$((PASS+1)); else echo "  FAIL $1"; FAIL=$((FAIL+1)); fi; }
 
-TMPS=()
-mk() { local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS+=("$d"); printf '%s' "$d"; }
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS=("$TMPROOT")
+mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || exit 1; printf '%s' "$d"; }
 trap 'for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done' EXIT
 
 # fresh fake HOME with an unpinned durable root (no knob set), legacy dir created by the caller

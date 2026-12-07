@@ -30,8 +30,8 @@ assert_eq() { TOTAL=$((TOTAL+1)); if [ "$2" = "$3" ]; then echo -e "  ${GREEN}PA
 absent() { TOTAL=$((TOTAL+1)); case "$3" in *"$2"*) echo -e "  ${RED}FAIL${NC} $1 (still contains '$2')"; FAIL=$((FAIL+1)) ;; *) echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)) ;; esac; }
 present() { TOTAL=$((TOTAL+1)); case "$3" in *"$2"*) echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)) ;; *) echo -e "  ${RED}FAIL${NC} $1 (missing '$2')"; FAIL=$((FAIL+1)) ;; esac; }
 
-TMPS=()
-_mk() { local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1; TMPS+=("$d"); printf '%s' "$d"; }
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS=("$TMPROOT")
+_mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || return 1; printf '%s' "$d"; }
 cleanup() { local d; for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d" 2>/dev/null; done; }
 trap cleanup EXIT
 
