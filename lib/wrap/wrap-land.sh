@@ -785,7 +785,7 @@ _land_run() {
     echo "     pushed ${branch} ($(_short "$tip"))"
   fi
 
-  local created n pr_ref=""
+  local created n pr_ref="" merge_title="" merge_body=""
   _LAND_STEP="pr"
   if [ "$open_count" -gt 1 ]; then
     echo "     PR REFUSED: ${open_count} open PRs for ${branch}" >&2; return 2
@@ -816,6 +816,9 @@ _land_run() {
     elif [ "$draft" -eq 1 ]; then echo "     adopted draft PR #${n}"; else echo "     adopted PR #${n}"; fi
     [ "$flags_given" -eq 1 ] && echo "     note: adopted PR #${n} keeps its own title and body" >&2
     pr_ref="$(printf '%s' "$open_json" | jq -r '.[0].url // ""' 2>/dev/null)"
+    merge_title="$(printf '%s' "$open_json" | jq -r '.[0].title // ""' 2>/dev/null)"
+    [ -n "$merge_title" ] || merge_title="$title"
+    merge_body="$(printf '%s' "$open_json" | jq -r '.[0].body // ""' 2>/dev/null)"
     # An adopted PR keeps the body its author wrote. One that has none (empty, or only its
     # own title, which is what a title-only create leaves) takes the proof body.
     # A draft adopted with --body-file fills an empty body from that file instead.
@@ -826,6 +829,7 @@ _land_run() {
         [ -z "$body_file" ] || { fill_from="$body_file"; fill=(--body-file "$body_file"); }
         if gh pr edit "$n" --repo "$url" "${fill[@]}" >/dev/null 2>&1; then
           echo "     PR #${n} body set from ${fill_from}"
+          if [ -n "$body_file" ]; then merge_body="$(cat "$body_file" 2>/dev/null || true)"; else merge_body="$proof_body"; fi
         else
           echo "     note: PR #${n} body could not be set from the proof of done" >&2
         fi
@@ -835,9 +839,12 @@ _land_run() {
     # `--head`, never `--base`: a base the caller names is the way a PR ends up targeting
     # another feature branch. With --repo, gh targets the repository's own default branch.
     local -a draft_arg=(); [ "$draft" -eq 0 ] || draft_arg=(--draft)
+    merge_title="$title"
     if [ -n "$body_file" ]; then
+      merge_body="$(cat "$body_file" 2>/dev/null || true)"
       created="$(gh pr create --repo "$url" --head "$branch" ${draft_arg[@]+"${draft_arg[@]}"} --title "$title" --body-file "$body_file" 2>&1)"; rc=$?
     else
+      merge_body="${proof_body:-$title}"
       created="$(gh pr create --repo "$url" --head "$branch" ${draft_arg[@]+"${draft_arg[@]}"} --title "$title" --body "${proof_body:-$title}" 2>&1)"; rc=$?
     fi
     if [ "$rc" -ne 0 ]; then
@@ -891,11 +898,15 @@ _land_run() {
   _land_pr_checks_gate "$wt" "$url" "$n" "$ci_waited" || return 2
 
   _LAND_STEP=merge
-  _merge_pr "$n" "$url" "$tip" "$repo" "" "$def"; rc=$?
+  _merge_pr "$n" "$url" "$tip" "$repo" "" "$def" "$merge_title" "$merge_body"; rc=$?
   if [ "$rc" -ne 0 ] && [ "$WRAP_MERGE_PROJECT" = 1 ]; then
     # The project's own merge command refused (or could not run). Its message is above.
     # No conflict cycle, no retry, no plain merge.
     echo "     MERGE REFUSED #${n}: the project merge command exited ${rc}; no other way to merge was tried" >&2
+    return 2
+  fi
+  if [ "$rc" -ne 0 ] && [ "${WRAP_MERGE_HYGIENE_REFUSED:-0}" = 1 ]; then
+    echo "     MERGE REFUSED #${n}: PR title failed commit-hygiene check" >&2
     return 2
   fi
   if [ "$rc" -ne 0 ]; then
@@ -1031,7 +1042,7 @@ _land_run() {
       echo "     no checks registered on the merged head $(_short "$tip") although the repo's workflows run on every pull_request; the merge commit is on origin" >&2
       return 2
     fi
-    _merge_pr "$n" "$url" "$tip" "$repo" "" "$def"; rc=$?
+    _merge_pr "$n" "$url" "$tip" "$repo" "" "$def" "$merge_title" "$merge_body"; rc=$?
     if [ "$rc" -ne 0 ]; then
       echo "     MERGE FAILED #${n}: exit ${rc} after the merge cycle; once its checks pass, run wrap merge --apply --pr ${n}; the merge commit $(_short "$tip") is on origin" >&2
       return 2
