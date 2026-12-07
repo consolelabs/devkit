@@ -1,6 +1,6 @@
 ---
 name: repo-hygiene
-description: Use for the whole-repo decay audit, "run the repo-hygiene loop", "what has rotted in this repo", "is anything mis-shelved", "dọn repo", or a scheduled cadence run. NOT for the machine surface outside a git repo (disk-reclaim), NOT for doc claims drifting from code (doc-drift), NOT for board rows (backlog-reconcile), NOT for one file you already know is stale (just move it).
+description: Use for the whole-repo decay audit, "run the repo-hygiene loop", "what has rotted in this repo", "is anything mis-shelved", "dọn repo". NOT for the machine outside a git repo (disk-reclaim), doc-vs-code claims (doc-drift), board rows (backlog-reconcile), or one known-stale file (just move it).
 disable-model-invocation: false
 ---
 

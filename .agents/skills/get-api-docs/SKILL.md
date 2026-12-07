@@ -1,6 +1,6 @@
 ---
 name: get-api-docs
-description: "Fetch curated API documentation using Context Hub (chub) before coding against any external API. Use when the task involves calling a third-party API (Stripe, OpenAI, Airwallex, Notion, etc.) to prevent hallucinated parameters and deprecated endpoints."
+description: "Fetch curated API documentation using Context Hub (chub) before coding against an external API. Use when calling a third-party API (Stripe, OpenAI, Airwallex, Notion, etc.) to prevent hallucinated parameters and deprecated endpoints."
 ---
 
 # Get API Docs

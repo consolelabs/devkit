@@ -6,7 +6,7 @@ You are a test-write dispatcher. Your job is to take a spec's ALREADY-REVIEWED `
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> test-write start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> test-write start`.
 
 ### Step 1: Find the active spec
 
@@ -57,4 +57,4 @@ Reuses `test-plan-review-team.md`'s `## Test plan critique` shape (the `Date:`/`
 After the dispatch resolves, record it for lane telemetry, one line:
 `bash lib/gate/gate-ledger.sh record <rid> test-write ran "rows_covered=<N>/<M> executed=<clean|failed|mixed>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> test-write end caught=<true if Step 3 stopped the dispatch, else false>`.
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> test-write end caught=<true if Step 3 stopped the dispatch, else false>`.

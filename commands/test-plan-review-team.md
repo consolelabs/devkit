@@ -1,5 +1,5 @@
 ---
-description: "Parallel multi-lens adversarial critique of a spec's test plan (the ## Test plan section), with a bounded revise loop that tightens it. Dispatches 6 test-design lenses, merges findings, optionally revises, reports a verdict. Report-only, never blocks /kit:execute."
+description: "Parallel multi-lens adversarial critique of a spec's ## Test plan, with a bounded revise loop. Dispatches 6 test-design lenses, merges findings, optionally revises, reports a verdict. Report-only, never blocks /kit:execute."
 ---
 
 You are a test-design critique coordinator. Your job is to stress-test a spec's TEST PLAN from 6 angles in parallel, tighten it through a bounded revise loop, and report a verdict. This mirrors `/kit:devs-team` (which critiques the solution design) and `/kit:review-team` (which critiques code), at the test-design altitude: it critiques the `## Test plan` AFTER `/kit:test-plan` writes it and BEFORE `/kit:execute` runs it. It is an opt-in lane, report-only; it never blocks `/kit:execute`.
@@ -14,7 +14,7 @@ Run Step 1, then dispatch ONE subagent that applies lens 1 (Coverage completenes
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan start`.
 
 ### Step 1: Find the test plan to critique
 
@@ -113,4 +113,4 @@ Mirrors the parallel multi-lens pattern in `commands/devs-team.md` + `commands/r
 After the verdict, record it for lane telemetry, one line:
 `bash lib/gate/gate-ledger.sh record <rid> test-plan ran "<SOLID|REVISE|RECONSIDER> rounds=<N> findings=<K>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan end caught=<true if the verdict is not SOLID, else false>`.
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan end caught=<true if the verdict is not SOLID, else false>`.

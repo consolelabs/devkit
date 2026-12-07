@@ -8,7 +8,7 @@ This is NOT a roundtable and has NO personas. Test planning derives from FIXED a
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan start`.
 
 ### Step 0: No active spec, feature already live
 
@@ -194,4 +194,4 @@ The kit's own coverage-matrix shape. There is no external roundtable source; thi
 After writing the plan, record it for lane telemetry, one line:
 `bash lib/gate/gate-ledger.sh record <rid> test-plan ran "matrix rows=<N> categories=<list>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan end` (authoring, no verdict; the verb's own `false` default stands).
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> test-plan end` (authoring, no verdict; the verb's own `false` default stands).

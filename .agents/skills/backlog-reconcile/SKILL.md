@@ -1,6 +1,6 @@
 ---
 name: backlog-reconcile
-description: Use to audit a repo's `_meta/BACKLOG.md` Active queue against reality, "audit the backlog", "reconcile the board", "is the board still true", "dọn backlog", "rà soát backlog", or a scheduled backlog-reconcile run. NOT for filing new items onto the board, NOT for a single known-stale row (just fix it), NOT for the kit's own FEATURES/workflow-paths pair (topology-drift).
+description: Use to audit a repo's `_meta/BACKLOG.md` Active queue against reality, "audit the backlog", "reconcile the board", "is the board still true", "dọn backlog", "rà soát backlog". NOT for filing board items, a single known-stale row (just fix it), or the kit's own FEATURES/workflow-paths pair (topology-drift).
 disable-model-invocation: false
 ---
 

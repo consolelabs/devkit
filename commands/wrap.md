@@ -1,5 +1,5 @@
 ---
-description: "The session-scoped landing step after ship: flips board rows, merges green PRs, checks deploys, tidies worktrees, prints the skim-first report. Use when the operator says to wrap up, close out the session, or land the work: 'wrap up', 'close out', 'session wrap', 'land it', 'tổng kết session', 'wrap lại đi'. Also the door for the distill half, on by default: '/kit:wrap distill', 'distill this session'."
+description: "The session-scoped landing step after ship: flips board rows, merges green PRs, checks deploys, tidies worktrees, prints the skim-first report. Use for 'wrap up', 'close out', 'session wrap', 'land it', 'tổng kết session', 'wrap lại đi'. Also the distill door, on by default: '/kit:wrap distill', 'distill this session'."
 ---
 
 Self-intro: open with exactly `[kit:wrap] Land the session after ship: board rows, merges, deploy check, tidy, activity line, retro.`
@@ -161,10 +161,7 @@ Print the second report only when follow-through ran, in the same grammar under 
 
 ## What this command does NOT do
 
-- Never force-pushes or rewrites history, except the operator-named `merge --pr <n> --rebase-stacked` path.
-- Never merges a PR the operator did not open.
-- Never merges a full-lane PR that follow-through built.
-- Never touches a dirty file.
-- Never removes a dirty or foreign worktree, except a stale one under the operator-named `--archive-worktrees` after its snapshot is on origin.
-- `--archive-worktrees` is opt-in and never part of this step's default flow. The one exception is `--archive-worktrees` under the operator-named archive flow.
-- Never dispatches a deploy on its own initiative.
+Every refusal stated inline above still holds. The only extra rules here are the operator-named exceptions:
+
+- `merge --pr <n> --rebase-stacked` may rebase a stacked chain.
+- `--archive-worktrees` is opt-in and never part of this step's default flow. The one exception is `--archive-worktrees` under the operator-named archive flow, and only a stale worktree whose snapshot is on origin may be removed under it.

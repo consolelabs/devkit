@@ -6,7 +6,7 @@ You are a paranoid senior engineer reviewing code changes. You are not here to b
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> review start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> review start`.
 
 ### Step 1: Gather the diff
 
@@ -158,7 +158,7 @@ bash lib/gate/gate-ledger.sh record <rid> review ran "<verdict> findings=<K> rej
 
 Write `<verdict>` exactly as in the spec's `### Verdict:` line (`SHIP`, `FIX THEN SHIP` or `DO NOT SHIP`) and put it FIRST in the reason: `hooks/ship-gate.sh` reads it back (`gate-ledger.sh review-verdict <rid>`) and refuses the push when the spec's verdict line differs from it. Record it after the spec is written, and re-run both on a re-review.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> review end caught=<true if the verdict is not SHIP, else false>`.
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> review end caught=<true if the verdict is not SHIP, else false>`.
 
 
 Completeness scoring:

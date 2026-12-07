@@ -8,20 +8,7 @@ whatever activator is present (`/goal`, `ralph-loop`, or the kit's own
 `lib/queue/orchestrate.sh`). You do NOT implement anything yourself, and past the planning
 step you never merge a PR whose ship-gate has not passed.
 
-This is the kit-side half of the mega lane (the autonomous-loop hardening design). It
-**mirrors** the ops-toolkit `plan-for-mega-goal` skill's authoring beats -- decompose
-(including the tiny-item batching rule), front-load every sub-goal's clarification
-question ONCE up front, set the per-run merge config, and (as its own mode) Consolidate
-overlapping same-project megas -- so a bare-kit team gets the same shape without the
-skill installed.
-It does **NOT fork** the skill: the skill stays the deeper authoring reference
-(stacking-tool detection, scaffold-path resolution across arbitrary repos, the full
-pointer-prompt convention, `NOTES.md`/`FEEDBACK.md`); this command is the kit-native
-projection of the same three beats, scoped to the kit's own conventions
-(`lib/queue/orchestrate.sh`'s scaffold shape, `lib/gate/gate-ledger.sh`'s lanes,
-`lib/gate/proof-ledger.sh`'s deployable classifier). Where the ops-toolkit skill is
-installed, prefer it for anything this command does not cover; the two must never
-diverge in checkpoint semantics -- a drift here is a bug in this file, not a feature.
+This is the kit-side half of the mega lane. It **mirrors** the ops-toolkit `plan-for-mega-goal` skill's authoring beats (decompose, front-load every clarification once, per-run merge config, Consolidate mode) under the kit's own conventions (`lib/queue/orchestrate.sh`, `gate-ledger.sh`, `proof-ledger.sh`). Where the skill is installed, prefer it for anything this command does not cover; the two must never diverge in checkpoint semantics -- a drift here is a bug in this file, not a feature.
 
 Sibling to `/kit:dispatch`: dispatch is the INDEPENDENT/parallel case
 behind a disjointness gate; `/kit:mega` is the DEPENDENT/sequenced case -- one
@@ -91,16 +78,13 @@ between the port branch and the delete, and both were lost until a post-close au
 
 **Deployable terminus (mirrors the skill's "definition of done extends past
 built").** Once real diffs exist, check `lib/gate/proof-ledger.sh deployable <root>
-<base>` (the kit-hardening classifier, reused verbatim, never a second one). When it prints
+<base>` (the kit-hardening classifier, reused verbatim). When it prints
 `yes`, the chain's LAST two sub-goals are terminal **gate** sub-goals -- a
 deploy/wire prep and a UAT prep -- per the skill's convention: PREPARE the deploy
 config / acceptance plan, OPEN the PR, and STOP for the human. Never auto-deploy,
 never auto-accept. When the work is genuinely inert (a doc set, a library, an
 internal refactor with no runtime surface), build + merge IS the terminus; say so
 explicitly in `ROADMAP.md` so the missing deploy/UAT is intentional, not forgotten.
-This is documented here and enforced by the SAME ship-time proof-gate every
-stateful diff already passes through (`hooks/ship-gate.sh` ->
-`lib/gate/proof-ledger.sh check`) -- no new gate is invented for the terminus.
 
 **Check the target's deploy-branch policy before writing a branch-dispatch `Done =`.**
 Before tagging a sub-goal `gate` with a "prove from the branch" `Done =`, check the target
@@ -280,17 +264,12 @@ bash lib/goal/mega-merge.sh merge <pr> "$RID" "$LANE" [--execute]       # action
 bash lib/classify/lane-classify.sh deescalate "$LANE" --rid "$RID"          # advisory nudge, mirrors ship.md Step 8
 ```
 
-**Ship-time de-escalation, mirrored here explicitly.** `mega.md`'s per-sub-goal
-ship/close is this Step -- `gate-ledger` + `mega-merge.sh` -- never a call into
-`commands/ship.md`'s script, so its Step 8 bullets (the significance record, the ★-tap nudge,
-the pitch offer, the de-escalation nudge) are not guaranteed to fire here just because
-they exist there. Worse, under DELEGATE mode (WORKFLOW.md "Mega-goal delegate execution")
-each sub-goal runs in a fresh headless session, and the conductor "never reads a
-child's transcript" -- so even a child that happens to invoke `/kit:ship` internally would have
-any nudge it printed swallowed inside that invisible session. The fix reuses the SAME `LANE`
-and `RID` this Step already computes for the `mega-merge.sh gate` call above -- no new
-computation, no new verb, just the existing `deescalate` call made explicit at the
-one place a human watching the mega run actually sees output.
+**Ship-time de-escalation, mirrored here explicitly.** This Step closes sub-goals via
+`gate-ledger` + `mega-merge.sh`, never `commands/ship.md`, so ship.md's Step 8 nudges do
+not fire here on their own; under DELEGATE mode each sub-goal's transcript is unreadable
+to the conductor anyway. The `deescalate` call above reuses the `LANE`/`RID` already
+computed for the gate call, surfacing the nudge at the one place a human watching the
+mega run sees output.
 
 `lib/goal/mega-merge.sh` is the ship-layer auto-merge ENFORCEMENT: `gate` reuses
 `lib/gate/gate-ledger.sh check` verbatim (the lane's `measure-twice` gates -- the same
@@ -358,33 +337,16 @@ rendering is a contract miss.
 every sub-goal in the chain is merged (or the run halts at the final `gate!`/`gated-final`
 boundary), dispatch the `kit:advisor` agent TWICE, in-harness, over the assembled stack diff
 (`base..HEAD` across the whole mega-goal, not any one sub-goal's diff): once as **P5
-(critique)** -- the extra cross-cutting lens over the WHOLE chain, catching a cross-sub-goal
-inconsistency no single sub-goal's own review was scoped to see -- and once as **P6
-(over-suggest)** -- proposals surfaced to the human just before the final review, routed to
-the mega-goal's `NOTES.md` under `## Proposed additions`. This closes ONE gap a 2026-07-04
-audit found: `commands/mega.md` previously named no kit:advisor invocation path at all, so a
-subagent-delegate run (where each child self-records its OWN `review ran` line per the worker
-contract, never a `/kit:review-team` dispatch) left the kit:advisor completely unreached. It
-mirrors the ADVISOR SLICE of the ops-toolkit `plan-for-mega-goal` skill's own convergence-gate
-beat (`references/GUIDE.md` step 6a, `references/OPERATE.md` "The convergence gate is
-COMPOSED, not improvised"), which already prescribes this exact dispatch + grammar --
-"catching up" (never-diverge) means this ONE beat, not full parity: the skill's
-convergence gate is COMPOSED of `/kit:verify` + `/kit:review-team` + kit:advisor P5/P6 together,
-and this paragraph wires only the kit:advisor third of that composition. `commands/mega.md` still
-names no `/kit:verify` or `/kit:review-team` dispatch of its own at the assembled-stack close
-(a pre-existing gap, out of this sub-goal's scope, not newly introduced or newly hidden by
-this paragraph).
+(critique)** -- the extra cross-cutting lens over the WHOLE chain -- and once as **P6
+(over-suggest)** -- proposals routed to the mega-goal's `NOTES.md` under
+`## Proposed additions`. This wires the kit:advisor slice of the skill's convergence gate
+(`references/GUIDE.md` step 6a); `commands/mega.md` still names no `/kit:verify` or
+`/kit:review-team` dispatch of its own at the assembled-stack close (a known, separate gap).
 
 Record each mode's own ledger row the instant it returns, fail-open, under the FINAL
-sub-goal's rid -- the de-facto convention the older free-text `| ACTION |` lines already used,
-e.g. `kit-telem-05-mergeguard.log`'s "advisor P5=3 doc/board findings fixed... advisor P6=8
-additions surfaced". This rid does NOT require re-deriving from git state at convergence-gate
-time (the per-sub-goal `$RID`/`$LANE` this Step's loop computes above are scoped to that
-loop iteration, in whatever process/subagent ran that sub-goal, and are not guaranteed to
-still be in scope once the loop finishes): it is already KNOWN and static, the same value
-Step 4's own comment names ("or the sub-goal's own branch slug") -- the final sub-goal's
-`**Branch:**` header value from its `goals/NN-<slug>.md` file, `type/` prefix stripped, the
-exact transform `bash lib/gate/gate-ledger.sh rid` applies when run on that branch:
+sub-goal's rid. That rid is static and already known at convergence time: the final
+sub-goal's `**Branch:**` header value from its `goals/NN-<slug>.md` file, `type/` prefix
+stripped -- the exact transform `bash lib/gate/gate-ledger.sh rid` applies on that branch:
 
 ```
 FINAL_RID="<final sub-goal's Branch: value, type/ prefix stripped -- from its goals/NN-<slug>.md>"
@@ -398,11 +360,9 @@ bash lib/gate/gate-ledger.sh record "$FINAL_RID" advisor ran "mode=P6 findings=<
 bash lib/gate/gate-ledger.sh outcome "$FINAL_RID" advisor end caught=<true if P6's proposal count N > 0, else false>
 ```
 
-Each mode is its own timing bracket (a `start` immediately before its `record`, an
-`end` immediately after): `read_kit_gates` pairs GATE rows to OUTCOME brackets FIFO per phase
-in file-append order, so two sequential `advisor` brackets pair correctly with the two
-sequential `advisor ran` GATE rows above, P5 with the first, P6 with the second, with no new
-pairing logic needed.
+Each mode is its own timing bracket (`start` before its `record`, `end` after):
+`read_kit_gates` pairs GATE rows to OUTCOME brackets FIFO per phase, so the two
+`advisor` brackets pair P5-then-P6 in order.
 
 Observability only: a missing `advisor` row never blocks the merge or the close (no lane's
 required-gate set gains an `advisor` entry; `mega-merge.sh gate`/`hooks/ship-gate.sh` are
@@ -447,13 +407,10 @@ available and is never listed here. This key is the whole on/off switch: empty m
 a `Harness:` header errors clearly rather than surprise-spending on another account.
 
 **Security: this ONE key is read from the kit-root install config only, never a project
-`.kit.toml`.** Every other `[mega]` key follows the normal "project overrides kit-root"
-precedence; this one deliberately does not. A project `.kit.toml` is a git-tracked file that
-rides inside the mega-goal branch being executed, so if it could enable a vendor, a hostile PR
-could add `Harness: codex` to a goal file AND enable codex in the same PR, self-authorizing the
-very vendor the operator never opted into. Reading the operator's machine install only closes
-that. Consequence: you cannot enable a vendor per-project via a committed file; it is an operator
-decision made once per install.
+`.kit.toml`.** A project `.kit.toml` rides inside the mega-goal branch being executed, so a
+hostile PR could otherwise add `Harness: codex` and enable codex in the same PR,
+self-authorizing a vendor the operator never opted into. Vendor enablement is an operator
+decision made once per install, never per-project via a committed file.
 
 **2. Route a sub-goal, in its goal file** (`goals/NN-<slug>.md`), with three bare
 header lines:
@@ -496,13 +453,11 @@ allowlist (`opus|sonnet|haiku|fable`) applies to claude ONLY.
 
 ### The one caveat
 
-A non-claude sub-goal runs on the plain path only, so it gets **no token accounting, no live
-`--stream` tail, no deterministic-handoff regeneration, no stall watchdog, and no turn
-ceiling** (the first four need the `stream-json` capture the vendor CLIs lack; the ceiling
-needs `--max-turns`, a claude-only flag). The driver WARNs and runs it anyway; a
-mega-goal mixing claude and vendor sub-goals will have a partial token ledger and its vendor
-sub-goals are neither stall-monitored nor turn-capped. That is the price of routing off-vendor,
-surfaced, not hidden.
+A non-claude sub-goal runs on the plain path only: **no token accounting, no live
+`--stream` tail, no deterministic-handoff regeneration, no stall watchdog, no turn
+ceiling** (they need claude-only `stream-json` capture and `--max-turns`). The driver
+WARNs and runs it anyway; a mixed mega-goal has a partial token ledger and unmonitored,
+uncapped vendor sub-goals.
 
 ## Consolidate mode (remega, mirrors the skill's mode)
 

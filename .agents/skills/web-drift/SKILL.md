@@ -1,6 +1,6 @@
 ---
 name: web-drift
-description: Use for the live-website agent-readiness audit, "run the web-drift loop", "web drift sweep", "check the public sites", or a scheduled cadence run. NOT for docs/code in a checkout (doc-drift), NOT for CI/release state (ci-drift), NOT for the kit's feature registry (topology-drift), NOT for page-speed/Core Web Vitals, NOT for answer-engine citation, NOT for fixing a site (files rows only).
+description: Use for the live-website agent-readiness audit, "run the web-drift loop", "web drift sweep", "check the public sites". NOT for checkout docs/code (doc-drift), CI/release state (ci-drift), the kit registry (topology-drift), page-speed/Core Web Vitals, answer-engine citation, or fixing a site (files rows only).
 disable-model-invocation: false
 ---
 

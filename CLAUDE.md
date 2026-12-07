@@ -40,17 +40,7 @@ See `docs/reference/project-structure.md` (canonical) and `docs/reference/archit
 
 ## Code quality rules
 
-These are the kit's own dev rules. They apply to PRs into dwarves-kit. The same rules ship as the template for downstream projects.
-
-- No speculative features. Add features only when actively needed.
-- No premature abstraction. Don't create utilities until the same code appears three times.
-- Clarity over cleverness. Explicit, readable code over dense one-liners.
-- Justify new dependencies. Each one is attack surface and maintenance burden.
-- No phantom features. Don't document or validate features that aren't implemented.
-- Replace, don't deprecate. When a new implementation replaces an old one, remove the old one entirely.
-- Finish the job. Handle edge cases you can see. Clean up what you touched. Flag adjacent broken things.
-- Verify at every level. Linters, type checkers, tests are first-class, not afterthoughts.
-- Bias toward action. Decide and move for easily reversed choices. Ask before committing to interfaces, data models, or architecture.
+The kit's own dev rules for PRs into dwarves-kit (the same rules ship as the template for downstream projects): no speculative features; no premature abstraction (three sightings before a utility); clarity over cleverness; justify every new dependency; no phantom features; replace, don't deprecate; finish the job (edge cases, cleanup, flag adjacent breakage); verify at every level; bias toward action on reversible choices, ask before interfaces, data models, or architecture.
 
 ## Spec location
 

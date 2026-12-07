@@ -1,6 +1,6 @@
 ---
 name: gauntlet-proof-audit
-description: Use to audit the gauntlet records, "are the ROUNDS.md records honest", "verify the proof corpus", "check each run record against its evidence", "audit the gauntlet corpus", "is the gauntlet proof trustworthy", or a scheduled run. NOT for re-running probes or rounds (`/kit:gauntlet` itself), NOT for the corpus-level stats projection (`lib/gauntlet/stats.sh`), NOT for non-gauntlet records.
+description: Use to audit the gauntlet records, "are the ROUNDS.md records honest", "verify the proof corpus", "check each run record against its evidence", "audit the gauntlet corpus", "is the gauntlet proof trustworthy". NOT for re-running probes (`/kit:gauntlet`), the stats projection (`lib/gauntlet/stats.sh`), or non-gauntlet records.
 disable-model-invocation: false
 ---
 

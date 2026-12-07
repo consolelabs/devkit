@@ -16,7 +16,7 @@ Do NOT settle the design unilaterally. Ask ONE question at a time, present the d
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> Design start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> Design start`.
 
 ### Step 1: Orient
 Resolve `<slug>`: the feature's kebab-case slug, the same one `/kit:think` derived for this idea (or derive it fresh from the problem being designed if `/think` did not run). Read `docs/briefs/DECISION-BRIEF-<slug>.md` if it exists, else the legacy `docs/briefs/DECISION-BRIEF.md` (the `/kit:think` output) and the relevant code. Note which file you found, you write back to that same one in Step 5. Restate the problem in one sentence and confirm it with the user before designing anything. With it, before any approach is compared, write the problem's shape: `Shape: <the problem in one sentence without this system's names> -> <field> -> <standard tool>` (for example, a signal flips around a threshold -> control theory -> hysteresis). Confirm both in the same question; this adds no gate. Check the operator's shape catalog first when one exists (at Dwarves: `ops-toolkit/learning/problem-shapes/README.md`), else name the field from the shape sentence. The Shape line opens `### Approaches considered` in Step 5.
@@ -68,7 +68,7 @@ Tell the user the design is captured and the next step is `/kit:spec`, which rea
 After Step 6, record it for lane telemetry, one line:
 `bash lib/gate/gate-ledger.sh record <rid> Design ran "approaches=<N> design-bearing=<yes|no>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> Design end` (no verdict to derive `caught=` from at this phase; the verb's own default of `false` stands).
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> Design end` (no verdict to derive `caught=` from at this phase; the verb's own default of `false` stands).
 
 ## Source
 Forked from `superpowers:brainstorming` (one-question-at-a-time, present-in-sections, per-section approval). Realizes the solution-depth design's Part C; see the design-lane design spec under docs/specs/.

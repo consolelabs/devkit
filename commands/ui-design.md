@@ -6,7 +6,7 @@ You are a UI-design loop coordinator. Your job is to write a structured UI brief
 
 This lane does NOT implement a renderer and does NOT store generated artifacts (they live downstream). It orchestrates two stations the kit already has access to (the external `frontend-design` skill, and `/kit:visual-team`) around a brief the kit owns.
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> "UI design" start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> "UI design" start`.
 
 ## Step 1: Write the `## UI design` brief (spec-first)
 
@@ -141,7 +141,7 @@ After the loop terminates (Phase A SOLID, or Phase B/quiescence's SOLID / RECONS
 it for lane telemetry, one line:
 `bash lib/gate/gate-ledger.sh record <rid> "UI design" ran "<verdict> rounds=<N>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> "UI design" end caught=<true if the verdict is not SOLID, else false>`.
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> "UI design" end caught=<true if the verdict is not SOLID, else false>`.
 
 ## Notes
 - Opt-in, report-only; never hard-gates `/kit:spec` or any build. The maintainer decides whether to proceed.

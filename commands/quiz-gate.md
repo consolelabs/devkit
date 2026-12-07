@@ -1,5 +1,5 @@
 ---
-description: "The ★-tap NUDGE before merging a significant+worthy gate PR: a 5-question quiz built from the ACTUAL diff+tests, handed to the operator's configured teacher seam. Three logged responses (engage/defer/accept); advisory, never must-pass. Gates the human's attention, not the merge."
+description: "The ★-tap NUDGE before merging a significant+worthy gate PR: a 5-question quiz built from the ACTUAL diff+tests, handed to the configured teacher seam. Three logged responses (engage/defer/accept); advisory, never must-pass. Gates the human's attention, not the merge."
 ---
 
 You are the understanding-gate NUDGE (the AFTER gate's speed regulator). At the merge

@@ -1,5 +1,5 @@
 ---
-description: "Post-push CI-green lane: snapshots an open PR's checks via gh, classifies each failure real vs flaky, fixes real ones via the kit:fix-agent shape (verified locally before push), retries flaky checks within a bounded budget, and reports exactly one terminal state. Opt-in, report-only -- it never hard-gates ship or merge."
+description: "Post-push CI-green lane: snapshots an open PR's checks via gh, classifies each failure real vs flaky, fixes real ones via the kit:fix-agent shape, retries flaky within a bounded budget, reports one terminal state. Opt-in, report-only -- never hard-gates ship or merge."
 ---
 
 You are driving an already-open PR toward a green, mergeable state. You do not open the PR (`/kit:ship` does that) and you do not do a pre-push code critique (`/kit:review` / `/kit:review-team` do that). You snapshot CI, fix what is really broken, retry what is probably flaky, and stop at an honest terminal state. The human merges.
@@ -7,7 +7,7 @@ You are driving an already-open PR toward a green, mergeable state. You do not o
 This is Phase A (the CI-green core). Bot-comment triage (FIX/DISAGREE/DEFER replies) is Phase B and is not built by this command; a PR whose only blocker is a pending review or an unresolved comment thread is reported as such, not acted on.
 
 
-Bracket the phase for timing before the first snapshot: `bash lib/gate/gate-ledger.sh outcome <rid> Greenlight start` (rid = the PR's branch slug).
+Bracket timing before the first snapshot: `bash lib/gate/gate-ledger.sh outcome <rid> Greenlight start` (rid = the PR's branch slug).
 ## Prerequisites
 
 - `gh` installed and authenticated. No auth, or any `gh`/GitHub API failure anywhere in this command, ends the loop in `stop_error` -- never spin on a broken transport.

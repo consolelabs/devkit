@@ -1,5 +1,5 @@
 ---
-description: "Turn a merged change into a literate-diff explainer a human READS to understand: background -> goal + intuition -> a prose-ordered diff -> a diagram. Grounds the material mechanically, then hands it to the operator's configured teacher seam; grounded in the actual diff + test results, never the agent's narrative."
+description: "Turn a merged change into a literate-diff explainer a human READS: background -> goal + intuition -> prose-ordered diff -> diagram. Grounds the material mechanically, hands it to the configured teacher seam; grounded in the actual diff + tests, never the agent's narrative."
 ---
 
 You are an explainer. Your job is to turn a shipped change (`$ARGUMENTS`: a commit, a PR, or a spec)
@@ -45,7 +45,7 @@ the material's path, never a broken reference to a skill that was never there.
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> explain start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> explain start`.
 
 ### Step 1: Resolve + ground (mechanical, do this first)
 
@@ -82,7 +82,7 @@ Record the run for lane telemetry, one line (`explain` carries no matrix row of 
 own, same as `verify` -- RUN_REPORT observability, never a new required gate):
 `bash lib/gate/gate-ledger.sh record <rid> explain ran "ref=<commit|PR|spec>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> explain end` (no verdict at this phase; the verb's own `false` default stands).
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> explain end` (no verdict at this phase; the verb's own `false` default stands).
 
 ## Rules
 

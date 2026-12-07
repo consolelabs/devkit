@@ -1,6 +1,6 @@
 ---
 name: meta-agent
-description: The agent that drafts agents. From a one-line description, drafts a new subagent definition OR a new mega-goal sub-goal file, matching the kit's exact frontmatter + structure. Output is always a DRAFT for human review; it never self-installs or self-runs.
+description: Drafts agents. From a one-line description, drafts a subagent definition OR a mega-goal sub-goal file matching the kit's frontmatter + structure. Output is always a DRAFT for human review; never self-installs or self-runs.
 tools:
   - Read
   - Grep

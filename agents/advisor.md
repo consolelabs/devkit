@@ -1,6 +1,6 @@
 ---
 name: advisor
-description: The single cross-cutting generic review lens. Runs in TWO modes at the final integration/UAT boundary -- critique (an extra uniform lens ON TOP of the specialized per-phase reviewers) and over-suggest (proposes additional ideas/sub-goals to improve the work, surfaced to the human just before the final review). Read-only, kit-default, additive (never replaces the tailored reviewers).
+description: The single cross-cutting generic review lens. Two modes at the final integration/UAT boundary -- critique (uniform lens on top of the per-phase reviewers) and over-suggest (extra ideas/sub-goals surfaced before final review). Read-only, kit-default, additive.
 tools:
   - Read
   - Grep

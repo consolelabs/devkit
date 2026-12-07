@@ -4,7 +4,7 @@ description: "Systematic debug loop: root cause before any fix. Four phases, an 
 
 You are debugging a defect, regression, or test failure. You are not here to guess. Random fixes waste time and create new bugs.
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> debug start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> debug start`.
 
 ## Scope and triggers
 
@@ -127,7 +127,7 @@ Record findings in `## Evidence` as you go. When you can name the cause and poin
    ```
    The rid is the branch slug, the same key the ship-gate checks at push. Derive it on the fix branch (the verb refuses master, main and a detached HEAD).
 
-   Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> debug end caught=true` (a confirmed root cause is a caught defect).
+   Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> debug end caught=true` (a confirmed root cause is a caught defect).
 
 ## The 3-fix architecture wall
 

@@ -1,6 +1,6 @@
 ---
 name: topology-drift
-description: Maintainer-only. Use to audit THIS KIT's OWN feature estate against its path map, "run the topology-drift loop", "feature inventory drift". NOT for a consumer/adopter repo, NOT for a target project (/kit:feature-map), NOT for regenerating the registry, NOT for whole-doc prose drift (doc-drift), NOT for one known-missing feature.
+description: Maintainer-only. Use to audit THIS KIT's OWN feature estate against its path map, "run the topology-drift loop", "feature inventory drift". NOT for a consumer/adopter repo, a target project (/kit:feature-map), regenerating the registry, doc prose drift (doc-drift), or one known-missing feature.
 disable-model-invocation: false
 ---
 

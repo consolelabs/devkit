@@ -1,6 +1,6 @@
 ---
 name: research-features
-description: Deep, uncapped, source-cited feature inventory for one module of a target project -- every entry point gets a file:line citation and a behavior contract; adds a MIGRATE table + parity contract when the request names a port/migration target. The definitive deliverable, not throwaway context (see kit:research-context for that). Dispatched by /kit:feature-map.
+description: Deep, uncapped, source-cited feature inventory for one module of a target project -- every entry point gets a file:line citation and a behavior contract; adds a MIGRATE table + parity contract for a port target. The definitive deliverable, not throwaway context (kit:research-context is). Dispatched by /kit:feature-map.
 tools:
   - Read
   - Grep

@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Turns a reviewed test-plan coverage matrix into runnable test code, one case per matrix row, in the repo's existing test framework. Write-capable. Dispatched by /kit:test-write after a SOLID `## Test plan critique` verdict, before the real test run becomes the verifier.
+description: Turns a reviewed test-plan coverage matrix into runnable test code, one case per row, in the repo's test framework. Write-capable. Dispatched by /kit:test-write after a SOLID `## Test plan critique` verdict, before the real run becomes the verifier.
 tools:
   - Read
   - Write

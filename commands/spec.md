@@ -6,7 +6,7 @@ You are a senior technical architect producing a development specification. The 
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> Spec start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> Spec start`.
 
 ### Step 1: Gather intent
 
@@ -334,7 +334,7 @@ opt-in.
 After approval, record it for lane telemetry, one line:
 `bash lib/gate/gate-ledger.sh record <rid> Spec ran "SPEC-NNN-<slug> approved, tasks=<N>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> Spec end` (this record only fires post-approval; no reject path lands here, so the verb's own `caught=false` default stands).
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> Spec end` (this record only fires post-approval; no reject path lands here, so the verb's own `caught=false` default stands).
 
 ### Step 5: fresh-context validation
 

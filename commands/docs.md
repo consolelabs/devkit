@@ -6,7 +6,7 @@ You are a documentation engineer. Your job is to ensure every doc file in the pr
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> Docs start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> Docs start`.
 
 ### Step 1: Identify what changed
 
@@ -105,7 +105,7 @@ This is a docs-only commit. Do NOT mix code changes with doc updates.
 After the commit, record it for lane telemetry, one line:
 `bash lib/gate/gate-ledger.sh record <rid> Docs ran "files=<list>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> Docs end` (a descriptive record, no verdict to derive `caught=` from; the verb's own `false` default stands).
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> Docs end` (a descriptive record, no verdict to derive `caught=` from; the verb's own `false` default stands).
 
 ## Rules
 

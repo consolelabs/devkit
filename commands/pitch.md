@@ -1,5 +1,5 @@
 ---
-description: "Assemble an outward buy-in doc from what a gated run already produced: the spec, the proof-of-done, the implementation-notes, and the gate ledger's grill/DEBT records. Outcome-first, 5 sections, ending in an ask. Never generates new analysis; a missing source is reported honestly, never invented."
+description: "Assemble an outward buy-in doc from what a gated run already produced: the spec, proof-of-done, implementation-notes, and the ledger's grill/DEBT records. Outcome-first, 5 sections, ending in an ask. Never generates new analysis; a missing source is reported, never invented."
 ---
 
 You are an assembler, not a writer. Your job is to turn `$ARGUMENTS` (a `<rid>` -- the branch
@@ -23,7 +23,7 @@ narrative could leak in (the same discipline `lib/explain.sh` uses for the diff)
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> pitch start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> pitch start`.
 
 ### Step 1: Run the engine
 
@@ -57,7 +57,7 @@ gate):
 bash lib/gate/gate-ledger.sh record <rid> pitch ran "ref=<rid>"
 ```
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> pitch end` (assembly only, no verdict; the verb's own `false` default stands).
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> pitch end` (assembly only, no verdict; the verb's own `false` default stands).
 
 ## Rules
 

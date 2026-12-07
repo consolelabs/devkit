@@ -1,6 +1,6 @@
 ---
 name: doc-drift
-description: Use for the whole-estate doc audit, "run the doc-drift loop", "audit the docs against the code", "are the docs still true", "doc drift sweep", "check every doc claim", or a scheduled doc-audit cadence run. NOT for diff-scoped doc sync inside a build cycle (/kit:docs), NOT for dated records like specs, research, retros, NOT for one known-wrong doc (just fix it).
+description: Use for the whole-estate doc audit, "run the doc-drift loop", "audit the docs against the code", "are the docs still true", "doc drift sweep", "check every doc claim". NOT for diff-scoped doc sync in a build cycle (/kit:docs), dated records (specs, research, retros), or one known-wrong doc (just fix it).
 disable-model-invocation: false
 ---
 

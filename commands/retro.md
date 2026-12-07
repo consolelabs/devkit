@@ -16,7 +16,7 @@ This is NOT a celebration. This is NOT a blame session. This is a structured ext
 
 ## Process
 
-Bracket the phase for timing before starting: `bash lib/gate/gate-ledger.sh outcome <rid> Reflect start`.
+Bracket timing: `bash lib/gate/gate-ledger.sh outcome <rid> Reflect start`.
 
 ### Step 1: Gather data
 
@@ -143,4 +143,4 @@ After the retro document is written, record it for lane telemetry, one line
 (the matrix row this command owns is `Reflect`, not `retro`):
 `bash lib/gate/gate-ledger.sh record <rid> Reflect ran "action-items=<N>"`.
 
-Close the timing bracket: `bash lib/gate/gate-ledger.sh outcome <rid> Reflect end caught=<true if action-items > 0, else false>`.
+Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> Reflect end caught=<true if action-items > 0, else false>`.
