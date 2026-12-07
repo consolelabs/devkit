@@ -85,6 +85,14 @@ tag is field 6, so a parser that takes only field 5 never sees it; a parser that
 the end (the reason may hold ` | `) strips a trailing ` | via=<[a-z-]+>`. The producer drops a
 `| via=` the caller typed at the end of a reason, so the tag is always the verb's own.
 
+**`GATE` provenance tag.** A `record`-path row (`ran`, `skipped`, `rejected`) written inside a
+git repo ends in ` | sha=<HEAD>`, the commit the gate ran against, so a record from an earlier
+commit can be told apart from one at the pushed head. The verb stamps the real HEAD and drops a
+`| sha=` a caller typed at the end of a reason, so the tag is always the write-time truth.
+`override` rows keep ` | via=<source>` as their last field with no `sha=`. A reader that joins
+fields 5 to the end strips a trailing ` | sha=<[0-9a-f]+>` the same way it strips `via=`; a row
+written outside a git repo, or before the field existed, simply has none.
+
 ## Planned markers conform on arrival
 
 The mega-goal's two not-yet-emitting ledgers are **already implemented** by
@@ -117,7 +125,7 @@ logs on this machine):
 | `commit-format.log` | `... \| BLOCKED \| subject is 475 chars (max 72). \| $(cat <<'EOF' ...` | verb-like (`BLOCKED`), but the trailing field can embed a raw multi-line heredoc, **not guaranteed single-line** (see Edge Cases) |
 | `completeness.log` | `... \| LANE-CHECK \| downgrade \| chosen=tiny suggested=full \| add user authentication...` | verb-like (`LANE-CHECK`), 4 total fields |
 | `mega-merge.log` | `... \| somerid \| DRY-RUN merge pr=1 lane=full posture=auto-to-final` | **not** a verb, 2nd field is a run-id; 3rd field is freeform |
-| `proof-overrides.log` | `... \| ~/work/repo \| drop-projects-dir \| OVERRIDE \| docs/layout-only: fold net-research...` | repo-scoped: 2nd field is the repo root path, 3rd the slug, 4th the verb-like `OVERRIDE`; pre-ID-299 entries omit the repo field |
+| `proof-overrides.log` | `... \| ~/work/repo \| drop-projects-dir \| OVERRIDE \| docs/layout-only: fold net-research...` | repo-scoped: 2nd field is the repo root path, 3rd the slug, 4th the verb-like `OVERRIDE`; pre-ID-299 entries omit the repo field; an entry written inside a git repo ends ` \| head=<HEAD>`, binding it to that commit (covers the commit, its ancestors, and a later commit whose diff from it is inert; a rewritten branch or a behavioral/stateful commit after it fails closed; an entry with no `head=` covers the slug as before) |
 | `safety-gate.log` | `... \| BLOCKED \| rm-rf \| ~/work/monorepo \| cd /tmp && export ...` | verb-like (`BLOCKED`), trailing field can embed a raw shell command (may itself contain `\|`) |
 | `ship-gate.log` | `... \| BLOCKED \| proof-gate \| rtk-611-update` | verb-like (`BLOCKED`), 3 total fields |
 | `slop-cleaner.log` | `... \| SLOP \| 7 files \| ~/work/monorepo` | verb-like (`SLOP`), 3 total fields |

@@ -21,7 +21,7 @@
 # Output (tab-delimited, parseable):
 #   SUGGEST  model=<tier>  effort=abstain  basis=<measured comparison>
 #   ABSTAIN  reason=<why>  effort=abstain
-# Exit 0 on SUGGEST, 2 on ABSTAIN, 1 on usage/IO error.
+# Exit 0 on SUGGEST, 2 on ABSTAIN, 64 (EX_USAGE) on a missing argument.
 
 set -u
 
@@ -29,7 +29,7 @@ LEDGER="${1:-}"
 TASK="${2:-}"
 if [ -z "$LEDGER" ] || [ -z "$TASK" ]; then
   echo "usage: route-suggest.sh <ledger.tsv> <task>" >&2
-  exit 1
+  exit 64
 fi
 if [ ! -f "$LEDGER" ]; then
   echo "ABSTAIN	reason=no-ledger: $LEDGER not found	effort=abstain"

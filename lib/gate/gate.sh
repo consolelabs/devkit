@@ -39,7 +39,7 @@ main() {
     redteam)         exec bash "$GATE_DIR/redteam-gate.sh" "$@" ;;
     verify-counts|verif-counts) exec bash "$GATE_DIR/verify-counts.sh" "$@" ;;   # verif-counts: legacy alias (one release)
     -h|--help|help|"") usage ;;
-    *) echo "gate: unknown verb '$verb' (try: gate --help)" >&2; exit 1 ;;
+    *) echo "gate: unknown verb '$verb' (try: gate --help)" >&2; exit 64 ;;
   esac
 }
 

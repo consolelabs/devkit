@@ -117,6 +117,20 @@ Cloning in place is simplest, but `install.sh` also runs from a checkout anywher
 
 `--uninstall` takes no other argument; anything after it exits 64.
 
+`--json` runs the same install or uninstall but writes one AX envelope to stdout instead of the
+prose, which moves to stderr:
+
+```
+{schema: "devkit.install.<install|uninstall>/1", ok, code, exit_code, state, warnings}
+```
+
+`code` is `OK`, `REFUSED` (a `[refused]` line was printed, e.g. the plugin-compat install, which
+exits 0 but must not read as success to a caller), or `ERROR` (nonzero exit). `state` echoes the
+tagged outcome lines (`ok`, `skipped`, `refused`) plus `mode`, `claude_dir`, `kit_dir`,
+`install_mode`, and `enabled_modules`; `warnings` collects the `[warn]` lines and every stderr
+line. `--json` composes with `--with`, `--prune`, `--force-both`, and `--uninstall`; a missing
+`jq` or `git` still refuses in prose before the envelope machinery engages.
+
 ## Pick one (the bash installer is plugin-aware)
 
 The two paths no longer collide. If the plugin is already installed, `install.sh` detects it (the same detector `/kit:onboard` shows, `lib/onboard-detect.sh`), says it **refused** to wire hooks, and does a **compat-only** install: it symlinks the legacy `~/.claude/dwarves-kit/{lib,WORKFLOW.md,AGENTS.md}` paths, so docs that still call `bash ~/.claude/dwarves-kit/lib/<x>.sh` (plain bash, where `${CLAUDE_PLUGIN_ROOT}` is unset) keep resolving, and skips the hook + command registration the plugin already owns. No double-registered hooks. A `--with` on a plugin machine is refused with exit 64 before any write. Wire the bash hooks anyway with `bash install.sh --force-both` (e.g. for the `statusLine` HUD, which the v1 plugin schema does not configure); every hook then fires twice. `lib/adopt.sh` follows the same rule: on a plugin machine it wires no per-repo hooks.

@@ -5,8 +5,8 @@
 # path. Forwards to the reflect subsystem entry, which owns the verb grammar.
 #
 # `learn` -> `reflect`: the system changes from its own telemetry (gate ledgers, run
-# ledgers, retros), nobody learns. `bin/learn` stays as a deprecation forwarder for one
-# release; repoint any existing call site to this file.
+# ledgers, retros), nobody learns. `bin/learn` was the deprecation forwarder through
+# 2.3.x and is gone at 2.4.0; any existing call site must point at this file.
 #
 # Usage:
 #   reflect propose [--days N | --megas N]        cross-run proposals from the ledger

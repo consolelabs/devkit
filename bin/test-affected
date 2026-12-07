@@ -309,7 +309,7 @@ kit_verb_file() {
 meta_input() {
   case "$1" in
     *.md|commands/*|agents/*|skills/*|hooks/*|install.sh|settings.json|VERSION|tool.toml) return 0 ;;
-    .claude-plugin/*|.github/workflows/*|examples/*|bin/learn|bin/precedent) return 0 ;;
+    .claude-plugin/*|.github/workflows/*|examples/*|bin/precedent) return 0 ;;
     lib/board/*|lib/classify/*|lib/config/*|lib/gate/*|lib/goal/*|lib/ledger/*) return 0 ;;
     lib/registry/*|lib/spec/*|lib/telemetry/*|lib/*/tests/*) return 0 ;;
     tests/fixtures/gates-on*|tests/test-hooks.sh|tests/test-e2e.sh) return 0 ;;
@@ -441,6 +441,14 @@ while IFS= read -r f; do
       done
       owned="$(awk -F'\t' -v f="$f" 'index(f, $2 "/") == 1 { print $1 "\tmodule " $2 }' "$TMP/owners")"
       if [ -n "$owned" ]; then printf '%s\n' "$owned" >>"$TMP/pairs"; covered=1; fi ;;
+  esac
+  # The mktemp-cleanup lint scans every shell file under these dirs, so any change
+  # there picks it on top of the module's own suites.
+  case "$f" in
+    hooks/*|lib/gate/*|lib/wrap/*)
+      if [ -f tests/test-mktemp-cleanup.sh ]; then
+        printf 'tests/test-mktemp-cleanup.sh\tmktemp lint scope %s\n' "$f" >>"$TMP/pairs"
+      fi ;;
   esac
   if [ -n "$hits" ]; then
     covered=1

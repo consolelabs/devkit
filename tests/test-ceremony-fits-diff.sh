@@ -28,13 +28,22 @@ ROOT=""
 _git() { git -C "$ROOT" -c commit.gpgsign=false -c core.hooksPath=/dev/null -c core.autocrlf=false "$@"; }
 _commit() { _git add -A -f >/dev/null 2>&1; _git commit -q -m "${1:-chore: change}" >/dev/null 2>&1; }
 put() { mkdir -p "$(dirname "$ROOT/$1")"; printf '%s\n' "$2" > "$ROOT/$1"; }
+# _cp_fast <src> <dst>: clonefile/reflink copy where the filesystem supports it, else cp -R.
+_cp_fast() { cp -Rc "$1" "$2" 2>/dev/null || cp -R --reflink=auto "$1" "$2" 2>/dev/null || cp -R "$1" "$2"; }
 # mkrepo: main with a committed .kit.toml (lane_gates on), then `base <path> <content>` files, then `branch`.
+# Every mkrepo call produces the same shape, so the first call builds it once as a template and
+# later calls clone it; the repo state a caller sees is identical either way.
+_MK_TPL=
 mkrepo() {
-  ROOT="$(_mk)"
-  git init -q -b main "$ROOT" >/dev/null 2>&1
-  git -C "$ROOT" config user.email t@users.noreply.github.com; git -C "$ROOT" config user.name t
-  printf '[gate]\nlane_gates = true\n' > "$ROOT/.kit.toml"
-  echo hi > "$ROOT/README.md"
+  local d; d="$(_mk)"; ROOT="$d/r"
+  if [ -z "$_MK_TPL" ]; then
+    _MK_TPL="$d/t"
+    git init -q -b main "$_MK_TPL" >/dev/null 2>&1
+    git -C "$_MK_TPL" config user.email t@users.noreply.github.com; git -C "$_MK_TPL" config user.name t
+    printf '[gate]\nlane_gates = true\n' > "$_MK_TPL/.kit.toml"
+    echo hi > "$_MK_TPL/README.md"
+  fi
+  _cp_fast "$_MK_TPL" "$ROOT"
 }
 base() { put "$1" "$2"; }
 branch() { _commit "chore: base"; _git checkout -q -b feat/x >/dev/null 2>&1; }
@@ -425,14 +434,31 @@ WFP=.github/workflows/new.yml
 SHA40=0123456789abcdef0123456789abcdef01234567
 
 # wfrepo [noorigin]: a repo with the fixture committed on main, origin/main at that commit, feat/x checked out.
+# wfrepo clones a cached template keyed on the fixture knobs (same state as building it fresh;
+# the cksum tag follows the land_cached convention in tests/lib/wrap-stub.sh). The copy's origin
+# URL still names the template dir, so it is repointed at the copy itself.
+_WFT=
 wfrepo() {
-  mkrepo
-  printf '[gate]\nlane_gates = true\n\n[lanes]\nextra_hard_paths = "%s"\n' "${WFR_EXTRA:-^hooks/|^lib/gate/}" > "$ROOT/.kit.toml"
+  local tag tpl d
+  tag="wf$(printf '%s\0' "${WFR_EXTRA:-}" "${WF_BASE_X:-}" "${WFR_FILES:-}" "${1:-}" | cksum | cut -d' ' -f1)"
+  [ -n "$_WFT" ] || _WFT="$(_mk)"
+  tpl="$_WFT/$tag"
+  if [ ! -d "$tpl" ]; then _wf_build "$tpl.wip" "${1:-}" && mv "$tpl.wip" "$tpl"; fi
+  d="$(_mk)"; ROOT="$d/r"; _cp_fast "$tpl" "$ROOT"
+  [ "${1:-}" = noorigin ] || _git remote set-url origin "$ROOT" >/dev/null 2>&1
+}
+_wf_build() {  # _wf_build <dir> [noorigin]: the wfrepo fixture built at <dir>
+  local t="$1" f
+  git init -q -b main "$t" >/dev/null 2>&1
+  git -C "$t" config user.email t@users.noreply.github.com; git -C "$t" config user.name t
+  printf '[gate]\nlane_gates = true\n\n[lanes]\nextra_hard_paths = "%s"\n' "${WFR_EXTRA:-^hooks/|^lib/gate/}" > "$t/.kit.toml"
+  echo hi > "$t/README.md"
+  ROOT="$t"
   base .github/workflows/ci.yml "${WF_BASE_X:-$WF_BASE}"; base hooks/guard.sh "$HOOKB"
-  local f; for f in ${WFR_FILES:-}; do base "$f" "$SHBASE"; done
+  for f in ${WFR_FILES:-}; do base "$f" "$SHBASE"; done
   branch
-  if [ "${1:-}" != noorigin ]; then
-    _git remote add origin "$ROOT" >/dev/null 2>&1; _git fetch -q origin >/dev/null 2>&1; _git remote set-head origin main >/dev/null 2>&1
+  if [ "${2:-}" != noorigin ]; then
+    _git remote add origin "$t" >/dev/null 2>&1; _git fetch -q origin >/dev/null 2>&1; _git remote set-head origin main >/dev/null 2>&1
   fi
 }
 BAD=""
@@ -894,7 +920,7 @@ case_floor_workflow_base_byte_rule() {
 # no-op, `return 1` becomes `true`) must turn that finding's rows RED; the real libs keep them green.
 mut_libs() {  # mut_libs <id> <extra-sed-expr-lane-classify|-> <extra-sed-expr-ship-rules|->; prints the copy dir
   local d id="$1" re
-  d="$(_mk)"; cp -R "$KIT/lib" "$d/lib"; cp "$KIT/defaults/kit.toml" "$d/kit.toml" 2>/dev/null
+  d="$(_mk)"; _cp_fast "$KIT/lib" "$d/lib"; cp "$KIT/defaults/kit.toml" "$d/kit.toml" 2>/dev/null
   re="# chk:([A-Za-z0-9]+ )*$id( [A-Za-z0-9]+)*\$"
   sed -E -e "/$re/s/(bad|unsafe)\\(/ign(/g" -e "/$re/s/return 1/true/g" "$KIT/lib/classify/lane-classify.sh" > "$d/lib/classify/lane-classify.sh"
   [ "${2:--}" = - ] || { sed -E -e "$2" "$d/lib/classify/lane-classify.sh" > "$d/lc.tmp" && mv "$d/lc.tmp" "$d/lib/classify/lane-classify.sh"; }

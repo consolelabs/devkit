@@ -1,4 +1,5 @@
 # wrap-common.sh -- helpers and run-state shared by every wrap verb; sourced by lib/wrap/wrap.sh.
+# shellcheck shell=bash
 
 # The merged-check helpers (branch_merged, _absorbed, _squash_*, _origin_url, _gh_state, _gh_note) live in one file
 # that wt.sh and the hooks can source without the wrap library.
@@ -194,6 +195,7 @@ _merge_pr() {
       kit_merge_exec "$mrepo" "$mcmd" "$n" "$head_oid" "$mdef" "$url"
       return $? ;;
     *)
+      # shellcheck disable=SC2034  # read by the sourcing dispatcher
       WRAP_MERGE_PROJECT=1
       echo "merge #${n}: cannot read the project merge command; refusing to fall back to the plain merge. Nothing merged." >&2
       return 2 ;;
@@ -277,18 +279,28 @@ _open_own_prs() {
 # --------------------------------------------------------------------------- apply
 
 APPLY=0
+# shellcheck disable=SC2034  # the run-state defaults below are written by wrap.sh's arg parse and read by the verb files
 WORKTREES=0
+# shellcheck disable=SC2034
 ARCHIVE_UNMERGED=0
+# shellcheck disable=SC2034
 ARCHIVE_WORKTREES=0
 PULL_ONLY=0
+# shellcheck disable=SC2034
 NO_PULL=0
 MODE="DRY-RUN"
 FAILURES=0
+# shellcheck disable=SC2034
 TIPS_FILE=""
+# shellcheck disable=SC2034
 TIPS_OVERRIDE=""
+# shellcheck disable=SC2034
 OWN_SET=""   # newline-separated canonical paths from --own; empty = no scope
+# shellcheck disable=SC2034
 OWN_SEEN=""  # canonical paths matched against the worktree list this run
+# shellcheck disable=SC2034
 OWN_BRANCHES="" # newline-separated branches the named --own worktrees held, read before removal
+# shellcheck disable=SC2034
 OWN_N=0      # count of --own flags; OWN_PATHS[1..OWN_N] holds the raw args
 
 # _write_guard <repo> -- 0 when the checkout is free to write, 1 when another writer holds
@@ -333,6 +345,7 @@ run() {
   _RUN_LAST_RC=$rc
   if [ "$rc" -ne 0 ]; then
     echo "     FAILED ${verdict}: exit ${rc}"
+    # shellcheck disable=SC2034  # the caller's summary reads it
     FAILURES=1
   fi
   return 0
@@ -837,19 +850,28 @@ _wrap_repo_lock_acquire() {
   mypid="${BASHPID:-}"
   [ -n "$mypid" ] || mypid="$(exec sh -c 'echo $PPID' 2>/dev/null)"
   _WRAP_LOCK_TOKEN="${mypid}.${RANDOM}.$$"
+  # Between the mkdir and the return of one attempt the dir exists but $_WRAP_LOCK_DIR may not
+  # name it yet, so a signal there would leak the lock. The traps are armed before each attempt
+  # and a signal inside it is only noted (_WRAP_LOCK_HANDSHAKE); it is replayed once the attempt
+  # is over. The wait between attempts stays interruptible.
+  _wrap_lock_traps_arm
   while :; do
+    _WRAP_LOCK_HANDSHAKE=1; _WRAP_LOCK_SIGNAL=""
     if _wrap_repo_lock_acquire_once "$key" "$mypid"; then
+      _WRAP_LOCK_HANDSHAKE=0
       _WRAP_LOCK_KEY="$key"
       _WRAP_LOCK_REPO="$repo"
       _WRAP_LOCK_PID="$mypid"
       _WRAP_HELD_LOCKS="${_WRAP_HELD_LOCKS}${key}"$'\n'
+      [ -z "$_WRAP_LOCK_SIGNAL" ] || _wrap_lock_signal "$_WRAP_LOCK_SIGNAL"
       # stderr: `wrap start` contracts to emit only the worktree path on stdout,
       # and ship/adopt read it through `wt="$(cmd_start ...)"`.
       [ -z "$_WRAP_LOCK_STALE" ] || echo "     note: ${_WRAP_LOCK_STALE}" >&2
-      _wrap_lock_traps_arm
       return 0
     fi
-    [ "$elapsed" -ge "$wait" ] && return 1
+    _WRAP_LOCK_HANDSHAKE=0
+    [ -z "$_WRAP_LOCK_SIGNAL" ] || _wrap_lock_signal "$_WRAP_LOCK_SIGNAL"
+    if [ "$elapsed" -ge "$wait" ]; then _wrap_lock_traps_disarm; return 1; fi
     sleep 1; elapsed=$(( elapsed + 1 ))
   done
 }
@@ -887,8 +909,12 @@ _wrap_repo_lock_release() {
 # _wrap_lock_signal [SIG] -- armed while a repo lock is held: drop the dir (the release
 # still enforces the gate and token handshake) then exit with the signal's conventional
 # code. The nested marker is forced off first so a signal inside a nested acquire drops
-# the real dir rather than just clearing the flag.
+# the real dir rather than just clearing the flag. Inside an acquire attempt
+# (_WRAP_LOCK_HANDSHAKE=1) a signal is only noted; the acquire replays it.
+_WRAP_LOCK_HANDSHAKE=0
+_WRAP_LOCK_SIGNAL=""
 _wrap_lock_signal() {
+  if [ "${_WRAP_LOCK_HANDSHAKE:-0}" = 1 ] && [ -n "${1:-}" ]; then _WRAP_LOCK_SIGNAL="$1"; return 0; fi
   _WRAP_LOCK_NESTED=0
   _wrap_repo_lock_release
   case "${1:-}" in INT) exit 130 ;; TERM|HUP) exit 143 ;; esac
