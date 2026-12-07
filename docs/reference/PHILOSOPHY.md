@@ -402,7 +402,7 @@ the criteria, use them to break ties):
 - **Queue-and-route with receipts.** Nothing is handled inline into oblivion: every input lands in a
   queue with a routing rule, drains to a named durable home, and leaves a receipt.
 
-### N1 — Every work type earns a right-sized loop
+### N1: Every work type earns a right-sized loop
 
 We believe a research task, an eval, a tool comparison, a test-design pass, and a cleanup sweep each
 deserve a defined loop the same way coding work deserves a lane, sized to the work, not inflated to
@@ -426,7 +426,7 @@ like ceremony for a research task is a rejection, not a win. **It would reject:*
 per type (registry rows, not surface area); "everything goes through the full lane" (that is the
 opposite of right-sized).
 
-### N2 — Work is pulled from a board, not pushed by an operator
+### N2: Work is pulled from a board, not pushed by an operator
 
 We believe the backlog should behave like a kanban board: classified work parks there with an honest
 status, and an agent can PULL the next queued item without the maintainer sitting at the keyboard
@@ -445,7 +445,7 @@ minimum-infra (no daemon, no web UI; autonomous triggering is a later, separatel
 **It would reject:** a parallel task database beside the BACKLOG (two sources of truth); a scheduler
 runtime (the "Shallow and wide" boundary already hands that to external engines).
 
-### N3 — Quality is test-first, shaped per type, and proof-stored
+### N3: Quality is test-first, shaped per type, and proof-stored
 
 We believe a work item's tests are designed BEFORE execution, in the dialect that fits its type:
 BDD-style scenarios for features, metrics + hand-verified seeds for evals, claim-verification

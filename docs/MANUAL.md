@@ -646,13 +646,13 @@ Every hook logs to stderr what it matched and what it decided. Run the failing s
 
 Log paths (line format `timestamp | EVENT | detail | project_dir`). The **run corpus**
 that feeds `/kit:retro` and the effectiveness eval (`runs/<rid>.log`, `completeness.log`,
-`proof-overrides.log`) defaults to `${XDG_STATE_HOME:-~/.local/state}/dwarves-kit/logs/`
-(SPEC-097: outside the plugin-reinstall blast zone so it survives a reinstall; an existing
-`~/.claude/dwarves-kit/logs` corpus is migrated in additively at install time by `lib/telemetry/kit-migrate.sh`). The **hook
+`proof-overrides.log`) defaults to `${XDG_STATE_HOME:-~/.local/state}/devkit/logs/`
+(falling back to `dwarves-kit/logs/` if present; outside the plugin-reinstall blast zone so it survives a reinstall; an existing
+`~/.claude/devkit/logs` or legacy `~/.claude/dwarves-kit/logs` corpus is migrated in additively at install time by `lib/telemetry/kit-migrate.sh`). The **hook
 diagnostic logs** above (`safety-gate.log`, `slop-cleaner.log`, etc.) live in a `hooks/`
 subdirectory of that same ledger root (`lib/telemetry/hook-log-dir.sh`), so a plugin reinstall
 no longer erases the BLOCKED trail; the same install-time step copies any old
-`~/.claude/dwarves-kit/logs/*.log` hook logs in. Set `DWARVES_KIT_LOG_DIR` (or `KIT_LEDGER_DIR`)
+`~/.claude/devkit/logs/*.log` hook logs in. Set `DWARVES_KIT_LOG_DIR` (or `KIT_LEDGER_DIR`)
 to redirect the corpus and the hook logs together (it also disables auto-migration, so an
 explicit path never ingests the legacy corpus); the test suite sets it to a throwaway `mktemp`
 dir so running tests never writes into your real tree.
@@ -661,16 +661,16 @@ dir so running tests never writes into your real tree.
 
 #### Every hook fails with `No such file or directory` (bash install)
 
-Symptom: a session opens with `SessionStart:startup hook error ... bash: $HOME/.claude/dwarves-kit/hooks/context-readiness.sh: No such file or directory`, and no kit hook fires. `settings.json` references every hook at `$HOME/.claude/dwarves-kit/hooks/<script>.sh`; the scripts are not there.
+Symptom: a session opens with `SessionStart:startup hook error ... bash: $HOME/.claude/devkit/hooks/context-readiness.sh: No such file or directory`, and no kit hook fires. `settings.json` references every hook at `$HOME/.claude/devkit/hooks/<script>.sh` (with `~/.claude/dwarves-kit` symlinked for backward compatibility); the scripts are not there.
 
-Cause: the bash installer was run from a checkout that is NOT `~/.claude/dwarves-kit` (a dev clone elsewhere, a CI clone, a template dir). Older `install.sh` (pre-SPEC-025) only worked when the repo was cloned in place at `~/.claude/dwarves-kit` (README Option 2); from anywhere else it never placed the scripts at the referenced path.
+Cause: the bash installer was run from a checkout that is NOT `~/.claude/devkit` (a dev clone elsewhere, a CI clone, a template dir). Older `install.sh` versions only worked when the repo was cloned in place; from anywhere else it never placed the scripts at the referenced path.
 
-Fix: re-run the installer (`bash <your-checkout>/install.sh`). The fixed installer links each `hooks/*.sh` into `~/.claude/dwarves-kit/hooks/` (and skips linking when the kit IS in place). Verify:
+Fix: re-run the installer (`bash <your-checkout>/install.sh`). The fixed installer links each `hooks/*.sh` into `~/.claude/devkit/hooks/` (and skips linking when the kit IS in place). Verify:
 ```
-ls -l ~/.claude/dwarves-kit/hooks/   # every referenced *.sh resolves
+ls -l ~/.claude/devkit/hooks/        # every referenced *.sh resolves
 bash tests/test-meta.sh              # the "Installer materializes ..." guard is green
 ```
-If you are pinned to an older installer, the in-place layout always works: clone (or move) the repo to `~/.claude/dwarves-kit` and run `install.sh` there.
+If you are pinned to an older installer, the in-place layout always works: clone (or move) the repo to `~/.claude/devkit` and run `install.sh` there.
 
 #### `safety-gate` blocked a command I want to run
 
@@ -747,8 +747,8 @@ bash install.sh                # re-registers
 
 Plugin install:
 ```
-/plugin uninstall kit@dwarves-marketplace
-/plugin install kit@dwarves-marketplace
+/plugin uninstall kit@devkit
+/plugin install kit@devkit
 ```
 
 #### Roll back a bad release

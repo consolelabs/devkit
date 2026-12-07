@@ -2,11 +2,11 @@
 
 One row per hook wired in `hooks/hooks.json` and `settings.json`. Find the hook behind a message you see, the knobs that tune it, and its source file.
 
-Searching the installed kit with plain `rg` or `fd` finds nothing, because every entry under `~/.claude/dwarves-kit` is a symlink. Follow links, or name the `hooks` directory as the search root:
+Searching the installed kit with plain `rg` or `fd` finds nothing, because every entry under `~/.claude/devkit` (and its backward-compatible `~/.claude/dwarves-kit` symlink) is a symlink. Follow links, or name the `hooks` directory as the search root:
 
 ```
-rg -L "Context ceiling" ~/.claude/dwarves-kit
-rg "Context ceiling" ~/.claude/dwarves-kit/hooks
+rg -L "Context ceiling" ~/.claude/devkit
+rg "Context ceiling" ~/.claude/devkit/hooks
 ```
 
 The plugin `hooks/hooks.json` runs every Claude Code hook except `secrets-guard` through `hooks/anchor-root.sh`, which changes to the repo root first. Codex, agy, and Devin share the same entry via `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` and `hooks/entry-normalize.jq`, wired by `hooks/codex-hooks.json`, `hooks/agy-hooks.json`, and `hooks/devin-hooks.json`.
@@ -14,7 +14,7 @@ The plugin `hooks/hooks.json` runs every Claude Code hook except `secrets-guard`
 Two env vars apply to groups of hooks, not all of them:
 
 - `DWARVES_KIT_DEBUG=1` prints a `[dwarves-kit:<name>]` trace line to stderr. These hooks honor it: anti-rationalization, auto-format, codebase-index, context-readiness, permission-auto-approve, safety-gate, slop-cleaner, spec-drift-guard.
-- Hook logs live in `hooks/` under the ledger root: `~/.local/state/dwarves-kit/logs/hooks/<hook>.log` by default. `lib/telemetry/hook-log-dir.sh` resolves the root with the same precedence as the ledgers (`KIT_LEDGER_DIR`, then `DWARVES_KIT_LOG_DIR`, then `[ledger].location`, then the XDG default), so one setting moves both. `DWARVES_KIT_LOG_DIR=/x` puts the logs in `/x/hooks`. These hooks log there: anti-rationalization, board-row-gate, citation-guard, commit-format, safety-gate, secrets-guard, ship-gate, slop-cleaner, spec-drift-guard. On first use the helper copies any old log from `~/.claude/dwarves-kit/logs` with `cp -n` and never deletes the old directory. The logs survive a plugin reinstall and build the eval corpus for future optimization.
+- Hook logs live in `hooks/` under the ledger root: `~/.local/state/devkit/logs/hooks/<hook>.log` by default (falling back to `~/.local/state/dwarves-kit/logs/hooks/` if present). `lib/telemetry/hook-log-dir.sh` resolves the root with the same precedence as the ledgers (`KIT_LEDGER_DIR`, then `DWARVES_KIT_LOG_DIR`, then `[ledger].location`, then the XDG default), so one setting moves both. `DWARVES_KIT_LOG_DIR=/x` puts the logs in `/x/hooks`. These hooks log there: anti-rationalization, board-row-gate, citation-guard, commit-format, safety-gate, secrets-guard, ship-gate, slop-cleaner, spec-drift-guard. On first use the helper copies any old log from `~/.claude/dwarves-kit/logs` with `cp -n` and never deletes the old directory. The logs survive a plugin reinstall and build the eval corpus for future optimization.
 
 A `[gate]` key in the committed project kit config switches a gate off. `lib/gate/gate-policy.sh` reads it. See `lib/gate/README.md`.
 

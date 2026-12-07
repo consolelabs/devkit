@@ -597,9 +597,9 @@ Beyond the repo itself, the kit writes to:
 
 | Path | What | Who writes |
 |---|---|---|
-| `${XDG_STATE_HOME:-~/.local/state}/dwarves-kit/logs/runs/<rid>.log` | Per-run gate/routing ledger, the retro + eval corpus; a lane lowered with `gate-ledger.sh start --amend --lower --reason` adds a `GATE \| lane-lower \| override` line (DURABLE: outside the plugin-reinstall blast zone, SPEC-097; legacy `~/.claude/dwarves-kit/logs` migrated in additively at install time by `lib/telemetry/kit-migrate.sh`) | gate-ledger.sh |
-| `${XDG_STATE_HOME:-~/.local/state}/dwarves-kit/logs/completeness.log` | Lane-downgrade / completeness records | lane-classify.sh (write), lane-telemetry.sh (read) |
-| `${XDG_STATE_HOME:-~/.local/state}/dwarves-kit/logs/proof-overrides.log` | Logged proof-of-done overrides | proof-ledger.sh |
+| `${XDG_STATE_HOME:-~/.local/state}/devkit/logs/runs/<rid>.log` | Per-run gate/routing ledger, the retro + eval corpus; a lane lowered with `gate-ledger.sh start --amend --lower --reason` adds a `GATE \| lane-lower \| override` line (DURABLE: outside the plugin-reinstall blast zone; falls back to `dwarves-kit/logs` if present, and legacy `~/.claude/dwarves-kit/logs` is migrated in additively at install time by `lib/telemetry/kit-migrate.sh`) | gate-ledger.sh |
+| `${XDG_STATE_HOME:-~/.local/state}/devkit/logs/completeness.log` | Lane-downgrade / completeness records | lane-classify.sh (write), lane-telemetry.sh (read) |
+| `${XDG_STATE_HOME:-~/.local/state}/devkit/logs/proof-overrides.log` | Logged proof-of-done overrides | proof-ledger.sh |
 | `<ledger root>/hooks/anti-rationalization.log` | Blocked Stop-event patterns | anti-rationalization.sh |
 | `<ledger root>/hooks/safety-gate.log` | Blocked destructive Bash commands | safety-gate.sh |
 | `<ledger root>/hooks/secrets-guard.log` | Blocked secret-file reads (path + tool, never contents) | secrets-guard.sh |
@@ -623,7 +623,7 @@ Logs are the eval corpus for future prompt optimization. See PHILOSOPHY.md, "Aut
 
 Two paths, do not run both. See ADR-0009. The layers, the module table and the other install routes are in [`install.md`](install.md).
 
-1. **Plugin install** (recommended): `/plugin marketplace add consolelabs/devkit` + `/plugin install kit@dwarves-marketplace`. Uses `.claude-plugin/plugin.json` + `hooks/hooks.json` with `${CLAUDE_PLUGIN_ROOT}` references. No `statusLine` (v1 plugin schema gap).
+1. **Plugin install** (recommended): `/plugin marketplace add consolelabs/devkit` + `/plugin install kit@devkit`. Uses `.claude-plugin/plugin.json` + `hooks/hooks.json` with `${CLAUDE_PLUGIN_ROOT}` references. No `statusLine` (v1 plugin schema gap).
 2. **Bash install** (alternative): `bash install.sh`. Uses root `settings.json` with absolute paths. Configures `statusLine`. Requires `jq`, `git`, `bash`.
 
 ## The estate (overlays and seams)
