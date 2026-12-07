@@ -5,6 +5,7 @@ All notable changes to devkit are documented here.
 ## [Unreleased]
 
 ### Added
+- Command prompt (`/kit:review` Step 2, additive, no new gate): a diff-gated 8-point UI smell pass runs only when the changed files include UI or copy files, and each `ui-smell:` finding must cite `File: path:line` with a concrete `Fix:`. Proof: `docs/verification/review-ui-smell-pass.md`.
 - Release surface (`.github/workflows/release.yml`, additive): a `v*` tag push (or a manual `workflow_dispatch` naming an existing tag) verifies the tag against `VERSION`, extracts the matching `CHANGELOG.md` section, builds a checksummed source tarball, and creates or updates the GitHub Release. `contents: write` is scoped to the release job only; the workflow's top-level permission stays `contents: read`.
 - Docs surface (contributor-ready refresh, no behavior change): `CONTRIBUTING.md` gains a three-command fast dev loop (`tests/run-all.sh --changed`, `scripts/check.sh`, `shellcheck -S warning` on changed scripts) and spells out the `_meta`/board-row contract for external contributors; `README.md` reads as the v2.4.0 multi-agent front door; and the public/print docs name devkit and the `kit@devkit` plugin consistently across `docs/MANUAL.md`, `docs/QUICKSTART.md`, `docs/WORKFLOW.md`, `docs/SYSTEM-DESIGN.md`, the `docs/reference/` set (PHILOSOPHY, architecture, install, hooks, operations, project-structure, consumer-contract, data-flow, hermes-layering, wrap, skills), `docs/product/` and `docs/team/OWNERS.md`.
 
