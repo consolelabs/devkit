@@ -454,7 +454,8 @@ def render_subgoal(box, sub_slug, prose, truth, ledger_path, code_root):
             pr_bits.append(f'<a href="{_e(prinfo["url"])}">{_e(prinfo["url"])}</a>')
     if branch:
         pr_bits.append(f"branch={_e(branch)}")
-    lines.append(f'<p class="subline">{" &middot; ".join(pr_bits) if pr_bits else "<span class=\'empty\'>no PR/branch data</span>"}</p>')
+    pr_line = " &middot; ".join(pr_bits) if pr_bits else "<span class='empty'>no PR/branch data</span>"
+    lines.append(f'<p class="subline">{pr_line}</p>')
 
     lines.append(render_gate_table(gate_rows, outcomes, tokens))
 

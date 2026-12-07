@@ -19,7 +19,7 @@
 
 set -uo pipefail
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
-. "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
+[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
 
 INPUT=$(cat 2>/dev/null) || exit 0
 command -v jq >/dev/null 2>&1 || exit 0   # no jq -> fail-open
@@ -53,6 +53,7 @@ SECRET_GLOBS=(
 # leading ~ / $HOME, make absolute, and resolve . and .. segments in bash.
 normpath() {
   local p="$1" seg; local -a out=()
+  # shellcheck disable=SC2088
   case "$p" in
     '~')   p="$HOME" ;;
     '~/'*) p="$HOME/${p#\~/}" ;;
@@ -84,7 +85,9 @@ is_secret() {  # $1 = raw path; returns 0 if secret
   fi
   # ALLOW applies to the resolved path only: a lexical .env.example name must
   # not exempt a symlink whose target is a secret.
+  # shellcheck disable=SC2053
   for g in "${ALLOW_GLOBS[@]}";  do [[ "$r" == $g ]] && return 1; done
+  # shellcheck disable=SC2053
   for g in "${SECRET_GLOBS[@]}"; do [[ "$p" == $g || "$r" == $g ]] && return 0; done
   return 1
 }

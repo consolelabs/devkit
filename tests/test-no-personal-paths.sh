@@ -101,8 +101,10 @@ TENANT_DATED_RE='^docs/(specs|decisions|research|verification|history)/|/docs/(s
 # temp-repo negative control below. stdin is /dev/null so a zero-file listing
 # cannot make grep block on the terminal.
 tenant_strict_scan() {
+  local _pat; local -a _args=()
+  for _pat in "${TENANT_STRICT[@]}"; do _args+=(-e "$_pat"); done
   (cd "$1" && git ls-files -z --cached --others --exclude-standard \
-    | xargs -0 grep -IHn -F "${TENANT_STRICT[@]}" 2>/dev/null) </dev/null \
+    | xargs -0 grep -IHn -F "${_args[@]}" 2>/dev/null) </dev/null \
     | grep -v -e "^$SELF:" -e "^$GUARD:" -e '^CHANGELOG\.md:'
 }
 tenant_vps_scan() {
@@ -136,15 +138,19 @@ NC="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 git -C "$NC" init -q
 mkdir -p "$NC/docs/specs"
 printf 'the family-''office rollout notes\n' > "$NC/notes.md"
+printf 'df-''memo sync notes\n' > "$NC/middle.md"
+printf 'on the ''Air laptop steps\n' > "$NC/last.md"
 printf 'feed the vps-''mon ingest\n' > "$NC/README.md"
 printf 'historic vps-''mon grounding\n' > "$NC/docs/specs/SPEC-000-sample.md"
 
 NC_STRICT="$(tenant_strict_scan "$NC")"
 NC_VPS="$(tenant_vps_scan "$NC")"
-if printf '%s\n' "$NC_STRICT" | grep -q '^notes.md:'; then
-  ok "negative control: strict scan flags a planted tenant name"
+if printf '%s\n' "$NC_STRICT" | grep -q '^notes.md:' \
+  && printf '%s\n' "$NC_STRICT" | grep -q '^middle.md:' \
+  && printf '%s\n' "$NC_STRICT" | grep -q '^last.md:'; then
+  ok "negative control: strict scan flags planted tenant names (first, middle and last pattern)"
 else
-  no "negative control: strict scan missed the planted tenant name"
+  no "negative control: strict scan missed a planted tenant name"
 fi
 if printf '%s\n' "$NC_VPS" | grep -q '^README.md:' \
   && ! printf '%s\n' "$NC_VPS" | grep -q 'SPEC-000-sample'; then

@@ -127,7 +127,7 @@ class HermesSource:
                 # the card as a junk board row (double-mapped rid).
                 # A Hermes ticket is free text a teammate (or an agent) wrote
                 # on the OTHER end of this intake, and this leg commits it
-                # verbatim to a git-tracked board (intake=all, foundation-ops).
+                # verbatim to a git-tracked board (intake=all, example-org/board-repo).
                 # Redact before the row is built, same as the notion-taskboard
                 # intake leg: a git push cannot be recalled.
                 title = redact_secrets(unmark_untrusted_title(t.get("title") or ""))
