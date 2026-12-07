@@ -1,4 +1,5 @@
 # wrap-rebase.sh -- the rebase verb and its helpers; sourced by lib/wrap/wrap.sh.
+# shellcheck shell=bash
 
 # --------------------------------------------------------------------------- rebase
 
@@ -121,7 +122,8 @@ _rb_resolve() {
   local -a app_p=() app_o=()
   for p in "$@"; do
     if [ "$p" = "$_RB_GENERATED" ] && [ -n "$gen" ]; then regen=1
-    elif _rb_append_file "$p" && out="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" && _rb_changelog_merge "$wt" "$p" "$out"; then
+    elif _rb_append_file "$p" && out="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" \
+         && { _rb_changelog_merge "$wt" "$p" "$out" || { rm -f "$out"; out=""; }; } && [ -n "$out" ]; then
       app_p+=("$p"); app_o+=("$out")
     elif _union_marked "$wt" "$p"; then refused="${refused}${refused:+, }${p} (merge=union, delete/rename conflict)"
     else refused="${refused}${refused:+, }${p}"

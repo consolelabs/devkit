@@ -35,8 +35,12 @@
 # A missing, empty or unreadable log is not an error: read verbs say so on stderr and exit 0,
 # and `tune` leaves the timeouts file untouched. Every failure to WRITE the log is swallowed
 # (exit 0), so recording a timing can never change a test run's exit code.
+#
+# Every read verb takes at most the newest cap lines (log_tail below). Appends already trim
+# the log to the cap, so a rotated log is read whole and the window only bounds a stale
+# over-cap file; tail seeks from the end, so a 50,000-line log answers as fast as 20,000.
 # Env: KIT_SUITE_TIMES_FILE  the log (default ${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/suite-times.tsv)
-#      KIT_SUITE_TIMES_CAP   lines kept (default 20000; non-numeric falls back to it)
+#      KIT_SUITE_TIMES_CAP   lines kept, and the read window (default 20000; non-numeric falls back to it)
 set -u
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KIT_DIR="$(cd "$DIR/../.." && pwd)"
@@ -62,6 +66,10 @@ load1() {
 # True when the log exists and holds at least one line.
 have_log() { [ -s "$(log_file)" ]; }
 no_log() { echo "suite-times: no history at $(log_file); run tests/run-all.sh to start one" >&2; }
+
+# The newest cap lines of the log, so a stale over-cap file costs one bounded tail instead of
+# an unbounded scan. On an already-rotated log this emits the whole file, unchanged.
+log_tail() { tail -n "$(cap)" "$(log_file)" 2>/dev/null; }
 
 # Append stdin to the log, then trim to the cap. Any failure returns 0.
 write_lines() {
@@ -100,7 +108,7 @@ do_append_run() {
 
 # suite <TAB> runs <TAB> p95 <TAB> median, from exit-0 suite lines, nearest-rank percentile.
 stats() {
-  awk -F'\t' '$5 == "0" && $4 ~ /^[0-9]+$/ && $3 !~ /^run:/ { print $3 "\t" $4 }' "$(log_file)" \
+  log_tail | awk -F'\t' '$5 == "0" && $4 ~ /^[0-9]+$/ && $3 !~ /^run:/ { print $3 "\t" $4 }' \
     | sort -t "$TAB" -k1,1 -k2,2n \
     | awk -F'\t' '
       function flush(   r) {
@@ -115,8 +123,8 @@ stats() {
 
 # suite <TAB> the longest exit-124 (killed) seconds, a lower bound on what the suite needs.
 kills() {
-  awk -F'\t' '$5 == "124" && $4 ~ /^[0-9]+$/ && $3 !~ /^run:/ { if ($4 + 0 > m[$3] + 0) m[$3] = $4 + 0; seen[$3] = 1 }
-              END { for (s in seen) printf "%s\t%d\n", s, m[s] }' "$(log_file)"
+  log_tail | awk -F'\t' '$5 == "124" && $4 ~ /^[0-9]+$/ && $3 !~ /^run:/ { if ($4 + 0 > m[$3] + 0) m[$3] = $4 + 0; seen[$3] = 1 }
+                        END { for (s in seen) printf "%s\t%d\n", s, m[s] }'
 }
 
 do_p95() {
@@ -130,14 +138,14 @@ do_p95() {
 # passed is not listed. Run lines never count as suites.
 do_failed() {
   have_log || { no_log; return 0; }
-  awk -F'\t' '$3 !~ /^run:/ && NF >= 5 { last[$3] = $5 }
-               END { for (s in last) if (last[s] != "0") print s }' "$(log_file)" | sort
+  log_tail | awk -F'\t' '$3 !~ /^run:/ && NF >= 5 { last[$3] = $5 }
+                          END { for (s in last) if (last[s] != "0") print s }' | sort
   return 0
 }
 
 do_runs() {
   have_log || { no_log; return 0; }
-  local rows; rows="$(awk -F'\t' '$3 ~ /^run:/' "$(log_file)" | tail -n 20)"
+  local rows; rows="$(log_tail | awk -F'\t' '$3 ~ /^run:/' | tail -n 20)"
   [ -n "$rows" ] || { echo "suite-times: no run lines in $(log_file) yet" >&2; return 0; }
   printf '%s\n' "$rows" | awk -F'\t' '{
     e = $3; sub(/^run:/, "", e); sel = $8; sub(/^selected=/, "", sel)
@@ -159,7 +167,12 @@ do_expected() {
   local jobs="${1:-1}" names
   case "$jobs" in ''|*[!0-9]*|0) jobs=1 ;; esac
   have_log || return 0
-  names="$(cat)"; [ -n "$names" ] || return 0
+  # Stdin names the suites. A terminal has none to give, and cat would wait on it forever
+  # (the >30s "--times expected stall" of the B3 audit); there the names come from the
+  # history itself, so an interactive run prints the wall of a full recorded run.
+  if [ -t 0 ]; then names="$(stats | awk -F'\t' '{print $1}')"
+  else names="$(cat)"; fi
+  [ -n "$names" ] || return 0
   stats | awk -F'\t' -v jobs="$jobs" '
     NR == FNR { want[$1] = 1; total++; next }
     ($1 in want) { sum += $4; known++; if ($4 > longest) longest = $4 }
@@ -179,8 +192,8 @@ do_expected() {
 # Print the timeouts file as the rules in the header of this file would write it.
 tuned_file() {
   local allow="$1" meta nsamp nsuites d1 d2
-  meta="$(awk -F'\t' '$5 == "0" && $3 !~ /^run:/ { n++; d = substr($1, 1, 10); if (min == "" || d < min) min = d; if (d > max) max = d; s[$3] = 1 }
-                      END { c = 0; for (k in s) c++; printf "%d %d %s %s\n", n, c, min, max }' "$(log_file)")"
+  meta="$(log_tail | awk -F'\t' '$5 == "0" && $3 !~ /^run:/ { n++; d = substr($1, 1, 10); if (min == "" || d < min) min = d; if (d > max) max = d; s[$3] = 1 }
+                                END { c = 0; for (k in s) c++; printf "%d %d %s %s\n", n, c, min, max }')"
   read -r nsamp nsuites d1 d2 <<<"$meta"
   awk -F'\t' -v min="$MIN_SAMPLES" -v lower="$allow" -v nsamp="$nsamp" -v nsuites="$nsuites" -v d1="$d1" -v d2="$d2" -v today="$(date -u +%Y-%m-%d)" '
     FILENAME == ARGV[1] { p95[$1] = $3 + 0; cnt[$1] = $2 + 0; next }

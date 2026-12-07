@@ -21,15 +21,28 @@ AW_OLD="2026-01-01T00:00:00"
 # crosses midnight would otherwise miss every ref.
 aw_want() { [ -z "${AW_CASE:-}" ] || [ "$AW_CASE" = "$1" ] || return 1; AW_DATE="$(date +%Y%m%d)"; }
 aw_git() { GIT_COMMITTER_DATE="$AW_OLD" GIT_AUTHOR_DATE="$AW_OLD" git "$@"; }
+# _cp_fast <src> <dst>: clonefile/reflink copy where the filesystem supports it, else cp -R.
+_cp_fast() { cp -Rc "$1" "$2" 2>/dev/null || cp -R --reflink=auto "$1" "$2" 2>/dev/null || cp -R "$1" "$2"; }
+# Every build_aw_repo call produces the same work/bare/clone triple, so the first call builds it
+# once and later calls clone it (clonefile/reflink). A copy's origin URL still names the template
+# bare, so it is repointed at the copy's own bare; the excludesFile override rides along in config.
+_AW_TPL=
 build_aw_repo() { # build_aw_repo <name>
-  local work="$TMPD/awwork-$1" bare="$TMPD/awbare-$1" clone="$TMPD/awclone-$1"
-  mkdir -p "$work"; git -C "$work" init -q; gitc "$work"
-  git -C "$work" symbolic-ref HEAD refs/heads/main
-  printf '.env\nnode_modules/\n.claude/rules/\n' > "$work/.gitignore"; echo base > "$work/a.txt"
-  git -C "$work" add -A; aw_git -C "$work" commit -q -m "chore: base"
-  git clone -q --bare "$work" "$bare"; git clone -q "$bare" "$clone"; gitc "$clone"
-  # The operator's global excludes file must not decide what a fixture ignores.
-  git -C "$clone" config core.excludesFile "$TMPD/aw-no-excludes"
+  local bare="$TMPD/awbare-$1" clone="$TMPD/awclone-$1"
+  if [ -z "$_AW_TPL" ]; then
+    local t="$TMPD/awtpl" work="$TMPD/awtpl/work"
+    mkdir -p "$work"; git -C "$work" init -q; gitc "$work"
+    git -C "$work" symbolic-ref HEAD refs/heads/main
+    printf '.env\nnode_modules/\n.claude/rules/\n' > "$work/.gitignore"; echo base > "$work/a.txt"
+    git -C "$work" add -A; aw_git -C "$work" commit -q -m "chore: base"
+    git clone -q --bare "$work" "$t/bare"; git clone -q "$t/bare" "$t/clone"; gitc "$t/clone"
+    # The operator's global excludes file must not decide what a fixture ignores.
+    git -C "$t/clone" config core.excludesFile "$TMPD/aw-no-excludes"
+    git -C "$t/clone" remote set-head origin main >/dev/null 2>&1
+    _AW_TPL="$t"
+  fi
+  _cp_fast "$_AW_TPL/bare" "$bare"; _cp_fast "$_AW_TPL/clone" "$clone"
+  git -C "$clone" remote set-url origin "$bare"
   git -C "$clone" remote set-head origin main >/dev/null 2>&1
 }
 aw_wt() { # aw_wt <name> <wt> <branch|-> [file] -- prints the worktree path; `-` is detached, an empty file makes no commit
