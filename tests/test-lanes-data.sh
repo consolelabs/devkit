@@ -547,8 +547,8 @@ case_ship_push_forms() {
   done <<CASES
 2|gh pr create --base master --fill
 2|git push --force-with-lease origin feat/x
-0|git push --force origin feat/x
-0|git push -f origin feat/x
+2|git push --force origin feat/x
+2|git push -f origin feat/x
 2|git commit -m "fix main thing" && git push -u origin feat/x
 2|git -c user.name=x push -u origin feat/x
 2|git push origin feat/x:master
