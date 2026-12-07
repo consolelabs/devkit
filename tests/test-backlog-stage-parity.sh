@@ -12,8 +12,8 @@ HOOK="$KIT_DIR/hooks/backlog-stage.sh"
 source "$KIT_DIR/tests/lib/hook-parity.sh"
 
 # The hook ledgers a failed model call (lib/telemetry/egress-fail.sh); keep that file out of the observed tree.
-KIT_LEDGER_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; export KIT_LEDGER_DIR
-trap 'mv -f "$KIT_LEDGER_DIR" "$KIT_LEDGER_DIR.discard" 2>/dev/null' EXIT
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMPROOT"' EXIT; export TMPDIR="$TMPROOT"
+KIT_LEDGER_DIR="$TMPROOT/ledger"; mkdir -p "$KIT_LEDGER_DIR"; export KIT_LEDGER_DIR
 
 out=$(hp_check "$FIX/cases.jsonl" "$FIX/expected.jsonl" bash "$HOOK")
 rc=$?

@@ -175,6 +175,8 @@ hp_run_case() {
   logn=${logn//$home_p/@HOME@}; logn=${logn//$home/@HOME@}; logn=${logn//$cwd_p/@CWD@}; logn=${logn//$cwd/@CWD@}
   files=${files//$home_p/@HOME@}; files=${files//$home/@HOME@}; files=${files//$cwd_p/@CWD@}; files=${files//$cwd/@CWD@}
 
+  # the case dir is scaffolding and every field above is already captured; nothing else removes it
+  rm -rf "$T"
   jq -c -n --arg name "$name" --argjson rc "$rc" --arg stdout "$norm" --arg stderr "$err" \
     --arg log "$logn" --arg stray "$stray" --argjson files "$files" \
     '{name:$name, rc:$rc, stdout:$stdout, stderr:$stderr, log:$log, stray:$stray}
@@ -210,6 +212,7 @@ hp_gen_expected() {
           '.name as $n | if ($silent | contains(" " + $n + " ")) then .rc = 0 | .stdout = "" | .stderr = "" | .log = "" | .stray = "" else . end' \
       >> "$expected_file"
   done < "$cases_file"
+  rm -rf "$H"
 }
 
 # hp_check <cases.jsonl> <expected.jsonl> <hook-cmd...>

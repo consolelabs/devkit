@@ -10,6 +10,7 @@ FIX="$KIT_DIR/tests/fixtures/intake-sweep-parity"
 HOOK="$KIT_DIR/hooks/intake-sweep.sh"
 # shellcheck source=lib/hook-parity.sh
 source "$KIT_DIR/tests/lib/hook-parity.sh"
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMPROOT"' EXIT; export TMPDIR="$TMPROOT"
 
 out=$(hp_check "$FIX/cases.jsonl" "$FIX/expected.jsonl" bash "$HOOK")
 rc=$?
