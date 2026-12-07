@@ -1049,10 +1049,13 @@ EOF_SESSION_TREPOS
         fi ;;
     esac
     # With --mark-dir, step 0's writer check and mark ride the same call, taken before the
-    # repo is read: one mark file per repo, keyed by its slash-free path.
+    # repo is read: one mark file per repo, keyed by the sha1 of its canonical path (the
+    # same hash the repo locks use), because a slash rewrite collides /tmp/a/b-c with
+    # /tmp/a-b/c. Marks are scratch state, so a dash-keyed mark from an older version is
+    # simply abandoned in the mark dir.
     wjson=""
     if [ -n "$mark_dir" ]; then
-      key="$(_session_abs_path "$arg" | sed 's#^/##; s#/#-#g')"
+      key="$(_wrap_path_sha1 "$(_session_abs_path "$arg")")"
       if [ "${#selfs[@]}" -eq 0 ]; then
         wjson="$(_session_writers_json "$arg" "$since_json" "" "$mark_dir/writers-$key.json")"
       else

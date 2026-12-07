@@ -886,7 +886,8 @@ _merge_pr_prepare() {
   if ! _ci_zero_checks "$detail"; then
     # A rebase just pushed a head whose checks are still registering: let them finish.
     if [ -n "$rebased" ]; then
-      _ci_checks_wait "$url" "$n"
+      _ci_checks_wait "$url" "$n" \
+        || { echo "FAILED merge #${n}: the repo lock was taken during the check wait; left open" >&2; return 2; }
       PREP_DETAIL="$(_pr_detail_settled "$url" "$n")"
     fi
     return 0
@@ -899,7 +900,8 @@ _merge_pr_prepare() {
   _ci_label_sync "$url" "$n"; rc=$?
   case "$rc" in
     0)
-      _ci_checks_wait "$url" "$n"
+      _ci_checks_wait "$url" "$n" \
+        || { echo "FAILED merge #${n}: the repo lock was taken during the check wait; left open" >&2; return 2; }
       PREP_DETAIL="$(_pr_detail_settled "$url" "$n")"
       PREP_ARMED=1
       r_head="$(printf '%s' "$PREP_DETAIL" | jq -r '.headRefOid // ""' 2>/dev/null)"
@@ -975,7 +977,8 @@ _merge_pending_wait() {
   head_oid="$(printf '%s' "$detail" | jq -r '.headRefOid // ""' 2>/dev/null)"
   echo "waiting for the pending checks on #${n} (up to ${KIT_WRAP_CARRY_CHECKS_SECS}s)"
   CI_PRELABEL_KEYS='[]'
-  _ci_checks_wait "$url" "$n"
+  _ci_checks_wait "$url" "$n" \
+    || { echo "FAILED merge #${n}: the repo lock was taken during the check wait; left open" >&2; return 2; }
   PW_DETAIL="$(_pr_detail_settled "$url" "$n")"
   new_head="$(printf '%s' "$PW_DETAIL" | jq -r '.headRefOid // ""' 2>/dev/null)"
   if [ "$new_head" != "$head_oid" ]; then
@@ -1028,19 +1031,50 @@ _merge_pull_checkout() {
 # nothing to merge); 1 gh/query errors, 2 a failed write, 3 merged but the tree check disagrees.
 WRAP_MERGE_NOT_MERGED_RC=4
 
+# cmd_merge -- the whole local-checkout run under the per-repo lock, so a concurrent
+# `wrap start`, `wrap apply`, `wrap sweep` or `wrap land` never interleaves a worktree or
+# branch write mid-merge. By slug there is no checkout, so no lock is taken; a missing or
+# non-repo positional leaves the usage refusal to the body.
 cmd_merge() {
+  local a rpath="" have_slug=0 prev="" rc
+  for a in "$@"; do
+    case "$prev" in --pr|--repo|--verify) prev=""; continue ;; esac
+    case "$a" in
+      --repo|--repo=*) have_slug=1 ;;
+      --pr|--verify|--repo) prev="$a" ;;
+      -*) ;;
+      *) rpath="$a" ;;
+    esac
+  done
+  if [ "$have_slug" = 1 ] || [ -z "$rpath" ] || ! _is_repo "$rpath" 2>/dev/null; then
+    _merge_go "$@"; return $?
+  fi
+  if ! _wrap_repo_lock_acquire "$rpath"; then
+    echo "wrap.sh merge: another wrap verb holds ${rpath}; retry when it finishes" >&2
+    return 1
+  fi
+  _merge_go "$@"; rc=$?
+  _wrap_repo_lock_release
+  return "$rc"
+}
+
+_merge_go() {
   local do_apply=0 repo="" count=0 pr_only="" verify="" pr_head="" slug="" rebase_stacked=0 prc ci_armed=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --apply) do_apply=1; shift ;;
       --rebase-stacked) rebase_stacked=1; shift ;;
       --no-pull) NO_PULL=1; shift ;;
-      --pr) pr_only="${2:-}"; shift 2 ;;
+      --pr) [ $# -ge 2 ] || { echo "wrap.sh merge: --pr needs a PR number" >&2; return 64; }
+            case "$2" in -*) echo "wrap.sh merge: --pr needs a PR number" >&2; return 64 ;; esac
+            pr_only="$2"; shift 2 ;;
       --repo) [ $# -ge 2 ] || { echo "wrap.sh merge: --repo needs an <owner>/<name>" >&2; return 64; }
+              case "$2" in -*) echo "wrap.sh merge: --repo needs an <owner>/<name>" >&2; return 64 ;; esac
               slug="$2"; shift 2 ;;
       --repo=*) slug="${1#--repo=}"; shift ;;
       --with-ci) KIT_WRAP_CI_ON_MERGE=1; shift ;;
       --verify) [ $# -ge 2 ] || { echo "wrap.sh merge: --verify needs a value" >&2; return 64; }
+                case "$2" in -*) echo "wrap.sh merge: --verify needs a value" >&2; return 64 ;; esac
                 verify="$2"; shift 2 ;;
       --verify=*) verify="${1#--verify=}"; shift ;;
       -*) echo "wrap.sh merge: unknown flag '$1'" >&2; return 64 ;;
@@ -1324,7 +1358,8 @@ cmd_merge() {
   _ci_label_sync "$url" "$first_eligible"; rc=$?
   case "$rc" in
     0)
-      _ci_checks_wait "$url" "$first_eligible"
+      _ci_checks_wait "$url" "$first_eligible" \
+        || { echo "FAILED merge #${first_eligible}: the repo lock was taken during the check wait; left open" >&2; return 2; }
       detail="$(_pr_detail_settled "$url" "$first_eligible")"
       local new_head; new_head="$(printf '%s' "$detail" | jq -r '.headRefOid // ""' 2>/dev/null)"
       verdict="$(_pr_gate "$detail" "$def")"

@@ -24,7 +24,7 @@ TMPD="$(mktemp -d "${TMPDIR:-/tmp}/dk-wrap-test.XXXXXX")" || exit 1
 TMPD="$(cd "$TMPD" && pwd)"
 # git records a worktree path fully resolved, so a report line naming one carries the
 # symlink-free form of TMPD on macOS (/private/var...), not the logical one.
-TMPD_P="$(cd "$TMPD" && pwd -P)"
+TMPD_P="$(cd "$TMPD" && pwd -P)"; export TMPD_P
 trap 'chmod -R u+w "$TMPD" 2>/dev/null; rm -rf "$TMPD"' EXIT
 
 # Pin the operator config overlay at a path that does not exist, so the operator's REAL
@@ -44,11 +44,16 @@ WRAP_LAND_SHIP_GATE="$TMPD/default-gate/pass.sh"; export WRAP_LAND_SHIP_GATE
 # it. Without this, that call would resolve the real machine's ~/.local/state/dwarves-kit/logs
 # corpus instead of a throwaway one.
 KIT_LEDGER_DIR="$TMPD/ledger"; export KIT_LEDGER_DIR
-GATE_LEDGER="$KIT_DIR/lib/gate/gate-ledger.sh"
+GATE_LEDGER="$KIT_DIR/lib/gate/gate-ledger.sh"; export GATE_LEDGER
 
 # Pin git's init template at an empty dir: the operator's init.templateDir may point nowhere (one
 # warning per init and clone) and must never seed a fixture repo.
 GIT_TEMPLATE_DIR="$TMPD/no-git-template"; export GIT_TEMPLATE_DIR; mkdir -p "$GIT_TEMPLATE_DIR"
+
+# Pin the state root: the per-repo verb locks live under $XDG_STATE_HOME/wrap/locks, and
+# without this they land in the operator's real ~/.local/state (a crashed suite would leak
+# a live-looking lock there and refuse later runs for the stale window).
+XDG_STATE_HOME="$TMPD/xdg-state"; export XDG_STATE_HOME; mkdir -p "$XDG_STATE_HOME"
 
 # --------------------------------------------------------------------------- gh stub
 mkdir -p "$TMPD/stub"
@@ -464,11 +469,14 @@ make_clone() { # make_clone <name> <remote name> <default branch> <checkout bran
 
 set_stub() { # set_stub <remote name> <default branch>
   local bare="$TMPD/bare-$1" def="$2"
+  # shellcheck disable=SC2155
   export GH_STUB_MERGED_squash_ok="[{\"headRefOid\":\"$(git -C "$bare" rev-parse squash-ok)\",\"baseRefName\":\"$def\",\"mergedAt\":\"2026-01-01T00:00:00Z\"}]"
   export GH_STUB_MERGED_squash_stale="[{\"headRefOid\":\"1111111111111111111111111111111111111111\",\"baseRefName\":\"$def\",\"mergedAt\":\"2026-01-01T00:00:00Z\"}]"
+  # shellcheck disable=SC2155
   export GH_STUB_MERGED_stacked_child="[{\"headRefOid\":\"$(git -C "$bare" rev-parse stacked-child)\",\"baseRefName\":\"feat/parent\",\"mergedAt\":\"2026-01-01T00:00:00Z\"}]"
   # The clean worktree's own branch is squash-merged too: a locked worktree is removed only under
   # the same merge proof a branch delete needs, so an unproven wt-clean would now be left alone.
+  # shellcheck disable=SC2155
   export GH_STUB_MERGED_wt_clean="[{\"headRefOid\":\"$(git -C "$bare" rev-parse wt-clean)\",\"baseRefName\":\"$def\",\"mergedAt\":\"2026-01-01T00:00:00Z\"}]"
 }
 
@@ -485,6 +493,7 @@ export GH_STUB_PR_7="{\"number\":7,\"title\":\"wrap the session\",\"headRefName\
 LAB_BASE=$'# Lab log\n\n---\n\n2026-09-01 · base: the first line\n'
 LAB_REMOTE=$'# Lab log\n\n---\n\n2026-09-02 · remote: the incoming line\n2026-09-01 · base: the first line\n'
 LAB_LOCAL=$'# Lab log\n\n---\n\n2026-09-03 · local: the other session line\n2026-09-01 · base: the first line\n'
+export LAB_BASE LAB_REMOTE LAB_LOCAL
 
 build_union_repo() { # build_union_repo <name> -- bare origin plus a clone on main
   local name="$1" work clone
@@ -515,6 +524,7 @@ advance_union_repo() { # advance_union_repo <name> -- one incoming commit touchi
 }
 
 LAB_STRAY=$'# Lab log\n\n---\n\n2026-09-05 · stray: the second line\n2026-09-04 · stray: the first line\n2026-09-01 · base: the first line\n'
+export LAB_STRAY
 
 AL_ON="$TMPD/autoland-on"; AL_PROJ="$TMPD/autoland-project"; mkdir -p "$AL_ON" "$AL_PROJ"
 printf '[wrap]\nautoland_carry = true\n' > "$AL_ON/kit.toml"
@@ -547,7 +557,8 @@ printf '[wrap]\npull_past_dirty = true\n' > "$PD_PROJ/.kit.toml"
 # linked worktree's gitdir links. Cases never touch the template, so none sees another's mutations.
 land_cached() { # land_cached <raw builder> <name> [builder args...]
   local fn="$1" name="$2"; shift 2
-  local tag="_c$(printf '%s\0' "$fn" "$@" "${LGEN:-}" "${LBRANCH:-}" "${LBASE_ATTR:-}" | cksum | cut -d' ' -f1)"
+  local tag
+  tag="_c$(printf '%s\0' "$fn" "$@" "${LGEN:-}" "${LBRANCH:-}" "${LBASE_ATTR:-}" | cksum | cut -d' ' -f1)"
   [ -d "$TMPD/ld-repo-$tag" ] || "$fn" "$tag" "$@" || return 1
   [ ! -e "$TMPD/ld-repo-$name" ] || return 1   # a reused name would nest the copy, never overlay it
   cp -R "$TMPD/ld-bare-$tag" "$TMPD/ld-bare-$name" && cp -R "$TMPD/ld-repo-$tag" "$TMPD/ld-repo-$name" || return 1

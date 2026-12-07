@@ -14,6 +14,8 @@
 #   wrap land <worktree> [--title T] [--body-file F] [--with-ci] [--no-pull] [--verify C]  one hand-made worktree, landed
 #     --verify C runs inside a re-merge of a CONFLICTING PR (land runs it only inside that merge cycle) and is echoed as typed, so a secret belongs in the environment, not the flag
 #   wrap start <repo> <branch> [--existing] [--pick <branch>]... [--carry [<path>...]]    a worktree off origin/<default> on a fresh branch (--existing: on the branch already on origin, tracking it), --pick cherry-picks worker branches into it, --carry moves the main checkout's own uncommitted edits into it
+#   wrap ship <repo> <branch> --carry <path>... --message-file F [--title T] [--body-file F] [--proof-override "<reason>"] [--no-pull]   start --carry, commit the named paths, land
+#   wrap follow-mode [lanes|all]                        step 10's mode and lanes, report only
 #   wrap log "<slug>: <one sentence>" [--date D]        the activity line
 #   wrap default-branch <repo>                          the detected default branch
 #   wrap deploy-wait <owner>/<name> <sha> [--check S]... [--timeout N]  wait on a SHA's push-deploy check runs

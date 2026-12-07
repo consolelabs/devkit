@@ -78,10 +78,9 @@ branch_merged_batch_fetch() {
     return 0
   fi
 
-  local tmp_m tmp_c tmp_o
+  local tmp_m tmp_c
   tmp_m="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
   tmp_c="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || { rm -f "$tmp_m"; return 1; }
-  tmp_o=""
   : > "$tmp_m"
   : > "$tmp_c"
 
@@ -138,7 +137,6 @@ branch_merged_batch_fetch() {
       if printf '%s' "$resp" | jq -e '.data.repository.openPrs.pageInfo.hasNextPage == false' >/dev/null 2>&1; then
         printf '%s' "$resp" | jq -c '.data.repository.openPrs.nodes' > "$ofile" 2>/dev/null \
           || : > "$ofile"
-        tmp_o="$ofile"
       else
         : > "$ofile"
       fi
@@ -379,6 +377,68 @@ _squash_verdict() {
   printf '%s\n' "$out"
 }
 
+# _pr_snapshot_contained <repo> <default> <branch> <tip> -- 0 plus a reason phrase when a
+# never-committed branch is a pull/<N>/head review snapshot (its oldest reflog entry is a
+# fetch of pull/<N>/head) whose PR is MERGED into <default> and whose tip is the PR head or
+# an ancestor of it (gh compare says "ahead"). Every other state and every read failure
+# returns 1, which the caller reports as LEAVE.
+_pr_snapshot_contained() {
+  local repo="$1" def="$2" b="$3" tip="$4" oldest n or owner name prj base_ref head_sha cmp
+  oldest="$(git -C "$repo" reflog show --format=%gs "refs/heads/${b}" 2>/dev/null | tail -1)"
+  case "$oldest" in
+    fetch*pull/*"/head:"*)
+      n="${oldest#*pull/}"; n="${n%%/head*}"
+      case "$n" in ''|*[!0-9]*) return 1 ;; esac ;;
+    *) return 1 ;;
+  esac
+  or="$(_gh_owner_repo "$(git -C "$repo" config --get remote.origin.url 2>/dev/null)")" || return 1
+  IFS=$'\t' read -r owner name <<< "$or"
+  prj="$(gh api "repos/${owner}/${name}/pulls/${n}" 2>/dev/null)" || return 1
+  [ "$(printf '%s' "$prj" | jq -r 'if .merged_at == null then "" else "MERGED" end' 2>/dev/null)" = "MERGED" ] || return 1
+  base_ref="$(printf '%s' "$prj" | jq -r '.base.ref // ""' 2>/dev/null)"
+  [ "$base_ref" = "$def" ] || return 1
+  head_sha="$(printf '%s' "$prj" | jq -r '.head.sha // ""' 2>/dev/null)"
+  case "$head_sha" in ''|*[!0-9a-fA-F]*) return 1 ;; esac
+  if [ "$tip" = "$head_sha" ]; then
+    printf 'tip is the head of merged PR #%s\n' "$n"; return 0
+  fi
+  cmp="$(gh api "repos/${owner}/${name}/compare/${tip}...${head_sha}" 2>/dev/null)" || return 1
+  [ "$(printf '%s' "$cmp" | jq -r '.status // ""' 2>/dev/null)" = "ahead" ] || return 1
+  printf 'tip is contained in the head of merged PR #%s\n' "$n"
+}
+
+# _branch_husk <repo> <default> <branch> -- 0 when a never-committed branch is a dead husk,
+# all five holding: the branch reflog is readable and carries only non-commit entries, the
+# tip is an ancestor of origin/<default>, no worktree has it checked out, no present
+# worktree's HEAD reflog moved away FROM it, and its newest reflog entry is at least an
+# hour old. An expired reflog reads as no newest entry, which keeps the branch.
+_branch_husk() {
+  local repo="$1" def="$2" b="$3" wl sel newest now cdir h moves
+  _branch_never_committed "$repo" "$def" "$b" || return 1
+  git -C "$repo" reflog exists "refs/heads/${b}" 2>/dev/null || return 1
+  git -C "$repo" merge-base --is-ancestor "refs/heads/${b}" "refs/remotes/origin/${def}" 2>/dev/null || return 1
+  wl="$(git -C "$repo" worktree list --porcelain 2>/dev/null)" || return 1
+  case $'\n'"${wl}"$'\n' in *$'\n'"branch refs/heads/${b}"$'\n'*) return 1 ;; esac
+  while IFS= read -r h; do
+    [ -n "$h" ] || continue
+    cdir="${h%/.git}"
+    git -C "$cdir" rev-parse --is-inside-work-tree >/dev/null 2>&1 || continue
+    # The reflog list is captured, never piped into `grep -q`: an early grep exit
+    # SIGPIPEs the writer, and under pipefail that 141 reads as "never moved" and
+    # lets a live branch's husk delete through. A failed read fails closed the
+    # same way: keep the branch.
+    moves="$(git -C "$cdir" log -g --format=%gs HEAD 2>/dev/null)" || return 1
+    case $'\n'"${moves}"$'\n' in *"moving from ${b} to "*) return 1 ;; esac
+  done <<EOF_BM_HUSK
+$(printf '%s\n' "$wl" | awk '/^worktree / { print substr($0, 10) }')
+EOF_BM_HUSK
+  sel="$(git -C "$repo" log -g -1 --date=unix --format=%gd "refs/heads/${b}" 2>/dev/null)"
+  newest="${sel##*@\{}"; newest="${newest%\}}"
+  case "$newest" in ''|*[!0-9]*) return 1 ;; esac
+  now="$(date +%s)"
+  [ "$(( now - newest ))" -ge 3600 ]
+}
+
 # branch_merged [--need any|pr] [--tip SHA] [--prs-json FILE] [--numbers] <repo> <default branch> <gh state> <branch>
 # -- has <branch> already reached origin/<default>? One line of the grammar above, always exit 0. The
 # rungs run in order: a plain ancestor, absorbed content, the gh squash proof.
@@ -446,7 +506,13 @@ branch_merged() {
   if [ "$fresh" = 1 ]; then
     case "$out" in
       "SAFE squash "*) printf '%s\n' "$out" ;;
-      *) printf 'LEAVE fresh fresh branch, no own commits and no merged PR (leave it)\n' ;;
+      *)
+        local cdet
+        if cdet="$(_pr_snapshot_contained "$repo" "$def" "$b" "$tip")"; then
+          printf 'SAFE contained %s\n' "$cdet"
+        else
+          printf 'LEAVE fresh fresh branch, no own commits and no merged PR (leave it)\n'
+        fi ;;
     esac
     return 0
   fi

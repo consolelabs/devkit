@@ -207,7 +207,22 @@ _rb_final_regen() {
 # cmd_rebase <worktree> -- the worktree's branch onto origin/<default>, resolving only the
 # conflicts that have one right answer (a regenerated file, a CHANGELOG both sides only added
 # to); anything else aborts and is named. Rewrites the local branch only: never pushes.
+# The rewrite runs under the per-repo lock, so a concurrent sweep never removes the
+# worktree mid-rebase.
 cmd_rebase() {
+  local a wt="" rc
+  for a in "$@"; do case "$a" in -*) ;; *) wt="$a" ;; esac; done
+  if [ -z "$wt" ] || ! _is_repo "$wt" 2>/dev/null; then
+    _rebase_go "$@"; return $?
+  fi
+  _wrap_repo_lock_acquire "$wt" \
+    || { echo "wrap.sh rebase: another wrap verb holds the repo for ${wt}; retry when it finishes" >&2; return 1; }
+  _rebase_go "$@"; rc=$?
+  _wrap_repo_lock_release
+  return "$rc"
+}
+
+_rebase_go() {
   local wt="" arg count=0
   for arg in "$@"; do
     case "$arg" in

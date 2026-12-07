@@ -10,6 +10,7 @@
 # final line the serial file printed.
 #   LAND_ONLY=<ERE> bash tests/test-wrap-land.sh   only sections whose id or title matches
 #   bash tests/test-wrap-land.sh --list            the section ids and titles
+# shellcheck disable=SC2319
 #   LAND_SECTION=sec_<id> bash tests/test-wrap-land.sh   one section in this process (what a child runs)
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [ -z "${LAND_SECTION:-}" ]; then
@@ -79,7 +80,7 @@ land_adv_regen() { # land_adv_regen <name> <spec> -- origin gains specs/<s> + a 
   ( cd "$TMPD/ld-adv-$1" && bash lib/registry/feature-registry.sh generate )
   rm -f "$TMPD/ld-adv-$1/docs/GEN_OUT.txt"
   git -C "$TMPD/ld-adv-$1" add -A; git -C "$TMPD/ld-adv-$1" commit -qm "origin: another feature"
-  git -C "$TMPD/ld-adv-$1" push -q origin main
+  git -C "$TMPD/ld-adv-$1" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 }
 lm_conf() { printf '{"number":%s,"title":"x","headRefName":"feat/land","baseRefName":"main","mergeable":"CONFLICTING","mergeStateStatus":"DIRTY","statusCheckRollup":[],"headRefOid":"%s"}' "$1" "$2"; }
 lm_ok() { printf '{"number":%s,"title":"x","headRefName":"feat/land","baseRefName":"main","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","statusCheckRollup":[],"headRefOid":"%%REMERGE_TIP%%"}' "$1"; }
@@ -148,7 +149,7 @@ chk_has "rmwt: the summary says the worktree is removed" "$out" "worktree=remove
 
 echo "--- --no-pull: the merge and tidy still happen, the main checkout is never written"
 build_land nopull
-NREPO="$TMPD/ld-repo-nopull"; NREPO_P="$(cd "$NREPO" && pwd -P)"; NWT="$(cd "$NREPO/wt" && pwd -P)"
+NREPO="$TMPD/ld-repo-nopull"; NWT="$(cd "$NREPO/wt" && pwd -P)"
 NTIP="$(git -C "$NWT" rev-parse HEAD)"
 printf 'another session, mid-edit\n' > "$NREPO/live-session.txt"
 N_HEAD0="$(git -C "$NREPO" rev-parse HEAD)"
@@ -175,7 +176,7 @@ chk "land --no-pull deleted the branch on origin" \
   "$(git -C "$TMPD/ld-bare-nopull" rev-parse --verify feat/land >/dev/null 2>&1 && echo 1 || echo 0)"
 chk_has "land --no-pull reports the origin delete" "$out" "deleted feat/land on origin"
 chk "the default branch on origin holds the PR head tree" \
-  "$([ "$(git -C "$TMPD/ld-bare-nopull" rev-parse main^{tree})" = "$(git -C "$NREPO" rev-parse "${NTIP}^{tree}")" ]; echo $?)"
+  "$([ "$(git -C "$TMPD/ld-bare-nopull" rev-parse 'main^{tree}')" = "$(git -C "$NREPO" rev-parse "${NTIP}^{tree}")" ]; echo $?)"
 
 echo "--- gh prints a hint block after the PR URL: the number still comes from the URL line"
 build_land hintafter
@@ -297,7 +298,7 @@ CLONE_MRG="$TMPD/ld-clone-title-mrg-advance"
 git clone -q "$BARE_MRG" "$CLONE_MRG"; gitc "$CLONE_MRG"
 echo "remote moved on" >> "$CLONE_MRG/base.txt"
 git -C "$CLONE_MRG" add -A; git -C "$CLONE_MRG" commit -qm "docs(x): remote advanced"
-git -C "$CLONE_MRG" push -q origin main
+git -C "$CLONE_MRG" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 git -C "$LWT_MRG" fetch -q origin main
 git -C "$LWT_MRG" merge -q --no-edit origin/main
 chk "title-mrg: fixture precondition, exactly one real merge commit ahead" \
@@ -328,7 +329,7 @@ FBCLONE="$TMPD/ld-clone-title-mrgfb-advance"
 git clone -q "$FBBARE" "$FBCLONE"; gitc "$FBCLONE"
 echo "remote moved on" >> "$FBCLONE/base.txt"
 git -C "$FBCLONE" add -A; git -C "$FBCLONE" commit -qm "docs(x): remote advanced"
-git -C "$FBCLONE" push -q origin main
+git -C "$FBCLONE" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 git -C "$LWT_MRGFB" fetch -q origin main
 git -C "$LWT_MRGFB" merge -q --no-ff --no-edit origin/main
 echo "own file" > "$LWT_MRGFB/own.txt"
@@ -446,7 +447,7 @@ MMWORK="$TMPD/ld-mismatch-squash"
 git clone -q "$TMPD/ld-bare-mismatch" "$MMWORK"; gitc "$MMWORK"
 echo "stale change" > "$MMWORK/pr-file.txt"
 git -C "$MMWORK" add -A; git -C "$MMWORK" commit -qm "squash: stale head"
-git -C "$MMWORK" push -q origin main
+git -C "$MMWORK" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 MM_SHA="$(git -C "$MMWORK" rev-parse HEAD)"
 : > "$GH_STUB_CALLS"
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=70 \
@@ -663,8 +664,8 @@ asha_land() { # asha_land <name> -- sets LWT_A, LTIP_A, BARE_A for build_land <n
 echo "--- one own PR at the tip under another name: adopted, nothing pushed, its branch retired"
 build_land asha-one
 asha_land asha-one
-git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/renamed
-git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/keep-me
+git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/renamed  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
+git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/keep-me  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"
 out="$(GH_STUB_OPEN_PRS="[$(asha_pr 71 fix/renamed "$LTIP_A"),$(asha_pr 72 fix/keep-me 1111111111111111111111111111111111111111)]" \
   GH_STUB_LAND_REPO="$LWT_A" GH_STUB_LAND_REMOTE="$BARE_A" GH_STUB_LAND_BRANCH=feat/land GH_STUB_LAND_DEF=main \
@@ -689,8 +690,8 @@ chk_has "asha one: ends on the LAND line" "$(printf '%s\n' "$out" | tail -1)" "L
 echo "--- two own PRs at the tip: refuse by name, touch nothing"
 build_land asha-two
 asha_land asha-two
-git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/one
-git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/two
+git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/one  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
+git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/two  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"
 out="$(GH_STUB_OPEN_PRS="[$(asha_pr 81 fix/one "$LTIP_A"),$(asha_pr 82 fix/two "$LTIP_A")]" \
   GH_STUB_LAND_REPO="$LWT_A" GH_STUB_LAND_REMOTE="$BARE_A" GH_STUB_LAND_BRANCH=feat/land GH_STUB_LAND_DEF=main \
@@ -728,7 +729,7 @@ chk_no "asha none: never merges the lookalikes" "$CALLS_A" "pr merge 9"
 echo "--- a PR found by branch name still wins over one found by head sha"
 build_land asha-name
 asha_land asha-name
-git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/renamed
+git -C "$LWT_A" push -q origin HEAD:refs/heads/fix/renamed  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"
 out="$(GH_STUB_OPEN_HEAD_feat_land="$(open_pr_json 7 main me)" \
   GH_STUB_OPEN_PRS="[$(asha_pr 71 fix/renamed "$LTIP_A")]" \
@@ -798,7 +799,7 @@ LTIP="$(git -C "$LWT" rev-parse HEAD)"
 land_adv ulog
 printf 'origin entry\n' >> "$TMPD/ld-adv-ulog/_meta/LAB_LOG.md"
 git -C "$TMPD/ld-adv-ulog" commit -qam "origin: log line"
-git -C "$TMPD/ld-adv-ulog" push -q origin main
+git -C "$TMPD/ld-adv-ulog" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
   GH_STUB_MERGE_FAILS=1 GH_STUB_MERGE_ERR='Pull Request is not mergeable' \
@@ -823,7 +824,7 @@ LTIP="$(git -C "$LWT" rev-parse HEAD)"
 land_adv clog
 printf -- '- origin bullet\n' >> "$TMPD/ld-adv-clog/CHANGELOG.md"
 git -C "$TMPD/ld-adv-clog" commit -qam "origin: changelog line"
-git -C "$TMPD/ld-adv-clog" push -q origin main
+git -C "$TMPD/ld-adv-clog" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 printf -- '- branch bullet\n' >> "$LWT/CHANGELOG.md"
 git -C "$LWT" commit -qam "feat: changelog line"
 LTIP="$(git -C "$LWT" rev-parse HEAD)"
@@ -869,7 +870,7 @@ LTIP="$(git -C "$LWT" rev-parse HEAD)"
 land_adv realc
 echo "origin edit" > "$TMPD/ld-adv-realc/base.txt"
 git -C "$TMPD/ld-adv-realc" commit -qam "origin: same line"
-git -C "$TMPD/ld-adv-realc" push -q origin main
+git -C "$TMPD/ld-adv-realc" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
   GH_STUB_MERGE_FAILS=1 GH_STUB_MERGE_ERR='Pull Request is not mergeable' \
@@ -899,7 +900,7 @@ LTIP="$(git -C "$LWT" rev-parse HEAD)"
 land_adv_regen mixed2 o
 echo "origin edit" > "$TMPD/ld-adv-mixed2/base.txt"
 git -C "$TMPD/ld-adv-mixed2" commit -qam "origin: same line"
-git -C "$TMPD/ld-adv-mixed2" push -q origin main
+git -C "$TMPD/ld-adv-mixed2" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
   GH_STUB_MERGE_FAILS=1 GH_STUB_MERGE_ERR='Pull Request is not mergeable' \
@@ -996,7 +997,7 @@ LTIP="$(git -C "$LWT" rev-parse HEAD)"
 land_adv sidefx
 echo "origin readme" > "$TMPD/ld-adv-sidefx/README.md"
 git -C "$TMPD/ld-adv-sidefx" add -A; git -C "$TMPD/ld-adv-sidefx" commit -qm "origin: readme"
-git -C "$TMPD/ld-adv-sidefx" push -q origin main
+git -C "$TMPD/ld-adv-sidefx" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
   GH_STUB_MERGE_FAILS=1 GH_STUB_MERGE_ERR='Pull Request is not mergeable' \
@@ -1066,7 +1067,7 @@ echo keep > "$LWT/ignored.bin"
 land_adv_regen utref o
 echo "origin edit" > "$TMPD/ld-adv-utref/base.txt"
 git -C "$TMPD/ld-adv-utref" commit -qam "origin: same line"
-git -C "$TMPD/ld-adv-utref" push -q origin main
+git -C "$TMPD/ld-adv-utref" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
   GH_STUB_MERGE_FAILS=1 GH_STUB_MERGE_ERR='Pull Request is not mergeable' \
@@ -1153,7 +1154,7 @@ land_adv ddup
 sed -i.bak 's/ID-1 | row a | src | queued/ID-1 | row a | src | executing/' "$TMPD/ld-adv-ddup/_meta/BACKLOG.md"
 rm -f "$TMPD/ld-adv-ddup/_meta/BACKLOG.md.bak"
 git -C "$TMPD/ld-adv-ddup" commit -qam "origin flips ID-1 too"
-git -C "$TMPD/ld-adv-ddup" push -q origin main
+git -C "$TMPD/ld-adv-ddup" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 mkdir -p "$TMPD/ld-repo-ddup/.git/hooks"
 cat > "$TMPD/ld-repo-ddup/.git/hooks/commit-msg" <<'HOOK'
 #!/usr/bin/env bash
@@ -1278,7 +1279,7 @@ git -C "\$d/r" config user.email t@t; git -C "\$d/r" config user.name t
 git -C "\$d/r" checkout -q feat/land
 echo raced > "\$d/r/raced.txt"
 git -C "\$d/r" add -A; git -C "\$d/r" commit -qm raced
-git -C "\$d/r" push -q origin feat/land
+git -C "\$d/r" push -q origin feat/land  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 SH
 chmod +x "$TMPD/race-push.sh"
 mkdir -p "$TMPD/gshim-race"
@@ -1668,7 +1669,7 @@ land_adv ignx
 git -C "$TMPD/ld-adv-ignx" rm -q .gitignore
 echo b > "$TMPD/ld-adv-ignx/b.txt"
 git -C "$TMPD/ld-adv-ignx" add -A; git -C "$TMPD/ld-adv-ignx" commit -qm "origin: drop the ignore rule"
-git -C "$TMPD/ld-adv-ignx" push -q origin main
+git -C "$TMPD/ld-adv-ignx" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
   GH_STUB_MERGE_FAILS=1 GH_STUB_MERGE_ERR='Pull Request is not mergeable' \
@@ -1694,7 +1695,7 @@ land_adv ignr
 git -C "$TMPD/ld-adv-ignr" rm -q .gitignore
 echo "origin edit" > "$TMPD/ld-adv-ignr/base.txt"
 git -C "$TMPD/ld-adv-ignr" add -A; git -C "$TMPD/ld-adv-ignr" commit -qm "origin: drop ignore, edit base"
-git -C "$TMPD/ld-adv-ignr" push -q origin main
+git -C "$TMPD/ld-adv-ignr" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
   GH_STUB_MERGE_FAILS=1 GH_STUB_MERGE_ERR='Pull Request is not mergeable' \
@@ -1720,7 +1721,7 @@ land_adv igno
 echo upstream > "$TMPD/ld-adv-igno/ignored.bin"
 git -C "$TMPD/ld-adv-igno" add -f ignored.bin
 git -C "$TMPD/ld-adv-igno" commit -qm "origin: track the ignored path"
-git -C "$TMPD/ld-adv-igno" push -q origin main
+git -C "$TMPD/ld-adv-igno" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
   GH_STUB_MERGE_FAILS=1 GH_STUB_MERGE_ERR='Pull Request is not mergeable' \
@@ -1887,7 +1888,7 @@ if [ -n "\${hit:-}" ]; then
   "$REAL_GIT_BIN" -C "\$f" checkout -q -b feat/land origin/feat/land
   echo foreign > "\$f/foreign.txt"; "$REAL_GIT_BIN" -C "\$f" add foreign.txt
   "$REAL_GIT_BIN" -C "\$f" commit -qm "a foreign commit"
-  "$REAL_GIT_BIN" -C "\$f" push -q origin feat/land
+  "$REAL_GIT_BIN" -C "\$f" push -q origin feat/land  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
   exit 1
 fi
 exec "$REAL_GIT_BIN" "\$@"
@@ -1973,7 +1974,7 @@ land_squashed() {
   local name="$1" mode="${2:-}" wt="$TMPD/ld-repo-$1/wt" adv
   if [ "$mode" = "--repush" ]; then build_land "$name" "" feat/land "feat: b" "feat: c"
   else build_land "$name"; fi
-  git -C "$wt" push -q origin feat/land
+  git -C "$wt" push -q origin feat/land  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
   land_adv "$name"
   adv="$TMPD/ld-adv-$name"
   if [ "$mode" = "--repush" ]; then echo "line 1" > "$adv/multi.txt"
@@ -1982,7 +1983,7 @@ land_squashed() {
   if [ "$mode" = "--gh" ]; then
     echo "later edit" >> "$adv/pr-file.txt"; git -C "$adv" add -A; git -C "$adv" commit -qm "later change"
   fi
-  git -C "$adv" push -q origin main
+  git -C "$adv" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 }
 merged_json() { # merged_json <head oid> -- gh's one merged-PR record into main
   printf '[{"headRefOid":"%s","baseRefName":"main","mergedAt":"2026-09-30T00:00:00Z"}]' "$1"
@@ -2107,7 +2108,7 @@ git clone -q "$TMPD/ld-bare-td2" "$TMPD/ld-third-td2"; gitc "$TMPD/ld-third-td2"
 git -C "$TMPD/ld-third-td2" checkout -q feat/land
 echo "pushed elsewhere" > "$TMPD/ld-third-td2/extra.txt"
 git -C "$TMPD/ld-third-td2" add -A; git -C "$TMPD/ld-third-td2" commit -qm "someone else"
-git -C "$TMPD/ld-third-td2" push -q origin feat/land
+git -C "$TMPD/ld-third-td2" push -q origin feat/land  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 OTHER_TD2="$(git -C "$TMPD/ld-bare-td2" rev-parse feat/land)"
 out="$("$WRAP" land "$LWT_TD2" 2>&1)"; rc=$?
 chk "TD2: exits 2" "$([ "$rc" -eq 2 ]; echo $?)"
@@ -2489,6 +2490,33 @@ pg_build pw5 "" $'on:\n  push:\n    branches: [main]\njobs:\n  x:\n    runs-on: 
 out="$(pg_land pw5 KIT_WRAP_CI_ON_MERGE=1 KIT_WRAP_CARRY_CHECKS_SECS=300 GH_STUB_PR_42='{"number":42,"statusCheckRollup":[]}')"; rc=$?
 chk "PW5: exits 0" "$rc"
 chk_has "PW5: merged" "$out" "merged #42 ("
+
+echo "--- PW6: a land parked in the checks wait drops the repo lock, so a concurrent start runs"
+pg_build pwlk "" "$PG_WF"
+PWLK_REPO="$TMPD/ld-repo-pwlk"
+pwlk_common="$(git -C "$PWLK_REPO" rev-parse --path-format=absolute --git-common-dir)"
+pwlk_common="$(cd "$(dirname "$pwlk_common")" && pwd -P)"
+PWLK_LOCK="$XDG_STATE_HOME/wrap/locks/$(printf '%s' "$pwlk_common" | shasum -a 1 | cut -d' ' -f1)"
+: > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
+env GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 GH_STUB_LAND_REPO="$PG_WT" GH_STUB_LAND_REMOTE="$TMPD/ld-bare-pwlk" \
+  GH_STUB_LAND_BRANCH=feat/land GH_STUB_LAND_DEF=main KIT_WRAP_LAND_GRACE_SECS=30 \
+  KIT_WRAP_CI_ON_MERGE=1 KIT_WRAP_CARRY_CHECKS_SECS=300 \
+  GH_STUB_PR_42='{"number":42,"statusCheckRollup":[{"name":"test","status":"IN_PROGRESS","conclusion":""}]}' \
+  "$WRAP" land "$PG_WT" >"$TMPD/pwlk.out" 2>&1 &
+pwlk_pid=$!
+i=0; while [ ! -d "$PWLK_LOCK" ] && [ "$i" -lt 40 ]; do sleep 0.5; i=$(( i + 1 )); done
+chk "PW6: land takes the repo lock before the checks wait" "$([ -d "$PWLK_LOCK" ] && echo 0 || echo 1)"
+i=0; while [ -d "$PWLK_LOCK" ] && [ "$i" -lt 40 ]; do sleep 0.5; i=$(( i + 1 )); done
+chk "PW6: the checks wait drops the lock while land still runs" \
+  "$( { [ ! -d "$PWLK_LOCK" ] && kill -0 "$pwlk_pid" 2>/dev/null; } && echo 0 || echo 1)"
+out="$(WRAP_LOCK_WAIT_SECS=3 "$WRAP" start "$PWLK_REPO" feat/pwlk-side 2>&1)"; rc=$?
+chk "PW6: a concurrent wrap start under the parked land exits 0" "$rc"
+chk "PW6: start stdout is only the worktree path" \
+  "$([ "$out" = "$(cd "$PWLK_REPO" && pwd -P)/.claude/worktrees/pwlk-side" ] && echo 0 || echo 1)"
+kill -TERM "$pwlk_pid" 2>/dev/null || true
+wait "$pwlk_pid" 2>/dev/null || true
+i=0; while [ -d "$PWLK_LOCK" ] && [ "$i" -lt 20 ]; do sleep 0.5; i=$(( i + 1 )); done
+chk "PW6: TERM on the parked land leaves no lock dir" "$([ ! -d "$PWLK_LOCK" ] && echo 0 || echo 1)"
 } # end sec_prgate
 
 sec_proofbody() {
@@ -2602,7 +2630,7 @@ mkdir -p "$TMPD/ld-adv-pb7/tools/x/docs"
 printf '# Verification\nCommand: `bash t.sh`\nExit: 0\nOutput:\nother tool: 9 passed\nVerdict: PASS\n' \
   > "$TMPD/ld-adv-pb7/tools/x/docs/proof-of-done.md"
 git -C "$TMPD/ld-adv-pb7" add -A; git -C "$TMPD/ld-adv-pb7" commit -qm "docs: another tool's proof"
-git -C "$TMPD/ld-adv-pb7" push -q origin main
+git -C "$TMPD/ld-adv-pb7" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 : > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
 out="$(GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
   GH_STUB_MERGE_FAILS=1 GH_STUB_MERGE_ERR='Pull Request is not mergeable' \
@@ -3076,11 +3104,11 @@ chk "22: exits 0 with the operator entry" "$rc"
 
 echo "--- 23: an already-landed branch takes the landed path, the guard never runs"
 _ig_build ig23 "$IG_GI" ""
-git -C "$IG_WT" push -q origin feat/land
+git -C "$IG_WT" push -q origin feat/land  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 land_adv ig23
 mkdir -p "$TMPD/ld-adv-ig23/tools/x"; echo t > "$TMPD/ld-adv-ig23/tools/x/test_x.sh"
 git -C "$TMPD/ld-adv-ig23" add -A; git -C "$TMPD/ld-adv-ig23" commit -qm "squash of the branch"
-git -C "$TMPD/ld-adv-ig23" push -q origin main
+git -C "$TMPD/ld-adv-ig23" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 mkdir -p "$IG_WT/tools/x/fixtures"; echo '{}' > "$IG_WT/tools/x/fixtures/a.raw.json"
 ig_land ig23
 chk_has "23: reports already landed" "$out" "already landed"
@@ -3232,13 +3260,13 @@ chk "draft_flag_verify_nopull_refused: nothing pushed" "$(dr_origin_has)"
 
 echo "--- draft_already_landed_refused: a landed branch refuses and keeps everything"
 dr_build dr4
-git -C "$DR_WT" push -q origin feat/land
+git -C "$DR_WT" push -q origin feat/land  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 DR4_ORIGIN="$(git -C "$DR_BARE" rev-parse feat/land)"
 DR4_TIP="$(git -C "$DR_WT" rev-parse HEAD)"
 land_adv dr4
 echo "pr change" > "$TMPD/ld-adv-dr4/pr-file.txt"; git -C "$TMPD/ld-adv-dr4" add -A; git -C "$TMPD/ld-adv-dr4" commit -qm "squash of the branch"
 echo "later edit" >> "$TMPD/ld-adv-dr4/pr-file.txt"; git -C "$TMPD/ld-adv-dr4" add -A; git -C "$TMPD/ld-adv-dr4" commit -qm "later change"
-git -C "$TMPD/ld-adv-dr4" push -q origin main
+git -C "$TMPD/ld-adv-dr4" push -q origin main  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 out="$(dr_land GH_STUB_MERGED_feat_land="[{\"headRefOid\":\"${DR4_TIP}\",\"baseRefName\":\"main\",\"mergedAt\":\"2026-09-30T00:00:00Z\"}]")"; rc=$?
 chk "draft_already_landed_refused: exits 2" "$([ "$rc" -eq 2 ]; echo $?)"
 chk_has "draft_already_landed_refused: says so" "$out" "DRAFT REFUSED: feat/land is already landed"
@@ -3459,7 +3487,7 @@ printf '# Verification\nNEGATIVE CONTROL\nCommand: `bash t.sh`\nExit: 0\nOutput:
   > "$OC_WT/docs/verification/land.md"
 git -C "$OC_WT" add -A; git -C "$OC_WT" commit -qm "docs: proof of done" >/dev/null 2>&1
 OC1_SHA="$(git -C "$TMPD/ld-bare-oc1" rev-parse main 2>/dev/null)"
-out="$(OC_FLAGS= oc_land oc1)"; rc=$?
+out="$(OC_FLAGS='' oc_land oc1)"; rc=$?
 OC1_SHA="$(git -C "$TMPD/ld-bare-oc1" rev-parse main)"
 chk "outcome_merged: exits 0" "$rc"
 chk "outcome_merged: the last line is the merged outcome" \
@@ -3483,7 +3511,7 @@ echo "--- outcome_pull_blocked: a main checkout on another branch reads pull=blo
 build_land oc3
 OC_WT="$(cd "$TMPD/ld-repo-oc3/wt" && pwd -P)"
 git -C "$TMPD/ld-repo-oc3" checkout -q -b elsewhere
-out="$(OC_FLAGS= oc_land oc3)"; rc=$?
+out="$(OC_FLAGS='' oc_land oc3)"; rc=$?
 OC3_SHA="$(git -C "$TMPD/ld-bare-oc3" rev-parse main)"
 chk "outcome_pull_blocked: exits 2" "$([ "$rc" -eq 2 ]; echo $?)"
 chk_has "outcome_pull_blocked: PULL BLOCKED is still printed" "$out" "PULL BLOCKED"
@@ -3494,7 +3522,7 @@ echo "--- outcome_refused_dirty: a dirty worktree refuses, stdout still ends on 
 build_land oc4
 OC_WT="$(cd "$TMPD/ld-repo-oc4/wt" && pwd -P)"
 echo scratch > "$OC_WT/untracked.txt"
-out="$(OC_FLAGS= oc_land oc4)"; rc=$?
+out="$(OC_FLAGS='' oc_land oc4)"; rc=$?
 chk "outcome_refused_dirty: exits 1, as before" "$([ "$rc" -eq 1 ]; echo $?)"
 chk_has "outcome_refused_dirty: the refusal text is still printed" "$out" "is dirty"
 chk "outcome_refused_dirty: the last line is the refused outcome" \
@@ -3506,7 +3534,7 @@ chk "outcome_refused_dirty: the LAND line is on stdout, the refusal text is not"
 echo "--- outcome_refused_pr: a PR another author owns refuses at the pr step"
 build_land oc5
 OC_WT="$(cd "$TMPD/ld-repo-oc5/wt" && pwd -P)"
-out="$(OC_FLAGS= oc_land oc5 GH_STUB_OPEN_HEAD_feat_land="$(open_pr_json 7 main other)")"; rc=$?
+out="$(OC_FLAGS='' oc_land oc5 GH_STUB_OPEN_HEAD_feat_land="$(open_pr_json 7 main other)")"; rc=$?
 chk "outcome_refused_pr: exits 2, as before" "$([ "$rc" -eq 2 ]; echo $?)"
 chk_has "outcome_refused_pr: the refusal text is still printed" "$out" "PR REFUSED"
 chk "outcome_refused_pr: the last line names the step and exit" \
@@ -3604,7 +3632,7 @@ chk "many_flags: a bad path exits 64 before any land" "$([ "$rc" -eq 64 ] && ! g
 echo "--- many_pushed: a branch already on origin is not rebased"
 ml_stage m5
 MR="$TMPD/ld-repo-m5"; W1="$(cd "$MR/wt" && pwd -P)"; W2="$(cd "$MR/wt2" && pwd -P)"
-git -C "$W2" push -q origin feat/two >/dev/null 2>&1
+git -C "$W2" push -q origin feat/two >/dev/null 2>&1  # branch-guard: allow: scratch bare remote under TMPD in a test fixture
 out="$(ml_land m5 "$W1" "$W2")"
 chk_has "many_pushed: the rebase is skipped" "$out" "rebase skipped: feat/two is already on origin"
 chk_no "many_pushed: no rebase ran" "$out" "rebase feat/two onto"

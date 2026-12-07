@@ -1,12 +1,7 @@
 # wrap-sweep.sh -- the sweep verb and post-merge sweep helper; sourced by lib/wrap/wrap.sh.
 
-_sweep_path_sha1() {
-  if command -v shasum >/dev/null 2>&1; then
-    printf '%s' "$1" | shasum -a 1 | awk '{print $1}'
-  else
-    printf '%s' "$1" | sha1sum | awk '{print $1}'
-  fi
-}
+# _sweep_path_sha1 -- kept name; the shared implementation lives in wrap-common.sh.
+_sweep_path_sha1() { _wrap_path_sha1 "$1"; }
 
 _sweep_now_ms() {
   if [ -n "${EPOCHREALTIME:-}" ]; then
@@ -174,7 +169,9 @@ _sweep_lock_pid_recycled() {
 _sweep_lock_gate_enter() {
   local gf="$1" limit="${2:-10}" rc=0
   [ -n "$gf" ] && [ ! -d "$gf" ] || return 1
-  exec 9>>"$gf" 2>/dev/null || return 1
+  # The 2>/dev/null rides a group, not the exec itself: bare `exec 9>>f 2>/dev/null`
+  # would silence this shell's stderr for the rest of its life.
+  { exec 9>>"$gf"; } 2>/dev/null || return 1
   if command -v flock >/dev/null 2>&1; then
     flock -w "$limit" 9 2>/dev/null || rc=$?
   elif command -v perl >/dev/null 2>&1; then
@@ -193,7 +190,7 @@ _sweep_lock_gate_enter() {
     rc=1
   fi
   if [ "$rc" -ne 0 ]; then
-    exec 9>&- 2>/dev/null || true
+    { exec 9>&-; } 2>/dev/null || true
     return 1
   fi
   _SWEEP_IN_GATE=1
@@ -202,7 +199,7 @@ _sweep_lock_gate_enter() {
 
 _sweep_lock_gate_leave() {
   [ "${_SWEEP_IN_GATE:-0}" = 1 ] || return 0
-  exec 9>&- 2>/dev/null || true
+  { exec 9>&-; } 2>/dev/null || true
   _SWEEP_IN_GATE=0
 }
 
@@ -218,17 +215,15 @@ _sweep_lock_release() {
   local cur_tok="" took_gate=0
   [ -n "${_SWEEP_LOCK_DIR:-}" ] || return 0
   if [ "${_SWEEP_IN_GATE:-0}" != 1 ] && [ -n "${_SWEEP_LOCK_GATE:-}" ]; then
-    if _sweep_lock_gate_enter "$_SWEEP_LOCK_GATE" 2; then
-      took_gate=1
-    fi
+    _sweep_lock_gate_enter "$_SWEEP_LOCK_GATE" 2 && took_gate=1
   fi
-  if [ -n "${_SWEEP_LOCK_TOKEN:-}" ] && [ -r "${_SWEEP_LOCK_DIR}/token" ]; then
+  # The dir goes only while this process holds the gate AND the token inside is the one it
+  # wrote: a timed-out enter means a live holder may own it, and a missing or foreign token
+  # means the handshake never finished or the dir belongs to someone else.
+  if { [ "${_SWEEP_IN_GATE:-0}" = 1 ] || [ "$took_gate" = 1 ]; } \
+     && [ -n "${_SWEEP_LOCK_TOKEN:-}" ] && [ -r "${_SWEEP_LOCK_DIR}/token" ]; then
     cur_tok="$(cat "${_SWEEP_LOCK_DIR}/token" 2>/dev/null || true)"
-    if [ "$cur_tok" = "$_SWEEP_LOCK_TOKEN" ]; then
-      rm -rf "$_SWEEP_LOCK_DIR" 2>/dev/null || true
-    fi
-  else
-    rm -rf "$_SWEEP_LOCK_DIR" 2>/dev/null || true
+    [ "$cur_tok" = "$_SWEEP_LOCK_TOKEN" ] && rm -rf "$_SWEEP_LOCK_DIR" 2>/dev/null || true
   fi
   _SWEEP_LOCK_DIR=""
   [ "$took_gate" = 1 ] && _sweep_lock_gate_leave
@@ -241,8 +236,9 @@ _sweep_one_repo() {
   mkdir -p "$lock_base" 2>/dev/null || true
   local mypid="${BASHPID:-}"
   [ -n "$mypid" ] || mypid="$(exec sh -c 'echo $PPID' 2>/dev/null)"
-  local stale_msg="" lock_acquired=0 lock_dir=""
-  lock_dir="$lock_base/$(_sweep_path_sha1 "$repo")"
+  local stale_msg="" lock_acquired=0 lock_dir="" held_key
+  held_key="$(_wrap_repo_lock_key "$repo")"
+  lock_dir="$lock_base/${held_key}"
   _SWEEP_LOCK_DIR=""
   _SWEEP_LOCK_GATE="${lock_dir}.gate"
   _SWEEP_LOCK_TOKEN="${mypid}.${RANDOM}.$$"
@@ -251,45 +247,20 @@ _sweep_one_repo() {
   trap '_sweep_lock_release; exit 130' INT
   trap '_sweep_lock_release; exit 143' TERM HUP
 
-  if _sweep_lock_gate_enter "$_SWEEP_LOCK_GATE" 10; then
-    if mkdir "$lock_dir" 2>/dev/null; then
-      _SWEEP_LOCK_DIR="$lock_dir"
-      _sweep_lock_write_meta "$lock_dir" "$mypid" "$_SWEEP_LOCK_TOKEN"
+  if _wrap_repo_lock_held "$held_key"; then
+    # This process already owns the repo lock (a verb's nested sweep, e.g. land's
+    # _post_merge_sweep): skipping the handshake keeps the release a no-op and the
+    # parent's lock untouched.
+    lock_acquired=1
+  else
+    _WRAP_LOCK_GATE="$_SWEEP_LOCK_GATE"
+    _WRAP_LOCK_TOKEN="$_SWEEP_LOCK_TOKEN"
+    _WRAP_LOCK_DIR=""
+    if _wrap_repo_lock_acquire_once "$held_key" "$mypid"; then
+      stale_msg="$_WRAP_LOCK_STALE"
+      _SWEEP_LOCK_DIR="$_WRAP_LOCK_DIR"
       lock_acquired=1
-    else
-      local holder_pid="" lock_mtime="" now_s="" age="" max_age="${WRAP_SWEEP_LOCK_MAX_AGE:-1800}" stale_reason=""
-      case "$max_age" in ''|*[!0-9]*|0) max_age=1800 ;; esac
-      holder_pid="$(tr -dc '0-9' < "$lock_dir/pid" 2>/dev/null || true)"
-      if [ -n "$holder_pid" ]; then
-        if ! _sweep_lock_alive "$holder_pid"; then
-          stale_reason="reclaimed stale lock (dead pid ${holder_pid})"
-        elif _sweep_lock_pid_recycled "$holder_pid" "$lock_dir"; then
-          stale_reason="reclaimed stale lock (recycled pid ${holder_pid})"
-        elif ! _sweep_lock_alive "$holder_pid"; then
-          stale_reason="reclaimed stale lock (dead pid ${holder_pid})"
-        fi
-      else
-        lock_mtime="$(_sweep_lock_mtime "$lock_dir")"
-        if [ -n "$lock_mtime" ]; then
-          now_s="$(date +%s)"
-          age=$(( now_s - lock_mtime ))
-          [ "$age" -ge "$max_age" ] && stale_reason="reclaimed stale lock (no live pid, age ${age}s)"
-        fi
-      fi
-      if [ -n "$stale_reason" ]; then
-        local stale_tmp="${lock_dir}.stale.${mypid}.${RANDOM}"
-        if mv "$lock_dir" "$stale_tmp" 2>/dev/null; then
-          rm -rf "$stale_tmp" 2>/dev/null || true
-          if mkdir "$lock_dir" 2>/dev/null; then
-            _SWEEP_LOCK_DIR="$lock_dir"
-            _sweep_lock_write_meta "$lock_dir" "$mypid" "$_SWEEP_LOCK_TOKEN"
-            lock_acquired=1
-            stale_msg="$stale_reason"
-          fi
-        fi
-      fi
     fi
-    _sweep_lock_gate_leave
   fi
   if [ "$lock_acquired" != 1 ]; then
     _SWEEP_LOCK_DIR=""
@@ -380,8 +351,8 @@ cmd_sweep() {
       --worktrees) WORKTREES=1 ;;
       --json) json_out=1 ;;
       --no-fetch) NO_FETCH=1 ;;
-      -*) echo "wrap.sh sweep: unknown flag '$arg'" >&2; return 1 ;;
-      *) _reject_packed sweep "$arg" || return 1
+      -*) echo "wrap.sh sweep: unknown flag '$arg'" >&2; return 64 ;;
+      *) _reject_packed sweep "$arg" || return 64
          roots[$nroots]="$arg"; nroots=$(( nroots + 1 )) ;;
     esac
   done
@@ -389,7 +360,7 @@ cmd_sweep() {
   # --no-fetch reads the refs already on disk (a report for a read-only caller such as
   # `wrap session`); stale refs may never back a removal, so it is dry-run only.
   if [ "$NO_FETCH" = 1 ] && [ "$APPLY" = 1 ]; then
-    echo "wrap.sh sweep: --no-fetch is dry-run only (drop --apply)" >&2; return 1
+    echo "wrap.sh sweep: --no-fetch is dry-run only (drop --apply)" >&2; return 64
   fi
 
   if [ "$nroots" -eq 0 ]; then
@@ -397,7 +368,7 @@ cmd_sweep() {
     cfg_roots="$(kit_config_get_root wrap.sweep_roots "")"
     if [ -z "$cfg_roots" ]; then
       echo "wrap.sh sweep: no <root> given and wrap.sweep_roots is empty" >&2
-      return 1
+      return 64
     fi
     for r in $cfg_roots; do
       roots[$nroots]="$r"; nroots=$(( nroots + 1 ))

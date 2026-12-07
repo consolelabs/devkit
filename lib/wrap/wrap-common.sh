@@ -718,3 +718,243 @@ _merge_verify_push() {
   fi
   return "$rrc"
 }
+
+# --------------------------------------------------------------------------- repo lock
+
+# The per-repo wrap lock: ${XDG_STATE_HOME:-~/.local/state}/wrap/locks/<sha1 of the canonical
+# main-checkout path> is a mkdir lock dir, and <dir>.gate a kernel flock(2) file serializing
+# acquire, stale reclaim and release (helpers live in wrap-sweep.sh). `sweep` takes it once
+# per repo; the mutating verbs (apply, land, merge, start, and ship through them) wait on it
+# so two wrap processes never interleave a worktree add/remove or a branch delete on the
+# same repo. One process nests freely (land -> _post_merge_sweep -> sweep): _WRAP_HELD_LOCKS
+# records the keys this process owns and a nested acquire returns at once without touching
+# the dir, so the nested release has nothing to remove.
+_WRAP_HELD_LOCKS=""
+_WRAP_LOCK_DIR=""
+_WRAP_LOCK_GATE=""
+_WRAP_LOCK_TOKEN=""
+_WRAP_LOCK_KEY=""
+_WRAP_LOCK_NESTED=0
+_WRAP_LOCK_PID=""
+
+# _wrap_path_sha1 <path> -- the sha1 the lock dir and writer-mark names key on, so two
+# different paths never collide the way a / -> - rewrite does.
+_wrap_path_sha1() {
+  if command -v shasum >/dev/null 2>&1; then
+    printf '%s' "$1" | shasum -a 1 | awk '{print $1}'
+  else
+    printf '%s' "$1" | sha1sum | awk '{print $1}'
+  fi
+}
+
+# _wrap_repo_lock_key <repo> -- sha1 of the main checkout's canonical path: a worktree path
+# and the main checkout name the same lock, matching sweep's canonicalized discovered repos.
+_wrap_repo_lock_key() {
+  local canon
+  canon="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+  canon="${canon%/.git}"; canon="${canon%/}"
+  canon="$(cd "$canon" 2>/dev/null && pwd -P)"
+  [ -n "$canon" ] || canon="$(cd "$1" 2>/dev/null && pwd -P)"
+  _wrap_path_sha1 "$canon"
+}
+
+_wrap_repo_lock_held() {
+  case $'\n'"${_WRAP_HELD_LOCKS}"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac
+  return 1
+}
+
+# _wrap_repo_lock_acquire_once <key> <mypid> -- one acquire attempt: mkdir under the gate,
+# else a stale reclaim (dead or recycled pid, or no live pid past WRAP_SWEEP_LOCK_MAX_AGE).
+# Sets $_WRAP_LOCK_STALE to the reclaim reason on a successful reclaim (it must NOT run
+# inside $(), whose subshell would drop the $_WRAP_LOCK_DIR write along with it). Reads
+# $_WRAP_LOCK_GATE, writes $_WRAP_LOCK_DIR and $_WRAP_LOCK_TOKEN.
+_wrap_repo_lock_acquire_once() {
+  local key="$1" mypid="$2" lock_dir stale_reason=""
+  _WRAP_LOCK_STALE=""
+  lock_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wrap/locks/${key}"
+  _sweep_lock_gate_enter "$_WRAP_LOCK_GATE" 10 || return 1
+  if mkdir "$lock_dir" 2>/dev/null; then
+    _WRAP_LOCK_DIR="$lock_dir"
+    _sweep_lock_write_meta "$lock_dir" "$mypid" "$_WRAP_LOCK_TOKEN"
+    _sweep_lock_gate_leave
+    return 0
+  fi
+  local holder_pid="" lock_mtime="" age="" max_age="${WRAP_SWEEP_LOCK_MAX_AGE:-1800}"
+  case "$max_age" in ''|*[!0-9]*|0) max_age=1800 ;; esac
+  holder_pid="$(tr -dc '0-9' 2>/dev/null < "$lock_dir/pid" || true)"
+  if [ -n "$holder_pid" ]; then
+    if ! _sweep_lock_alive "$holder_pid"; then
+      stale_reason="reclaimed stale lock (dead pid ${holder_pid})"
+    elif _sweep_lock_pid_recycled "$holder_pid" "$lock_dir"; then
+      stale_reason="reclaimed stale lock (recycled pid ${holder_pid})"
+    elif ! _sweep_lock_alive "$holder_pid"; then
+      stale_reason="reclaimed stale lock (dead pid ${holder_pid})"
+    fi
+  else
+    lock_mtime="$(_sweep_lock_mtime "$lock_dir")"
+    if [ -n "$lock_mtime" ]; then
+      age=$(( $(date +%s) - lock_mtime ))
+      [ "$age" -ge "$max_age" ] && stale_reason="reclaimed stale lock (no live pid, age ${age}s)"
+    fi
+  fi
+  if [ -n "$stale_reason" ]; then
+    local stale_tmp="${lock_dir}.stale.${mypid}.${RANDOM}"
+    if mv "$lock_dir" "$stale_tmp" 2>/dev/null; then
+      rm -rf "$stale_tmp" 2>/dev/null || true
+      if mkdir "$lock_dir" 2>/dev/null; then
+        _WRAP_LOCK_DIR="$lock_dir"
+        _sweep_lock_write_meta "$lock_dir" "$mypid" "$_WRAP_LOCK_TOKEN"
+        _WRAP_LOCK_STALE="$stale_reason"
+        _sweep_lock_gate_leave
+        return 0
+      fi
+    fi
+  fi
+  _sweep_lock_gate_leave
+  return 1
+}
+
+# _wrap_repo_lock_acquire <repo> [wait_secs] -- take the per-repo lock, waiting up to
+# <wait_secs> (default WRAP_LOCK_WAIT_SECS, else 120s) for a live holder to finish. Exit 0
+# when acquired or already held by this process (the nested caller marks no dir and its
+# release is a no-op), 1 on timeout or an unusable path.
+_wrap_repo_lock_acquire() {
+  local repo="$1" wait="${2:-${WRAP_LOCK_WAIT_SECS:-120}}" key mypid elapsed=0
+  case "$wait" in ''|*[!0-9]*) wait=120 ;; esac
+  key="$(_wrap_repo_lock_key "$repo")"
+  [ -n "$key" ] || return 1
+  if _wrap_repo_lock_held "$key"; then
+    # Re-entrant acquire under a lock this process already holds (land -> rebase,
+    # land -> _post_merge_sweep -> sweep): mark the call nested and leave the outer
+    # lock's dir, token and held list untouched so the nested release is a no-op.
+    _WRAP_LOCK_NESTED=1
+    return 0
+  fi
+  _WRAP_LOCK_NESTED=0
+  _WRAP_LOCK_DIR=""; _WRAP_LOCK_KEY=""; _WRAP_LOCK_PID=""
+  _WRAP_LOCK_GATE="${XDG_STATE_HOME:-$HOME/.local/state}/wrap/locks/${key}.gate"
+  mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/wrap/locks" 2>/dev/null || true
+  mypid="${BASHPID:-}"
+  [ -n "$mypid" ] || mypid="$(exec sh -c 'echo $PPID' 2>/dev/null)"
+  _WRAP_LOCK_TOKEN="${mypid}.${RANDOM}.$$"
+  while :; do
+    if _wrap_repo_lock_acquire_once "$key" "$mypid"; then
+      _WRAP_LOCK_KEY="$key"
+      _WRAP_LOCK_REPO="$repo"
+      _WRAP_LOCK_PID="$mypid"
+      _WRAP_HELD_LOCKS="${_WRAP_HELD_LOCKS}${key}"$'\n'
+      # stderr: `wrap start` contracts to emit only the worktree path on stdout,
+      # and ship/adopt read it through `wt="$(cmd_start ...)"`.
+      [ -z "$_WRAP_LOCK_STALE" ] || echo "     note: ${_WRAP_LOCK_STALE}" >&2
+      _wrap_lock_traps_arm
+      return 0
+    fi
+    [ "$elapsed" -ge "$wait" ] && return 1
+    sleep 1; elapsed=$(( elapsed + 1 ))
+  done
+}
+
+# _wrap_repo_lock_release -- drop the dir only while this process holds the gate AND the
+# token inside is the one it wrote: a timed-out gate enter means a live holder may own the
+# dir, and a missing or foreign token means the handshake never finished or the dir belongs
+# to someone else. Both leave the dir alone.
+_wrap_repo_lock_release() {
+  local cur_tok="" took_gate=0
+  if [ "${_WRAP_LOCK_NESTED:-0}" = 1 ]; then
+    _WRAP_LOCK_NESTED=0
+    return 0
+  fi
+  if [ -z "${_WRAP_LOCK_DIR:-}" ]; then
+    _WRAP_LOCK_KEY=""
+    _wrap_lock_traps_disarm
+    return 0
+  fi
+  if [ "${_SWEEP_IN_GATE:-0}" != 1 ] && [ -n "${_WRAP_LOCK_GATE:-}" ]; then
+    _sweep_lock_gate_enter "$_WRAP_LOCK_GATE" 2 && took_gate=1
+  fi
+  if { [ "${_SWEEP_IN_GATE:-0}" = 1 ] || [ "$took_gate" = 1 ]; } \
+     && [ -n "${_WRAP_LOCK_TOKEN:-}" ] && [ -r "${_WRAP_LOCK_DIR}/token" ]; then
+    cur_tok="$(cat "${_WRAP_LOCK_DIR}/token" 2>/dev/null || true)"
+    [ "$cur_tok" = "$_WRAP_LOCK_TOKEN" ] && rm -rf "$_WRAP_LOCK_DIR" 2>/dev/null || true
+  fi
+  _WRAP_HELD_LOCKS="$(printf '%s\n' "${_WRAP_HELD_LOCKS}" | awk -v k="${_WRAP_LOCK_KEY}" 'NF && $0 != k')"
+  _WRAP_LOCK_DIR=""; _WRAP_LOCK_TOKEN=""; _WRAP_LOCK_GATE=""; _WRAP_LOCK_KEY=""; _WRAP_LOCK_PID=""
+  _wrap_lock_traps_disarm
+  [ "$took_gate" = 1 ] && _sweep_lock_gate_leave
+  return 0
+}
+
+# _wrap_lock_signal [SIG] -- armed while a repo lock is held: drop the dir (the release
+# still enforces the gate and token handshake) then exit with the signal's conventional
+# code. The nested marker is forced off first so a signal inside a nested acquire drops
+# the real dir rather than just clearing the flag.
+_wrap_lock_signal() {
+  _WRAP_LOCK_NESTED=0
+  _wrap_repo_lock_release
+  case "${1:-}" in INT) exit 130 ;; TERM|HUP) exit 143 ;; esac
+}
+
+# _wrap_lock_traps_arm / _wrap_lock_traps_disarm -- install and unwind the signal cleanup
+# around a held repo lock. Arm saves the caller's INT/TERM/HUP/EXIT handlers and disarm
+# puts them back, so a verb's own trap save/restore regions keep working around it.
+_WRAP_LOCK_ARMED=0
+_wrap_lock_traps_arm() {
+  local mypid="${BASHPID:-}"
+  # `trap -p` reports a parent's traps inside a subshell as if they were armed,
+  # but they only fire when a `trap` command arms them: saving the report here
+  # and eval-ing it back on disarm would run the caller's handlers in a shell
+  # that never owned them (e.g. a `wt="$(cmd_start ...)"` capture firing the
+  # parent's EXIT cleanup on its own exit). Only the owning process saves.
+  _WRAP_LOCK_TRAP_E=""; _WRAP_LOCK_TRAP_I=""
+  _WRAP_LOCK_TRAP_T=""; _WRAP_LOCK_TRAP_H=""
+  [ -n "$mypid" ] || mypid="$(exec sh -c 'echo $PPID' 2>/dev/null)"
+  if [ "$mypid" = "$$" ]; then
+    _WRAP_LOCK_TRAP_E="$(trap -p EXIT)"; _WRAP_LOCK_TRAP_I="$(trap -p INT)"
+    _WRAP_LOCK_TRAP_T="$(trap -p TERM)"; _WRAP_LOCK_TRAP_H="$(trap -p HUP)"
+  fi
+  _WRAP_LOCK_ARMED=1
+  trap '_wrap_lock_signal' EXIT
+  trap '_wrap_lock_signal INT' INT
+  trap '_wrap_lock_signal TERM' TERM
+  trap '_wrap_lock_signal HUP' HUP
+}
+_wrap_lock_traps_disarm() {
+  [ "${_WRAP_LOCK_ARMED:-0}" = 1 ] || return 0
+  _WRAP_LOCK_ARMED=0
+  if [ -n "${_WRAP_LOCK_TRAP_E:-}" ]; then eval "$_WRAP_LOCK_TRAP_E"; else trap - EXIT; fi
+  if [ -n "${_WRAP_LOCK_TRAP_I:-}" ]; then eval "$_WRAP_LOCK_TRAP_I"; else trap - INT; fi
+  if [ -n "${_WRAP_LOCK_TRAP_T:-}" ]; then eval "$_WRAP_LOCK_TRAP_T"; else trap - TERM; fi
+  if [ -n "${_WRAP_LOCK_TRAP_H:-}" ]; then eval "$_WRAP_LOCK_TRAP_H"; else trap - HUP; fi
+}
+
+# _wrap_lock_pause / _wrap_lock_resume -- drop the held repo lock across a long remote
+# wait (the bounded CI checks polls, not local writes), then take it back before the
+# caller's post-merge tidy mutates refs or worktrees. Pausing is a real release; resume
+# re-acquires (waiting the usual bound when another worker took it mid-wait) and puts
+# back the nested marker the paused frame carried so an outer land -> merge hand keeps
+# its no-op release. Resume exits 1 when the re-acquire times out: a caller whose next
+# step mutates pre-merge refuses on that (the interleave a re-acquired lock exists to
+# prevent), while a post-merge tidy stays best-effort on the printed note alone.
+_WRAP_LOCK_PAUSED=0
+_wrap_lock_pause() {
+  [ -n "${_WRAP_LOCK_DIR:-}" ] || return 0
+  local mypid="${BASHPID:-}"
+  [ -n "$mypid" ] || mypid="$(exec sh -c 'echo $PPID' 2>/dev/null)"
+  # Only the acquiring process may drop the dir: a subshell inherits the held-lock
+  # variables but owns nothing, so a `( cmd_merge ... )` capture never parks the
+  # parent's lock out from under it.
+  [ "$mypid" = "${_WRAP_LOCK_PID:-}" ] || return 0
+  _WRAP_LOCK_PAUSED=1
+  _WRAP_LOCK_PAUSE_NESTED="${_WRAP_LOCK_NESTED:-0}"
+  _WRAP_LOCK_NESTED=0
+  _wrap_repo_lock_release
+}
+_wrap_lock_resume() {
+  [ "${_WRAP_LOCK_PAUSED:-0}" = 1 ] || return 0
+  _WRAP_LOCK_PAUSED=0
+  local lrc=0
+  _wrap_repo_lock_acquire "${_WRAP_LOCK_REPO:-}" || lrc=1
+  _WRAP_LOCK_NESTED="${_WRAP_LOCK_PAUSE_NESTED:-0}"
+  [ "$lrc" -eq 0 ] || echo "     note: repo lock was taken during the wait; the tail runs unguarded" >&2
+  return "$lrc"
+}

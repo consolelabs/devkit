@@ -2,6 +2,7 @@
 # test-wrap-carry.sh -- the carry cases; split out of tests/test-wrap.sh.
 # Shares the harness in tests/lib/wrap-stub.sh (gh stub, fixtures, chk).
 # modules under test: lib/wrap/wrap.sh lib/wrap/wrap-common.sh lib/wrap/wrap-scan.sh lib/wrap/wrap-apply.sh lib/wrap/wrap-pull.sh lib/wrap/wrap-carry.sh lib/wrap/wrap-ci.sh lib/wrap/wrap-merge.sh lib/wrap/wrap-land.sh lib/wrap/wrap-start.sh lib/wrap/wrap-log.sh lib/wrap/wrap-deploy.sh lib/wrap/wrap-rebase.sh lib/wrap/report-lint.sh lib/wrap/wrap-adopt.sh lib/wrap/wrap-ship.sh
+# shellcheck disable=SC2319
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$KIT_DIR/tests/lib/wrap-stub.sh"
 
@@ -290,6 +291,37 @@ chk "autoland adopt: origin main holds both stray lines once" \
 chk_no "autoland adopt: nothing failed" "$out" "FAILED"
 out="$(al_run "$ALB" "$ALC" --apply)"
 chk_has "autoland rerun: no stray lines left" "$(printf '%s' "$out" | grep -A1 -- '-- stray lines:')" "none"
+
+echo "--- autoland pending-wait: the repo lock parks, so a concurrent wrap start runs"
+# The orphan's freshly opened PR reports a pending check forever, so _autoland_carry
+# sits in its bounded wait; the lock must drop for it the way PW6's land wait does.
+build_union_repo alpark; al_orphan alpark
+PKC="$TMPD/uclone-alpark"; PKB="$TMPD/ubare-alpark"
+printf '%s' "$LAB_STRAY" > "$PKC/_meta/LAB_LOG.md"
+pk_common="$(git -C "$PKC" rev-parse --path-format=absolute --git-common-dir)"
+pk_common="$(cd "$(dirname "$pk_common")" && pwd -P)"
+PK_LOCK="$XDG_STATE_HOME/wrap/locks/$(printf '%s' "$pk_common" | shasum -a 1 | cut -d' ' -f1)"
+: > "$GH_STUB_CALLS"; rm -f "$GH_STUB_CALLS".*
+env KIT_CONFIG_OPERATOR="$AL_ON" KIT_WRAP_CARRY_CHECKS_SECS=300 GH_STUB_CARRY_REMOTE="$PKB" GH_STUB_LAND_OID=1 \
+  GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 \
+  GH_STUB_PR_42='{"number":42,"statusCheckRollup":[{"name":"test","status":"IN_PROGRESS","conclusion":""}]}' \
+  "$WRAP" apply --apply "$PKC" >"$TMPD/alpark.out" 2>&1 &
+pk_pid=$!
+# The acquire-to-pause window is under a second, so the lock dir is already gone before a
+# poll can see it; reaching the pending wait is proven by the `opened PR` line instead.
+i=0; while ! grep -q 'opened PR #42' "$TMPD/alpark.out" 2>/dev/null && [ "$i" -lt 40 ]; do sleep 0.5; i=$(( i + 1 )); done
+chk "autoland park: apply reaches the pending-checks wait" \
+  "$(grep -q 'opened PR #42' "$TMPD/alpark.out" && echo 0 || echo 1)"
+chk "autoland park: the pending-checks wait drops the lock while apply still runs" \
+  "$( { [ ! -d "$PK_LOCK" ] && kill -0 "$pk_pid" 2>/dev/null; } && echo 0 || echo 1)"
+out="$(WRAP_LOCK_WAIT_SECS=3 "$WRAP" start "$PKC" feat/alpark-side 2>&1)"; rc=$?
+chk "autoland park: a concurrent wrap start under the parked apply exits 0" "$rc"
+chk "autoland park: start stdout is only the worktree path" \
+  "$([ "$out" = "$(cd "$PKC" && pwd -P)/.claude/worktrees/alpark-side" ] && echo 0 || echo 1)"
+kill -TERM "$pk_pid" 2>/dev/null || true
+wait "$pk_pid" 2>/dev/null || true
+i=0; while [ -d "$PK_LOCK" ] && [ "$i" -lt 20 ]; do sleep 0.5; i=$(( i + 1 )); done
+chk "autoland park: TERM on the parked apply leaves no lock dir" "$([ ! -d "$PK_LOCK" ] && echo 0 || echo 1)"
 
 echo "--- --no-pull (a step 0 stop): the stray-line carry pushes nothing, even with autoland on"
 build_union_repo alnp

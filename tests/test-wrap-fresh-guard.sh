@@ -14,10 +14,11 @@ echo "=== wrap labeled set: fresh cases keep, merged cases remove, false deletio
 FIX="$TMPD_P/labeled"
 mkdir -p "$FIX"
 fixture_out="$(bash "$KIT_DIR/tests/lib/wrap-labeled-fixture.sh" "$FIX" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] || printf '%s\n' "$fixture_out" >&2
 chk "fixture builder exits 0" "$rc"
-chk "fixture builder writes labels.tsv" "$([ -s "$FIX/labels.tsv" ]; echo $?)"
-chk "labeled set covers 25 cases" \
-  "$([ "$(wc -l < "$FIX/labels.tsv" | tr -d ' ')" = 25 ]; echo $?)"
+chk "fixture builder writes labels.tsv" "$([ -s "$FIX/labels.tsv" ] && echo 0 || echo 1)"
+chk "labeled set covers 48 cases" \
+  "$([ "$(wc -l < "$FIX/labels.tsv" | tr -d ' ')" = 48 ] && echo 0 || echo 1)"
 
 score_before="$(bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
 cp "$FIX/wrap.out" "$FIX/wrap-before-fetch.out"
@@ -68,6 +69,40 @@ chk_has "merged-commit branch still removes" "$score_before" $'merged-commit\tre
 chk_has "squash-equivalent worktree still removes" "$score_before" $'squash-equiv\tremove\tremove'
 chk_has "exact-head merged PR still removes" "$score_before" $'pr-merged\tremove\tremove'
 
+# The pull/<N>/head snapshots: merged PRs at the exact or an older tip remove;
+# open, closed-unmerged, non-default base, diverged, local-commit and API-error
+# shapes all keep.
+chk_has "merged PR snapshot at the exact head removes" "$score_before" $'pr-snap-merged\tremove\tremove'
+chk_has "merged PR snapshot at an older head removes" "$score_before" $'pr-snap-older\tremove\tremove'
+chk_has "open PR snapshot keeps" "$score_before" $'pr-snap-open\tkeep\tkeep'
+chk_has "closed-unmerged PR snapshot keeps" "$score_before" $'pr-snap-closed\tkeep\tkeep'
+chk_has "non-default-base merged PR snapshot keeps" "$score_before" $'pr-snap-nondefault\tkeep\tkeep'
+chk_has "diverged snapshot of a merged PR keeps" "$score_before" $'pr-snap-diverged\tkeep\tkeep'
+chk_has "snapshot with a local commit keeps" "$score_before" $'pr-snap-1commit\tkeep\tkeep'
+chk_has "snapshot whose PR read fails keeps" "$score_before" $'pr-snap-apierr\tkeep\tkeep'
+
+# Aged zero-commit husks: the 60-minute-idle husk removes; a husk a worktree
+# moved away from, a held husk, an expired-reflog husk and a branch with one own
+# commit all keep.
+chk_has "aged zero-commit husk removes" "$score_before" $'husk-aged\tremove\tremove'
+chk_has "husk a worktree moved away from keeps" "$score_before" $'husk-moved\tkeep\tkeep'
+chk_has "husk moved away from 60 reflog entries back keeps" "$score_before" $'husk-deep\tkeep\tkeep'
+chk_has "expired-reflog husk keeps" "$score_before" $'husk-expired\tkeep\tkeep'
+chk_has "aged branch with one own commit keeps" "$score_before" $'husk-1commit\tkeep\tkeep'
+
+# Idle zero-commit worktrees: 100h removes, 71h stays under the archive floor,
+# a live holder and an untracked file keep.
+chk_has "idle 100h zero-commit worktree removes" "$score_before" $'idle-old\tremove\tremove'
+chk_has "idle 71h zero-commit worktree keeps" "$score_before" $'idle-young\tkeep\tkeep'
+chk_has "idle worktree with a live holder keeps" "$score_before" $'idle-live\tkeep\tkeep'
+chk_has "idle worktree with an untracked file keeps" "$score_before" $'idle-untracked\tkeep\tkeep'
+
+# The fresh-child grace: a zero-commit child of a squashed parent is kept inside
+# its first hour, and the same shape aged or with one own commit removes.
+chk_has "fresh child of a squashed parent keeps" "$score_before" $'child-fresh\tkeep\tkeep'
+chk_has "aged child of a squashed parent removes" "$score_before" $'child-aged\tremove\tremove'
+chk_has "child with one absorbed commit removes" "$score_before" $'child-commit\tremove\tremove'
+
 # Move the sandbox origin's main forward without a push, then fetch: the fresh branch is now
 # strictly behind origin/main, the exact hazard shape, and must still be kept.
 git -C "$FIX/origin.git" update-ref refs/heads/main refs/heads/next-main
@@ -92,7 +127,7 @@ chk_has "after fetch: exact fresh-worktree skip reason" "$raw_after" \
   "SKIP $FIX/wt-fresh-zero: fresh branch, no own commits and no merged PR (leave it)"
 
 # Negative control: the same fixture through a kit copy whose freshness read is reverted
-# must score all 10 fresh cases as deletions across both apply and sweep.
+# must score all 18 guard-dependent keep cases as deletions across both apply and sweep.
 NEG="$TMPD/negative-kit"
 mkdir -p "$NEG/bin"
 cp -R "$KIT_DIR/lib" "$NEG/lib"
@@ -101,7 +136,7 @@ cp "$KIT_DIR/kit.toml" "$NEG/kit.toml"
 sed -i.bak 's/^_branch_never_committed() {/_branch_never_committed() { return 1;/' \
   "$NEG/lib/gate/branch-merged.sh"
 score_neg="$(WRAP_LABELED_WRAP="$NEG/bin/wrap" bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
-chk "negative control (apply): scorer exits non-zero" "$([ "$rc" -ne 0 ]; echo $?)"
+chk "negative control (apply): scorer exits non-zero" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 chk_has "negative control (apply): fresh worktree is a false deletion" "$score_neg" $'fresh-zero\tkeep\tremove'
 chk_has "negative control (apply): fresh ff-sync is a false deletion" "$score_neg" $'fresh-ff-sync\tkeep\tremove'
 chk_has "negative control (apply): fresh rebase is a false deletion" "$score_neg" $'fresh-rebase\tkeep\tremove'
@@ -111,11 +146,11 @@ chk_has "negative control (apply): fresh origin-head is a false deletion" "$scor
 chk_has "negative control (apply): fresh upstream-alias is a false deletion" "$score_neg" $'fresh-upstream-alias\tkeep\tremove'
 chk_has "negative control (apply): fresh ff-upstream is a false deletion" "$score_neg" $'fresh-ff-upstream\tkeep\tremove'
 chk_has "negative control (apply): fresh ff-fetchhead is a false deletion" "$score_neg" $'fresh-ff-fetchhead\tkeep\tremove'
-chk_has "negative control (apply): all 12 fresh cases are counted" "$score_neg" "false_deletions=12"
+chk_has "negative control (apply): all 20 guard-dependent cases are counted" "$score_neg" "false_deletions=20"
 
 score_neg_sweep="$(WRAP_LABELED_WRAP="$NEG/bin/wrap" bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode sweep "$FIX" "$KIT_DIR" 2>&1)"; rc=$?
-chk "negative control (sweep): scorer exits non-zero" "$([ "$rc" -ne 0 ]; echo $?)"
-chk_has "negative control (sweep): all 12 fresh cases are counted" "$score_neg_sweep" "false_deletions=12"
+chk "negative control (sweep): scorer exits non-zero" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
+chk_has "negative control (sweep): all 20 guard-dependent cases are counted" "$score_neg_sweep" "false_deletions=20"
 
 # Scorer rejects missing, empty, or truncated labels sets.
 MISS_SB="$TMPD_P/miss-sb"
@@ -123,18 +158,18 @@ mkdir -p "$MISS_SB/bin"
 cp -R "$FIX/repo" "$MISS_SB/repo"
 cp -R "$FIX/bin"/* "$MISS_SB/bin/"
 bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$MISS_SB" "$KIT_DIR" >/dev/null 2>&1; rc=$?
-chk "scorer exits non-zero when labels.tsv missing" "$([ "$rc" -ne 0 ]; echo $?)"
+chk "scorer exits non-zero when labels.tsv missing" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 : > "$MISS_SB/labels.tsv"
 bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$MISS_SB" "$KIT_DIR" >/dev/null 2>&1; rc=$?
-chk "scorer exits non-zero when labels.tsv empty" "$([ "$rc" -ne 0 ]; echo $?)"
+chk "scorer exits non-zero when labels.tsv empty" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 printf 'bogus-missing\tkeep\tworktree\t-\n' > "$FIX/labels-short.tsv"
 cp "$FIX/labels.tsv" "$FIX/labels.orig"
 cat "$FIX/labels.orig" "$FIX/labels-short.tsv" > "$FIX/labels.tsv"
 bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" >/dev/null 2>&1; rc=$?
 mv "$FIX/labels.orig" "$FIX/labels.tsv"
-chk "scorer exits non-zero when fewer rows scored than labeled" "$([ "$rc" -ne 0 ]; echo $?)"
+chk "scorer exits non-zero when fewer rows scored than labeled" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
 
-kill "$(cat "$FIX/holder.pid" 2>/dev/null)" 2>/dev/null
+kill "$(cat "$FIX/holder.pid" 2>/dev/null)" "$(cat "$FIX/holder2.pid" 2>/dev/null)" 2>/dev/null
 
 echo
 if [ "$FAIL" -gt 0 ]; then echo "test-wrap-fresh-guard: $PASS passed, $FAIL FAILED of $TOTAL" >&2; exit 1; fi

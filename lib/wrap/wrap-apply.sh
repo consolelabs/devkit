@@ -485,21 +485,64 @@ _apply_worktrees() {
     tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${wtb}" 2>/dev/null)"
     read -r lcode lreason proof <<< "$(_apply_branch_merged --tip "$tip" "$repo" "$def" "$ghs" "$wtb")"
     if [ "$lcode" != SAFE ]; then
-      local skip_reason
+      local skip_reason husky=0 idle_s="" gd_idle idle_min
+      # A never-committed branch can never carry a merge proof, so a zero-commit worktree
+      # reads LEAVE fresh forever; once its idle age passes the archive floor it counts as
+      # stale rather than live. The removal path below still runs every work guard.
       if [ "${lcode} ${lreason}" = "LEAVE fresh" ]; then
-        skip_reason="${proof}"
+        idle_min="$(kit_config_get_root wrap.archive_worktree_min_age_hours 72)"
+        case "$idle_min" in ''|*[!0-9]*) idle_min=0 ;; esac
+        gd_idle="$(git -C "$wt" rev-parse --path-format=absolute --git-dir 2>/dev/null)"
+        if [ -n "$gd_idle" ] && [ -d "$gd_idle" ] && [ "$idle_min" -gt 0 ] \
+            && git -C "$repo" merge-base --is-ancestor "refs/heads/${wtb}" "refs/remotes/origin/${def}" 2>/dev/null \
+            && _wt_status "$wt"; then # merged-ok: zero-commit husk reads tip-in-origin, which _apply_branch_merged's fresh guard deliberately withholds
+          idle_s="$(_wt_idle_secs "$wt" "$gd_idle")"
+          case "$idle_s" in ''|*[!0-9]*) idle_s=0 ;; esac
+          [ "$idle_s" -ge $(( idle_min * 3600 )) ] && husky=1
+        fi
+      fi
+      if [ "$husky" = 1 ]; then
+        proof="idle zero-commit worktree, idle $(( idle_s / 3600 ))h >= ${idle_min}h"
       else
-        skip_reason="${wtb} is not proven merged into ${def} (leave it)"
+        if [ "${lcode} ${lreason}" = "LEAVE fresh" ]; then
+          skip_reason="${proof}"
+        else
+          skip_reason="${wtb} is not proven merged into ${def} (leave it)"
+        fi
+        echo "     SKIP ${wt}: ${skip_reason}"
+        if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+          tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${wtb}" 2>/dev/null)"
+          IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "$wtb" "$tip")"
+          own_c="$(_branch_own_commits "$repo" "$def" "$wtb")"
+          hpid="$(_sweep_wt_holder "$wt")"
+          _emit_sweep_row worktree "$wt" "$wtb" keep "$skip_reason" "$pr_n" "$pr_st" false "$hpid" "$own_c" null
+        fi
+        continue
       fi
-      echo "     SKIP ${wt}: ${skip_reason}"
-      if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
-        tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${wtb}" 2>/dev/null)"
-        IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "$wtb" "$tip")"
-        own_c="$(_branch_own_commits "$repo" "$def" "$wtb")"
-        hpid="$(_sweep_wt_holder "$wt")"
-        _emit_sweep_row worktree "$wt" "$wtb" keep "$skip_reason" "$pr_n" "$pr_st" false "$hpid" "$own_c" null
+    fi
+    # A never-committed worktree branch can only judge SAFE on content (a child cut from a
+    # squashed parent reads absorbed minutes after it was made), so an unscoped sweep gives
+    # it a one hour grace. --own names the worktree deliberately, and an unreadable idle
+    # reads as 0 seconds, still inside the grace.
+    if [ -z "$OWN_SET" ] && _branch_never_committed "$repo" "$def" "$wtb"; then
+      local gd_f idle_f="" fresh_msg
+      gd_f="$(git -C "$wt" rev-parse --path-format=absolute --git-dir 2>/dev/null)"
+      if [ -n "$gd_f" ] && [ -d "$gd_f" ] && _wt_status "$wt"; then
+        idle_f="$(_wt_idle_secs "$wt" "$gd_f")"
       fi
-      continue
+      case "$idle_f" in ''|*[!0-9]*) idle_f=0 ;; esac
+      if [ "$idle_f" -lt 3600 ]; then
+        fresh_msg="fresh worktree, idle $(( idle_f / 60 ))m < 60m"
+        echo "     SKIP ${wt}: ${fresh_msg}"
+        if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+          tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${wtb}" 2>/dev/null)"
+          IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "$wtb" "$tip")"
+          own_c="$(_branch_own_commits "$repo" "$def" "$wtb")"
+          hpid="$(_sweep_wt_holder "$wt")"
+          _emit_sweep_row worktree "$wt" "$wtb" keep "$fresh_msg" "$pr_n" "$pr_st" false "$hpid" "$own_c" null
+        fi
+        continue
+      fi
     fi
     # The proof above can cost a network round trip, so both destructive inputs are re-read right
     # before the force: `-f -f` overrides a worktree that went dirty, and a leased delete refuses
@@ -712,9 +755,9 @@ _apply_branches() {
     # exact tip read above, so a commit added in the window before delete refuses instead of
     # being lost.
     read -r lcode lreason ldetail <<< "$(_apply_branch_merged --tip "$tip" "$repo" "$def" "$ghs" "$b")"
-    local b_verdict="keep" b_reason=""
+    local b_verdict="keep" b_reason="" b_del=0
     case "${lcode} ${lreason}" in
-      "SAFE ancestor"|"SAFE absorbed")
+      "SAFE ancestor"|"SAFE absorbed"|"SAFE contained")
         b_reason="${ldetail}"
         run "$repo" "delete ${b} (${ldetail})" _delete_branch_leased "$repo" "$b" "$tip" ;;
       "SAFE squash")
@@ -722,8 +765,14 @@ _apply_branches() {
         run "$repo" "delete ${b} (${b_reason})" \
           _delete_branch_leased "$repo" "$b" "$tip" ;;
       "LEAVE fresh")
-        b_reason="${ldetail}"
-        echo "     SKIP ${b}: ${ldetail}" ;;
+        if _branch_husk "$repo" "$def" "$b"; then
+          b_del=1
+          b_reason="fresh husk: tip on origin/${def}, idle >= 60m, no worktree holds or held it"
+          run "$repo" "delete ${b} (${b_reason})" _delete_branch_leased "$repo" "$b" "$tip"
+        else
+          b_reason="${ldetail}"
+          echo "     SKIP ${b}: ${ldetail}"
+        fi ;;
       "LEAVE nogh")
         b_reason="${ldetail}, no squash proof available"
         echo "     SKIP ${b}: ${b_reason}" ;;
@@ -739,7 +788,7 @@ _apply_branches() {
     esac
     if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
       local b_dtip=""
-      if [ "$lcode" = SAFE ]; then
+      if [ "$lcode" = SAFE ] || [ "$b_del" = 1 ]; then
         if [ "$APPLY" != 1 ]; then
           b_verdict="would_remove"
         elif [ "$_RUN_LAST_RC" -eq 0 ] && ! _ref_exists "$repo" "refs/heads/${b}"; then
@@ -782,10 +831,11 @@ _apply_archive_unmerged() {
   if [ "$fetch_succeeded" != 1 ]; then
     echo "     SKIP archive sweep: fetch failed, stale data"; return 0
   fi
-  local b tip pushed cherry n slug ref err first rl
+  local b tip pushed cherry n slug ref err first rl remote_tip
   # Full refs throughout, as in branch_merged: a tag named like the branch once made the push
   # source ambiguous, and a bare origin/<def> can resolve a tag or local branch.
-  for b in $(git -C "$repo" for-each-ref --format='%(refname:lstrip=2)' refs/heads/); do
+  while IFS= read -r b; do
+    [ -n "$b" ] || continue
     case "$b" in "$def"|main|master) continue ;; esac
     [ "$b" = "$cur" ] && continue
     # A symbolic ref names another branch's work: its guards would check the alias while the
@@ -812,40 +862,51 @@ _apply_archive_unmerged() {
     if ! rl="$(git -C "$repo" ls-remote origin "$ref" 2>/dev/null)"; then
       echo "     FAILED archive ${b}: origin could not be read"; FAILURES=1; continue
     fi
-    if [ -n "$(printf '%s\n' "$rl" | awk -v r="$ref" '$2 == r')" ]; then
+    tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${b}")"
+    if [ -z "$tip" ]; then
+      echo "     FAILED archive ${b}: local tip unreadable"; FAILURES=1; continue
+    fi
+    remote_tip="$(printf '%s\n' "$rl" | awk -v r="$ref" '$2 == r { print $1 }')"
+    # A retry after a run whose local delete failed finds the archive ref already holding
+    # exactly this tip: that is a completed push, not a refusal, so it falls through to the
+    # leased delete below. Any other content on the ref keeps the branch.
+    if [ -n "$remote_tip" ] && [ "$remote_tip" != "$tip" ]; then
       echo "     FAILED archive ${b}: origin ${ref} already exists"; FAILURES=1; continue
     fi
-    tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${b}")"
-    if err="$(git -C "$repo" push "--force-with-lease=${ref}:" origin "refs/heads/${b}:${ref}" 2>&1)"; then
+    if [ -z "$remote_tip" ]; then
+      if ! err="$(git -C "$repo" push "--force-with-lease=${ref}:" origin "refs/heads/${b}:${ref}" 2>&1)"; then
+        first="$(printf '%s\n' "$err" | grep -v '^[[:space:]]*$' | head -1)"
+        echo "     FAILED archive ${b}: ${first:-push refused}"
+        FAILURES=1; continue
+      fi
       # The local delete is leased to the tip read above, and only once origin holds that
       # tip: a commit made during the push, or an archive ref holding anything else, keeps
       # the branch.
       pushed="$(git -C "$repo" ls-remote origin "$ref" 2>/dev/null \
         | awk -v r="$ref" '$2 == r { print $1 }')"
-      if [ -z "$tip" ] || [ "$pushed" != "$tip" ]; then
+      if [ "$pushed" != "$tip" ]; then
         echo "     FAILED archive ${b}: origin ${ref} holds $(_short "${pushed:-nothing}"), not the local tip $(_short "${tip:-unread}"); the branch stays"
-        FAILURES=1
-      # update-ref lacks branch -D's refusals, and the guards above ran before a network push,
-      # so the checked-out and worktree-held checks are repeated right before the delete.
-      # The list is captured, never piped into `grep -q`: an early grep exit can SIGPIPE the
-      # writer, and under pipefail that 141 would read as "not held" and let the delete run.
-      elif [ "$(git -C "$repo" symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/${b}" ] \
-          || ! _wt_list="$(git -C "$repo" worktree list --porcelain 2>/dev/null)" \
-          || case $'\n'"${_wt_list}"$'\n' in *$'\n'"branch refs/heads/${b}"$'\n'*) true ;; *) false ;; esac; then
-        echo "     kept ${b}: archived to ${ref}, but it was checked out during the push"
-      elif git -C "$repo" update-ref --no-deref -d "refs/heads/${b}" "$tip" >/dev/null 2>&1; then
-        git -C "$repo" config --remove-section "branch.${b}" >/dev/null 2>&1
-        echo "     archived ${b} -> ${ref}"
-      else
-        echo "     FAILED archive ${b}: pushed to ${ref} but the local branch delete refused"
-        FAILURES=1
+        FAILURES=1; continue
       fi
+    fi
+    # update-ref lacks branch -D's refusals, and the guards above ran before a network push,
+    # so the checked-out and worktree-held checks are repeated right before the delete.
+    # The list is captured, never piped into `grep -q`: an early grep exit can SIGPIPE the
+    # writer, and under pipefail that 141 would read as "not held" and let the delete run.
+    if [ "$(git -C "$repo" symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/${b}" ] \
+        || ! _wt_list="$(git -C "$repo" worktree list --porcelain 2>/dev/null)" \
+        || case $'\n'"${_wt_list}"$'\n' in *$'\n'"branch refs/heads/${b}"$'\n'*) true ;; *) false ;; esac; then
+      echo "     kept ${b}: archived to ${ref}, but it was checked out during the push"
+    elif git -C "$repo" update-ref --no-deref -d "refs/heads/${b}" "$tip" >/dev/null 2>&1; then
+      git -C "$repo" config --remove-section "branch.${b}" >/dev/null 2>&1
+      echo "     archived ${b} -> ${ref}"
     else
-      first="$(printf '%s\n' "$err" | grep -v '^[[:space:]]*$' | head -1)"
-      echo "     FAILED archive ${b}: ${first:-push refused}"
+      echo "     FAILED archive ${b}: pushed to ${ref} but the local branch delete refused"
       FAILURES=1
     fi
-  done
+  done <<EOF_AU
+$(git -C "$repo" for-each-ref --format='%(refname:lstrip=2)' refs/heads/)
+EOF_AU
 }
 
 # _ARCHIVE_IGNORED_REGENERABLE and _wt_status live in lib/wrap/wt-guard.sh.
@@ -892,8 +953,9 @@ _wt_idle_secs() {
 # in a temp file: the worktree's own index, HEAD and files are never written. Writes objects.
 _WT_TMP_INDEX=""
 _wt_trees() {
-  local wt="$1" gd="$2" staged snap err
+  local wt="$1" gd="$2" staged snap err ti tt th
   _WT_TMP_INDEX="$(mktemp "${TMPDIR:-/tmp}/kit-idx.XXXXXX")" || { echo "ERR mktemp failed"; return 1; }
+  ti="$(trap -p INT)"; tt="$(trap -p TERM)"; th="$(trap -p HUP)"
   trap 'rm -f "$_WT_TMP_INDEX"; exit 130' INT TERM HUP
   local msg="" fail=0 g=(env GIT_INDEX_FILE="$_WT_TMP_INDEX" git -C "$wt")
   if [ -f "$gd/index" ]; then
@@ -907,7 +969,10 @@ _wt_trees() {
   [ "$fail" = 1 ] || staged="$("${g[@]}" write-tree 2>&1)" || { fail=1; msg="$staged"; }
   [ "$fail" = 1 ] || err="$("${g[@]}" add -A 2>&1)" || { fail=1; msg="$err"; }
   [ "$fail" = 1 ] || snap="$("${g[@]}" write-tree 2>&1)" || { fail=1; msg="$snap"; }
-  rm -f "$_WT_TMP_INDEX"; trap - INT TERM HUP
+  rm -f "$_WT_TMP_INDEX"
+  if [ -n "$ti" ]; then eval "$ti"; else trap - INT; fi
+  if [ -n "$tt" ]; then eval "$tt"; else trap - TERM; fi
+  if [ -n "$th" ]; then eval "$th"; else trap - HUP; fi
   if [ "$fail" = 0 ]; then printf '%s %s\n' "$staged" "$snap"; return 0; fi
   [ -n "$msg" ] || msg="step failed with no output"
   printf 'ERR %s\n' "$(printf '%s\n' "$msg" | grep -v '^[[:space:]]*$' | grep -v '^hint:' | head -1)"
@@ -1524,7 +1589,25 @@ _sweep_repo_apply() {
 }
 
 
+# _apply_repo <repo> <ghs> [<ghs_file> [<ghs_pid>]] -- one repo's whole apply under the
+# shared per-repo lock, so a concurrent `wrap start`, `wrap sweep` or `wrap land` can never
+# interleave a worktree or branch write mid-run. A lock that outlives the wait is a failed
+# repo (exit 2 like any other failed write), never a silent skip.
 _apply_repo() {
+  local repo="$1"
+  _is_repo "$repo" || { echo "== ${repo}: not a git repo, skipped"; return 0; }
+  if ! _wrap_repo_lock_acquire "$repo"; then
+    echo "== ${repo}"
+    echo "     SKIP ${repo}: another wrap verb holds the repo lock; retry when it finishes"
+    FAILURES=1
+    return 0
+  fi
+  _apply_repo_run "$@"; local arc=$?
+  _wrap_repo_lock_release
+  return "$arc"
+}
+
+_apply_repo_run() {
   local repo="$1" ghs="$2" ghs_file="${3:-}" ghs_pid="${4:-}"
   _is_repo "$repo" || { echo "== ${repo}: not a git repo, skipped"; return 0; }
   echo "== ${repo}"
@@ -1651,6 +1734,14 @@ cmd_apply() {
   local arg count=0 i=1 want_tips=0 want_own=0 want_under=0 nu=0
   local repos unders
   for arg in "$@"; do
+    # A value-taking flag followed by another flag refuses instead of swallowing it:
+    # `--own --apply <repo>` would otherwise mark APPLY while <repo> landed in the own set.
+    case "$arg" in
+      -*)
+        [ "$want_own" = 0 ] || { echo "wrap.sh apply: --own needs a worktree path" >&2; return 64; }
+        [ "$want_under" = 0 ] || { echo "wrap.sh apply: --under needs a directory" >&2; return 64; }
+        [ "$want_tips" = 0 ] || { echo "wrap.sh apply: --tips-file needs a path" >&2; return 64; } ;;
+    esac
     case "$arg" in
       --apply) APPLY=1 ;;
       --worktrees) WORKTREES=1 ;;

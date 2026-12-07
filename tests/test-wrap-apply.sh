@@ -1466,7 +1466,9 @@ chk_has "archive hook refusal still ran the rest of apply" "$out" "-- pull:"
 
 echo "--- an existing archive ref refuses the push without force, without deleting the branch"
 build_au_repo dupe
-git -C "$TMPD/auclone-dupe" push -q origin "unique-work:refs/archive/unique-work-${AU_DATE}"
+# A real collision: the archive ref holds content other than the local tip (a same-tip
+# ref is the completed-push retry shape and now deletes the local branch cleanly).
+git -C "$TMPD/auclone-dupe" push -q origin "main:refs/archive/unique-work-${AU_DATE}"
 out="$(au_run apply --apply --archive-unmerged "$TMPD/auclone-dupe")"; rc=$?
 chk "archive dupe-ref exits 2" "$([ "$rc" -eq 2 ]; echo $?)"
 chk_has "archive dupe-ref is FAILED naming the existing ref" "$out" \

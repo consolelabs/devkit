@@ -21,14 +21,14 @@ for verb in scan session apply sweep merge land start ship log default-branch kn
   done
 done
 out="$("$WRAP" sweep 2>&1)"; rc=$?
-chk "sweep with no root and empty wrap.sweep_roots exits 1" "$([ "$rc" -eq 1 ]; echo $?)"
+chk "sweep with no root and empty wrap.sweep_roots exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 chk_has "sweep error names wrap.sweep_roots" "$out" "wrap.sweep_roots"
 out="$("$WRAP" scan 2>&1)"; rc=$?
-chk "scan with no argument exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "scan with no argument exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" apply 2>&1)"; rc=$?
-chk "apply with no repo exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "apply with no repo exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" merge 2>&1)"; rc=$?
-chk "merge with no repo exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "merge with no repo exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 # A usage refusal keeps its usage line and exit 64, then one hint line names the right form.
 HR="$TMPD/hint-roots"; mkdir -p "$HR/hintrepo" "$HR/plain"; git -C "$HR/hintrepo" init -q
 mkdir -p "$TMPD/hintcfg"; printf '[wrap]\nroots = "%s"\n' "$HR" > "$TMPD/hintcfg/kit.toml"
@@ -41,13 +41,13 @@ git -C "$HR/hintrepo" worktree add -q -b hint-wt "$HR/hint-wt" 2>/dev/null
 mkdir -p "$HR/otherrepo"; git -C "$HR/otherrepo" init -q
 out="$(cd "$HR/otherrepo" && "$WRAP" apply --own "$HR/hint-wt" 2>&1)"
 chk_has "apply --own with no repo names the worktree's repo, not the cwd's" "$out" "The --own worktree's repo is $HRP"
-chk "apply --own with no repo never names the cwd's repo" "$(grep -q 'otherrepo' <<<"$out"; [ $? -eq 1 ]; echo $?)"
+chk "apply --own with no repo never names the cwd's repo" "$(grep -q 'otherrepo' <<<"$out"; [ $? -eq 1 ] && echo 0 || echo 1)"
 out="$(cd "$HR/plain" && "$WRAP" merge 2>&1)"
 chk_has "merge with no repo, outside a checkout, still says why" "$out" "wrap.sh merge: no <repo> given; it never defaults to the current directory"
 out="$("$WRAP" merge "$HR/hintrepo" "$HR/plain" 2>&1)"
-chk "merge with two repos prints no no-repo hint" "$(grep -q 'no <repo> given' <<<"$out"; [ $? -eq 1 ]; echo $?)"
+chk "merge with two repos prints no no-repo hint" "$(grep -q 'no <repo> given' <<<"$out"; [ $? -eq 1 ] && echo 0 || echo 1)"
 out="$(KIT_CONFIG_OPERATOR="$TMPD/hintcfg" "$WRAP" start hintrepo feat/x 2>&1)"; rc=$?
-chk "start with a repo name exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "start with a repo name exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 chk_has "start with a repo name points at its path" "$out" "did you mean $HR/hintrepo?"
 out="$(KIT_CONFIG_OPERATOR="$TMPD/hintcfg" "$WRAP" merge --pr 1 nosuchrepo 2>&1)"
 chk_has "merge with an unknown name says <repo> is a path" "$out" "wrap.sh merge: <repo> is a path to a checkout, not a name"
@@ -58,13 +58,13 @@ chk_has "land with no worktree names wrap start" "$out" "wrap.sh land: no <workt
 out="$("$WRAP" land "$HR/plain/nope" 2>&1)"
 chk_has "land with a non-worktree names the right verbs" "$out" "land takes a worktree path; wrap start <repo> <branch> makes one"
 out="$("$WRAP" log 2>&1)"; rc=$?
-chk "log with no text exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "log with no text exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" knowledge-root 2>&1)"; rc=$?
-chk "knowledge-root with no repo exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "knowledge-root with no repo exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" stage 2>&1)"; rc=$?
-chk "stage with no args exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "stage with no args exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" bogus 2>&1)"; rc=$?
-chk "an unknown verb exits 64" "$([ "$rc" -eq 64 ]; echo $?)"
+chk "an unknown verb exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 
 # ------------------------------------------------- main-checkout resolver recipe
 # `commands/wrap.md` step 5 prescribes one recipe for turning the session cwd into the
@@ -83,11 +83,11 @@ main_real="$(cd "$RES" && pwd -P)"
 resolved="$(git -C "$RES/wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
 resolved="${resolved%/.git}"
 resolved="$(cd "$resolved" 2>/dev/null && pwd -P)"
-chk "the recipe resolves a worktree to the main checkout" "$([ "$resolved" = "$main_real" ]; echo $?)"
+chk "the recipe resolves a worktree to the main checkout" "$([ "$resolved" = "$main_real" ] && echo 0 || echo 1)"
 chk "the main checkout is on the default branch, so apply pulls" \
-  "$([ "$(git -C "$main_real" branch --show-current)" = "main" ]; echo $?)"
+  "$([ "$(git -C "$main_real" branch --show-current)" = "main" ] && echo 0 || echo 1)"
 chk "the naive cwd would have been the feature branch" \
-  "$([ "$(git -C "$RES/wt" branch --show-current)" = "feature" ]; echo $?)"
+  "$([ "$(git -C "$RES/wt" branch --show-current)" = "feature" ] && echo 0 || echo 1)"
 chk_has "commands/wrap.md prescribes the recipe" "$(cat "$KIT_DIR/commands/wrap.md")" "--git-common-dir"
 
 
