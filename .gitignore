@@ -47,11 +47,6 @@ HANDOFF*.md
 __pycache__/
 *.pyc
 
-# install.sh's per-consumer module manifest (ID-277 SG-04). Only meaningful at an
-# INSTALLED destination; an in-place install (KIT_DIR == ~/.claude/dwarves-kit) writes
-# it at the repo root, so it must never be committed from a maintainer's own machine.
-/kit.toml
-
 # Rust build output anywhere in lib/ (a branch without a module's own .gitignore
 # must still never sweep another branch's build artifacts into git add -A)
 lib/**/rust/target/
@@ -62,6 +57,7 @@ lib/**/bin/*-rs
 state/
 logs/
 INSTALL-STAMP
+INSTALL-MANIFEST
 
 # Per-section pass cache for tests/test-wrap-land.sh (tests/lib/land-sections.sh)
 tests/.cache/

@@ -3,7 +3,7 @@
 # skill (learning-boundary), its code never carries the operator's identity, and its runtime
 # data paths live in one resolver. Four checks, all read-only.
 #
-# PATH: all of lib/ and hooks/ (minus four modules named below), commands/, tests/, kit.toml
+# PATH: all of lib/ and hooks/ (minus four modules named below), commands/, tests/, both kit.toml files
 # for a hardcoded dotfiles or ops-toolkit path -- the shape behind the PR #554 regression (a
 # kit test reached into the operator's dotfiles by absolute path); tests/test-weekend-batch.sh
 # already pins the same `dotfiles/home` pattern as its own precedent. Excluded:
@@ -60,7 +60,7 @@ while IFS= read -r hit; do
   [ -n "$hit" ] || continue
   flag "consumer path hardcoded: $hit"
 done < <(grep -rnE "${path_excl[@]}" "$path_re" \
-  "$ROOT/lib" "$ROOT/hooks" "$ROOT/commands" "$ROOT/tests" "$ROOT/kit.toml" 2>/dev/null \
+  "$ROOT/lib" "$ROOT/hooks" "$ROOT/commands" "$ROOT/tests" "$ROOT/kit.toml" "$ROOT/defaults/kit.toml" 2>/dev/null \
   | grep -v "^$SELF/boundary-lint.sh:" || true)
 
 # Retired/pedagogy skill names (ROADMAP.md "Retired words" + the two names that migration moved
@@ -71,7 +71,7 @@ name_re='narrate-log|svg-knowledge-diagram|deep-understand|dev-learner|session-c
 # pitch.md is the one documented exception: it composes `narrate-log` for an unrelated
 # feature (a real, legitimate hit, not a boundary violation), so it is excluded by name
 # rather than silently dropped by a narrower glob.
-name_files=("$ROOT/kit.toml" "$ROOT/lib/gate/quiz-gate.sh" "$ROOT/lib/gate/README.md")
+name_files=("$ROOT/kit.toml" "$ROOT/defaults/kit.toml" "$ROOT/lib/gate/quiz-gate.sh" "$ROOT/lib/gate/README.md")
 while IFS= read -r -d '' f; do
   [ "$(basename "$f")" = "pitch.md" ] && continue
   name_files+=("$f")

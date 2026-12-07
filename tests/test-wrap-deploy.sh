@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-wrap-deploy.sh -- the default-branch and deploy-wait cases; split out of tests/test-wrap.sh.
 # Shares the harness in tests/lib/wrap-stub.sh (gh stub, fixtures, chk).
 # modules under test: lib/wrap/wrap.sh lib/wrap/wrap-common.sh lib/wrap/wrap-scan.sh lib/wrap/wrap-apply.sh lib/wrap/wrap-pull.sh lib/wrap/wrap-carry.sh lib/wrap/wrap-ci.sh lib/wrap/wrap-merge.sh lib/wrap/wrap-land.sh lib/wrap/wrap-start.sh lib/wrap/wrap-log.sh lib/wrap/wrap-deploy.sh lib/wrap/wrap-rebase.sh lib/wrap/report-lint.sh lib/wrap/wrap-adopt.sh lib/wrap/wrap-ship.sh
@@ -242,7 +243,7 @@ for knob in merge_own_prs tidy_worktrees build_candidates delete_merged_remote_b
 done
 for knob in merge_own_prs tidy_worktrees build_candidates delete_merged_remote_branches pull_past_dirty distill follow_through; do
   chk_has "commands/wrap.md reads wrap.$knob" "$(cat "$KIT_DIR/commands/wrap.md")" "wrap.$knob"
-  chk_has "kit.toml declares $knob" "$(cat "$KIT_DIR/kit.toml")" "$knob"
+  chk_has "kit.toml declares $knob" "$(cat "$KIT_DIR/defaults/kit.toml")" "$knob"
 done
 # distill is the switch for the whole distill half (the pre-0 scan, the seams, step 7). It ships
 # ON: operators asked for it every session, and a plain `/kit:wrap` still lands first regardless.

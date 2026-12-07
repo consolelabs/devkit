@@ -191,7 +191,7 @@ eq "row14 ship-gate: root Lane: full still exits 2" "$RC" 2
 
 # Row 11: ship-gate on a stale install (no spec-find.sh; the libs fall back to the root-only lookup)
 STALE="$TMP/stale-kit"; mkdir -p "$STALE"
-cp -R "$KIT_DIR/lib" "$KIT_DIR/hooks" "$KIT_DIR/kit.toml" "$KIT_DIR/VERSION" "$STALE/"
+cp -R "$KIT_DIR/lib" "$KIT_DIR/hooks" "$KIT_DIR/defaults/kit.toml" "$KIT_DIR/VERSION" "$STALE/"
 rm "$STALE/lib/spec/spec-find.sh"
 K="$STALE"
 OUT="$(gate "$RS")"; RC=$?
@@ -212,7 +212,7 @@ eq "row14 pitch root path prints as docs/specs/..." "$(pitch "$RS" rs)" \
 # ----- mutant: spec_files root-only -------------------------------------------------------
 echo "== mutant: root-only spec_files =="
 MUT="$TMP/mutant-kit"; mkdir -p "$MUT"
-cp -R "$KIT_DIR/lib" "$KIT_DIR/hooks" "$KIT_DIR/kit.toml" "$KIT_DIR/VERSION" "$MUT/"
+cp -R "$KIT_DIR/lib" "$KIT_DIR/hooks" "$KIT_DIR/defaults/kit.toml" "$KIT_DIR/VERSION" "$MUT/"
 printf '\nspec_files() { ls "$1"/docs/specs/SPEC-*.md 2>/dev/null; return 0; }\n' >> "$MUT/lib/spec/spec-find.sh"
 eq "mutant in effect: spec_files lists the root spec only" \
   "$( source "$MUT/lib/spec/spec-find.sh"; spec_files "$CS" )" "$CS/docs/specs/SPEC-005-old.md"

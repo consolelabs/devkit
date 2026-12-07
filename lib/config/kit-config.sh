@@ -19,6 +19,8 @@
 #   project : $KIT_PROJECT_ROOT/.kit.toml   (default: $PWD/.kit.toml)
 #   operator: $KIT_CONFIG_OPERATOR/kit.toml (default: ${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit/kit.toml)
 #   kit-root: $KIT_CONFIG_ROOT/kit.toml     (default: ${DWARVES_KIT:-$HOME/.claude/dwarves-kit}/kit.toml)
+#             A kit checkout keeps its shipped defaults in defaults/kit.toml, which wins there
+#             (its root kit.toml is that repo's own project config).
 #
 # WHY the operator file exists: keys such as wrap.activity_log and precedent.registry name
 # per-operator paths. The kit checkout is a shared, upgradable install, so it is the wrong
@@ -28,7 +30,17 @@
 [ -n "${_KIT_CONFIG_SOURCED:-}" ] && return 0 2>/dev/null || true
 _KIT_CONFIG_SOURCED=1
 
-kit_config_root()           { printf '%s' "${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$HOME/.claude/dwarves-kit}}/kit.toml"; }
+# kit_config_defaults_file <root> -- the shipped-default kit.toml of a kit root: defaults/kit.toml in
+# a checkout, kit.toml in an install. A compat install made before defaults/ existed still links
+# kit.toml to the checkout's root file, which now holds project config; its lib/ link leads to the
+# checkout, so lib/../defaults/kit.toml finds the real defaults until install.sh runs again.
+# No fork: hook-module.sh repeats this pick inline because it sources nothing.
+kit_config_defaults_file() {
+  if [ -f "$1/defaults/kit.toml" ]; then printf '%s/defaults/kit.toml' "$1"
+  elif [ -L "$1/kit.toml" ] && [ -f "$1/lib/../defaults/kit.toml" ]; then printf '%s/lib/../defaults/kit.toml' "$1"
+  else printf '%s/kit.toml' "$1"; fi
+}
+kit_config_root()           { kit_config_defaults_file "${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$HOME/.claude/dwarves-kit}}"; }
 kit_config_operator()       { printf '%s' "${KIT_CONFIG_OPERATOR:-${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit}/kit.toml"; }
 kit_config_project_dir()    { printf '%s' "${KIT_PROJECT_ROOT:-$PWD}"; }
 kit_config_project_kit()    { printf '%s/kit.toml' "$(kit_config_project_dir)"; }
@@ -278,7 +290,7 @@ _kit_toml_get_array() {
 # _kit_project_get_with_file <dir> <section> <key> -- prints "<file><TAB><value>" for the winning
 # project config file: <dir>/kit.toml [dev.<section>] wins over <dir>/.kit.toml [<section>].
 # Unprefixed [<section>] in <dir>/kit.toml is deliberately NOT read as a project override, because
-# devkit own kit-root kit.toml uses unprefixed sections (and [repo] belongs to repokit).
+# an installed kit-root kit.toml uses unprefixed sections (and [repo] belongs to repokit).
 _kit_project_get_with_file() {
   local dir="$1" section="$2" key="$3" v
   v="$(_kit_toml_get "$dir/kit.toml" "dev.$section" "$key")"

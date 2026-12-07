@@ -29,7 +29,7 @@ make_checkout_fixture() {
     "$dir/.agents/skills/demo" "$dir/output-styles" \
     "$dir/lib/demo/tests" "$dir/lib/demo/sub/tests"
   cp "$KIT_DIR/install.sh" "$dir/install.sh"
-  cp "$KIT_DIR/kit.toml" "$dir/kit.toml"
+  mkdir -p "$dir/defaults"; cp "$KIT_DIR/defaults/kit.toml" "$dir/defaults/kit.toml"; cp "$KIT_DIR/kit.toml" "$dir/kit.toml"
   cp "$KIT_DIR/settings.json" "$dir/settings.json"
   cp "$KIT_DIR/AGENTS.md" "$dir/AGENTS.md"
   cp "$KIT_DIR/WORKFLOW.md" "$dir/WORKFLOW.md"
@@ -280,7 +280,7 @@ fi
 echo "== 3. kit.toml keeps its original mode on install and update =="
 # ============================================================
 S3="$SB/case3-mode"
-SRC_MODE="$(file_mode "$KIT_DIR/kit.toml")"
+SRC_MODE="$(file_mode "$KIT_DIR/defaults/kit.toml")"
 run_in_sandbox "$S3" "$KIT_DIR" --no-mods >/dev/null 2>&1 || true
 M3_FRESH="$(file_mode "$S3/claude/dwarves-kit/kit.toml")"
 if [ "$M3_FRESH" = "$SRC_MODE" ]; then

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-reserved-config-guard.sh -- harness-ops sub-goal 08 (reserved-keys-guard).
 #
 # The forward-looking-but-not-built config surface -- [features] (auto_improvement,
@@ -99,12 +100,12 @@ assert_true "lane-classify output identical baseline vs inert-key-flipped" "$([ 
 # ============================================================
 echo "== status tags: kit.toml documents the reserved keys as [design]/[consumer], not live =="
 # ============================================================
-KIT_TOML="$KIT_DIR/kit.toml"
+KIT_TOML="$KIT_DIR/defaults/kit.toml"
 assert_true "kit.toml: auto_improvement tagged [impl] (graduated in SPEC-195)" "$(grep -qE 'auto_improvement[[:space:]]*=.*#[[:space:]]*\[impl\]' "$KIT_TOML"; echo $?)"
 assert_true "kit.toml: learning_ledger tagged [consumer]" "$(grep -qE 'learning_ledger[[:space:]]*=.*#[[:space:]]*\[consumer\]' "$KIT_TOML"; echo $?)"
 TEAM_UNTAGGED=""
 for k in $RESERVED_TEAM_KEYS; do
-  grep -qE "^$k[[:space:]]*=.*#[[:space:]]*\[design\]" "$KIT_TOML" || TEAM_UNTAGGED="$TEAM_UNTAGGED $k"
+  grep -qE "^${k}[[:space:]]*=.*#[[:space:]]*\[design\]" "$KIT_TOML" || TEAM_UNTAGGED="$TEAM_UNTAGGED $k"
 done
 assert_true "kit.toml: all [team] keys tagged [design] (untagged:${TEAM_UNTAGGED:- none})" "$([ -z "$TEAM_UNTAGGED" ]; echo $?)"
 

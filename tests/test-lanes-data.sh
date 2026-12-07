@@ -1666,12 +1666,12 @@ case_floor_data_loss_sqli_big_head() {
   else fail floor-data-loss-sqli-big-head "out='$out' elapsed=${ms}ms (limit 5000ms)"; fi
 }
 
-# The kit's own .kit.toml, as committed on the base branch, exempts the session transcript tooling
+# The kit's own kit.toml, as committed on the base branch, exempts the session transcript tooling
 # (lib/session/) from the auth hard path and nothing else. Reads the repo's real file into a fixture.
 case_kit_own_session_not_auth() {
   local bad="" p out
   mkrepo; _git checkout -q main >/dev/null 2>&1
-  { cat "$KIT_DIR/.kit.toml"; printf '\n[gate]\nlane_gates = true\n'; } > "$ROOT/.kit.toml"; _commit "chore: kit own config"
+  { cat "$KIT_DIR/kit.toml"; printf '\n[dev.gate]\nlane_gates = true\n'; } > "$ROOT/kit.toml"; _git rm -q --ignore-unmatch .kit.toml >/dev/null 2>&1; _commit "chore: kit own config"
   _git checkout -q -B feat/x >/dev/null 2>&1
   for p in lib/session/observe/bin/session-observe lib/session/recall/lib/final.sh; do
     mkrepo_keep_config; addfile "$p" "x"

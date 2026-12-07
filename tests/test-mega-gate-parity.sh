@@ -106,7 +106,7 @@ else no "h want ship 2 (normal lane gap) / mega 1 (MISSING-GATE: build, no floor
 # i: a helper that fails to load must not open the gates. A fixture copy of the kit with a syntax error
 # appended to the helper: the hook blocks (exit 2) on the plain MISSING-GATE repo of case g, the mega
 # gate fails (exit 1), and both name the helper.
-KC="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; cp -R "$KIT/lib" "$KIT/hooks" "$KIT/kit.toml" "$KC/"
+KC="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; cp -R "$KIT/lib" "$KIT/hooks" "$KIT/defaults/kit.toml" "$KC/"
 printf 'if then fi )\n' >> "$KC/lib/gate/ship-rules.sh"
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" pi 1 "" kittoml; gates pi normal
 ei="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; emi="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"

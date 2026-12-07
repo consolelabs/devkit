@@ -24,7 +24,7 @@ _lane_fp() {
   if [ -f "$pk" ] && kit_config_tracked_clean "$pk"; then clean_k=1; fi
   if [ -f "$pl" ] && kit_config_tracked_clean "$pl"; then clean_l=1; fi
   # one cksum process, one line per file (crc size path); a missing file has no line
-  sums="$(cksum "$LIB_ROOT/../kit.toml" "$op" "$pk" "$pl" "$LIB_ROOT"/gate/*.sh "$LIB_ROOT/config/kit-config.sh" 2>/dev/null || true)"
+  sums="$(cksum "$(kit_config_defaults_file "$LIB_ROOT/..")" "$op" "$pk" "$pl" "$LIB_ROOT"/gate/*.sh "$LIB_ROOT/config/kit-config.sh" 2>/dev/null || true)"
   sums="${sums//"$LIB_ROOT/"/}"; sums="${sums//"$op"/operator}"; sums="${sums//"$pk"/project-kit}"; sums="${sums//"$pl"/project-legacy}"
   # A project layer read at a rev (KIT_LANE_PROJECT_AT) is keyed on both committed blobs, not the working tree.
   if [ -n "${KIT_LANE_PROJECT_AT:-}" ]; then

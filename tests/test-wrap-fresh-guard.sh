@@ -132,7 +132,7 @@ NEG="$TMPD/negative-kit"
 mkdir -p "$NEG/bin"
 cp -R "$KIT_DIR/lib" "$NEG/lib"
 cp "$KIT_DIR/bin/wrap" "$NEG/bin/wrap"
-cp "$KIT_DIR/kit.toml" "$NEG/kit.toml"
+cp "$KIT_DIR/defaults/kit.toml" "$NEG/kit.toml"
 sed -i.bak 's/^_branch_never_committed() {/_branch_never_committed() { return 1;/' \
   "$NEG/lib/gate/branch-merged.sh"
 score_neg="$(WRAP_LABELED_WRAP="$NEG/bin/wrap" bash "$KIT_DIR/tests/lib/wrap-labeled-score.sh" --mode apply "$FIX" "$KIT_DIR" 2>&1)"; rc=$?

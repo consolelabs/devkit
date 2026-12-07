@@ -484,7 +484,7 @@ The `harvest` hook stages learnings when a session compacts or ends. The harvest
 
 ## Path-scoped rules
 
-`templates/rules/backend-go.md` and `templates/rules/frontend-ts.md` are TEMPLATES. The bash installer (`install.sh`; not the plugin path, not a compat-only run) copies each into `<repo>/.claude/rules/` of the directory you run it from and skips any file already there. On the plugin path, copy them into `<repo>/.claude/rules/` by hand. They activate when Claude reads matching files; they do NOT fire on write or create.
+`templates/rules/backend-go.md` and `templates/rules/frontend-ts.md` are TEMPLATES. No installer copies them: copy the ones you want into `<repo>/.claude/rules/` by hand and edit the `paths` in the frontmatter. They activate when Claude reads matching files; they do NOT fire on write or create.
 
 ## Operator scenarios (what you say -> what happens)
 
