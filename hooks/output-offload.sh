@@ -68,7 +68,7 @@ FILE="$OFFLOAD_DIR/${TS}-${SAFE_TOOL}-${HASH}.txt"
 printf '%s\n' "$RESPONSE" > "$FILE" 2>/dev/null || exit 0
 
 # Terse pointer (one line, ~30 tokens) -- do NOT echo the payload back (that would re-bloat).
-MSG="[dwarves-kit] ${TOOL_NAME} output was large (~${EST_TOKENS} tokens, over the ${MAX_TOKENS}-token offload threshold). Full payload saved to ${FILE}. Read that file (or a slice of it) for detail; next time narrow the tool's scope (offset/limit, head, grep) instead of re-requesting the whole output. For Bash specifically, set BASH_MAX_OUTPUT_LENGTH to cap at the source."
+MSG="[devkit] ${TOOL_NAME} output was large (~${EST_TOKENS} tokens, over the ${MAX_TOKENS}-token offload threshold). Full payload saved to ${FILE}. Read that file (or a slice of it) for detail; next time narrow the tool's scope (offset/limit, head, grep) instead of re-requesting the whole output. For Bash specifically, set BASH_MAX_OUTPUT_LENGTH to cap at the source."
 
 jq -cn --arg ctx "$MSG" '{additionalContext: $ctx}' 2>/dev/null || printf '{"additionalContext":%s}\n' "$(printf '%s' "$MSG" | jq -Rs . 2>/dev/null)"
 exit 0

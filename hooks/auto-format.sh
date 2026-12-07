@@ -16,7 +16,7 @@ FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')
 
 # Debug logging
 if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
-  echo "[dwarves-kit:auto-format] formatting $FILE" >&2
+  echo "[devkit:auto-format] formatting $FILE" >&2
 fi
 
 # Helper: find prettier in project or global, never npx --yes

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-context-note-shape.sh -- verifies context-readiness.sh JSON envelope, escaping, cap, and fallbacks.
 set -uo pipefail
+# shellcheck disable=SC2046 # the var names are meant to split into separate words
 unset $(git rev-parse --local-env-vars 2>/dev/null) 2>/dev/null || true
 
 KIT_DIR="${KIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -161,7 +162,7 @@ R_CLEAN="$SANDBOX/r-clean"
 mkrepo "$R_CLEAN" main
 run_hook "$R_CLEAN"
 check_shape "clean repo no spec" "$EVENT_NAME"
-check_ctx_has "clean repo starts with prefix" "[dwarves-kit] "
+check_ctx_has "clean repo starts with prefix" "[devkit] "
 check_ctx_has "clean repo reports branch" "branch:main "
 check_ctx_lacks "clean repo has no dirty token" "dirty:"
 check_ctx_has "clean repo suggests next without spec" "no spec found; state the task"
@@ -419,7 +420,7 @@ run_hook "$R_LONG_ASCII"
 check_shape "2,000+ char ASCII text" "$EVENT_NAME"
 if printf '%s' "$RUN_OUT" | "$JQ_BIN" -e '
     .hookSpecificOutput.additionalContext
-    | length == 400 and endswith("...") and startswith("[dwarves-kit] ")
+    | length == 400 and endswith("...") and startswith("[devkit] ")
   ' >/dev/null 2>&1; then
   ok "2,000+ char ASCII text capped at 400 chars ending with ..."
 else
@@ -451,7 +452,9 @@ R_BOUND="$SANDBOX/r-bound"
 mkrepo "$R_BOUND" main
 SEG144="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 SEG143="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-git -C "$R_BOUND" checkout -q -b "x/${SEG144}/${SEG143}"
+# The first segment carries 5 more chars: the "[devkit] " prefix is 5 shorter than the old name's.
+SEG149="${SEG144}aaaaa"
+git -C "$R_BOUND" checkout -q -b "x/${SEG149}/${SEG143}"
 run_hook "$R_BOUND"
 check_shape "exact 400 char boundary" "$EVENT_NAME"
 if printf '%s' "$RUN_OUT" | "$JQ_BIN" -e '
@@ -463,7 +466,7 @@ else
   bad "exact 400 char text check failed"
 fi
 
-git -C "$R_BOUND" checkout -q -b "x/${SEG144}/${SEG144}"
+git -C "$R_BOUND" checkout -q -b "x/${SEG149}/${SEG144}"
 run_hook "$R_BOUND"
 check_shape "exact 401 char boundary" "$EVENT_NAME"
 if printf '%s' "$RUN_OUT" | "$JQ_BIN" -e '

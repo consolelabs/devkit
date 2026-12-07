@@ -20,7 +20,7 @@ re-detect, re-inject, or re-parse config yourself.
 Carry a recommended default on every question so `Enter`-`Enter`-`Enter` produces a sane setup, and
 an expert can answer five questions in under a minute. Keep your prose short and welcoming.
 
-Resolve the kit root once at the top: `KIT="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}"`. Use
+Resolve the kit root once at the top: `KIT="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/devkit}"; [ -d "$KIT/lib" ] || KIT="$HOME/.claude/dwarves-kit"` (the old root, until install.sh re-runs). Use
 `$KIT/lib/...` and `$KIT/bin/...` for every call below. Resolve the current repo once:
 `REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"`.
 
@@ -43,14 +43,14 @@ in one or two sentences, then branch:
   AGENTS.md Pause-if): "Heads up: BOTH a plugin and a bash install are present, so the kit hooks are
   double-registered and will fire twice. Keep exactly one path. To keep the plugin, remove the
   `dwarves-kit/hooks/*` entries from `~/.claude/settings.json` (or run `bash install.sh --uninstall`).
-  To keep the bash install, `/plugin uninstall kit@dwarves-marketplace`. I won't change this
+  To keep the bash install, `/plugin uninstall kit@devkit` (`kit@dwarves-marketplace` on a host that added the old marketplace name). I won't change this
   for you." Then continue to B (the rest still works; the double-fire is a warning, not a blocker).
   Note for the user: a plain `bash install.sh` on a machine that has the plugin no longer adds a
   second set of hooks; it refuses and does a compat-only install, so this state comes only from an
   older install or from `--force-both`.
 - **`none`** -- The kit isn't installed on this machine yet. There is nothing to set up in a repo
   until it is. Tell the user the two install paths and STOP:
-  - Recommended: `/plugin marketplace add consolelabs/devkit` then `/plugin install kit@dwarves-marketplace`
+  - Recommended: `/plugin marketplace add consolelabs/devkit` then `/plugin install kit@devkit`
   - Alternative: `git clone` the kit and `bash install.sh`
   - "Re-run `/kit:onboard` once one of those finishes." End the run here.
 
@@ -175,7 +175,7 @@ recommended default**:
 
 This key resolves root-only (`kit_config_get_root`, never a project `.kit.toml`): it authorizes a
 write in home repos, so the answer goes into the OPERATOR `kit.toml`
-(`${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit/kit.toml`), never `<repo>/.kit.toml`. Preview the
+(the path `bash -c '. "$1/lib/config/kit-config.sh"; kit_config_operator' _ "$KIT"` prints: `~/.config/devkit/kit.toml`, or the old `~/.config/dwarves-kit/kit.toml` while only that one exists), never `<repo>/.kit.toml`. Preview the
 exact `[wrap]` / `follow_through = "<choice>"` line you would add or change in that file and confirm
 before writing, same contract as every other write in this run. A decline (the question is skipped
 or the operator says no) writes nothing; an explicit answer, `off` included, writes that value.
@@ -256,7 +256,7 @@ Skip this section entirely for `bash` mode (no gap to disclose).
 
 ## F. Install staleness (one line, not a flow) -- `bash` mode only
 
-If `~/.claude/dwarves-kit/INSTALL-STAMP` exists, compare its `sha=` line to the kit checkout's current
+If `~/.claude/devkit/INSTALL-STAMP` exists, compare its `sha=` line to the kit checkout's current
 HEAD. If they differ, print exactly ONE line: "Your bash install (sha `<short>`) is behind the checkout
 (`<short>`); re-run `bash install.sh` to refresh. Details: `/kit:kit-health`." That is the whole
 staleness surface -- it is a pointer, never an upgrade wizard. If the stamp is absent or current, say

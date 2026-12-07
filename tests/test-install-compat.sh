@@ -116,7 +116,7 @@ LEAKED=""
 if [ -d "$REAL_BIN" ]; then
   for f in "$REAL_BIN"/*; do
     [ -f "$f" ] || continue
-    grep -q "dwarves-kit CLI shim" "$f" 2>/dev/null || continue
+    grep -qE "(devkit|dwarves-kit) CLI shim" "$f" 2>/dev/null || continue
     grep -qE "exec \"($TMP|$TMP2)/" "$f" 2>/dev/null && LEAKED="$LEAKED $(basename "$f")"
   done
 fi

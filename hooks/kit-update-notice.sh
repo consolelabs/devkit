@@ -42,7 +42,8 @@ main() {
   command -v jq >/dev/null 2>&1 || return 0
 
   local root installed
-  root="${CLAUDE_PLUGIN_ROOT:-${DWARVES_KIT:-$HOME/.claude/dwarves-kit}}"
+  root="$HOME/.claude/devkit"; [ -d "$root/lib" ] || root="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
+  root="${CLAUDE_PLUGIN_ROOT:-${DWARVES_KIT:-$root}}"
   installed="$(tr -d '[:space:]' < "$root/VERSION" 2>/dev/null)"
   is_semver "$installed" || return 0
 
@@ -74,13 +75,15 @@ main() {
   is_semver "$latest" || return 0
   semver_gt "$latest" "$installed" || return 0
 
-  local how
+  local how mkt=devkit
+  # A host that added the marketplace under its old name still updates it by that name.
+  case "${CLAUDE_PLUGIN_ROOT:-}" in */cache/dwarves-marketplace/*) mkt=dwarves-marketplace ;; esac
   if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
-    how="Run: claude plugin marketplace update dwarves-marketplace && claude plugin update kit@dwarves-marketplace, then restart Claude Code."
+    how="Run: claude plugin marketplace update $mkt && claude plugin update kit@$mkt, then restart Claude Code."
   else
-    how="Pull the dwarves-kit checkout and re-run install.sh, then restart Claude Code."
+    how="Pull the devkit checkout and re-run install.sh, then restart Claude Code."
   fi
-  jq -cn --arg m "dwarves-kit $latest is available (installed: $installed). $how" '{systemMessage: $m}'
+  jq -cn --arg m "devkit $latest is available (installed: $installed). $how" '{systemMessage: $m}'
 }
 
 main </dev/null 2>/dev/null

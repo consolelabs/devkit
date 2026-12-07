@@ -126,6 +126,12 @@ assert_eq "install.sh no longer reads installed_plugins.json itself (one detecto
 D="$ROOT/roster"; mkdir -p "$D/plugins"
 echo '{"version":2,"plugins":{"kit@dwarves-marketplace":[{"scope":"user"}]}}' > "$D/plugins/installed_plugins.json"
 assert_eq "roster names kit@dwarves-marketplace, no cache dir -> plugin" "$(run_mode "$D")" "plugin"
+# The marketplace's new name reads the same as the old one.
+D="$ROOT/roster-devkit"; mkdir -p "$D/plugins"
+echo '{"version":2,"plugins":{"kit@devkit":[{"scope":"user"}]}}' > "$D/plugins/installed_plugins.json"
+assert_eq "roster names kit@devkit, no cache dir -> plugin" "$(run_mode "$D")" "plugin"
+D="$ROOT/cache-devkit"; mkdir -p "$D/plugins/cache/devkit/kit/2.0.0/lib"
+assert_eq "devkit marketplace cache dir and no roster file -> plugin" "$(run_mode "$D")" "plugin"
 # Negative control: a roster that names only some other plugin is not the kit.
 D="$ROOT/roster-other"; mkdir -p "$D/plugins"
 echo '{"version":2,"plugins":{"other@elsewhere":[{"scope":"user"}]}}' > "$D/plugins/installed_plugins.json"

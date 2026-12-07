@@ -2054,7 +2054,11 @@ def observe_config(key, cli_value=None):
     kit_root = kit_root_toml()
     if key == "push_url":
         xdg = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-        op_dir = os.environ.get("KIT_CONFIG_OPERATOR") or os.path.join(xdg, "dwarves-kit")
+        op_dir = os.path.join(xdg, "devkit")
+        # A host whose operator file still sits in the old dwarves-kit dir keeps reading it there.
+        if not os.path.exists(os.path.join(op_dir, "kit.toml")) and os.path.exists(os.path.join(xdg, "dwarves-kit", "kit.toml")):
+            op_dir = os.path.join(xdg, "dwarves-kit")
+        op_dir = os.environ.get("KIT_CONFIG_OPERATOR") or op_dir
         sources = ((Path(op_dir) / "kit.toml", False), (kit_root, False))
     else:
         sources = ((Path.cwd() / "kit.toml", True), (Path.cwd() / ".kit.toml", False), (kit_root, False))
@@ -3033,7 +3037,7 @@ def main():
             # UA matters: Cloudflare's bot filter 403s the default Python-urllib UA
             headers={"Authorization": f"Bearer {token}",
                      "Content-Type": "application/json",
-                     "User-Agent": "dwarves-kit-observe/1"}, method="PUT")
+                     "User-Agent": "devkit-observe/1"}, method="PUT")
         with urllib.request.urlopen(req, timeout=30) as resp:
             print(f"pushed to {push_url}/admin/observe: HTTP {resp.status}", file=sys.stderr)
 

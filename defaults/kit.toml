@@ -1,4 +1,4 @@
-# kit.toml , dwarves-kit configuration (SHIPPED DEFAULT, SPEC-183)
+# kit.toml , devkit configuration (SHIPPED DEFAULT, SPEC-183)
 #
 # This is the shipped default of the FORWARD-LOOKING config surface for the
 # harness. Two levels:
@@ -7,7 +7,7 @@
 #                                         the keys you change, the rest inherit; legacy: .kit.toml).
 # The kit's own project override is the root kit.toml of its checkout, not this file.
 #
-# `install.sh` renders `~/.claude/dwarves-kit/kit.toml` (the live install copy)
+# `install.sh` renders `~/.claude/devkit/kit.toml` (the live install copy)
 # FROM this file at install time, recomputing only the `[modules]` section from
 # the run's `--with` flags; every other section copies through verbatim. In a
 # kit-repo-local dev session (KIT_CONFIG_ROOT / DWARVES_KIT pointed at this
@@ -118,7 +118,7 @@ turn_cap_segments  = 10         # [impl] TURN_CAP_SEGMENTS. Max segments per sub
                                 #        board_row_gate, fixture_identities and review_verdict, which default to true. Read when
                                 #        a hook fires, through lib/gate/gate-policy.sh (project
                                 #        .kit.toml wins, then the operator kit.toml at
-                                #        ~/.config/dwarves-kit/kit.toml, then this file). Turn one on
+                                #        ~/.config/devkit/kit.toml, then this file). Turn one on
                                 #        per repo with `<key> = true` in the repo's .kit.toml (adopt
                                 #        seeds the block), or machine-wide in the operator file. A
                                 #        project-level false over an operator true applies once
@@ -323,7 +323,7 @@ home_repo = ""                  # [impl] repo a proposed backlog row is homed to
 
 [gauntlet]                      # side-flow 11 (commands/gauntlet.md); read by tests/gauntlet/cleanroom/run-remote.sh
 runner_host = "local"           # "local" runs rounds on this machine; an ssh host alias (e.g. "build-box") ships committed state there, runs the round, pulls the record back. The host resolves the probe key from ITS OWN secret store; the key never travels over ssh.
-probe_key_ref = ""             # 1P ref the RUNNER host resolves at run time, e.g. "op://<vault>/<item>/credential". Empty ships on purpose: set your own ref in ~/.config/dwarves-kit/kit.toml [gauntlet] (root-only key; a project .kit.toml is ignored). A remote run refuses to start while it is empty.
+probe_key_ref = ""             # 1P ref the RUNNER host resolves at run time, e.g. "op://<vault>/<item>/credential". Empty ships on purpose: set your own ref in ~/.config/devkit/kit.toml [gauntlet] (root-only key; a project .kit.toml is ignored). A remote run refuses to start while it is empty.
 
 # Command autonomy. Same contract as the `[wrap]` knobs below: each key gates an
 # action that is REVERSIBLE IN GIT, the shipped default acts, and a `false` turns
@@ -379,7 +379,7 @@ registry = ""                   # [consumer] extra scan locations for `find --su
                                  #        crons|memory). Empty = built-in scan only (this repo + the
                                  #        kit + home dirs). Env override: PRECEDENT_REGISTRY. Default
                                  #        path when both are empty (inventory.py's own fallback):
-                                 #        ${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit/inventory.txt
+                                 #        ${XDG_CONFIG_HOME:-$HOME/.config}/devkit/inventory.txt (or the old dwarves-kit dir)
 
 [intake]                        # `intake gate` decision stores (lib/intake/intake.sh)
 url_ledger = ""                 # [consumer] command that answers "have we consumed this URL",
@@ -707,7 +707,7 @@ root = ""                       # [consumer] absolute or ~-prefixed path to the 
                                  #        never read for this key, because it names a tree
                                  #        outside the repo. Empty means repo-local: knowledge
                                  #        notes stay under `<repo>/.claude/memory/`, same as a
-                                 #        dwarves-kit-only install today. Filled, repo knowledge
+                                 #        devkit-only install today. Filled, repo knowledge
                                  #        files land under `<root>/projects/<repo-basename>/`.
                                  #        `~` expands the same way `wrap.activity_log` does.
 

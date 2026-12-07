@@ -1,6 +1,6 @@
 # One config file for consolelabs/devkit itself.
 # [repo] belongs to Repokit (pr-shape, pr-merge, repokit check).
-# [dev.*] belongs to dwarves-kit: this repo's own overrides of the shipped defaults.
+# [dev.*] belongs to devkit: this repo's own overrides of the shipped defaults.
 # The defaults every install gets live in defaults/kit.toml, not here.
 
 [repo]
@@ -13,7 +13,7 @@ maintainers = ["tieubao"] # boundary-ok: the GitHub login the merge guard compar
 
 # Paths where a change is hard to undo. Keep in step with the door table in AGENTS.md (MRG-04).
 # scripts/, .github/, .githooks/, .claude/ and this file are guarded separately by MRG-06.
-# dwarves-kit inherits this list into its full-lane floor.
+# devkit inherits this list into its full-lane floor.
 door_paths = ["hooks/", "lib/gate/", "install.sh", "SECURITY.md", "LICENSE"]
 
 # Empty on purpose: CHANGELOG.md is Keep a Changelog prose (### Added, ### COMPAT), not the

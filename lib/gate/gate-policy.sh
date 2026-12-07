@@ -9,7 +9,7 @@
 # Quality gates are OPT-IN: a gate is on only when its key resolves to a literal `true`.
 # The kit root says false for every key but three: board_row_gate, fixture_identities and review_verdict
 # default ON (DEFAULT_ON), because a check nobody switched on would cover nothing. For the rest, an
-# operator turns them on machine-wide in ~/.config/dwarves-kit/kit.toml, a repo turns one on with `<key> = true` in its .kit.toml
+# operator turns them on machine-wide in ~/.config/devkit/kit.toml, a repo turns one on with `<key> = true` in its .kit.toml
 # (never commit-gated: turning a gate on is not a bypass). A project-level `false` over an
 # operator `true` counts only once .kit.toml is committed and clean: the hooks read the
 # working tree, so an uncommitted file would let the gated agent switch its own gate off

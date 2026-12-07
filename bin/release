@@ -138,7 +138,7 @@ req = urllib.request.Request(
     os.environ.get("FORGE_API", "https://forge-api.infras.workers.dev").rstrip("/") + "/admin/release", data=body,
     headers={"Authorization": "Bearer " + os.environ["FORGE_ADMIN_TOKEN"],
              "Content-Type": "application/json",
-             "User-Agent": "dwarves-kit-release/1"}, method="PUT")
+             "User-Agent": "devkit-release/1"}, method="PUT")
 with urllib.request.urlopen(req, timeout=60) as r:
     print("  stream publish: HTTP", r.status)
 PY

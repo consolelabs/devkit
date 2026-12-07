@@ -385,13 +385,14 @@ PHEAD=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)   # the commit being 
 # The diff-reading rules (default-branch base, large-spec validate, hard-path floor) live in
 # lib/gate/ship-rules.sh, shared with lib/goal/mega-merge.sh gate. Resolved from the install
 # location, else from this hook's own checkout (a plugin root without lib/ still has the helper).
-SHIP_RULES="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/ship-rules.sh"
+kit_home="$HOME/.claude/devkit"; [ -d "$kit_home/lib" ] || kit_home="$HOME/.claude/dwarves-kit"   # the old root until install.sh fills devkit
+SHIP_RULES="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/ship-rules.sh"
 [ -r "$SHIP_RULES" ] || SHIP_RULES="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/gate/ship-rules.sh"
 # shellcheck source=lib/gate/ship-rules.sh
 if ! source "$SHIP_RULES" 2>/dev/null; then
   # A helper that is missing or broken must not open every gate. With a kit lib/ present, block; only a
   # tree with no kit lib/ at all (master's behavior without the helper) passes.
-  if [ -f "${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-ledger.sh" ] \
+  if [ -f "${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-ledger.sh" ] \
      || [ -f "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/gate/gate-ledger.sh" ]; then
     _SR_LOG_DIR="$(kit_hook_log_dir)"
     mkdir -p "$_SR_LOG_DIR" 2>/dev/null || true
@@ -411,7 +412,7 @@ _resolve_base() { ship_rules_resolve_base "$ROOT"; }
 # operator overlay, then the kit root); this hook never reads the config files itself.
 # Only exit 1 from the reader means off. A missing or broken reader (any other exit) means
 # ON: switching a gate off has to be explicit. A skip logs one line.
-POLICY="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-policy.sh"
+POLICY="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-policy.sh"
 # Which refs does this command push? lib/gate/push-refs.sh answers, and fails closed: a command it
 # cannot fully account for (--all, --mirror, --tags, an unresolvable source, a variable, a wrapper,
 # more than one directory) is BLOCKED, not guessed at. A push that only deletes plain-named
@@ -420,7 +421,7 @@ POLICY="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-policy.sh
 # head is a default branch (@@DEFAULT) runs every check on HEAD too. A git push that lands on a default branch is refused in EVERY repo, adopted or
 # not (_default_block below). A native git pre-push hook, which receives the exact refs on stdin,
 # is the structural fix; this parser is best-effort.
-PREFS="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/push-refs.sh"
+PREFS="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/push-refs.sh"
 [ -f "$PREFS" ] || PREFS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/gate/push-refs.sh"
 # _default_block <branch> <remote>: refuse a git push onto a default branch. Safety-gate reads only
 # the ref tokens typed on the command, so a plain `git push` on main, or a push to a remote whose
@@ -531,7 +532,7 @@ ship_rule_identities "$ROOT" "$MBASE" "$PHEAD" || exit 2
 # in bash-install mode CLAUDE_PLUGIN_ROOT is unset, and a consumer repo has no lib/, so a
 # $ROOT fallback fails open in every consumer. The stable install path fixes that; plugin
 # mode (CLAUDE_PLUGIN_ROOT set) is unchanged.
-PROOF="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/proof-ledger.sh"
+PROOF="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/proof-ledger.sh"
 _gate_on() {  # $1 = [gate] key, $2 = log label, $3 = optional rev to read the switch at
   ship_rules_switch_on "$1" "$ROOT" "${3:-}" && return 0
   local LOG_DIR; LOG_DIR="$(kit_hook_log_dir)"
@@ -544,7 +545,7 @@ _gate_on() {  # $1 = [gate] key, $2 = log label, $3 = optional rev to read the s
 # diffs HEAD). lib/gate/front-door-advisory.sh is silent without a front_door skill or the skill-manifest
 # binary, and bounds that binary at FRONT_DOOR_TIMEOUT_S (default 5). A kit install too old to carry it skips.
 _front_door_notices() {
-  local fdoor="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/front-door-advisory.sh" msg
+  local fdoor="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/front-door-advisory.sh" msg
   [ -f "$fdoor" ] || return 0
   [ -n "${PHEAD:-}" ] && [ "$PHEAD" = "$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)" ] || return 0
   msg=$(bash "$fdoor" check "$ROOT" "${MBASE:-}" 2>/dev/null </dev/null || true)
@@ -556,7 +557,7 @@ _front_door_notices() {
 # _floor_check: block (exit 2) when the diff hits a hard path and the full lane's gates have not all
 # run. The rule lives in ship-rules.sh (ship_rule_floor); it prints the message and returns 2.
 _floor_check() {
-  ship_rule_floor "$ROOT" "$MBASE" "$PHEAD" "$SLUG" "${SPEC:-}" "${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-ledger.sh" || exit 2
+  ship_rule_floor "$ROOT" "$MBASE" "$PHEAD" "$SLUG" "${SPEC:-}" "${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-ledger.sh" || exit 2
   # An allowed push: hook stderr on exit 0 reaches neither the operator nor the model, so the hard-path
   # skip and refusal notices, and the front-door advisory, ride one exit-0 JSON object. Paths and reasons
   # are data, so they are framed as such and each notice is cut at 300 characters. A blocked push keeps
@@ -610,7 +611,7 @@ fi
 # has neither file). The check runs from the kit install, never from the pushed repo: a
 # script resolved from the repo would execute as the operator on a plain git push.
 # Escape hatch: DWARVES_KIT_SKIP_DOC_PROJECTION=1.
-GATE_INSTALL="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}"
+GATE_INSTALL="${CLAUDE_PLUGIN_ROOT:-$kit_home}"
 if [ -f "$ROOT/lib/gate/doc-projection-check.sh" ] && [ -f "$ROOT/tests/test-meta.sh" ] \
    && [ -f "$GATE_INSTALL/lib/gate/doc-projection-check.sh" ] \
    && [ "${DWARVES_KIT_SKIP_DOC_PROJECTION:-0}" != "1" ]; then
@@ -716,8 +717,8 @@ fi
 # that has spec-find.sh but no spec-active.sh keeps the pick master makes (spec_for_slug); one
 # with neither keeps the root-only glob, so the hook never breaks on a partial update.
 SPEC=""
-SACTIVE="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/spec/spec-active.sh"
-SFIND="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/spec/spec-find.sh"
+SACTIVE="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/spec/spec-active.sh"
+SFIND="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/spec/spec-find.sh"
 # shellcheck disable=SC1090  # install paths, known only at run time
 if [ -r "$SACTIVE" ] && source "$SACTIVE" 2>/dev/null; then
   SPEC=$(spec_active --slug "$SLUG" "$ROOT" 2>/dev/null | awk 'index($0, "name\t") == 1 { print substr($0, 6); exit }')
@@ -737,7 +738,7 @@ fi
 # comes from the one lane resolver; base is computed locally.
 # Placed deliberately AFTER the proof block: in adopted repos a behavioral diff already
 # hard-BLOCKS above; this covers only the proof-gate's fail-open seams.
-LEDGER62="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-ledger.sh"
+LEDGER62="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-ledger.sh"
 if [ -f "$LEDGER62" ]; then
   RLED=$(bash "$LEDGER62" show "$SLUG" 2>/dev/null || true)
   # RLANE from the one lane resolver (gate-ledger.sh lane): last START-AMEND, else first START, else the
@@ -782,7 +783,7 @@ ship_rule_review_verdict "$ROOT" "$MBASE" "$PHEAD" "$SPEC" "$SLUG" "$LEDGER62" |
 # a ## Test plan coverage map -- each matrix row mapped to the run that exercised it, or an
 # explicit skip reason (shape: docs/verification/README.md "Test plan coverage map"). WARNS
 # on a missing map or unmapped rows; no test plan in the spec = no new requirement.
-PGATE="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/proof-gate.sh"
+PGATE="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/proof-gate.sh"
 if [ -f "$PGATE" ] && grep -qE '^## Test plan[[:space:]]*$' "$SPEC" 2>/dev/null; then
   # repo-root proof homes for this slug (flat file, dir layout, runs/); co-located
   # tools/*/docs/proof-of-done.md has no slug linkage, deliberately not scanned.
@@ -802,7 +803,7 @@ fi
 # Trust: gate-ledger.sh has no operator/agent split on `start`, so any ledger writer can amend or forge the
 # lane-lower line; the diff floor (_floor_check) still applies full-lane gates to hard paths whatever the
 # lane says.
-LEDGER="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-ledger.sh"
+LEDGER="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-ledger.sh"
 LANE=""; LEDGER_LANE=""; LANE_SRC=""; SPEC_LANE=""
 [ -f "$LEDGER" ] && IFS=$'\t' read -r LEDGER_LANE LANE_SRC SPEC_LANE LANE < <(bash "$LEDGER" lane "$SLUG" --spec "$SPEC" 2>/dev/null)
 [ "$SPEC_LANE" != "-" ] || SPEC_LANE=""
@@ -817,7 +818,7 @@ if [ -z "$LANE" ]; then
     {
       echo "BLOCKED: ship-gate. Spec '$SLUG' has no 'Lane:' header, so its required gates cannot be checked."
       echo "Add a lane to $SPEC (e.g. 'Lane: full'). Classify with:"
-      echo "  bash \"${CLAUDE_PLUGIN_ROOT:-\$HOME/.claude/dwarves-kit}/lib/classify/lane-classify.sh\" classify \"<task>\""
+      echo "  bash \"${CLAUDE_PLUGIN_ROOT:-\$HOME/.claude/devkit}/lib/classify/lane-classify.sh\" classify \"<task>\""
       echo "Or switch the lane gates off for this repo: [gate] lane_gates = false in the committed project kit config (lib/gate/README.md, 'Switching a gate off')."
     } >&2
     exit 2
