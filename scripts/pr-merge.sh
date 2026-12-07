@@ -13,7 +13,7 @@
 # (default 900) bounds the wait: on a timeout it exits 1 and names the checks still
 # pending. PR_MERGE_POLL_SECS sets the poll interval (default 15).
 # It also refuses (MRG-06) a PR that changes scripts/, .github/, .githooks/,
-# .claude/, .repokit/, kit.toml, repokit.toml, _meta/next-id or .gitattributes
+# .claude/, .repokit/, kit.toml, defaults/kit.toml, repokit.toml, _meta/next-id or .gitattributes
 # unless another maintainer (not the PR author) has submitted a latest APPROVED
 # review on the exact PR head commit. --allow-harness-change=<head sha> names the
 # commit you read: any other head refuses. It only adds a check; it never stands in
@@ -221,7 +221,7 @@ if changed="$(gh api "repos/{owner}/{repo}/pulls/$number/files" --paginate --jq 
         door_candidates="${door_candidates}${path}
 "
         case "$path" in
-        scripts/* | .github/* | .githooks/* | .claude/* | .repokit/* | kit.toml | repokit.toml | _meta/next-id | .gitattributes) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
+        scripts/* | .github/* | .githooks/* | .claude/* | .repokit/* | kit.toml | defaults/kit.toml | repokit.toml | _meta/next-id | .gitattributes) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
         esac
     done <<EOF
 $changed

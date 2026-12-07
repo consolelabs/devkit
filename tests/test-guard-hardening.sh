@@ -116,7 +116,7 @@ merge() { # merge <author> <file> <toml> <reviews> <comments> -> exit code of a 
 eq "door: approval of the head passes" "$(merge alice hooks/a.sh "$DOORS" "$(review bob headsha)" '[]')" 0
 eq "door: approval of an older commit refuses" "$(merge alice hooks/a.sh "$DOORS" "$(review bob oldsha)" '[]')" 1
 eq "door: the refusal is MRG-04" "$(said 'MRG-04 #bob has not approved head commit headsha')" yes
-for f in kit.toml repokit.toml .repokit/x _meta/next-id .gitattributes; do
+for f in kit.toml defaults/kit.toml repokit.toml .repokit/x _meta/next-id .gitattributes; do
   eq "harness path $f needs a review" "$(merge alice "$f" "$DOORS" '[]' '[]')" 1
 done
 eq "plain path needs none" "$(merge alice README.md "$DOORS" '[]' '[]')" 0
