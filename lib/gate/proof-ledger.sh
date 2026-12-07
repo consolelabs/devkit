@@ -916,7 +916,36 @@ _check() {
   return 1
 }
 
+# check --json: check runs as a child of this script with the flag stripped, so the plain path
+# stays byte-identical, and its result is wrapped in the AX envelope {schema:
+# devkit.proof.check/1, ok, code, exit_code, state, warnings}. code is OK on exit 0, REFUSED on a
+# block (exit 1), else ERROR. The block text on stderr becomes the warnings.
+_check_json() {
+  local a out err rc=0 class="" head="" code args=()
+  for a in "$@"; do [ "$a" = --json ] || args+=("$a"); done
+  command -v jq >/dev/null 2>&1 || { echo "proof-ledger.sh: --json needs jq on PATH" >&2; return 1; }
+  err="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
+  out="$(bash "$PROOF_LEDGER_DIR/proof-ledger.sh" check ${args[@]+"${args[@]}"} 2>"$err")" || rc=$?
+  if [ -n "${args[0]:-}" ] && [ -n "${args[1]:-}" ]; then
+    head="$(git -C "${args[0]}" rev-parse --verify -q "${args[3]:-HEAD}^{commit}" 2>/dev/null || true)"
+    git -C "${args[0]}" rev-parse --verify -q "${args[1]}" >/dev/null 2>&1 && class="$(classify "${args[0]}" "${args[1]}" "${args[3]:+$head}")"
+  fi
+  if [ "$rc" -eq 0 ]; then code=OK; elif [ "$rc" -eq 1 ]; then code=REFUSED; else code=ERROR; fi
+  jq -n --argjson rc "$rc" --arg code "$code" --arg root "${args[0]:-}" --arg base "${args[1]:-}" \
+    --arg slug "${args[2]:-}" --arg head "$head" --arg class "$class" --arg w "$(cat "$err")$out" \
+    'def n: if . == "" then null else . end;
+     {schema: "devkit.proof.check/1", ok: ($rc == 0), code: $code, exit_code: $rc,
+      state: {root: ($root | n), base: ($base | n), slug: ($slug | n), head: ($head | n), class: ($class | n),
+              blocked: ($rc == 1), overridden: ($w | test("proof-of-done: OVERRIDDEN"))},
+      warnings: ($w | split("\n") | map(select(length > 0)))}'
+  rm -f "$err"
+  return "$rc"
+}
+
 cmd="${1:-}"; shift 2>/dev/null || true
+if [ "$cmd" = check ]; then
+  for _a in "$@"; do [ "$_a" != --json ] || { _check_json "$@"; exit $?; }; done; unset _a
+fi
 case "$cmd" in
   classify)      classify "$@" ;;
   check)         check "$@" ;;

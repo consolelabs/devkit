@@ -1915,7 +1915,41 @@ usage: gate-ledger.sh {required|start|record|action|actions|tokens|debt|debt-res
 EOF
 }
 
+# --json on show|check: the verb runs as a child of this script with the flag stripped, so the plain
+# path stays byte-identical, and its output, stderr and exit code are wrapped in the AX envelope
+# {schema: devkit.gate.<verb>/1, ok, code, exit_code, state, warnings}. code is OK on exit 0,
+# REFUSED when check finds a missing gate (exit 1), else ERROR. Every stderr line becomes a warning.
+_gl_json() {
+  local verb="$1" a out err rc=0 state code args=()
+  shift
+  for a in "$@"; do [ "$a" = --json ] || args+=("$a"); done
+  command -v jq >/dev/null 2>&1 || { echo "gate-ledger.sh: --json needs jq on PATH" >&2; return 1; }
+  err="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
+  out="$(bash "$GATE_DIR/gate-ledger.sh" "$verb" ${args[@]+"${args[@]}"} 2>"$err")" || rc=$?
+  case "$verb" in
+    show)
+      state="$(printf '%s' "$out" | jq -Rsc --arg rid "${args[0]:-}" \
+        '{rid: (if $rid == "" then null else $rid end), rows: (split("\n") | map(select(length > 0) | split(" | ")
+          | {ts: .[0], kind: (.[1] // null), fields: .[2:]}))}')" ;;
+    check)
+      state="$(jq -nc --arg lane "${args[0]:-}" --arg rid "${args[1]:-}" --arg e "$(cat "$err")" --argjson rc "$rc" \
+        '{lane: (if $lane == "" then null else $lane end), rid: (if $rid == "" then null else $rid end), pass: ($rc == 0),
+          missing: [$e | split("\n")[] | select(startswith("MISSING-GATE: ")) | ltrimstr("MISSING-GATE: ") | split(" ")[0]]}')" ;;
+  esac
+  if [ "$rc" -eq 0 ]; then code=OK; elif [ "$verb" = check ] && [ "$rc" -eq 1 ]; then code=REFUSED; else code=ERROR; fi
+  jq -n --arg schema "devkit.gate.$verb/1" --argjson rc "$rc" --arg code "$code" \
+    --argjson state "$state" --arg w "$(cat "$err")" \
+    '{schema: $schema, ok: ($rc == 0), code: $code, exit_code: $rc, state: $state,
+      warnings: ($w | split("\n") | map(select(length > 0)))}'
+  rm -f "$err"
+  return "$rc"
+}
+
 cmd="${1:-}"; shift 2>/dev/null || true
+case "$cmd" in
+  show|check)
+    for _a in "$@"; do [ "$_a" != --json ] || { _gl_json "$cmd" "$@"; exit $?; }; done; unset _a ;;
+esac
 case "$cmd" in
   required) required "$@" ;;
   start)    start "$@" ;;

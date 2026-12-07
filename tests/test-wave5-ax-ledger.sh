@@ -186,6 +186,92 @@ chk "classify --help still exits 0" "$([ "$(rc_of bash "$KIT_DIR/bin/classify" -
 chk "gate --help still exits 0" "$([ "$(rc_of bash "$KIT_DIR/bin/gate" --help)" -eq 0 ]; echo $?)"
 chk "role-classify domains still exits 0" "$([ "$(rc_of bash "$RC" domains)" -eq 0 ]; echo $?)"
 
+echo "=== AX --json envelope ==="
+# env_ok <label> <json> <schema> <exit code>: the output parses, names the schema, and carries ok,
+# code, exit_code (equal to the real exit code), an object state and a warnings array.
+env_ok() {
+  local j="$2"
+  chk "$1: parses as JSON" "$(printf '%s' "$j" | jq -e . >/dev/null 2>&1; echo $?)"
+  chk "$1: schema is $3" "$(printf '%s' "$j" | jq -e --arg s "$3" '.schema == $s' >/dev/null 2>&1; echo $?)"
+  chk "$1: exit_code $4 matches the real exit, ok and code agree" "$(printf '%s' "$j" | jq -e --argjson rc "$4" \
+    '.exit_code == $rc and .ok == ($rc == 0) and (.code | IN("OK","REFUSED","ERROR")) and ((.code == "OK") == .ok)
+     and (.state | type == "object") and (.warnings | type == "array")' >/dev/null 2>&1; echo $?)"
+}
+LCS="$KIT_DIR/lib/classify/lane-classify.sh"
+j="$(bash "$LCS" classify --json "add auth token rotation to the login flow" 2>/dev/null)"; rc=$?
+env_ok "classify --json" "$j" devkit.classify.classify/1 "$rc"
+chk "classify --json: state.lane equals the plain verb's lane" "$([ "$(printf '%s' "$j" | jq -r .state.lane)" = "$(bash "$LCS" classify "add auth token rotation to the login flow" 2>/dev/null)" ]; echo $?)"
+chk "classify --json: the full suggestion lands in state and warnings" "$(printf '%s' "$j" | jq -e '(.state.suggest_full | index("auth")) and (.warnings[0] | startswith("LANE-SUGGEST"))' >/dev/null; echo $?)"
+chk "classify without --json stays one plain line" "$([ "$(bash "$LCS" classify "fix a typo" 2>/dev/null)" = tiny ]; echo $?)"
+j="$(bash "$LCS" check --json tiny "fix the crash in the parser" 2>/dev/null)"; rc=$?
+env_ok "check --json" "$j" devkit.classify.check/1 "$rc"
+chk "check --json: a downgrade is flagged with chosen and suggested" "$(printf '%s' "$j" | jq -e '.state.downgrade and .state.chosen == "tiny" and .state.suggested == "bug"' >/dev/null; echo $?)"
+j="$(bash "$LCS" check --json nolane "x" 2>/dev/null)"; rc=$?
+env_ok "check --json on an unknown lane" "$j" devkit.classify.check/1 "$rc"
+chk "check --json on an unknown lane: exit 64, code ERROR" "$([ "$rc" -eq 64 ] && [ "$(printf '%s' "$j" | jq -r .code)" = ERROR ]; echo $?)"
+printf 'add a migration for the users table\n' > "$TD/spec.md"
+j="$(bash "$LCS" escalate --json tiny "$TD/spec.md" 2>/dev/null)"; rc=$?
+env_ok "escalate --json" "$j" devkit.classify.escalate/1 "$rc"
+chk "escalate --json: decision ESCALATE from tiny" "$(printf '%s' "$j" | jq -e '.state.decision == "ESCALATE" and .state.current == "tiny"' >/dev/null; echo $?)"
+FR="$TD/floorrepo"; mkrepo "$FR"; mkdir -p "$FR/db/migrations"; echo 'create table t (id int);' > "$FR/db/migrations/001.sql"
+git -C "$FR" add -A; git -C "$FR" commit -qm "db: add t"
+j="$(bash "$LCS" floor --json "$FR" HEAD~1 2>/dev/null)"; rc=$?
+env_ok "floor --json" "$j" devkit.classify.floor/1 "$rc"
+chk "floor --json: a migration path is a full hit" "$(printf '%s' "$j" | jq -e '.state.floor == "full" and (.state.hits[0].path == "db/migrations/001.sql")' >/dev/null; echo $?)"
+j="$(bash "$LCS" floor --json "$REPO" HEAD 2>/dev/null)"; rc=$?
+chk "floor --json: an empty diff has floor null and no hits" "$(printf '%s' "$j" | jq -e '.state.floor == null and (.state.hits | length) == 0' >/dev/null; echo $?)"
+
+j="$(gl show --json shab 2>/dev/null)"; rc=$?
+env_ok "gate-ledger show --json" "$j" devkit.gate.show/1 "$rc"
+chk "show --json: rows split on ' | ' with kind and fields" "$(printf '%s' "$j" | jq -e '.state.rid == "shab" and (.state.rows | map(select(.kind == "GATE")) | length) == 2 and (.state.rows[0].fields[-1] | startswith("sha="))' >/dev/null; echo $?)"
+j="$(gl show --json no-such-rid 2>/dev/null)"; rc=$?
+env_ok "show --json on a missing ledger" "$j" devkit.gate.show/1 "$rc"
+j="$(gl check --json normal shab 2>/dev/null)"; rc=$?
+env_ok "gate-ledger check --json (gaps)" "$j" devkit.gate.check/1 "$rc"
+chk "check --json: missing gates are REFUSED with the phase list" "$(printf '%s' "$j" | jq -e '.code == "REFUSED" and .exit_code == 1 and (.state.missing | index("build")) and .state.pass == false' >/dev/null; echo $?)"
+j="$(gl check --json normal shac 2>/dev/null)"; rc=$?
+env_ok "gate-ledger check --json (pass)" "$j" devkit.gate.check/1 "$rc"
+chk "check --json: a complete lane is OK with no missing gates" "$(printf '%s' "$j" | jq -e '.ok and (.state.missing | length) == 0' >/dev/null; echo $?)"
+j="$(gl check --json 2>/dev/null)"; rc=$?
+chk "check --json with no args: exit 64, code ERROR" "$([ "$rc" -eq 64 ] && [ "$(printf '%s' "$j" | jq -r .code)" = ERROR ]; echo $?)"
+chk "check without --json keeps its plain exit" "$(gl check normal shab >/dev/null 2>&1; [ $? -eq 1 ]; echo $?)"
+
+j="$(pl check --json "$PR" "$BASE" reused-slug 2>/dev/null)"; rc=$?
+env_ok "proof-ledger check --json (covered)" "$j" devkit.proof.check/1 "$rc"
+chk "proof check --json: the fresh override shows as overridden, class behavioral" "$(printf '%s' "$j" | jq -e '.ok and .state.overridden and .state.class == "behavioral" and (.state.head | length) == 40' >/dev/null; echo $?)"
+j="$(pl check --json "$PR" "$BASE" no-override-slug 2>/dev/null)"; rc=$?
+env_ok "proof-ledger check --json (blocked)" "$j" devkit.proof.check/1 "$rc"
+chk "proof check --json: a block is REFUSED with the reasons as warnings" "$(printf '%s' "$j" | jq -e '.code == "REFUSED" and .state.blocked and (.warnings | map(select(startswith("BLOCKED"))) | length) == 1' >/dev/null; echo $?)"
+j="$(pl check --json 2>/dev/null)"; rc=$?
+chk "proof check --json with no args: exit 64, code ERROR" "$([ "$rc" -eq 64 ] && [ "$(printf '%s' "$j" | jq -r .code)" = ERROR ]; echo $?)"
+
+WRAPB="$KIT_DIR/bin/wrap"
+export _WRAP_GH_STATE=unavailable XDG_STATE_HOME="$TD/xdg"
+WR="$TD/wraprepo"; BARE="$TD/wrapremote.git"; mkrepo "$WR"
+# merged-one carries its own commit, fast-forwarded into main before the remote exists: a used
+# branch that is an ancestor of origin/main (SAFE). wip is one commit ahead (LEAVE).
+git -C "$WR" checkout -qb merged-one; echo m > "$WR/m"; git -C "$WR" add m; git -C "$WR" commit -qm merged
+git -C "$WR" checkout -q main; git -C "$WR" merge -q --ff-only merged-one
+git clone -q --bare "$WR" "$BARE"; git -C "$WR" remote add origin "$BARE"; git -C "$WR" fetch -q origin
+git -C "$WR" remote set-head origin main >/dev/null 2>&1
+git -C "$WR" checkout -qb wip; echo w > "$WR/w"; git -C "$WR" add w; git -C "$WR" commit -qm wip
+j="$(bash "$WRAPB" default-branch --json "$WR" 2>/dev/null)"; rc=$?
+env_ok "wrap default-branch --json" "$j" devkit.wrap.default-branch/1 "$rc"
+chk "default-branch --json: state.default_branch is main" "$(printf '%s' "$j" | jq -e '.state.default_branch == "main"' >/dev/null; echo $?)"
+j="$(bash "$WRAPB" default-branch --json "$NOGIT" 2>/dev/null)"; rc=$?
+env_ok "wrap default-branch --json on a non-repo" "$j" devkit.wrap.default-branch/1 "$rc"
+chk "default-branch without --json stays the bare name" "$([ "$(bash "$WRAPB" default-branch "$WR" 2>/dev/null)" = main ]; echo $?)"
+j="$(bash "$WRAPB" scan --json "$WR" "$NOGIT" 2>/dev/null)"; rc=$?
+env_ok "wrap scan --json" "$j" devkit.wrap.scan/1 "$rc"
+chk "scan --json: one object per repo, the non-repo carries its error" "$(printf '%s' "$j" | jq -e '(.state.repos | length) == 2 and .state.repos[1].error == "not a git repo"' >/dev/null; echo $?)"
+chk "scan --json: default branch, checkout and ahead count" "$(printf '%s' "$j" | jq -e '.state.repos[0] | .default_branch == "main" and .checkout == "wip" and .ahead == 1 and .behind == 0' >/dev/null; echo $?)"
+chk "scan --json: branch verdicts (merged-one safe, wip leave)" "$(printf '%s' "$j" | jq -e '.state.repos[0].branches | (map(select(.name == "merged-one"))[0].safe == true) and (map(select(.name == "wip"))[0].verdict == "leave")' >/dev/null; echo $?)"
+chk "scan --json: gh unavailable reads as open_prs null plus a note" "$(printf '%s' "$j" | jq -e '.state.repos[0] | .open_prs == null and .gh_note == "(gh unavailable)"' >/dev/null; echo $?)"
+j="$(bash "$WRAPB" scan --json 2>/dev/null)"; rc=$?
+chk "scan --json with no repo: exit 64, code ERROR" "$([ "$rc" -eq 64 ] && [ "$(printf '%s' "$j" | jq -r .code)" = ERROR ]; echo $?)"
+has "scan without --json keeps the prose report" "$(bash "$WRAPB" scan "$WR" 2>/dev/null)" "merged-one  [SAFE-d: ancestor of origin/main]"
+unset _WRAP_GH_STATE
+
 echo
 echo "wave5-ax-ledger: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
