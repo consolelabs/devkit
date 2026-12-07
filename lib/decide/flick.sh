@@ -659,7 +659,7 @@ main() {
     FLICK_URL_OK="$FLICK_URL"
   fi
 
-  local input parsed point line n=0 id cand hit ex
+  local input parsed point line n=0 cand hit
   IFS= read -r -d '' input || true
   [ "${#input}" -le 262144 ] || fail_input bad_input
   parsed="$(printf '%s' "$input" | jq -r "$PARSE_PROG" 2>/dev/null)" || fail_input bad_input
@@ -668,7 +668,7 @@ main() {
     case "$n" in
       0) NORM="$line" ;;
       1) point="$line" ;;
-      *) IFS="$RS" read -r id cand hit ex <<<"$line"; Q_CAND[$((n-2))]="$cand"; Q_HIT[$((n-2))]="$hit" ;;
+      *) IFS="$RS" read -r _ cand hit _ <<<"$line"; Q_CAND[$((n-2))]="$cand"; Q_HIT[$((n-2))]="$hit" ;;
     esac
     n=$((n+1))
   done <<<"$parsed"

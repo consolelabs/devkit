@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # checks capture the exit status of [ ] tests via $?
 # test-update-check-notice.sh -- hooks/kit-update-notice.sh (SessionStart, startup only).
 #
 # Hermetic: no network. HOME, the plugin root, the state dir and the "remote" VERSION all live in
@@ -46,8 +47,13 @@ scenario 2.3.0 2.4.0
 check "exit 0" "$RC"
 check "stdout is valid JSON with a systemMessage" "$(printf '%s' "$OUT" | jq -e '.systemMessage | type == "string"' >/dev/null 2>&1; echo $?)"
 MSG="$(printf '%s' "$OUT" | jq -r '.systemMessage' 2>/dev/null)"
-check "names latest and installed" "$([ "${MSG%% Run:*}" = "dwarves-kit 2.4.0 is available (installed: 2.3.0)." ]; echo $?)"
-check "carries the plugin update command" "$(printf '%s' "$MSG" | grep -qF 'claude plugin marketplace update dwarves-marketplace && claude plugin update kit@dwarves-marketplace'; echo $?)"
+check "names latest and installed" "$([ "${MSG%% Run:*}" = "devkit 2.4.0 is available (installed: 2.3.0)." ]; echo $?)"
+check "carries the plugin update command" "$(printf '%s' "$MSG" | grep -qF 'claude plugin marketplace update devkit && claude plugin update kit@devkit'; echo $?)"
+# A host that added the marketplace under its old name is told to update it by that name.
+OLDMKT="$T/plugins/cache/dwarves-marketplace/kit/2.3.0"; mkdir -p "$OLDMKT"; printf '2.3.0\n' > "$OLDMKT/VERSION"
+rm -rf "$STATE"; printf '2.4.0\n' > "$REMOTE"
+OLDMSG="$(CLAUDE_PLUGIN_ROOT="$OLDMKT" bash "$HOOK" < /dev/null 2>/dev/null | jq -r '.systemMessage' 2>/dev/null)"
+check "old marketplace cache: names the old marketplace" "$(printf '%s' "$OLDMSG" | grep -qF 'update dwarves-marketplace && claude plugin update kit@dwarves-marketplace'; echo $?)"
 check "one JSON object, one line" "$([ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" = 1 ]; echo $?)"
 check "the cache was written with the latest" "$([ "$(jq -r .latest "$STATE/cache.json" 2>/dev/null)" = 2.4.0 ]; echo $?)"
 
@@ -58,7 +64,7 @@ for pair in "2.3.0 2.3.0" "2.4.0 2.3.0" "2.3.1 2.3.0" "3.0.0 2.99.99" "2.10.0 2.
 done
 for pair in "2.3.0 2.3.1" "2.3.9 2.4.0" "2.9.9 2.10.0" "2.99.99 3.0.0"; do
   set -- $pair; scenario "$1" "$2"
-  check "installed $1, latest $2: notice" "$([ -n "$OUT" ] && printf '%s' "$OUT" | grep -q "dwarves-kit $2 is available (installed: $1)"; echo $?)"
+  check "installed $1, latest $2: notice" "$([ -n "$OUT" ] && printf '%s' "$OUT" | grep -q "devkit $2 is available (installed: $1)"; echo $?)"
 done
 
 echo "== T3 failures stay silent =="
@@ -84,16 +90,16 @@ echo "== T4 the 24h throttle =="
 scenario 2.3.0 2.4.0   # primes the cache with latest 2.4.0
 printf '9.9.9\n' > "$REMOTE"
 OUT="$(KIT_UPDATE_CHECK_URL="http://127.0.0.1:9/VERSION" bash "$HOOK" < /dev/null 2>/dev/null)"
-check "fresh cache + dead URL: still announces the cached 2.4.0 (no fetch needed)" "$(printf '%s' "$OUT" | grep -q 'dwarves-kit 2.4.0 is available'; echo $?)"
+check "fresh cache + dead URL: still announces the cached 2.4.0 (no fetch needed)" "$(printf '%s' "$OUT" | grep -q 'devkit 2.4.0 is available'; echo $?)"
 OUT="$(bash "$HOOK" < /dev/null 2>/dev/null)"
-check "fresh cache + live URL with 9.9.9: still 2.4.0, so the remote was not read" "$(printf '%s' "$OUT" | grep -q 'dwarves-kit 2.4.0 is available'; echo $?)"
+check "fresh cache + live URL with 9.9.9: still 2.4.0, so the remote was not read" "$(printf '%s' "$OUT" | grep -q 'devkit 2.4.0 is available'; echo $?)"
 jq -n --argjson t "$(( $(date +%s) - 86500 ))" '{checked_at: $t, latest: "2.4.0"}' > "$STATE/cache.json"
 OUT="$(bash "$HOOK" < /dev/null 2>/dev/null)"
-check "cache older than 24h: fetches again and sees 9.9.9" "$(printf '%s' "$OUT" | grep -q 'dwarves-kit 9.9.9 is available'; echo $?)"
+check "cache older than 24h: fetches again and sees 9.9.9" "$(printf '%s' "$OUT" | grep -q 'devkit 9.9.9 is available'; echo $?)"
 check "the cache stamp was refreshed" "$([ "$(( $(date +%s) - $(jq -r .checked_at "$STATE/cache.json") ))" -lt 60 ]; echo $?)"
 jq -n --argjson t "$(( $(date +%s) - 86500 ))" '{checked_at: $t, latest: "2.4.0"}' > "$STATE/cache.json"
 OUT="$(KIT_UPDATE_CHECK_URL="http://127.0.0.1:9/VERSION" bash "$HOOK" < /dev/null 2>/dev/null)"
-check "stale cache + failed fetch: keeps the cached latest" "$(printf '%s' "$OUT" | grep -q 'dwarves-kit 2.4.0 is available'; echo $?)"
+check "stale cache + failed fetch: keeps the cached latest" "$(printf '%s' "$OUT" | grep -q 'devkit 2.4.0 is available'; echo $?)"
 check "a failed fetch is recorded, so an offline start does not retry each time" "$([ "$(( $(date +%s) - $(jq -r .checked_at "$STATE/cache.json") ))" -lt 60 ]; echo $?)"
 printf '2.4.0\n' > "$PLUGIN/VERSION"
 OUT="$(bash "$HOOK" < /dev/null 2>/dev/null)"
@@ -108,7 +114,7 @@ check "KIT_UPDATE_CHECK=0 never wrote a cache" "$([ ! -e "$STATE/cache.json" ]; 
 # the module toggle is enforced by anchor-root.sh, like every non-spine hook
 PROJ="$T/proj"; mkdir -p "$PROJ"
 OUT="$(cd "$PROJ" && KIT_PROJECT_ROOT="$PROJ" bash "$KIT_DIR/hooks/anchor-root.sh" "$HOOK" < /dev/null 2>/dev/null)"
-check "through anchor-root with the module on by default: notice" "$(printf '%s' "$OUT" | grep -q 'dwarves-kit 2.4.0 is available'; echo $?)"
+check "through anchor-root with the module on by default: notice" "$(printf '%s' "$OUT" | grep -q 'devkit 2.4.0 is available'; echo $?)"
 printf '[modules]\nupdate_check = false\n' > "$PROJ/.kit.toml"
 rm -rf "$STATE"
 OUT="$(cd "$PROJ" && KIT_PROJECT_ROOT="$PROJ" bash "$KIT_DIR/hooks/anchor-root.sh" "$HOOK" < /dev/null 2>/dev/null)"

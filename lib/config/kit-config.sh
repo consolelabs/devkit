@@ -44,7 +44,7 @@ kit_config_defaults_file() {
 }
 kit_config_root() {
   local r="$HOME/.claude/devkit"
-  [ -d "$r" ] || r="$HOME/.claude/dwarves-kit"
+  [ -d "$r/lib" ] || r="$HOME/.claude/dwarves-kit"
   kit_config_defaults_file "${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$r}}"
 }
 # The operator file is ~/.config/devkit/kit.toml. A host whose file still sits in the old

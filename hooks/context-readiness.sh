@@ -55,6 +55,7 @@ SPEC_FILE=""
 SPEC_AMBIG=""
 SPEC_STATUS_SH="${BASH_SOURCE[0]%/*}/../lib/spec/spec-status.sh"
 SPEC_ACTIVE_SH="${BASH_SOURCE[0]%/*}/../lib/spec/spec-active.sh"
+# shellcheck source=lib/spec/spec-active.sh
 if [ -r "$SPEC_ACTIVE_SH" ] && . "$SPEC_ACTIVE_SH" 2>/dev/null; then
   SPEC_OUT=$(spec_active --live --branch "$(git branch --show-current 2>/dev/null || true)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" 2>/dev/null || true)
   SPEC_FILE=$(printf '%s\n' "$SPEC_OUT" | awk -F'\t' '$1 != "ambiguous" && $2 != "" { print $2; exit }')

@@ -127,6 +127,7 @@ kit_data_note()   { _kit_data_lookup "$1" "$2" || return 1; printf '%s' "$_KD_NO
 # _kit_data_expand <value> -- sets _KD_X. A leading ~/ means the home dir, so a kit.toml value reads
 # like a shell path. Needs _KD_HOME (set by _kit_data_lookup).
 _kit_data_expand() {
+  # shellcheck disable=SC2088 # a literal ~/ prefix is the pattern, expanded by hand here
   case "$1" in
     "~") _KD_X="$_KD_HOME" ;;
     "~/"*) _KD_X="$_KD_HOME/${1#"~/"}" ;;
@@ -215,7 +216,7 @@ _kit_data_resolve() {
   _KD_PATH=""; _KD_SRC=""
   if [ -n "$_KD_ENV" ]; then
     ev="${!_KD_ENV:-}"
-    if [ -n "$ev" ]; then _kit_data_expand "$ev"; _KD_PATH="$_KD_X"; _KD_SRC=env; return 0; fi
+    if [ -n "$ev" ]; then _kit_data_expand "$ev"; _KD_PATH="$_KD_X"; _KD_SRC="env"; return 0; fi
   fi
   local target="" tsrc=default
   if [ "$kind" != config ]; then

@@ -635,7 +635,7 @@ EOF
   if [ "$UNINSTALL_IN_PLACE" -eq 0 ]; then
     for _m in $KIT_MODS; do
       if [ -d "$KIT_HOME/$KIT_MOD_BASE/$_m" ]; then
-        rm -rf "$KIT_HOME/$KIT_MOD_BASE/$_m"
+        rm -rf "${KIT_HOME:?}/$KIT_MOD_BASE/$_m"
         echo "[ok] Removed copied mod files: $KIT_HOME/$KIT_MOD_BASE/$_m"
       fi
     done

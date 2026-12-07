@@ -49,6 +49,7 @@ $(SPEC=""; AMBIG=""
 # One lookup (lib/spec/spec-active.sh): the branch's own spec, the lone open spec, or ambiguous.
 # Without the lib no spec is resolved.
 SPEC_ACTIVE_SH="$(dirname "${BASH_SOURCE[0]}")/../lib/spec/spec-active.sh"
+# shellcheck source=lib/spec/spec-active.sh
 if [ -r "$SPEC_ACTIVE_SH" ] && . "$SPEC_ACTIVE_SH" 2>/dev/null; then
   OUT=$(spec_active --live --branch "$(git branch --show-current 2>/dev/null || true)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" 2>/dev/null || true)
   SPEC=$(printf '%s\n' "$OUT" | awk -F'\t' '$1 != "ambiguous" && $2 != "" { print $2; exit }')

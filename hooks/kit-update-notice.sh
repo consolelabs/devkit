@@ -42,7 +42,7 @@ main() {
   command -v jq >/dev/null 2>&1 || return 0
 
   local root installed
-  root="$HOME/.claude/devkit"; [ -d "$root" ] || root="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
+  root="$HOME/.claude/devkit"; [ -d "$root/lib" ] || root="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
   root="${CLAUDE_PLUGIN_ROOT:-${DWARVES_KIT:-$root}}"
   installed="$(tr -d '[:space:]' < "$root/VERSION" 2>/dev/null)"
   is_semver "$installed" || return 0

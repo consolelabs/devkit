@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# test-devkit-rename-compat.sh -- the install root moved from ~/.claude/dwarves-kit to ~/.claude/devkit
+# and the operator config from ~/.config/dwarves-kit to ~/.config/devkit. Live hosts still carry the
+# old names (a real ~/.claude/dwarves-kit with logs/ and state/, a LaunchAgent watching
+# ~/.config/dwarves-kit/kit.toml), so the rename must not lose or hide a byte of either.
+#   1. fresh install: devkit is the real root, dwarves-kit links to it, a re-run changes nothing
+#   2. upgrade of a plugin-compat root (symlinks plus real logs/ and state/): data kept byte for byte
+#      through both names, idempotent on a second run
+#   3. upgrade of a full bash install root (copied lib/, stamp, manifest, rendered kit.toml)
+#   4. new code before install.sh runs: the root and the operator kit.toml fall back to the old names,
+#      and prefer the new ones once they exist
+#   5. negative controls: an unknown user file, or a data file that differs between the two roots,
+#      stops the install before it moves anything
+#   6. --uninstall drops the root link and keeps logs/ and state/
+set -euo pipefail
+KIT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+# Each case runs in its own throwaway HOME; the operator layer is pinned there too.
+export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-rename-compat-none.$$"
+T="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+trap 'rm -rf "$T"' EXIT
+fail=0
+ok()  { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+chk() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+
+# run_install <home> [args] -- install.sh against a sandbox HOME, nothing inherited that points at
+# the real machine (CLAUDE_DIR, XDG dirs, ledger and data roots, a pinned kit root).
+run_install() {
+  local h="$1"; shift
+  env -u CLAUDE_DIR -u XDG_STATE_HOME -u XDG_CACHE_HOME -u XDG_CONFIG_HOME -u KIT_LEDGER_DIR \
+    -u DWARVES_KIT_LOG_DIR -u KIT_DATA_ROOT -u DWARVES_KIT -u CLAUDE_PLUGIN_ROOT \
+    HOME="$h" KIT_CONFIG_OPERATOR="$h/op" bash "$KIT_DIR/install.sh" "$@"
+}
+
+# seed_data <root> -- the data a live root carries; keeps a pristine copy under $T/orig to compare.
+seed_data() {
+  mkdir -p "$1/logs" "$1/state/harvest" "$T/orig"
+  printf 'run 1\x00\x01binary tail\n' > "$1/logs/keep.log"
+  printf '{"cursor": 42}\n' > "$1/state/keep.json"
+  printf 'deep\n' > "$1/state/harvest/last-ledger"
+  cp "$1/logs/keep.log" "$1/state/keep.json" "$T/orig/"
+}
+
+# same_data <root> <label> -- the seeded files read back byte for byte through <root>.
+same_data() {
+  chk "$2: logs/keep.log byte for byte" "cmp -s '$1/logs/keep.log' '$T/orig/keep.log'"
+  chk "$2: state/keep.json byte for byte" "cmp -s '$1/state/keep.json' '$T/orig/keep.json'"
+  chk "$2: nested state file kept" "[ \"\$(cat '$1/state/harvest/last-ledger' 2>/dev/null)\" = deep ]"
+}
+
+# no_loops <claude dir> -- neither root ever links inside itself.
+no_loops() {
+  chk "$2: no devkit/devkit" "[ ! -e '$1/devkit/devkit' ] && [ ! -L '$1/devkit/devkit' ]"
+  chk "$2: no devkit/dwarves-kit" "[ ! -e '$1/devkit/dwarves-kit' ] && [ ! -L '$1/devkit/dwarves-kit' ]"
+}
+
+# --- 1. fresh install ---------------------------------------------------------------------------
+H1="$T/fresh"; mkdir -p "$H1"
+if run_install "$H1" > "$T/fresh.1.log" 2>&1; then ok "fresh: install exits 0"; else bad "fresh: install exits 0"; sed -n '1,40p' "$T/fresh.1.log"; fi
+C1="$H1/.claude"
+chk "fresh: devkit is a real dir" "[ -d '$C1/devkit' ] && [ ! -L '$C1/devkit' ]"
+chk "fresh: devkit holds the stamp, lib and hooks" "[ -f '$C1/devkit/INSTALL-STAMP' ] && [ -d '$C1/devkit/lib' ] && [ -f '$C1/devkit/hooks/safety-gate.sh' ]"
+chk "fresh: dwarves-kit is the compat link to devkit" "[ -L '$C1/dwarves-kit' ] && [ \"\$(readlink '$C1/dwarves-kit')\" = devkit ]"
+chk "fresh: a hook path under the old name resolves" "[ -f '$C1/dwarves-kit/hooks/safety-gate.sh' ] && [ '$C1/dwarves-kit/hooks/safety-gate.sh' -ef '$C1/devkit/hooks/safety-gate.sh' ]"
+chk "fresh: settings.json hook commands resolve through the old name" "jq -r '.. | .command? // empty' '$C1/settings.json' | grep -q 'dwarves-kit/hooks/'"
+if run_install "$H1" > "$T/fresh.2.log" 2>&1; then ok "fresh: second run exits 0"; else bad "fresh: second run exits 0"; fi
+chk "fresh: second run keeps the link" "[ \"\$(readlink '$C1/dwarves-kit')\" = devkit ]"
+chk "fresh: second run adds no hook twice" "[ \"\$(jq -r '.. | .command? // empty' '$C1/settings.json' | sort | uniq -d | wc -l | tr -d ' ')\" = 0 ]"
+no_loops "$C1" fresh
+
+# --- 2. upgrade of a plugin-compat root (the live host layout) -----------------------------------
+H2="$T/compat"; C2="$H2/.claude"; L2="$C2/dwarves-kit"
+mkdir -p "$C2/plugins/cache/dwarves-marketplace/kit/1.0.0/lib" "$L2/docs"
+for f in bin lib hooks AGENTS.md WORKFLOW.md VERSION settings.json; do ln -s "$KIT_DIR/$f" "$L2/$f"; done
+ln -s "$KIT_DIR/defaults/kit.toml" "$L2/kit.toml"
+ln -s "$KIT_DIR/docs/WORKFLOW.md" "$L2/docs/WORKFLOW.md"
+seed_data "$L2"
+if run_install "$H2" > "$T/compat.1.log" 2>&1; then ok "compat: upgrade exits 0"; else bad "compat: upgrade exits 0"; sed -n '1,40p' "$T/compat.1.log"; fi
+chk "compat: took the plugin compat branch" "grep -q 'COMPAT-ONLY' '$T/compat.1.log'"
+chk "compat: devkit is now the real root" "[ -d '$C2/devkit' ] && [ ! -L '$C2/devkit' ]"
+chk "compat: dwarves-kit is now the link" "[ -L '$L2' ] && [ \"\$(readlink '$L2')\" = devkit ]"
+same_data "$C2/devkit" "compat (devkit)"
+same_data "$L2" "compat (dwarves-kit)"
+chk "compat: lib still resolves through the old name" "[ -f '$L2/lib/config/kit-config.sh' ]"
+if run_install "$H2" > "$T/compat.2.log" 2>&1; then ok "compat: second run exits 0"; else bad "compat: second run exits 0"; fi
+same_data "$L2" "compat rerun (dwarves-kit)"
+no_loops "$C2" compat
+
+# --- 3. upgrade of a full bash install root ------------------------------------------------------
+# The layout an old installer leaves: a fresh install's root, renamed back to the old name.
+H3="$T/full"; C3="$H3/.claude"; mkdir -p "$H3"
+run_install "$H3" > "$T/full.0.log" 2>&1 || bad "full: seed install"
+rm "$C3/dwarves-kit" && mv "$C3/devkit" "$C3/dwarves-kit"
+seed_data "$C3/dwarves-kit"
+if run_install "$H3" > "$T/full.1.log" 2>&1; then ok "full: upgrade exits 0"; else bad "full: upgrade exits 0"; sed -n '1,40p' "$T/full.1.log"; fi
+chk "full: copied lib moved to devkit" "[ -d '$C3/devkit/lib' ] && [ ! -L '$C3/devkit/lib' ]"
+chk "full: stamp rewritten in devkit" "[ -f '$C3/devkit/INSTALL-STAMP' ]"
+chk "full: dwarves-kit is the link" "[ \"\$(readlink '$C3/dwarves-kit')\" = devkit ]"
+same_data "$C3/dwarves-kit" "full (dwarves-kit)"
+if run_install "$H3" > "$T/full.2.log" 2>&1; then ok "full: second run exits 0"; else bad "full: second run exits 0"; fi
+no_loops "$C3" full
+
+# --- 4. new code before install.sh runs: fall back to the old names -----------------------------
+H4="$T/before"; mkdir -p "$H4/.claude/dwarves-kit" "$H4/.config/dwarves-kit"
+printf '[wrap]\nactivity_log = "legacy-value"\n' > "$H4/.config/dwarves-kit/kit.toml"
+printf '{"from": "legacy"}\n' > "$H4/.config/dwarves-kit/board.json"
+# cfg <expr> -- evaluate a resolver call with only the sandbox HOME in play.
+cfg() {
+  env -u KIT_CONFIG_OPERATOR -u XDG_CONFIG_HOME -u KIT_CONFIG_ROOT -u DWARVES_KIT -u DWARVES_BOARD_CONFIG \
+    HOME="$H4" bash -c ". '$KIT_DIR/lib/config/kit-config.sh'; . '$KIT_DIR/lib/config/data-path.sh'; $1"
+}
+chk "before: kit root falls back to dwarves-kit" "[ \"\$(cfg kit_config_root)\" = '$H4/.claude/dwarves-kit/kit.toml' ]"
+chk "before: operator kit.toml falls back to dwarves-kit" "[ \"\$(cfg kit_config_operator)\" = '$H4/.config/dwarves-kit/kit.toml' ]"
+chk "before: an operator key reads from the old file" "[ \"\$(cfg 'kit_config_get_root wrap.activity_log none')\" = legacy-value ]"
+chk "before: board.json falls back to dwarves-kit" "[ \"\$(cfg 'kit_data_path config board.json')\" = '$H4/.config/dwarves-kit/board.json' ]"
+mkdir -p "$H4/.claude/devkit"
+chk "before: an empty devkit dir does not win over the old root" "[ \"\$(cfg kit_config_root)\" = '$H4/.claude/dwarves-kit/kit.toml' ]"
+mkdir -p "$H4/.claude/devkit/lib" "$H4/.config/devkit"
+printf '[wrap]\nactivity_log = "devkit-value"\n' > "$H4/.config/devkit/kit.toml"
+printf '{"from": "devkit"}\n' > "$H4/.config/devkit/board.json"
+chk "after: kit root prefers devkit" "[ \"\$(cfg kit_config_root)\" = '$H4/.claude/devkit/kit.toml' ]"
+chk "after: operator kit.toml prefers devkit" "[ \"\$(cfg kit_config_operator)\" = '$H4/.config/devkit/kit.toml' ]"
+chk "after: an operator key reads from the devkit file" "[ \"\$(cfg 'kit_config_get_root wrap.activity_log none')\" = devkit-value ]"
+chk "after: board.json prefers devkit" "[ \"\$(cfg 'kit_data_path config board.json')\" = '$H4/.config/devkit/board.json' ]"
+chk "install never writes the operator config dirs" "[ ! -e '$H1/.config/devkit' ] && [ ! -e '$H2/.config/devkit' ] && [ ! -e '$H3/.config/devkit' ]"
+
+# --- 5. negative controls: refuse before moving anything -----------------------------------------
+H5="$T/unknown"; C5="$H5/.claude"; mkdir -p "$C5/dwarves-kit"
+seed_data "$C5/dwarves-kit"
+printf 'my own notes\n' > "$C5/dwarves-kit/notes.txt"
+ln -s "$KIT_DIR/lib" "$C5/dwarves-kit/lib"
+if run_install "$H5" > "$T/unknown.log" 2>&1; then bad "unknown file: install refuses (exit non-zero)"; else ok "unknown file: install refuses (exit non-zero)"; fi
+chk "unknown file: the error names it" "grep -q 'notes.txt' '$T/unknown.log'"
+chk "unknown file: kept intact" "[ \"\$(cat '$C5/dwarves-kit/notes.txt')\" = 'my own notes' ]"
+chk "unknown file: old root still a real dir" "[ -d '$C5/dwarves-kit' ] && [ ! -L '$C5/dwarves-kit' ]"
+chk "unknown file: old root links untouched" "[ -L '$C5/dwarves-kit/lib' ]"
+chk "unknown file: no devkit root made" "[ ! -e '$C5/devkit' ]"
+same_data "$C5/dwarves-kit" "unknown file (old root)"
+
+H6="$T/conflict"; C6="$H6/.claude"; mkdir -p "$C6/dwarves-kit" "$C6/devkit/logs"
+seed_data "$C6/dwarves-kit"
+printf 'a newer, different log\n' > "$C6/devkit/logs/keep.log"
+if run_install "$H6" > "$T/conflict.log" 2>&1; then bad "data conflict: install refuses"; else ok "data conflict: install refuses"; fi
+chk "data conflict: the newer devkit file is not clobbered" "[ \"\$(cat '$C6/devkit/logs/keep.log')\" = 'a newer, different log' ]"
+same_data "$C6/dwarves-kit" "data conflict (old root)"
+chk "data conflict: old root still a real dir" "[ -d '$C6/dwarves-kit' ] && [ ! -L '$C6/dwarves-kit' ]"
+
+# --- 6. uninstall keeps the data, drops the link ------------------------------------------------
+if run_install "$H2" --uninstall > "$T/uninstall.log" 2>&1; then ok "uninstall: exits 0"; else bad "uninstall: exits 0"; sed -n '1,30p' "$T/uninstall.log"; fi
+chk "uninstall: compat link removed" "[ ! -e '$C2/dwarves-kit' ] && [ ! -L '$C2/dwarves-kit' ]"
+same_data "$C2/devkit" "uninstall (devkit)"
+
+[ "$fail" -eq 0 ] && echo "PASS test-devkit-rename-compat" || { echo "FAIL test-devkit-rename-compat"; exit 1; }

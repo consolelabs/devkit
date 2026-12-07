@@ -28,6 +28,7 @@ ESSENTIALS+="BRANCH: ${BRANCH}"$'\n'
 # ambiguous. A spec with no Status header counts as open. Without the lib no spec is resolved.
 SPEC=""; AMBIG=""
 SPEC_ACTIVE_SH="$(dirname "${BASH_SOURCE[0]}")/../lib/spec/spec-active.sh"
+# shellcheck source=lib/spec/spec-active.sh
 if [ -r "$SPEC_ACTIVE_SH" ] && . "$SPEC_ACTIVE_SH" 2>/dev/null; then
   OUT=$(spec_active --live --branch "$(git branch --show-current 2>/dev/null || true)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" 2>/dev/null || true)
   SPEC=$(printf '%s\n' "$OUT" | awk -F'\t' '$1 != "ambiguous" && $2 != "" { print $2; exit }')

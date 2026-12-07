@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # checks capture the exit status of [ ] tests via $?
 # install.sh CLI shims (step 5b + kit_write_cli_shim): enabled modules expose their
 # CLIs on ~/.local/bin as exec-shim FILES targeting the stable bin/ entrypoints
 # (SPEC-184); a non-enabled module's CLI is absent; a user-owned (non-kit) file at
@@ -16,10 +17,10 @@ HOME="$H1" bash "$KIT_DIR/install.sh" --with session,worktree,prose_rag,proof_ca
 for cli in session worktree-provision prose-rag proof-capture; do
   assert_true "$cli shim exists + executable" "$([ -x "$H1/.local/bin/$cli" ]; echo $?)"
   assert_true "$cli is a shim file (not symlink), kit-marked" \
-    "$([ ! -L "$H1/.local/bin/$cli" ] && grep -q 'dwarves-kit CLI shim' "$H1/.local/bin/$cli"; echo $?)"
+    "$([ ! -L "$H1/.local/bin/$cli" ] && grep -q 'devkit CLI shim' "$H1/.local/bin/$cli"; echo $?)"
 done
 assert_true "shim targets the stable bin/ entrypoint" \
-  "$(grep -q "$H1/.claude/dwarves-kit/bin/session" "$H1/.local/bin/session"; echo $?)"
+  "$(grep -q "$H1/.claude/devkit/bin/session" "$H1/.local/bin/session"; echo $?)"
 
 echo "== the shim chain actually runs (shim -> bin/ -> lib/) =="
 out="$(HOME="$H1" "$H1/.local/bin/session" intel --help 2>&1 || true)"
@@ -65,7 +66,7 @@ mkdir -p "$H4/.local/bin"
 ln -s /nonexistent/old-snapshot/session "$H4/.local/bin/session"
 HOME="$H4" bash "$KIT_DIR/install.sh" --with session >${TMPDIR:-/tmp}/kitcli-h4.log 2>&1
 assert_true "stale symlink replaced by a kit shim" \
-  "$([ ! -L "$H4/.local/bin/session" ] && grep -q 'dwarves-kit CLI shim' "$H4/.local/bin/session"; echo $?)"
+  "$([ ! -L "$H4/.local/bin/session" ] && grep -q 'devkit CLI shim' "$H4/.local/bin/session"; echo $?)"
 
 echo "== a fixture CLAUDE_DIR outside HOME never writes a shim into HOME =="
 H7="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; CD7="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"

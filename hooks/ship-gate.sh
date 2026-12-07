@@ -385,7 +385,7 @@ PHEAD=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)   # the commit being 
 # The diff-reading rules (default-branch base, large-spec validate, hard-path floor) live in
 # lib/gate/ship-rules.sh, shared with lib/goal/mega-merge.sh gate. Resolved from the install
 # location, else from this hook's own checkout (a plugin root without lib/ still has the helper).
-KIT_HOME="$HOME/.claude/devkit"; [ -d "$KIT_HOME" ] || KIT_HOME="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
+KIT_HOME="$HOME/.claude/devkit"; [ -d "$KIT_HOME/lib" ] || KIT_HOME="$HOME/.claude/dwarves-kit"   # the old root until install.sh fills devkit
 SHIP_RULES="${CLAUDE_PLUGIN_ROOT:-$KIT_HOME}/lib/gate/ship-rules.sh"
 [ -r "$SHIP_RULES" ] || SHIP_RULES="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/gate/ship-rules.sh"
 # shellcheck source=lib/gate/ship-rules.sh

@@ -63,7 +63,7 @@
 # wired set from its CURRENT .kit.toml; nothing reads .kit.toml at hook-fire time.
 set -uo pipefail
 
-KIT_ROOT="$HOME/.claude/devkit"; [ -d "$KIT_ROOT" ] || KIT_ROOT="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
+KIT_ROOT="$HOME/.claude/devkit"; [ -d "$KIT_ROOT/lib" ] || KIT_ROOT="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
 KIT_ROOT="${CLAUDE_PLUGIN_ROOT:-$KIT_ROOT}"
 # KIT_ROOT is THIS machine's absolute install path. Never render it into a consumer repo:
 # those files get committed, so an expanded /Users/<operator> leaks a personal home to every
