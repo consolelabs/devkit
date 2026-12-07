@@ -21,7 +21,7 @@ engine's acceptance record is `docs/proof-of-done.md` feature 2.
 
 ## Purpose
 
-Stop re-deriving things I have already written. prose-rag indexes my prose corpus (`tieubao/til` + `ops-toolkit/research/` + `_meta/learned-ledger.md`) into a local semantic store and, on each prompt, surfaces the most relevant prior notes as context. Everything runs locally on the Air (fastembed bge-small, 384-d, into sqlite-vec); no prose leaves the machine.
+Stop re-deriving things I have already written. prose-rag indexes my prose corpus (`til/` + `research/` + `_meta/learned-ledger.md`) into a local semantic store and, on each prompt, surfaces the most relevant prior notes as context. Everything runs locally (fastembed bge-small, 384-d, into sqlite-vec); no prose leaves the machine.
 
 Sub-goal 03 of `cc-elevation` (context-retrieval axis). Source: `research/2026-06-14-claude-code-events-tools-elevation.md` Axis 1. codebase-memory / Serena do NOT fit this (they are code-structure tools, no prose embeddings); confirmed by the 2026-06-06 benchmark.
 
@@ -36,7 +36,7 @@ prose-rag hook  [--db PATH] [--k N] [--floor F]      # reads a UserPromptSubmit 
 | Default | Value |
 |---|---|
 | `--db` | `~/.claude/prose-rag/index.db` (env `PROSE_RAG_DB`) |
-| corpus | til + ops-toolkit/research + learned-ledger.md (env-overridable) |
+| corpus | til + research + learned-ledger.md (env-overridable) |
 | model | `BAAI/bge-small-en-v1.5` (env `PROSE_RAG_MODEL`) |
 | query `--floor` | 0.55 |
 | hook `--floor` | 0.62 |

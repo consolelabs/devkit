@@ -41,7 +41,7 @@ Checking tag values alone keeps the page tier at its fixed request budget (`lib/
 
 ## Verification
 
-`python3 -m pytest -q lib/webcheck/tests` runs the SPEC-298 block with the rest of the suite. Live check: `python3 lib/webcheck/webcheck.py audit https://memo.d.foundation/macbook-notch-macos-27` reports no SVG warning and no missing `og:url` after foundation-apps#126 and #127.
+`python3 -m pytest -q lib/webcheck/tests` runs the SPEC-298 block with the rest of the suite. Live check: `python3 lib/webcheck/webcheck.py audit https://memo.d.foundation/macbook-notch-macos-27` reports no SVG warning and no missing `og:url` after the consumer app's #126 and #127.
 
 ## Out of scope
 

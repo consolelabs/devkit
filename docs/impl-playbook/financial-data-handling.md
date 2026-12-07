@@ -1,6 +1,6 @@
 # Financial-data handling rules
 
-Distills Modern Treasury's decimal-vs-float guidance and Stripe's idempotency-key pattern. Applies to any code touching money, balances, or ledger entries (trading, family-office, treasury/ICY work).
+Distills Modern Treasury's decimal-vs-float guidance and Stripe's idempotency-key pattern. Applies to any code touching money, balances, or ledger entries (trading, treasury/ICY work).
 
 ## Never use float for money
 - Store and compute monetary amounts as integer minor units (cents) or a fixed-point/decimal type, never `float`/`double`. Floating point cannot represent most decimal fractions exactly, and rounding errors compound across a ledger.

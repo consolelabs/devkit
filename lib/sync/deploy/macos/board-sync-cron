@@ -62,7 +62,7 @@ echo "[$(ts)] board-sync-cron: end rc=$rc"
 # Optional consumer bridge (liveness ping, notification, anything
 # tenant-side), run best-effort after the sync attempt regardless of rc so a
 # monitoring hook always sees a heartbeat. The kit ships NO bridge: secrets
-# and monitoring endpoints (e.g. ops-toolkit's vps-mon) are consumer config,
+# and monitoring endpoints (e.g. the operator's infra monitor) are consumer config,
 # symmetric with kit-weekly's own `~/.config/kit-weekly/bridge`.
 BRIDGE="$HOME/.config/board-sync-cron/bridge"
 if [ -x "$BRIDGE" ]; then

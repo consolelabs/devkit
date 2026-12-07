@@ -1407,7 +1407,7 @@ case_ship_rid_folded() {
 }
 
 # ---- the data-loss sqli carve-out (ship-gate only, KIT_FLOOR_SQLI_CARVEOUT=1) ----
-SQ_SAMPLE_PATH='tools/vps-mon/scripts/test/test-hb-ack.sh'
+SQ_SAMPLE_PATH='tools/infra-mon/scripts/test/test-hb-ack.sh'
 SQ_SAMPLE='for bad in "x'"'"'; DROP TABLE alerts;--" "Kit_Regression" ""; do'
 SQ_LINE='for b in "x'"'"'; DROP TABLE t;--"; do'
 sqx() { env KIT_FLOOR_SQLI_CARVEOUT=1 KIT_CONFIG_OPERATOR=/nonexistent DWARVES_KIT_LOG_DIR="${LOGD:-/nonexistent}" bash "$LC" "$@"; }
@@ -1432,7 +1432,7 @@ _sq_shim() {
 
 case_floor_data_loss_sqli_canonical() {
   sq_rows floor-data-loss-sqli-canonical <<'CASES'
-tools/vps-mon/scripts/test/test-hb-ack.sh|for bad in "x'; DROP TABLE alerts;--" "Kit_Regression" ""; do|miss
+tools/infra-mon/scripts/test/test-hb-ack.sh|for bad in "x'; DROP TABLE alerts;--" "Kit_Regression" ""; do|miss
 tests/t.py|for p in "1'; drop table users;--": pass|miss
 tests/é.sh|for b in "x'; DROP TABLE t;--"; do # é|miss
 CASES

@@ -18,7 +18,7 @@ kit). Until you set `MONEY_GATE_REPOS`, the hook exits 0 before it does anything
 
 ```bash
 bash install.sh --with money_gate          # wire the hook (records modules.money_gate)
-export MONEY_GATE_REPOS=my-books:family-office   # colon-separated repo names
+export MONEY_GATE_REPOS=my-books:treasury-ops   # colon-separated repo names
 ```
 
 That alone gives you **log-only** mode: every money-touching edit in those repos is

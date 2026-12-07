@@ -5,7 +5,7 @@ Status: VALIDATED
 Lane: full
 Depth: standard (every fact settles by reading the five callers and sampling two repos' spec trees)
 Type: spec-feature
-Source: operator brief, session 2026-10-04. A session in `tieubao/ops-toolkit` recorded three validation rounds by hand because the helpers below missed `tools/circle/docs/specs/`.
+Source: operator brief, session 2026-10-04. A session in `example-org/monorepo` recorded three validation rounds by hand because the helpers below missed `tools/circle/docs/specs/`.
 References: `lib/spec/spec-index.sh:68` already walks every `*/docs/specs/SPEC-*.md`; imitate its "find under the root, skip `.git`" shape, not its per-namespace grouping.
 
 ## Problem

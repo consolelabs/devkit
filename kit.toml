@@ -312,7 +312,7 @@ repos = ""                      # [impl] comma list, e.g. "dwarves-kit,webapp"; 
 push_url = ""                   # [impl] gateway base for `export --push` (FORGE_ADMIN_TOKEN in env)
 
 [session_report]                # `session-report` (lib/session/observe/bin/session-report); operator-only, root-only reads
-url          = ""               # [impl] vps-mon base URL; empty = session-report exits 2 with a one-line message. --url and $SESSION_REPORT_URL beat it
+url          = ""               # [impl] infra-mon base URL; empty = session-report exits 2 with a one-line message. --url and $SESSION_REPORT_URL beat it
 host_id      = ""               # [impl] the id the worker registers for this host; empty = the local short hostname
 hmac_key_cmd = ""               # [impl] command whose stdout is the snapshot HMAC key, used when $SESSION_REPORT_HMAC_KEY is unset
 hb_token_cmd = ""               # [impl] command whose stdout is the heartbeat token, used when $SESSION_REPORT_HB_TOKEN is unset

@@ -473,7 +473,7 @@ Seven assertions added. Four of them are controls.
 |---|---|---|
 | dfoundation | `FIX` against threshold 100 and per-month `0001` | `UNSURE`, no documented threshold, which is the verdict reached by hand |
 | ops-toolkit | `FIX`, month 2026-09 at 530 vs per-month 200 | unchanged, the true positive survives |
-| family-office | 0 | 0 |
+| treasury-ops | 0 | 0 |
 | console-labs | 0 | 0 |
 | trading, books | 0 | 0 |
 

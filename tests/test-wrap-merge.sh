@@ -448,7 +448,7 @@ chk "re-merge with a real conflict called no pr merge" \
   "$(grep -q '^pr merge' "$GH_STUB_CALLS" && echo 1 || echo 0)"
 
 # --- apply: a consumer repo with NO merge=union declaration, conflicting on a proof file
-# Foreign repos (circle, vps-mon, foundation-ops) carry no .gitattributes, so two PRs that
+# Foreign repos (the consumer fleet) carry no .gitattributes, so two PRs that
 # each appended a row to docs/proof-of-done.md conflict on the PR once a sibling squash-merges,
 # and the re-merge used to refuse it as "beyond the union-marked files". Run through --pr,
 # the verb a lead uses; its first detail read is the draft check, so the re-merged answer is

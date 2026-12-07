@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""session-report: bridge the weekly session-observe digest into the live vps-mon.
+"""session-report: bridge the weekly session-observe digest into the live infra-mon.
 
 Default action is HEARTBEAT-ONLY: it pings the weekly-digest heartbeat (token identity
-"session-intel-weekly" in vps-mon, kept across the ADR-0034 kit-weekly scheduler fold) so a
+"session-intel-weekly" in infra-mon, kept across the ADR-0034 kit-weekly scheduler fold) so a
 missed weekly run shows stale on the public /status page (not silently green).
 The metrics-snapshot POST is OPT-IN behind --snapshot (default OFF).
 
 WHY heartbeat-only by default (incident 2026-06-15, agent-silent false-alarm):
-  POST /v1/snapshot UPSERTS a row in vps-mon's `hosts` table, and the prober's
+  POST /v1/snapshot UPSERTS a row in infra-mon's `hosts` table, and the prober's
   hardcoded `agent-silent` rule (AGENT_SILENT_THRESHOLD_SEC = 600s in
-  worker/src/prober.ts in the vps-mon repo) fires CRIT for ANY host whose last_seen
+  worker/src/prober.ts in the infra-mon repo) fires CRIT for ANY host whose last_seen
   is older than 600s. session-report runs WEEKLY (via the kit-weekly scheduler), so a
-  snapshot-registered `cc-air` host looks "silent" 6 days out of 7 -> a
-  guaranteed weekly false CRIT. It fired once (2026-06-15 19:50); the cc-air
+  snapshot-registered `cc-node1` host looks "silent" 6 days out of 7 -> a
+  guaranteed weekly false CRIT. It fired once (2026-06-15 19:50); the cc-node1
   host row was deleted + the alert acked as immediate mitigation, and the
   snapshot POST was moved behind --snapshot so the default weekly run never
   registers a hosts row again.
@@ -21,12 +21,12 @@ WHY heartbeat-only by default (incident 2026-06-15, agent-silent false-alarm):
   CORRECT weekly liveness signal: it does not touch the `hosts` table, so the
   600s agent-silent rule cannot see it; it only flips `silent` after >8 days
   of no ping. The snapshot code + HMAC signer are kept (valid + tested), usable
-  with --snapshot once/if vps-mon grows a per-host exempt for low-frequency
+  with --snapshot once/if infra-mon grows a per-host exempt for low-frequency
   pushers.
 
-Read-only producer: session-observe / session-intel never store state; only vps-mon does.
+Read-only producer: session-observe / session-intel never store state; only infra-mon does.
 
-Why this mirrors vps_mon_agent.py rather than importing it: the agent is a
+Why this mirrors infra_mon_agent.py rather than importing it: the agent is a
 root-owned Linux/macOS host agent with its own state dir and key file; this is
 a one-shot client that reads its key + token from the environment, or from the
 commands the operator names in kit.toml, and signs one body. The signing scheme is
@@ -197,7 +197,7 @@ def distill(report: dict) -> dict:
 # ----------------------------------------------------------------- envelope + sign
 
 def build_envelope(metrics: dict, ts: int) -> dict:
-    """schema_version-1 snapshot envelope per vps-mon's validateEnvelope."""
+    """schema_version-1 snapshot envelope per infra-mon's validateEnvelope."""
     return {
         "schema_version": SCHEMA_VERSION,
         "ts": ts,
@@ -289,10 +289,10 @@ def main(argv=None) -> int:
         prog="session-report",
         description="Ping the session-intel-weekly heartbeat (default). With "
                     "--snapshot, ALSO POST a distilled session-observe metrics "
-                    "snapshot to vps-mon (opt-in; see --snapshot help).",
+                    "snapshot to infra-mon (opt-in; see --snapshot help).",
     )
     p.add_argument("--url", default=None,
-                   help="vps-mon base URL (default $SESSION_REPORT_URL, else [session_report] url "
+                   help="infra-mon base URL (default $SESSION_REPORT_URL, else [session_report] url "
                         "in the operator kit.toml; no built-in default)")
     p.add_argument("--report-json", help="read report json from this file "
                                          "instead of running session-observe")
@@ -304,10 +304,10 @@ def main(argv=None) -> int:
     p.add_argument("--snapshot", action="store_true",
                    help="ALSO POST the metrics snapshot to /v1/snapshot "
                         "(default OFF). The default run is heartbeat-only: the "
-                        "snapshot UPSERTS a `hosts` row subject to vps-mon's "
+                        "snapshot UPSERTS a `hosts` row subject to infra-mon's "
                         "hardcoded 600s agent-silent rule, which false-fires "
                         "for a weekly pusher (incident 2026-06-15). Only opt "
-                        "in once vps-mon exempts low-frequency hosts.")
+                        "in once infra-mon exempts low-frequency hosts.")
     args = p.parse_args(argv)
 
     # --dry-run exercises the snapshot signer path offline regardless of
@@ -332,7 +332,7 @@ def main(argv=None) -> int:
 
     url = base_url(args.url)
     if not url:
-        print("session-report: no vps-mon URL: set [session_report] url in the operator "
+        print("session-report: no infra-mon URL: set [session_report] url in the operator "
               "kit.toml, SESSION_REPORT_URL, or --url", file=sys.stderr)
         return 2
 

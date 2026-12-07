@@ -66,13 +66,30 @@ if [ "$RC" -eq 0 ] && ran test-baz "$OUT" && ! ran test-foo "$OUT"; then
   ok "test-baz via the module name"
 else no "rc=$RC out=$OUT"; fi
 
-echo "[5] no diff runs everything and says so"
+echo "[5] no diff locally runs only the always-on lint; CI / KIT_RUN_ALL=1 still runs everything"
+# The empty-diff path used to fall through to the full glob everywhere, which ran every
+# suite on a clean local checkout -- the exact run the --all refusal in [8] exists to stop.
+# Locally it now picks the always-on lints; CI and the nightly job keep the full fallback.
 K="$TMP/k5"; mkkit "$K"
-OUT="$(bash "$K/tests/run-all.sh" --changed 2>&1)"; RC=$?
+OUT="$(unset CI KIT_RUN_ALL; bash "$K/tests/run-all.sh" --changed 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && grep -q 'found no diff.*always-on lints' <<<"$OUT" \
+   && ran test-lint "$OUT" && ! ran test-foo "$OUT" && ! grep -q 'all 4 suites passed' <<<"$OUT"; then
+  ok "local empty diff runs the lint alone"
+else no "rc=$RC out=$OUT"; fi
+OUT="$(unset CI KIT_RUN_ALL; bash "$K/tests/run-all.sh" --changed --list 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && grep -qx 'tests/test-lint.sh' <<<"$OUT" && ! grep -qx 'tests/test-foo.sh' <<<"$OUT"; then
+  ok "--list on a local empty diff names the lint alone, not the glob"
+else no "--list: rc=$RC out=$OUT"; fi
+OUT="$(unset KIT_RUN_ALL; CI=true bash "$K/tests/run-all.sh" --changed 2>&1)"; RC=$?
 if [ "$RC" -eq 0 ] && grep -q 'found no diff.*running everything' <<<"$OUT" \
    && grep -q '^run-all: all 4 suites passed' <<<"$OUT"; then
-  ok "full glob on an empty diff"
-else no "rc=$RC out=$OUT"; fi
+  ok "CI empty diff still runs the full glob"
+else no "CI path: rc=$RC out=$OUT"; fi
+OUT="$(unset CI; KIT_RUN_ALL=1 bash "$K/tests/run-all.sh" --changed 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && grep -q 'found no diff.*running everything' <<<"$OUT" \
+   && grep -q '^run-all: all 4 suites passed' <<<"$OUT"; then
+  ok "KIT_RUN_ALL=1 empty diff still runs the full glob"
+else no "KIT_RUN_ALL path: rc=$RC out=$OUT"; fi
 
 echo "[5b] a bare invocation is --changed, and --all is the full glob"
 K="$TMP/k5b"; mkkit "$K"; echo 'x=2' > "$K/lib/foo/foo.sh"

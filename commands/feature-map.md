@@ -38,7 +38,7 @@ If not already clear from the conversation, ask:
 
 - Which project? A project can be ONE repo or SEVERAL -- list every repo/clone-read
   location in scope, each with a short tag (`fortress-api: ~/repos/fortress-api`,
-  `foundation-workers: ~/repos/foundation-workers`). A single-repo project is just
+  `example-worker: ~/repos/example-worker`). A single-repo project is just
   the N=1 case, nothing special to configure.
 - Any named surfaces with no readable source (a Discord server/channel, a Notion
   automation/database, a third-party webhook)? These get documented by reference

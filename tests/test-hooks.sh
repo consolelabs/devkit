@@ -1889,7 +1889,7 @@ bash "$PL" check "$ROOT" "$BASE" shebang >/dev/null 2>&1; assert_exit "ledger: o
 
 # --- ID-299: the override log is REPO-SCOPED. An override logged in repo A must not
 # --- short-circuit the ship-gate for the same slug in an unrelated repo B (the
-# --- family-office backlog-reconcile -> console-labs collision that hid a real proof).
+# --- an internal-repo backlog-reconcile -> org collision that hid a real proof).
 # Repo A: deploy-inert change + own override -> PASS in A.
 RA=$(_pl_repo); ROOTA=${RA% *}; BASEA=${RA#* }
 git -C "$ROOTA" switch -q -c chore/recon; mkdir -p "$ROOTA/deploy"; printf 'x: 1\n' > "$ROOTA/deploy/a.yaml"
@@ -1897,7 +1897,7 @@ git -C "$ROOTA" add -A; git -C "$ROOTA" commit -q -m "chore(deploy): repo A"
 ( cd "$ROOTA" && bash "$PL" override recon "A reconciled" >/dev/null 2>&1 )
 bash "$PL" check "$ROOTA" "$BASEA" recon >/dev/null 2>&1; assert_exit "ID-299: an override applies in the repo it was logged (A)" 0 "$?"
 # Repo B: SAME slug, a DEPLOY-INERT change with NO own override -> must still BLOCK.
-# This is the load-bearing scenario (the actual family-office -> console-labs bug): a
+# This is the load-bearing scenario (the actual internal-repo -> org collision bug): a
 # deploy-inert change is the one an override CAN excuse, so under the pre-fix global match
 # B would wrongly PASS on A's override. A source change would be rejected by cc-hyg-04
 # regardless of scoping (review test-coverage lens), so it would not exercise the fix.

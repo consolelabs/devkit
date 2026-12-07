@@ -586,11 +586,11 @@ cat > "$FAKE_INC_FILE" <<'EOF'
 {"open":[{"id":"a","label":"one"},{"id":"b","label":"two"}]}
 EOF
 DUE=$((TUE + 3600))
-L1='👉 {"tag":"20:00 today","title":"Draft #457: A topic-first loop","url":"https://github.com/dwarvesf/brainery/pull/457","lines":["a content-desk draft, waiting 14 days. **merge the PR to publish it on memo.** do nothing and it parks tonight.","3 more drafts wait."],"lede":"a memo draft that parks tonight","due":'"$DUE"',"wait_days":14}'
+L1='👉 {"tag":"20:00 today","title":"Draft #457: A topic-first loop","url":"https://github.com/example-org/brainery/pull/457","lines":["a content-desk draft, waiting 14 days. **merge the PR to publish it on memo.** do nothing and it parks tonight.","3 more drafts wait."],"lede":"a memo draft that parks tonight","due":'"$DUE"',"wait_days":14}'
 L2='🤖 closed 2 website chats where the visitor left no email ([memo.d.foundation, 16 days](<https://discord.com/channels/1/2>))'
 L3='🤖 neko-chief tool error filed as `t_xxxx`'
 FAKE_LINES="$(printf '%s\n%s\n%s' "$L1" "$L2" "$L3")" FAKE_CARDS="$CLEAN" run $TUE --cluster alpha
-want=$'▌ One thing waits on you today: a memo draft that parks tonight. The bots handled the rest.\n\n**🙋 Your call**\n• `[20:00 today]` [Draft #457: A topic-first loop](<https://github.com/dwarvesf/brainery/pull/457>)\na content-desk draft, waiting 14 days. **merge the PR to publish it on memo.** do nothing and it parks tonight.\n3 more drafts wait.\n\n▌ Handled by bots: closed 2 website chats where the visitor left no email ([memo.d.foundation, 16 days](<https://discord.com/channels/1/2>)). neko-chief tool error filed as `t_xxxx`. 2 incidents are with chonky. sync and bots ran clean.'
+want=$'▌ One thing waits on you today: a memo draft that parks tonight. The bots handled the rest.\n\n**🙋 Your call**\n• `[20:00 today]` [Draft #457: A topic-first loop](<https://github.com/example-org/brainery/pull/457>)\na content-desk draft, waiting 14 days. **merge the PR to publish it on memo.** do nothing and it parks tonight.\n3 more drafts wait.\n\n▌ Handled by bots: closed 2 website chats where the visitor left no email ([memo.d.foundation, 16 days](<https://discord.com/channels/1/2>)). neko-chief tool error filed as `t_xxxx`. 2 incidents are with chonky. sync and bots ran clean.'
 eq "the approved layout, exactly" "$(msg)" "$want"
 eq "the header carries no count" "$(msg | grep -c '^\*\*🙋 Your call\*\*$')" "1"
 eq "the data still counts the items" "$(jq -r '.data.decisions | length' <<<"$(last)")" "1"

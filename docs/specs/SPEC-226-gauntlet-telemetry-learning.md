@@ -53,5 +53,5 @@ the weekend paydown.
   `gate-ledger.sh outcome-read <rid> gauntlet` returns the duration.
 - Debt row: a RECONSIDER debt line appears in `learn debt collect` output for the
   rid (same rail as grill self-answer rows).
-- First live gauntlet run (foundation-workers SPEC-018 T9) records all four:
+- First live gauntlet run (the first consumer repo's SPEC-018 T9) records all four:
   bracket, markers, cost columns, and (if RECONSIDER) the debt row.

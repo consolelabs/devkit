@@ -3,7 +3,7 @@
 # that still have open work, for kit:start's Pick up block. The counterpart
 # to lib/goal/goal-drafts.sh (single-goal drafts) and lib/session/handoffs.sh
 # (session handoff notes): this one reads the multi-sub-goal roadmap shape
-# (see docs/patterns or a real one, e.g. tieubao/ops-toolkit
+# (see docs/patterns or a real one, e.g. example-org/monorepo
 # _meta/megagoals/<slug>/ROADMAP.md, for the sample this was built against).
 #
 # A mega-goal folder is any directory holding a ROADMAP.md under one of the

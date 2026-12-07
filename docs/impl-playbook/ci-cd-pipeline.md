@@ -1,6 +1,6 @@
 # CI/CD pipeline: the deploy-pipeline formula
 
-Distills the foundation-workers memo publish pipeline (measured 110s to 78s, 2026-08-19) plus the expand/contract migration rule and GitHub's Actions hardening guide. Each pattern earned its place by a real failure or a measured win; the source column names the proof.
+Distills an internal app's memo publish pipeline (measured 110s to 78s, 2026-08-19) plus the expand/contract migration rule and GitHub's Actions hardening guide. Each pattern earned its place by a real failure or a measured win; the source column names the proof.
 
 ## The formula, in build order
 
@@ -25,8 +25,8 @@ Distills the foundation-workers memo publish pipeline (measured 110s to 78s, 202
 
 ## Sources
 
-- `foundation-workers/docs/verification/memo-deploy-dag.md` and `preview-cron-guard.md` (the measured runs, the negative controls, the reaper race evidence)
-- `foundation-workers/apps/memo/scripts/build-and-deploy.sh` (the reference implementation of 1, 2, 5, 6, 7, 8, 9, 10)
+- the consumer app's `docs/verification/memo-deploy-dag.md` and `preview-cron-guard.md` (the measured runs, the negative controls, the reaper race evidence)
+- the consumer app's `apps/memo/scripts/build-and-deploy.sh` (the reference implementation of 1, 2, 5, 6, 7, 8, 9, 10)
 - [ParallelChange / expand-contract (Martin Fowler site)](https://martinfowler.com/bliki/ParallelChange.html)
 - [Security hardening for GitHub Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions) (untrusted input via env vars, least-privilege permissions)
 

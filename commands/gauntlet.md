@@ -69,7 +69,7 @@ repo without fixtures.
 
 | Preset | Artifact | Outcome contract | Probe framing | Clean room | Worked instance |
 |---|---|---|---|---|---|
-| `onboarding` | contributor surface: CONTRIBUTING.md, docs/onboarding*, README, onboard/preview scripts, the card template | seed card (one small real feature) + submission checker + the repo's deterministic onboarding suite | "new contributor, docs only" | repo kind: `git archive HEAD` + container | the onboarding-gauntlet spec; foundation-workers' onboarding-CI spec |
+| `onboarding` | contributor surface: CONTRIBUTING.md, docs/onboarding*, README, onboard/preview scripts, the card template | seed card (one small real feature) + submission checker + the repo's deterministic onboarding suite | "new contributor, docs only" | repo kind: `git archive HEAD` + container | the onboarding-gauntlet spec; the first consumer's onboarding-CI spec |
 
 Candidate presets, named only (each must build its own stager, Tier 1 command, checker,
 and card template before it can run; the onboarding ones are instance-specific):
@@ -277,5 +277,5 @@ Evaluator-Optimizer lineage per `skills/loop-engineering`). The synthetic-user
 probe is documentation-testing practice (a fresh agent as the test oracle for
 docs); the two-tier cost routing and severity-aware convergence come from the
 kit; the frozen-seed + persisted-run-record shape comes from the eval
-experiment pattern. First worked instance (onboarding preset): foundation-workers'
+experiment pattern. First worked instance (onboarding preset): the first consumer's
 onboarding-CI gauntlet run.

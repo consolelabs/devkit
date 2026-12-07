@@ -15,7 +15,7 @@ trap 'rm -rf "$TMP" "$HOME_SB" "$FAKE_KIT"' EXIT
 # A stand-in checkout with the dirs the compat branch links, then CLAUDE_DIR
 # gets a dwarves-kit symlink pointing straight at it (the dev-machine layout).
 # install.sh derives KIT_DIR from its OWN location, so the copy has to live in
-# the stand-in checkout for the paths to collide the way they do on the Air.
+# the stand-in checkout for the paths to collide the way they do on a real workstation.
 mkdir -p "$FAKE_KIT/hooks" "$FAKE_KIT/lib" "$FAKE_KIT/bin" "$FAKE_KIT/docs/impl-playbook"
 echo 'real hook' > "$FAKE_KIT/hooks/marker.sh"
 echo 'real lib'  > "$FAKE_KIT/lib/marker.sh"

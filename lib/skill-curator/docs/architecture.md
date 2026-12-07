@@ -168,7 +168,7 @@ out in the RUNBOOK.
    ledger.jsonl                       suite cost ledger (reviewer rows; cc-harvest-tagged rows accepted)
    state/reviewer.lock.d/             the atomic-mkdir single-flight lock (a DIRECTORY, with a pid file)
    skill-curator.log                tool log
-   curator.heartbeat                  mtime = last curate run (vps-mon liveness signal)
+   curator.heartbeat                  mtime = last curate run (infra-mon liveness signal)
    curator-report-<ts>.md             the propose-only curate reports
 
 ~/.claude/skill-proposals/            (SKILL_CURATOR_PROPOSALS_DIR) , the staging gate, never auto-loaded

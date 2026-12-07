@@ -79,7 +79,7 @@ At the start of the pass (after any refusal guard below passes), run `bin/audit 
 
 ## Field record
 
-The 2026-08-20 foundation-workers/foundation-apps run found: a reminder workflow
+The 2026-08-20 internal worker/app pair run found: a reminder workflow
 `disabled_manually` for 9 days, an orphan environment variable, a dead `workflow_dispatch`
 choice with no caller, a release check trusting a sha alone, and no retention step.
 

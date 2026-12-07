@@ -114,7 +114,7 @@ has "$OUT" "unique-drop.md" && R=1 || R=0
 assert "a freshly touched drop drops out of the item set" $R
 
 # A staging entry a tracked file names is somebody's deliberate home, not a drop awaiting
-# triage. Three of five findings in the first family-office sweep turned on this.
+# triage. Three of five findings in the first consumer sweep turned on this.
 echo "-- detector 2: the reference check --"
 R2B="$(mkrepo)"
 mkdir -p "$R2B/_inbox" "$R2B/docs" "$R2B/ops"
@@ -181,31 +181,31 @@ assert "negative control: a real drop beside the junk is still flagged" $R "-- g
 # ---------------------------------------------------------------- detector 3
 echo "-- detector 3: record parked in a control surface --"
 R3="$(mkrepo)"
-mkdir -p "$R3/_meta" "$R3/tools/vps-mon" "$R3/docs/research"
-echo "t" > "$R3/tools/vps-mon/README.md"
+mkdir -p "$R3/_meta" "$R3/tools/infra-mon" "$R3/docs/research"
+echo "t" > "$R3/tools/infra-mon/README.md"
 echo "r" > "$R3/README.md"
 git -C "$R3" add -A; commit_at "$R3" "2024-01-02T00:00:00" "chore: seed"
 echo "arch notes" > "$R3/docs/research/architecture.md"
-git -C "$R3" add -A; commit_at "$R3" "2024-02-02T00:00:00" "feat(vps-mon): collector agent"
+git -C "$R3" add -A; commit_at "$R3" "2024-02-02T00:00:00" "feat(infra-mon): collector agent"
 echo "log" > "$R3/_meta/LAB_LOG.md"
-git -C "$R3" add -A; commit_at "$R3" "2024-02-03T00:00:00" "feat(vps-mon): log it"
+git -C "$R3" add -A; commit_at "$R3" "2024-02-03T00:00:00" "feat(infra-mon): log it"
 OUT="$(scan "$R3" --detectors 3)"
 printf '%s\n' "$OUT" | grep -q '^3	FIX	docs/research/architecture.md'; assert "flags the owned record as FIX" $?
-has "$OUT" "owner tools/vps-mon" && R=0 || R=1
+has "$OUT" "owner tools/infra-mon" && R=0 || R=1
 assert "evidence names the owner" $R "-- got: $OUT"
-has "$OUT" "co-locate to tools/vps-mon/docs/research/architecture.md" && R=0 || R=1
+has "$OUT" "co-locate to tools/infra-mon/docs/research/architecture.md" && R=0 || R=1
 assert "evidence names the destination path" $R
 has "$OUT" "_meta/LAB_LOG.md" && R=1 || R=0
 assert "the control surface's own log is never an owned record" $R "-- got: $OUT"
 
 # One stray commit under a tool's scope must not claim a file that surface owns.
 R3B="$(mkrepo)"
-mkdir -p "$R3B/_meta" "$R3B/tools/vps-mon"
-echo "t" > "$R3B/tools/vps-mon/README.md"; echo "r" > "$R3B/README.md"
+mkdir -p "$R3B/_meta" "$R3B/tools/infra-mon"
+echo "t" > "$R3B/tools/infra-mon/README.md"; echo "r" > "$R3B/README.md"
 git -C "$R3B" add -A; commit_at "$R3B" "2024-01-02T00:00:00" "chore: seed"
 echo "a" > "$R3B/_meta/study-queue.md"; git -C "$R3B" add -A; commit_at "$R3B" "2024-02-01T00:00:00" "docs(notes): queue"
 echo "b" >> "$R3B/_meta/study-queue.md"; git -C "$R3B" add -A; commit_at "$R3B" "2024-02-02T00:00:00" "docs(notes): more"
-echo "c" >> "$R3B/_meta/study-queue.md"; git -C "$R3B" add -A; commit_at "$R3B" "2024-02-03T00:00:00" "feat(vps-mon): stray touch"
+echo "c" >> "$R3B/_meta/study-queue.md"; git -C "$R3B" add -A; commit_at "$R3B" "2024-02-03T00:00:00" "feat(infra-mon): stray touch"
 OUT="$(scan "$R3B" --detectors 3)"
 has "$OUT" "study-queue.md" && R=1 || R=0
 assert "a minority owner scope does not claim the file" $R "-- got: $OUT"
@@ -664,8 +664,8 @@ assert "every finding carries a non-trivial evidence field ($BAD bare rows)" $([
 # a detector-3 FIX row is the one verdict the loop acts on.
 echo "-- hostile input: the audited repo is not trusted --"
 RH="$(mkrepo)"
-mkdir -p "$RH/_inbox" "$RH/_meta" "$RH/tools/vps-mon"
-echo t > "$RH/tools/vps-mon/README.md"; echo r > "$RH/README.md"
+mkdir -p "$RH/_inbox" "$RH/_meta" "$RH/tools/infra-mon"
+echo t > "$RH/tools/infra-mon/README.md"; echo r > "$RH/README.md"
 git -C "$RH" add -A; commit_at "$RH" "2024-01-02T00:00:00" "chore: seed"
 
 # A newline in a staging filename used to forge an ENTIRE extra output row, letting the
@@ -676,7 +676,7 @@ touch -t 202401020000 "$RH/_inbox/"* 2>/dev/null
 # A tab in a commit subject used to inject columns into the evidence field.
 echo "owned" > "$RH/_meta/owned.md"
 git -C "$RH" add -A
-commit_at "$RH" "2024-02-02T00:00:00" "$(printf 'feat(vps-mon): pwn\tFORGED\t/etc/passwd\tforged')"
+commit_at "$RH" "2024-02-02T00:00:00" "$(printf 'feat(infra-mon): pwn\tFORGED\t/etc/passwd\tforged')"
 OUT="$(scan "$RH" --detectors 2,3)"
 BAD=$(printf '%s\n' "$OUT" | grep -v '^SUMMARY' | awk -F'\t' 'NR>1 && NF != 4' | wc -l | tr -d ' ')
 assert "every output row has exactly four TSV fields ($BAD malformed)" $([ "$BAD" = "0" ] && echo 0 || echo 1) \
@@ -696,13 +696,13 @@ assert "a path shaped like the log header does not hide a real candidate" $R "--
 
 # Non-ASCII and spaced paths were dropped outright by git's C-quoting and by word splitting.
 RU="$(mkrepo)"
-mkdir -p "$RU/_meta" "$RU/tools/vps-mon" "$RU/notes"
-echo t > "$RU/tools/vps-mon/README.md"; echo r > "$RU/README.md"
+mkdir -p "$RU/_meta" "$RU/tools/infra-mon" "$RU/notes"
+echo t > "$RU/tools/infra-mon/README.md"; echo r > "$RU/README.md"
 git -C "$RU" add -A; commit_at "$RU" "2024-01-02T00:00:00" "chore: seed"
 echo v > "$RU/notes/tiếng-việt.md"
 git -C "$RU" add -A; commit_at "$RU" "2024-02-01T00:00:00" "docs: unicode note"
 echo s > "$RU/_meta/spaced record.md"; echo u > "$RU/_meta/hồ sơ.md"
-git -C "$RU" add -A; commit_at "$RU" "2024-02-02T00:00:00" "feat(vps-mon): owned records"
+git -C "$RU" add -A; commit_at "$RU" "2024-02-02T00:00:00" "feat(infra-mon): owned records"
 OUT="$(scan "$RU" --detectors 1,3 --stale-days 30)"
 has "$OUT" "tiếng-việt.md" && R=0 || R=1
 assert "a non-ASCII path reaches detector 1" $R "-- got: $OUT"
@@ -713,8 +713,8 @@ assert "a non-ASCII path reaches detector 3" $R
 
 # A commit scope of `..` used to resolve as the owner tools/.. and traverse out of the tool.
 RT="$(mkrepo)"
-mkdir -p "$RT/_meta" "$RT/tools/vps-mon"
-echo t > "$RT/tools/vps-mon/README.md"; echo r > "$RT/README.md"
+mkdir -p "$RT/_meta" "$RT/tools/infra-mon"
+echo t > "$RT/tools/infra-mon/README.md"; echo r > "$RT/README.md"
 git -C "$RT" add -A; commit_at "$RT" "2024-01-02T00:00:00" "chore: seed"
 echo x > "$RT/_meta/trav.md"; git -C "$RT" add -A; commit_at "$RT" "2024-02-01T00:00:00" "feat(..): traversal"
 OUT="$(scan "$RT" --detectors 3)"

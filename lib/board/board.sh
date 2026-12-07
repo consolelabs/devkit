@@ -166,7 +166,7 @@
 # Registry format (`boards.txt`): whitespace-delimited `<name> <path-to-BACKLOG.md> [bridge]`
 # rows, `#` comments, `~` expands to $HOME. A THIRD field, `bridge`, opts a repo into `mirror`:
 # exactly the literal token `on` opts in; absent, `off`, or any other value stays OUT (default
-# OFF -- a repo must explicitly opt in; sensitive repos like `trading`/`family-office` must never
+# OFF -- a repo must explicitly opt in; sensitive repos like `trading`/`treasury-ops` must never
 # be `on`). `board`/`next`/`priority`/`states`/`queue` never read this field (they only ever
 # consumed the first two columns, per this command's own forward-compat design), so adding it is a
 # zero-code-change, non-regressing registry format extension.
