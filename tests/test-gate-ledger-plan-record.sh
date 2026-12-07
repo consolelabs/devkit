@@ -53,7 +53,7 @@ printf '%s\n' "$OUT" | grep -q '^check: clean for lane normal$' \
 gl check normal r1 >/dev/null 2>&1 \
   && assert "C1 check passes with no further calls" 0 || assert "C1 check passes with no further calls" 1
 # the lines are byte-identical to what record()/override() write by hand
-ledger_of r1 | grep -q '| GATE | grill | skipped | reason=home-turf: known area$' \
+ledger_of r1 | grep -qE '\| GATE \| grill \| skipped \| reason=home-turf: known area( \| sha=[0-9a-f]+)?$' \
   && assert "C1 grill line keeps the record() format" 0 || assert "C1 grill line keeps the record() format (got: $(ledger_of r1))" 1
 [ "$(ledger_of r1 | grep -c '| GATE | ')" -eq 10 ] \
   && assert "C1 exactly 10 GATE lines written" 0 || assert "C1 exactly 10 GATE lines written (got: $(ledger_of r1 | grep -c '| GATE | '))" 1
@@ -222,16 +222,16 @@ OUT="$(gl record-batch b1 full "${FULL_BATCH[@]}" 2>&1)"; RC=$?
 gl check full b1 >/dev/null 2>&1 && assert "RB1 check full passes" 0 || assert "RB1 check full passes" 1
 [ "$(ledger_of b1 | grep -c '| START | ')" -eq 1 ] && assert "RB1 exactly one START line" 0 || assert "RB1 exactly one START line" 1
 [ "$(ledger_of b1 | grep -c '| GATE | ')" -eq 13 ] && assert "RB1 13 GATE lines" 0 || assert "RB1 13 GATE lines (got $(ledger_of b1 | grep -c '| GATE | '))" 1
-ledger_of b1 | grep -q '| GATE | design | ran | design PR 12 body$' \
+ledger_of b1 | grep -qE '\| GATE \| design \| ran \| design PR 12 body( \| sha=[0-9a-f]+)?$' \
   && assert "RB1 each phase keeps its own evidence in the record() format" 0 || assert "RB1 each phase keeps its own evidence" 1
 
 # RB2: --evidence-default fills items with no evidence; an item's own evidence wins.
 new_log
 OUT="$(gl record-batch b2 full --evidence-default "ran in design PR 12" think=ran design=ran spec=ran:"own text" 2>&1)"; RC=$?
 [ "$RC" -eq 1 ] && assert "RB2 partial batch exits with check's status (1)" 0 || assert "RB2 partial batch exits 1 (got $RC)" 1
-ledger_of b2 | grep -q '| GATE | think | ran | ran in design PR 12$' \
+ledger_of b2 | grep -qE '\| GATE \| think \| ran \| ran in design PR 12( \| sha=[0-9a-f]+)?$' \
   && assert "RB2 default evidence fills a bare item" 0 || assert "RB2 default evidence fills a bare item" 1
-ledger_of b2 | grep -q '| GATE | spec | ran | own text$' \
+ledger_of b2 | grep -qE '\| GATE \| spec \| ran \| own text( \| sha=[0-9a-f]+)?$' \
   && assert "RB2 item evidence beats the default" 0 || assert "RB2 item evidence beats the default" 1
 printf '%s\n' "$OUT" | grep -q 'MISSING-GATE: build' \
   && assert "RB2 check names the still-open gates" 0 || assert "RB2 check names the still-open gates (got: $OUT)" 1

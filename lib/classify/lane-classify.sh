@@ -60,6 +60,8 @@
 #                                                        -> down-only SHIP-time size nudge:
 #                                                           advisory line + ledger action, never blocks, exit 0
 #   lane-classify.sh lanes                              -> prints the 5 lane names
+#   classify|check|escalate|floor ... --json            -> one AX envelope instead: {schema:
+#                                                           devkit.classify.<verb>/1, ok, code, exit_code, state, warnings}
 #   lane-classify.sh flags                              -> prints the flag names
 
 set -euo pipefail
@@ -1161,8 +1163,61 @@ _floor_scan() {
   return 0
 }
 
+# --json on classify|check|escalate|floor: the verb runs as a child of this script with the flag
+# stripped, so the plain path stays byte-identical, and its output, stderr and exit code are wrapped
+# in the AX envelope {schema: devkit.classify.<verb>/1, ok, code, exit_code, state, warnings}.
+# classify reads `explain` for its reason and flags. Every stderr line becomes a warning.
+_lc_json() {
+  local sub="$1" a out err rc=0 state code child="$1" args=()
+  shift
+  for a in "$@"; do [ "$a" = --json ] || args+=("$a"); done
+  command -v jq >/dev/null 2>&1 || { echo "lane-classify.sh: --json needs jq on PATH" >&2; return 1; }
+  [ "$sub" = classify ] && child=explain
+  err="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
+  out="$(bash "$LC_DIR/lane-classify.sh" "$child" ${args[@]+"${args[@]}"} 2>"$err")" || rc=$?
+  case "$sub" in
+    classify)
+      state="$(printf '%s\n' "$out" | jq -Rsc --arg rc "$rc" 'split("\n") as $l
+        | ($l | map(select(startswith("reason: "))) | first // "" | ltrimstr("reason: ")) as $reason
+        | ($l | map(select(startswith("flags: "))) | first // "" | ltrimstr("flags: ")) as $flags
+        | ($l | map(select(startswith("suggest: full ("))) | first // "") as $sug
+        | {lane: (if $rc == "0" and ($l[0] // "") != "" then $l[0] else null end),
+           reason: (if $reason == "" then null else $reason end),
+           flags: ($flags | split(" ") | map(select(length > 0 and . != "none"))),
+           suggest_full: (if $sug == "" then null else ($sug | ltrimstr("suggest: full (") | rtrimstr(")") | split(",")) end)}')" ;;
+    check)
+      local chosen="" suggested=""
+      _extract_files ${args[@]+"${args[@]}"}
+      chosen="${REMAIN[0]:-}"
+      if [ "$rc" -eq 0 ]; then classify_core ${REMAIN[@]+"${REMAIN[@]:1}"}; suggested="$LANE"; fi
+      state="$(jq -nc --arg c "$chosen" --arg s "$suggested" --arg e "$(cat "$err")" \
+        '{chosen: (if $c == "" then null else $c end), suggested: (if $s == "" then null else $s end),
+          downgrade: ($e | test("(^|\n)LANE-DOWNGRADE:")), suggest_full: ($e | test("(^|\n)LANE-SUGGEST: full"))}')" ;;
+    escalate)
+      state="$(printf '%s' "$out" | jq -Rsc 'split("\n")[0] // "" | split(" ") as $w
+        | {decision: (if ($w[0] // "") == "" then null else $w[0] end),
+           current: ($w[1] // null), lane: (if ($w[0] // "") == "" then null else $w[-1] end)}')" ;;
+    floor)
+      state="$(printf '%s' "$out" | jq -Rsc 'split("\n") | map(select(startswith("full ")))
+        | map(ltrimstr("full ") | capture("^(?<kind>[^:]+): (?<path>.*)$") // {kind: ., path: null}) as $h
+        | {floor: (if ($h | length) > 0 then "full" else null end), hits: $h}')" ;;
+  esac
+  if [ "$rc" -eq 0 ]; then code=OK; else code=ERROR; fi
+  jq -n --arg schema "devkit.classify.$sub/1" --argjson rc "$rc" --arg code "$code" \
+    --argjson state "${state:-null}" --arg w "$(cat "$err")" \
+    '{schema: $schema, ok: ($rc == 0), code: $code, exit_code: $rc, state: $state,
+      warnings: ($w | split("\n") | map(select(length > 0)))}'
+  rm -f "$err"
+  return "$rc"
+}
+
 main() {
   local sub="${1:-}"; shift || true
+  case "$sub" in
+    classify|check|escalate|floor)
+      local a
+      for a in "$@"; do [ "$a" != --json ] || { _lc_json "$sub" "$@"; return $?; }; done ;;
+  esac
   case "$sub" in
     classify) _extract_files "$@"; classify_core ${REMAIN[@]+"${REMAIN[@]}"}; _emit_suggest; printf '%s\n' "$LANE";;
     explain)  _extract_files "$@"; classify_core ${REMAIN[@]+"${REMAIN[@]}"}; _emit_suggest
@@ -1176,7 +1231,7 @@ main() {
     deescalate) deescalate "$@";;
     lanes)    printf '%s\n' $LANE_NAMES;;
     flags)    printf '%s\n' "${_hard_name[@]}" "${_soft_name[@]}";;
-    *) echo "usage: lane-classify.sh {classify [--files \"<paths>\"] \"<desc>\"|explain [--files ...] \"<desc>\"|check [--files ...] <chosen-lane> \"<desc>\"|risk [--files \"<paths>\"] [--rid <rid>] \"<desc>\"|escalate <current-lane> <spec-file>|floor <root> [<base>]|deescalate <chosen-lane> [--rid <rid>] [--root <path>] [--base <ref>] [--floor <N>]|lanes|flags}" >&2; return 64;;
+    *) echo "usage: lane-classify.sh [--json on classify|check|escalate|floor] {classify [--files \"<paths>\"] \"<desc>\"|explain [--files ...] \"<desc>\"|check [--files ...] <chosen-lane> \"<desc>\"|risk [--files \"<paths>\"] [--rid <rid>] \"<desc>\"|escalate <current-lane> <spec-file>|floor <root> [<base>]|deescalate <chosen-lane> [--rid <rid>] [--root <path>] [--base <ref>] [--floor <N>]|lanes|flags}" >&2; return 64;;
   esac
 }
 

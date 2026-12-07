@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # assert captures the exit status of [ ] tests via $?
 # test-gate-validate-round.sh -- `validate-round` verb on gate-ledger.sh.
 # The parallel validation round's bookkeeping as a state machine: open binds the rid
 # to the spec the ship-gate will read and pins blob+head+porcelain; close writes the
@@ -13,6 +14,7 @@
 set -uo pipefail
 # Hermetic git: no inherited repo env (GIT_DIR/GIT_COMMON_DIR/...), no user
 # config, no real HOME -- the suite must behave identically on any host.
+# shellcheck disable=SC2046  # one var name per word is the point
 unset $(git rev-parse --local-env-vars)
 VR_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; HOME="$VR_HOME"; export HOME
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -49,7 +51,8 @@ mkrepo() {
 }
 
 # fields-2-onward view of a ledger (timestamps + timing fields masked)
-block() { sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z \| //' "$(ledger "$1")" | sed -E 's/at=[0-9]+/at=E/g; s/dur_s=[0-9]+/dur_s=D/g'; }
+# The trailing ` | sha=<HEAD>` provenance tag on GATE rows is dropped: the fixed blocks pin content, not the commit.
+block() { sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z \| //; s/ \| sha=[0-9a-f]+$//' "$(ledger "$1")" | sed -E 's/at=[0-9]+/at=E/g; s/dur_s=[0-9]+/dur_s=D/g'; }
 tailn() { block "$1" | tail -"$2"; }
 
 # A git shim that exits 128 for exactly one subcommand ($1) and passes every

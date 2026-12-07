@@ -837,19 +837,28 @@ _wrap_repo_lock_acquire() {
   mypid="${BASHPID:-}"
   [ -n "$mypid" ] || mypid="$(exec sh -c 'echo $PPID' 2>/dev/null)"
   _WRAP_LOCK_TOKEN="${mypid}.${RANDOM}.$$"
+  # Between the mkdir and the return of one attempt the dir exists but $_WRAP_LOCK_DIR may not
+  # name it yet, so a signal there would leak the lock. The traps are armed before each attempt
+  # and a signal inside it is only noted (_WRAP_LOCK_HANDSHAKE); it is replayed once the attempt
+  # is over. The wait between attempts stays interruptible.
+  _wrap_lock_traps_arm
   while :; do
+    _WRAP_LOCK_HANDSHAKE=1; _WRAP_LOCK_SIGNAL=""
     if _wrap_repo_lock_acquire_once "$key" "$mypid"; then
+      _WRAP_LOCK_HANDSHAKE=0
       _WRAP_LOCK_KEY="$key"
       _WRAP_LOCK_REPO="$repo"
       _WRAP_LOCK_PID="$mypid"
       _WRAP_HELD_LOCKS="${_WRAP_HELD_LOCKS}${key}"$'\n'
+      [ -z "$_WRAP_LOCK_SIGNAL" ] || _wrap_lock_signal "$_WRAP_LOCK_SIGNAL"
       # stderr: `wrap start` contracts to emit only the worktree path on stdout,
       # and ship/adopt read it through `wt="$(cmd_start ...)"`.
       [ -z "$_WRAP_LOCK_STALE" ] || echo "     note: ${_WRAP_LOCK_STALE}" >&2
-      _wrap_lock_traps_arm
       return 0
     fi
-    [ "$elapsed" -ge "$wait" ] && return 1
+    _WRAP_LOCK_HANDSHAKE=0
+    [ -z "$_WRAP_LOCK_SIGNAL" ] || _wrap_lock_signal "$_WRAP_LOCK_SIGNAL"
+    if [ "$elapsed" -ge "$wait" ]; then _wrap_lock_traps_disarm; return 1; fi
     sleep 1; elapsed=$(( elapsed + 1 ))
   done
 }
@@ -887,8 +896,12 @@ _wrap_repo_lock_release() {
 # _wrap_lock_signal [SIG] -- armed while a repo lock is held: drop the dir (the release
 # still enforces the gate and token handshake) then exit with the signal's conventional
 # code. The nested marker is forced off first so a signal inside a nested acquire drops
-# the real dir rather than just clearing the flag.
+# the real dir rather than just clearing the flag. Inside an acquire attempt
+# (_WRAP_LOCK_HANDSHAKE=1) a signal is only noted; the acquire replays it.
+_WRAP_LOCK_HANDSHAKE=0
+_WRAP_LOCK_SIGNAL=""
 _wrap_lock_signal() {
+  if [ "${_WRAP_LOCK_HANDSHAKE:-0}" = 1 ] && [ -n "${1:-}" ]; then _WRAP_LOCK_SIGNAL="$1"; return 0; fi
   _WRAP_LOCK_NESTED=0
   _wrap_repo_lock_release
   case "${1:-}" in INT) exit 130 ;; TERM|HUP) exit 143 ;; esac
