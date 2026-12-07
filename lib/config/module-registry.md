@@ -52,7 +52,7 @@ toggleable modules, not to every `[modules]` line in `kit.toml`.
 | mega | Build (Execute) | spine machinery (ADR-0034 decision 3). |
 | reflect | Reflect (Learn) | spine machinery; created BY ADR-0034 decision 1 (the Learn stage's home), renamed `learn` -> `reflect` by ADR-0036 (`bin/learn` kept one release as a deprecation forwarder). |
 | telemetry | Watch (Observe) | spine machinery; the durable-root resolver + lane telemetry. |
-| gauntlet | Check (Govern) | side-flow 11 (commands/gauntlet.md): probe-convergence engine, onboarding is the reference preset; one shared config pair serves every preset. Config: `gauntlet.runner_host` ("local" or an ssh alias; remote rounds ship committed state, run there, pull the record back) + `gauntlet.probe_key_ref` (1P ref the RUNNER host resolves itself; the key never travels over ssh; empty by default, set in the operator `~/.config/dwarves-kit/kit.toml`). Consumer: `tests/gauntlet/cleanroom/run-remote.sh`. |
+| gauntlet | Check (Govern) | side-flow 11 (commands/gauntlet.md): probe-convergence engine, onboarding is the reference preset; one shared config pair serves every preset. Config: `gauntlet.runner_host` ("local" or an ssh alias; remote rounds ship committed state, run there, pull the record back) + `gauntlet.probe_key_ref` (1P ref the RUNNER host resolves itself; the key never travels over ssh; empty by default, set in the operator `~/.config/devkit/kit.toml`). Consumer: `tests/gauntlet/cleanroom/run-remote.sh`. |
 | skill-curator | Reflect (Learn) | ADR-0034 decision 3 lists it under Learn; installs via hooks, not a `--with` module. |
 | prose_rag | Reflect (Learn) | **deviation, not in ADR-0034's decision-3 table** (checked: `grep -n prose_rag docs/decisions/0034-harness-loop-taxonomy.md` has zero hits in the leg table). Assigned Learn by this sub-goal's own judgment: prose-rag is a recall/retrieval read over the user's own accumulated corpus (til/research/learned-ledger), the same read-side shape as the Learn (now Reflect) stage's other members, not a Watch-class run-telemetry capture. Flagged for Han; a later ADR-0034 amendment may reassign it. |
 
@@ -68,14 +68,14 @@ real reader consumes it today (all rows below are, except where noted).
 
 | Env var | kit.toml key | Default | Status | Module | Doc |
 |---|---|---|---|---|---|
-| DWARVES_KIT | env-only | `$HOME/.claude/dwarves-kit` | [impl] | config | The kit install root; `KIT_CONFIG_ROOT`'s own fallback. |
-| KIT_CONFIG_ROOT | env-only | `${DWARVES_KIT:-$HOME/.claude/dwarves-kit}` | [impl] | config | Override where the kit-root `kit.toml` itself is read from (this IS the resolver's own bootstrap knob; it cannot have a `kit.toml` key). |
+| DWARVES_KIT | env-only | `$HOME/.claude/devkit` | [impl] | config | The kit install root; `KIT_CONFIG_ROOT`'s own fallback. |
+| KIT_CONFIG_ROOT | env-only | `${DWARVES_KIT:-$HOME/.claude/devkit}` | [impl] | config | Override where the kit-root `kit.toml` itself is read from (this IS the resolver's own bootstrap knob; it cannot have a `kit.toml` key). |
 | KIT_PROJECT_ROOT | env-only | `$PWD` | [impl] | config | Override which project's `.kit.toml` is consulted. |
-| KIT_CONFIG_OPERATOR | env-only | `${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit` | [impl] | config | Override where the OPERATOR `kit.toml` is read from (the overlay between the project `.kit.toml` and the kit root; it is a bootstrap knob, so it cannot have a `kit.toml` key). The operator file carries per-operator paths across kit upgrades and is as trusted as the kit root, since it lives on the operator's own machine and never rides inside a pull request. |
+| KIT_CONFIG_OPERATOR | env-only | `${XDG_CONFIG_HOME:-$HOME/.config}/devkit` | [impl] | config | Override where the OPERATOR `kit.toml` is read from (the overlay between the project `.kit.toml` and the kit root; it is a bootstrap knob, so it cannot have a `kit.toml` key). The operator file carries per-operator paths across kit upgrades and is as trusted as the kit root, since it lives on the operator's own machine and never rides inside a pull request. |
 | DWARVES_KIT_DEBUG | env-only | `0` | [impl] | (none) | Verbose hook/command debug logging; cross-cutting, not config-subsystem-specific. |
-| DWARVES_KIT_LICENSE | env-only | `$HOME/.config/dwarves-kit/license` | [impl] | config | `bin/activate`: path to the license keyfile the activation check reads. |
+| DWARVES_KIT_LICENSE | env-only | `$HOME/.config/devkit/license` | [impl] | config | `bin/activate`: path to the license keyfile the activation check reads. |
 | KIT_TOOL_POLICY | env-only | `config data path config tool-policy.json` | [impl] | config | `hooks/tool-policy-guard.sh`: path to the tool-policy JSON the guard enforces. |
-| DWARVES_KIT_LANES_D | env-only | `$HOME/.config/dwarves-kit/lanes.d` | [impl] | config | `lib/gate/gate-ledger.sh`: dropin dir for per-lane `.plan` files. |
+| DWARVES_KIT_LANES_D | env-only | `$HOME/.config/devkit/lanes.d` | [impl] | config | `lib/gate/gate-ledger.sh`: dropin dir for per-lane `.plan` files. |
 
 ### Data-plane keys ([ledger] section + the durable telemetry root)
 
@@ -339,7 +339,7 @@ single-reader fence). One env var, `KIT_ADAPTERS_DIR`; per-repo values live in `
 
 | Env var | kit.toml key | Default | Status | Module | Doc |
 |---|---|---|---|---|---|
-| PRECEDENT_REGISTRY | precedent.registry | `${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit/inventory.txt` | [consumer] | precedent | Registry file of extra `<kind> <path> [label=NAME] [depth=N]` scan locations (`repo\|scripts\|skills\|crons\|memory\|learnings\|exec\|commands\|agents`) for `precedent find --surface inventory\|all` and `precedent index`. Resolution: `--registry` flag > this env var > `kit_config_get_root precedent.registry` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because registry rows widen the roots `--explain` may read and a project toml rides inside an untrusted PR, `kit-config.sh:75-90`) > the XDG default path shown here (read by `inventory.py` itself, not the resolver). Empty/missing registry means built-in scan only. |
+| PRECEDENT_REGISTRY | precedent.registry | `${XDG_CONFIG_HOME:-$HOME/.config}/devkit/inventory.txt` | [consumer] | precedent | Registry file of extra `<kind> <path> [label=NAME] [depth=N]` scan locations (`repo\|scripts\|skills\|crons\|memory\|learnings\|exec\|commands\|agents`) for `precedent find --surface inventory\|all` and `precedent index`. Resolution: `--registry` flag > this env var > `kit_config_get_root precedent.registry` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because registry rows widen the roots `--explain` may read and a project toml rides inside an untrusted PR, `kit-config.sh:75-90`) > the XDG default path shown here (read by `inventory.py` itself, not the resolver). Empty/missing registry means built-in scan only. |
 
 ### intake (`intake gate` decision stores, no install module)
 

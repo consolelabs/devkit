@@ -10,7 +10,7 @@ Mods for Claude Code, loaded by `bash install.sh`. `board-pane` is the kit's own
 
 ## Enable
 
-The bash installer loads all five mods in every session. `bash install.sh` copies each mod into `~/.claude/dwarves-kit/integrations/claude-code/<name>` (the manifest, hooks, `src`, `LICENSE` and `VENDORED.md`; tests stay in the checkout) and appends that path to `env.CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` (joined with `:`, never duplicated, other entries kept). Pass `--no-mods` to skip them all. `bash install.sh --uninstall` removes only the kit's paths (the copies and the checkout paths) and the copied files.
+The bash installer loads all five mods in every session. `bash install.sh` copies each mod into `~/.claude/devkit/integrations/claude-code/<name>` (the manifest, hooks, `src`, `LICENSE` and `VENDORED.md`; tests stay in the checkout) and appends that path to `env.CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` (joined with `:`, never duplicated, other entries kept). Pass `--no-mods` to skip them all. `bash install.sh --uninstall` removes only the kit's paths (the copies and the checkout paths) and the copied files.
 
 **Duplicate guard.** If `env.CLAUDE_CODE_PLUGIN_DIRS` already holds an entry that loads a plugin of the same name, the installer skips that mod and prints `[skip] <name> already loaded from <entry>`. The name is the `name` in the entry's `.claude-plugin/plugin.json` (the folder name when there is no manifest), and a leading `~` is your home folder. A kit entry for that mod added earlier is removed from the list, so one plugin never loads twice.
 
@@ -54,7 +54,7 @@ A one-line summary band sits above the prompt: `tasks 14q 3act · 9ho · 15wt (1
 | `w` | `wt` | a request to tidy the stale worktrees |
 | `p` | `pr` | a request to review the open PRs |
 
-The CLI resolves as `$DWARVES_KIT/bin/board`, falling back to `~/.claude/dwarves-kit/bin/board`. A non-zero exit shows the CLI's stderr, dimmed, in the pane.
+The CLI resolves as `$DWARVES_KIT/bin/board`, falling back to `~/.claude/devkit/bin/board`. A non-zero exit shows the CLI's stderr, dimmed, in the pane.
 
 ## Vendored mods
 

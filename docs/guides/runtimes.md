@@ -18,14 +18,14 @@ Use this when you run devkit from Claude Code, Antigravity (`agy`), Codex, or De
 
 ```text
 /plugin marketplace add consolelabs/devkit
-/plugin install kit@dwarves-marketplace
+/plugin install kit@devkit
 ```
 
 2. Or install via bash (`jq` and `git` required), then open a new session:
 
 ```bash
-git clone https://github.com/consolelabs/devkit.git ~/.claude/dwarves-kit
-bash ~/.claude/dwarves-kit/install.sh
+git clone https://github.com/consolelabs/devkit.git ~/.claude/devkit
+bash ~/.claude/devkit/install.sh
 ```
 
 ### 2. Codex
@@ -34,7 +34,7 @@ bash ~/.claude/dwarves-kit/install.sh
 
 ```bash
 codex plugin marketplace add consolelabs/devkit
-codex plugin add kit@dwarves-marketplace
+codex plugin add kit@devkit
 ```
 
 2. Open `/hooks` inside Codex and trust the hook definitions from `hooks/codex-hooks.json`.
@@ -42,13 +42,13 @@ codex plugin add kit@dwarves-marketplace
 
 ### 3. Antigravity (`agy`)
 
-1. Point `DEVKIT_ROOT` at your kit checkout (for example `export DEVKIT_ROOT="$HOME/.claude/dwarves-kit"` in your shell profile).
+1. Point `DEVKIT_ROOT` at your kit checkout (for example `export DEVKIT_ROOT="$HOME/.claude/devkit"` in your shell profile).
 2. Register `$DEVKIT_ROOT/hooks/agy-hooks.json` in your Antigravity hook configuration so `PreToolUse` and `Stop` invoke the `devkit` hook block.
 3. Verify `jq` is on `PATH` and skills resolve via `~/.agents/skills/` (or repo `.agents/skills/`).
 
 ### 4. Devin
 
-1. Point `DEVKIT_ROOT` at your kit checkout (`export DEVKIT_ROOT="$HOME/.claude/dwarves-kit"`).
+1. Point `DEVKIT_ROOT` at your kit checkout (`export DEVKIT_ROOT="$HOME/.claude/devkit"`).
 2. Register `$DEVKIT_ROOT/hooks/devin-hooks.json` in your Devin hook configuration.
 3. Verify `jq` is on `PATH` and `DEVIN_PROJECT_DIR` (or tool `workdir`) points at the target repo.
 

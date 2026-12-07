@@ -54,7 +54,7 @@ plugin-check update <name> --apply   # OPERATOR ONLY: actually run the bump (see
   -----------------  ---------  ---------  --------  -----------------------------------------------------
   ponytail           4.7.0      0403c4dd5  current   ponytail
   superpowers        6.0.3      896224c4b  OUTDATED  claude-plugins-official  (sha differs from upstream)
-  kit                1.6.0      5c918d15b  unknown   dwarves-marketplace  (local (dev tree, may be ahead))
+  kit                1.6.0      5c918d15b  unknown   devkit  (local (dev tree, may be ahead))
   swift-lsp          1.0.0      aecd4c852  unknown   claude-plugins-official  (no installed sha)
   ...
   current=1  OUTDATED=8  unknown=3
