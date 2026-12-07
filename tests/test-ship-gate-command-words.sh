@@ -293,7 +293,9 @@ REAL_SED="$(command -v sed)"
 printf '#!/bin/bash\necho "${OS_ACTIVITY_MODE:-unset}" >> "%s/seen"\nexec "%s" "$@"\n' "$SPY" "$REAL_SED" > "$SPY/sed"
 chmod +x "$SPY/sed"
 : > "$SPY/seen"
-jq -n --arg cwd "$R" --arg cmd 'git status' '{cwd: $cwd, tool_input: {command: $cmd}}' \
+# A `git status` rides the non-push fast path and spawns no children at all, so the payload here is
+# a push: parsing it forks the sed children this assertion observes the exported env through.
+jq -n --arg cwd "$R" --arg cmd 'git push origin feat/x' '{cwd: $cwd, tool_input: {command: $cmd}}' \
   | env -u OS_ACTIVITY_MODE PATH="$SPY:$PATH" CLAUDE_PLUGIN_ROOT="$KIT" DWARVES_KIT_LOG_DIR="$LOGDIR" bash "$KIT/hooks/ship-gate.sh" >/dev/null 2>&1
 if [ -s "$SPY/seen" ] && ! grep -qv '^disable$' "$SPY/seen"; then ok "hook children run with os_log silenced"
 else no "hook children should see OS_ACTIVITY_MODE=disable (saw: $(sort -u "$SPY/seen" | tr '\n' ' '))"; fi
