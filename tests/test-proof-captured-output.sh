@@ -43,7 +43,14 @@ behavioral() {
     > "$d/docs/verification/vf.md"
   printf '%s\n' "$d"
 }
-gate(){ bash "$LIB" check "$1" "$(git -C "$1" rev-parse HEAD)" vf 2>&1; }
+# gate <repo>: commit the fixture's work, check it, then undo the commit so a case can go on editing. Only
+# a committed proof counts.
+gate(){
+  local b rc; b="$(git -C "$1" rev-parse HEAD)"
+  git -C "$1" add -A; git -C "$1" commit -qm ship || { echo "fixture commit failed"; echo "FIXTURE: commit refused in $1" >&2; exit 3; }
+  bash "$LIB" check "$1" "$b" vf 2>&1; rc=$?
+  git -C "$1" reset -q "$b"; return "$rc"
+}
 accepts(){ if gate "$2" >/dev/null; then pass "$1"; else fail "$1 (BLOCKED, want ACCEPT)"; fi; }
 blocks(){ if gate "$2" >/dev/null; then fail "$1 (ACCEPTED, want BLOCK)"; else pass "$1"; fi; }
 
@@ -198,7 +205,8 @@ EOF
 )"
 OUT="$(bash "$LIB" captured-output "$D/docs/verification/vf.md")"
 [ "$OUT" = $'line one\nline two' ] && pass "captured-output prints the Output: lines" || fail "captured-output printed: $OUT"
-OUT="$(bash "$LIB" proof-files "$D" "$(git -C "$D" rev-parse HEAD)")"
+git -C "$D" add -A; git -C "$D" commit -qm ship
+OUT="$(bash "$LIB" proof-files "$D" "$(git -C "$D" rev-parse HEAD~1)")"
 [ "$OUT" = "docs/verification/vf.md" ] && pass "proof-files lists the branch's proof file" || fail "proof-files printed: $OUT"
 
 echo "=== producers emit the Output: slot ==="

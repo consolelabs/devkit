@@ -26,7 +26,7 @@ make_fixture() {  # $1 = dir
   echo "baseline" > "$d/lib/thing.sh"
   git -C "$d" add -A; git -C "$d" commit -qm base
   echo "changed behavior" >> "$d/lib/thing.sh"   # behavioral diff touching a .sh (source) file
-  git -C "$d" add -A   # staged but uncommitted: the gate counts --cached + working tree
+  git -C "$d" add -A   # staged but uncommitted: a check with no named head still classifies it
 }
 base() { git -C "$1" rev-parse HEAD; }
 
@@ -73,7 +73,7 @@ cat > "$F/docs/verification/$SLUG.md" <<'EOF'
 - Verdict: RED-as-expected
 - Note: NEGATIVE CONTROL -- reverting the change turns this RED
 EOF
-git -C "$F" add -A
+git -C "$F" add -A; git -C "$F" commit -qm proof   # only a committed proof counts
 
 # 5. CURRENT (fixed) lib: a real proof now exists for the same slug that also has a logged
 #    override -> the real proof must win outright -> PASS.

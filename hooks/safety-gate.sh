@@ -30,12 +30,25 @@ set -euo pipefail
 set -f  # no globbing while we word-split segments
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
 . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
-INPUT=$(cat)
-CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
+CMD=$(jq -r '.tool_input.command // empty')
 [ -z "$CMD" ] && exit 0
 # Debug logging
 if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
   echo "[dwarves-kit:safety] checking command (${#CMD} chars)" >&2
+fi
+
+# Fast path, no forks: a rule below fires only on a segment whose binary is one of these words. The
+# walk can join a word across the characters it drops (quotes, backslashes, `$((`, `))`, a continued
+# newline), so the test reads the command with all of them removed, which can only add matches. A
+# long command skips it (bash 3.2 replaces slowly) and takes the full path. A new binary in the
+# `case "$BIN"` below needs its word here.
+if [ "${#CMD}" -le 4096 ]; then
+  NL=$'\n'
+  FLAT=${CMD//[\'\"\\\$\(\)\`$NL]/}
+  case "$FLAT" in
+    *rm*|*find*|*git*push*|*git*reset*|*kubectl*|*psql*|*mysql*|*sqlite3*) ;;
+    *) exit 0 ;;
+  esac
 fi
 
 log_block() {
@@ -252,7 +265,7 @@ while IFS= read -r SEG; do
 
   case "$BIN" in
     rm)
-      HAS_R=0; HAS_F=0; ALL_SAFE=1; HAVE_TARGET=0
+      HAS_R=0; HAS_F=0
       for t in "$@"; do
         case "$t" in
           --recursive) HAS_R=1 ;;

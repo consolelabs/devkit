@@ -481,9 +481,9 @@ nc_fixture() {  # $1 = dir, $2 = changed path; a behavioral diff plus a green-ru
   git -C "$1" add -A; git -C "$1" commit -qm base
   echo changed >> "$1/$2"
   printf '## green run\nCommand: `bash test.sh`\nExit: 0\nOutput: test: all 1 passed\nVerdict: PASS\n' > "$1/docs/verification/p.md"
-  git -C "$1" add -A
+  git -C "$1" add -A; git -C "$1" commit -qm change   # only a committed proof counts
 }
-nc_check() { ( cd "$1" && KIT_CONFIG_OPERATOR="$2" bash "$PL" check "$1" "$(git -C "$1" rev-parse HEAD)" p >/dev/null 2>&1 ); echo $?; }
+nc_check() { ( cd "$1" && KIT_CONFIG_OPERATOR="$2" bash "$PL" check "$1" "$(git -C "$1" rev-parse HEAD~1)" p >/dev/null 2>&1 ); echo $?; }
 NCR="$TMP/nc-repo"
 nc_fixture "$NCR" lib/thing.sh
 A="$(nc_check "$NCR" "$NCO")"; B="$(nc_check "$NCR" "$DIR/tests/fixtures/gates-on")"
