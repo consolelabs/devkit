@@ -389,7 +389,7 @@ git -C "$R_PMM" checkout -q main
 git -C "$B_PMM" branch -f main feat/pr-open
 
 export GH_STUB_OPEN_PRS="[{\"number\":77,\"title\":\"feat: prm\",\"headRefName\":\"feat/pr-open\",\"baseRefName\":\"main\",\"headRefOid\":\"${PRM_OID}\",\"isDraft\":false}]"
-export GH_STUB_PR_77="{\"number\":77,\"state\":\"OPEN\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"feat/pr-open\",\"headRefOid\":\"${PRM_OID}\",\"baseRefName\":\"main\",\"isDraft\":false,\"isCrossRepository\":false,\"author\":{\"login\":\"me\"},\"statusCheckRollup\":[]}"
+export GH_STUB_PR_77="{\"number\":77,\"title\":\"feat: prm\",\"state\":\"OPEN\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"feat/pr-open\",\"headRefOid\":\"${PRM_OID}\",\"baseRefName\":\"main\",\"isDraft\":false,\"isCrossRepository\":false,\"author\":{\"login\":\"me\"},\"statusCheckRollup\":[]}"
 KIT_CONFIG_OPERATOR="$OP_CFG" "$WRAP" merge --apply --pr 77 "$R_PMM" >/dev/null 2>&1; rc=$?
 chk "wrap merge --apply exits 0 with post-merge sweep" "$rc"
 chk "post-merge sweep after merge removed sibling merged worktree" "$([ ! -e "$TMPD_P/wt-sib-merge" ]; echo $?)"
@@ -459,7 +459,7 @@ git -C "$B_F1M" branch -f main feat/pr-f1m
 (
   cd "$TMPD_P/wt-f1m-caller" && \
     GH_STUB_OPEN_PRS="[{\"number\":88,\"title\":\"feat: pf1\",\"headRefName\":\"feat/pr-f1m\",\"baseRefName\":\"main\",\"headRefOid\":\"${PF1_OID}\",\"isDraft\":false}]" \
-    GH_STUB_PR_88="{\"number\":88,\"state\":\"OPEN\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"feat/pr-f1m\",\"headRefOid\":\"${PF1_OID}\",\"baseRefName\":\"main\",\"isDraft\":false,\"isCrossRepository\":false,\"author\":{\"login\":\"me\"},\"statusCheckRollup\":[]}" \
+    GH_STUB_PR_88="{\"number\":88,\"title\":\"feat: pf1\",\"state\":\"OPEN\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"feat/pr-f1m\",\"headRefOid\":\"${PF1_OID}\",\"baseRefName\":\"main\",\"isDraft\":false,\"isCrossRepository\":false,\"author\":{\"login\":\"me\"},\"statusCheckRollup\":[]}" \
     KIT_CONFIG_OPERATOR="$TMPD_P/no-op-cfg" "$WRAP" merge --apply --pr 88 "$R_F1M" >/dev/null 2>&1
 ); rc=$?
 chk "fix1 wrap merge --apply exits 0 when run from inside merged sibling worktree" "$rc"

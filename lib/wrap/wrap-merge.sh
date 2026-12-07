@@ -514,7 +514,7 @@ _fallback_ok() {
 
 _squash_fallback() {
   local repo="$1" url="$2" def="$3" n="$4" head="$5" head_oid="$6" detail="$7"
-  SQ_PR=""; SQ_OID=""
+  SQ_PR=""; SQ_OID=""; SQ_TITLE=""; SQ_BODY=""
   [ -n "$head" ] && [ -n "$head_oid" ] || { echo "     no branch or head SHA for the squash fallback"; return 1; }
 
   # CONFLICTING has to be the whole refusal: a failing check, a requested change or a
@@ -616,7 +616,7 @@ _squash_fallback() {
     echo "     ${sq_branch} and replacement PR #${new_n} stay open; #${n} is unchanged"
     return 1
   fi
-  SQ_PR="$new_n"; SQ_OID="$sq_oid"
+  SQ_PR="$new_n"; SQ_OID="$sq_oid"; SQ_TITLE="$title"; SQ_BODY="$body"
   echo "     eligible #${new_n} after the squash fallback"
   return 0
 }
@@ -1185,6 +1185,7 @@ _merge_go() {
   done
 
   local first_eligible="" gate_branch="" verdict title conflict_n="" conflict_count=0 pend pend_list=""
+  local merge_title="" merge_body=""
   local superseded_n="" superseded_branch=""
   for n in $numbers; do
     detail="$(cat "${jsondir}/pr-${n}.json" 2>/dev/null)"
@@ -1210,7 +1211,11 @@ _merge_go() {
     fi
     if [ "$verdict" = "OK" ]; then
       echo "eligible #${n} ${title} [${head}]"
-      [ -n "$first_eligible" ] || { first_eligible="$n"; gate_branch="$head"; }
+      if [ -z "$first_eligible" ]; then
+        first_eligible="$n"; gate_branch="$head"
+        merge_title="$title"
+        merge_body="$(printf '%s' "$detail" | jq -r '.body // ""' 2>/dev/null)"
+      fi
     else
       echo "SKIP #${n} ${title}: ${verdict#* }"
       [ -z "$pend" ] || [ "$do_apply" = 1 ] || echo "note: #${n} has pending checks; --apply would wait for them"
@@ -1243,6 +1248,8 @@ _merge_go() {
       if [ "$verdict" = "OK" ]; then
         echo "eligible #${pn} ${title} [${head}]"
         first_eligible="$pn"; gate_branch="$head"
+        merge_title="$title"
+        merge_body="$(printf '%s' "$detail" | jq -r '.body // ""' 2>/dev/null)"
         break
       fi
       echo "SKIP #${pn} ${title}: ${verdict#* } after the check wait"
@@ -1316,6 +1323,8 @@ _merge_go() {
         if [ "$verdict" = "OK" ]; then
           first_eligible="$conflict_n"; gate_branch="$c_head"
           head_oid="$(printf '%s' "$detail" | jq -r '.headRefOid // ""' 2>/dev/null)"
+          merge_title="$(printf '%s' "$detail" | jq -r '.title // ""' 2>/dev/null)"
+          merge_body="$(printf '%s' "$detail" | jq -r '.body // ""' 2>/dev/null)"
           echo "eligible #${conflict_n} after the re-merge"
         else
           echo "SKIP #${conflict_n} after the re-merge: ${verdict#* }"
@@ -1328,6 +1337,7 @@ _merge_go() {
             if _fallback_ok "$cache" "$c_head" "$conflict_n" \
                && _squash_fallback "$repo" "$url" "$def" "$conflict_n" "$c_head" "$r_oid" "$detail"; then
               first_eligible="$SQ_PR"; head_oid="$SQ_OID"; gate_branch="${c_head}-squash"
+              merge_title="$SQ_TITLE"; merge_body="$SQ_BODY"
               superseded_n="$conflict_n"; superseded_branch="${c_head}-squash"
             fi
           fi
@@ -1336,6 +1346,7 @@ _merge_go() {
         && _squash_fallback "$repo" "$url" "$def" "$conflict_n" "$c_head" "$c_oid" \
              "$(cat "${jsondir}/pr-${conflict_n}.json" 2>/dev/null)"; then
         first_eligible="$SQ_PR"; head_oid="$SQ_OID"; gate_branch="${c_head}-squash"
+        merge_title="$SQ_TITLE"; merge_body="$SQ_BODY"
         superseded_n="$conflict_n"; superseded_branch="${c_head}-squash"
       fi
     fi
@@ -1398,9 +1409,9 @@ _merge_go() {
   # A repo that sets [merge] command merges through it (lib/config/merge-command.sh); by slug
   # there is no checkout to read or run it in, so a set command refuses the merge.
   if [ -n "$slug" ]; then
-    _merge_pr "$first_eligible" "$url" "$head_oid" "" "$slug" "$def"
+    _merge_pr "$first_eligible" "$url" "$head_oid" "" "$slug" "$def" "$merge_title" "$merge_body"
   else
-    _merge_pr "$first_eligible" "$url" "$head_oid" "$repo" "" "$def"
+    _merge_pr "$first_eligible" "$url" "$head_oid" "$repo" "" "$def" "$merge_title" "$merge_body"
   fi
   local rc=$?
   if [ "$rc" -ne 0 ]; then
