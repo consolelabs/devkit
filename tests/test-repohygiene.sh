@@ -47,7 +47,7 @@ echo "=== repo-hygiene scanner (SPEC-256) ==="
 echo "-- refusal guard: not a git repo --"
 NOTREPO="$(_mk)"
 OUT="$(scan "$NOTREPO" 2>&1)"; RC=$?
-assert "a non-git target exits non-zero" $([ "$RC" -ne 0 ] && echo 0 || echo 1) "-- rc=$RC"
+assert "a non-git target exits non-zero" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)" "-- rc=$RC"
 has "$OUT" "disk-reclaim" && R=0 || R=1
 assert "the refusal names disk-reclaim as the machine-surface owner" $R "-- got: $OUT"
 
@@ -313,7 +313,7 @@ seal "$ME" "feat(icy-ops): complete the unmarked-goal mega-goal"
 OUT="$(scan "$ME" --detectors 3)"
 printf '%s\n' "$OUT" | grep -q '^3	UNSURE	_meta/megagoals/unmarked-goal'; assert "a folder with no status marker is UNSURE" $? "-- got: $OUT"
 printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/unmarked-goal'; R=$?
-assert "a commit keyword alone never earns FIX for a mega-goal" $([ "$R" -ne 0 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "a commit keyword alone never earns FIX for a mega-goal" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 
 # A folder that claims closure while carrying open items contradicts itself. That is the
 # operator's call to resolve, never a move.
@@ -392,7 +392,7 @@ printf '%s\n' '# g' '' '**Status:** COMPLETE' '' '- [x] 01 done' > "$MI/_meta/me
 seal "$MI" "feat(icy-ops): a folder named star"
 OUT="$(scan "$MI" --detectors 3)"
 printf '%s\n' "$OUT" | grep -q '^3	FIX'; R=$?
-assert "a glob-named mega-goal folder never earns a FIX" $([ "$R" -ne 0 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "a glob-named mega-goal folder never earns a FIX" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 has "$OUT" "owner tools/icy-ops in 2 of" && R=1 || R=0
 assert "a glob-named folder cannot harvest a sibling's owner and commit majority" $R "-- got: $OUT"
 has "$OUT" "live-engine" && R=1 || R=0
@@ -410,7 +410,7 @@ printf '%s\n' '- [x] 01 done, PR #1' '- [ ] 02 still open, PR #' \
 seal "$MJ" "feat(icy-ops): txt-goal"
 OUT="$(scan "$MJ" --detectors 3)"
 printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/txt-goal'; R=$?
-assert "a checklist in a non-markdown record still counts" $([ "$R" -ne 0 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "a checklist in a non-markdown record still counts" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 
 # Sub-goals in this estate are numbered, so a numbered or blockquoted open item is not exotic.
 # Missing one reads as "none open", which fails in the direction that MOVES something.
@@ -425,13 +425,13 @@ printf '%s\n' \
 seal "$MK" "feat(icy-ops): numbered-goal"
 OUT="$(scan "$MK" --detectors 3)"
 printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/numbered-goal'; R=$?
-assert "a numbered open checklist item is not invisible" $([ "$R" -ne 0 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "a numbered open checklist item is not invisible" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 printf '%s\n' '# g' '' '**Status:** SHIPPED' '' '- [x] first, PR #1' '> - [ ] blockquoted, open' \
   > "$MK/_meta/megagoals/numbered-goal/ROADMAP.md"
 seal "$MK" "feat(icy-ops): numbered-goal again"
 OUT="$(scan "$MK" --detectors 3)"
 printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/numbered-goal'; R=$?
-assert "a blockquoted open checklist item is not invisible" $([ "$R" -ne 0 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "a blockquoted open checklist item is not invisible" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 
 # A FIX needs POSITIVE completion evidence. Zero checked items is what every fail-open path
 # produces, so a closed marker over an unreadable checklist must not reach a move.
@@ -466,7 +466,7 @@ printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/prose-goal'; assert "the 
 has "$OUT" "pwned" && R=1 || R=0
 assert "repo-controlled marker prose never reaches the finding" $R "-- got: $OUT"
 N_DEST=$(printf '%s\n' "$OUT" | grep '^3	FIX	_meta/megagoals/prose-goal' | grep -o 'co-locate to' | wc -l | tr -d ' ')
-assert "the applied row names exactly one destination ($N_DEST found)" $([ "$N_DEST" = "1" ] && echo 0 || echo 1) "-- got: $OUT"
+assert "the applied row names exactly one destination ($N_DEST found)" "$([ "$N_DEST" = "1" ] && echo 0 || echo 1)" "-- got: $OUT"
 
 # A folder whose only tracked record was removed is residue, not a mega-goal. `git mv` leaves
 # the source directory behind whenever untracked scratch sits inside it.
@@ -489,7 +489,7 @@ seal "$MP" "feat(icy-ops): shared-goal one"
 echo x >> "$MP/_meta/megagoals/shared-goal/ROADMAP.md"; seal "$MP" "feat(other-tool): shared-goal two"
 OUT="$(scan "$MP" --detectors 3)"
 printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/shared-goal'; R=$?
-assert "two competing owner scopes keep a mega-goal out of FIX" $([ "$R" -ne 0 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "two competing owner scopes keep a mega-goal out of FIX" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 printf '%s\n' "$OUT" | grep -q '^3	UNSURE	_meta/megagoals/shared-goal.*commit scopes resolve an owner'; assert "the UNSURE row names the owners it actually resolved" $? "-- got: $OUT"
 
 # A per-sub-goal status line under goals/ describes one sub-goal, never the mega-goal.
@@ -500,7 +500,7 @@ printf '%s\n' '# 01' '' 'Status: SHIPPED' > "$MQ/_meta/megagoals/subgoal-status/
 seal "$MQ" "feat(icy-ops): subgoal-status"
 OUT="$(scan "$MQ" --detectors 3)"
 printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/subgoal-status'; R=$?
-assert "a sub-goal's own status line does not declare the mega-goal closed" $([ "$R" -ne 0 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "a sub-goal's own status line does not declare the mega-goal closed" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 
 # The pathspec hazard is not confined to folders. A tracked FILE literally named `*.md` in a
 # central directory matched every sibling there, so its owner and its commit count were both
@@ -528,7 +528,7 @@ echo y >> "$MT/_meta/megagoals/minority-goal/ROADMAP.md"; seal "$MT" "docs: mino
 echo z >> "$MT/_meta/megagoals/minority-goal/ROADMAP.md"; seal "$MT" "docs: minority-goal four"
 OUT="$(scan "$MT" --detectors 3)"
 printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/minority-goal'; R=$?
-assert "a minority owner scope does not move a mega-goal" $([ "$R" -ne 0 ] && echo 0 || echo 1) "-- got: $OUT"
+assert "a minority owner scope does not move a mega-goal" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 has "$OUT" "short of the majority a move needs" && R=0 || R=1
 assert "the UNSURE row names the majority as the condition that failed" $R "-- got: $OUT"
 
@@ -645,18 +645,18 @@ touch -t 202401020000 "$R5/.venv/lib/blob.bin"   # the warm-dir case above left 
 OUT="$(scan "$R2" --detectors 1,2,3,4,5 --stale-days 1 --cold-mb 1)$(scan "$R5" --detectors 1,2,3,4,5 --stale-days 1 --cold-mb 1)"
 printf '%s\n' "$OUT" | grep -q '^5	'; assert "the contract run actually produced a detector-5 finding to judge" $?
 printf '%s\n' "$OUT" | grep -qE '(^|[^a-z])(rm -rf|rm -f|git rm|unlink |trash )'; R=$?
-assert "no scan output contains a deletion command" $([ "$R" -ne 0 ] && echo 0 || echo 1)
+assert "no scan output contains a deletion command" "$([ "$R" -ne 0 ] && echo 0 || echo 1)"
 # The scanner cleans up its OWN mktemp dir; every other deletion verb is a defect.
 STRAY=$(grep -nE '(^|[^a-z])(rm |git rm|unlink )' "$SCAN" | grep -v 'TMP' | wc -l | tr -d ' ')
-assert "the scanner source has no deletion verb outside its own temp dir ($STRAY stray)" $([ "$STRAY" = "0" ] && echo 0 || echo 1) \
+assert "the scanner source has no deletion verb outside its own temp dir ($STRAY stray)" "$([ "$STRAY" = "0" ] && echo 0 || echo 1)" \
   "-- $(grep -nE '(^|[^a-z])(rm |git rm|unlink )' "$SCAN" | grep -v 'TMP')"
 printf '%s\n' "$OUT" | grep '^5	' | grep -qv 'UNSURE'; R=$?
-assert "every detector-5 finding is UNSURE, never FIX or REMOVE" $([ "$R" -ne 0 ] && echo 0 || echo 1)
+assert "every detector-5 finding is UNSURE, never FIX or REMOVE" "$([ "$R" -ne 0 ] && echo 0 || echo 1)"
 
 # Every emitted finding carries evidence. An evidence-less row is the failure mode this
 # instance exists to prevent, so it is a test, not a convention.
 BAD=$(printf '%s\n' "$OUT" | awk -F'\t' '$1 ~ /^[1-5]$/ && (NF < 4 || length($4) < 20)' | wc -l | tr -d ' ')
-assert "every finding carries a non-trivial evidence field ($BAD bare rows)" $([ "$BAD" = "0" ] && echo 0 || echo 1)
+assert "every finding carries a non-trivial evidence field ($BAD bare rows)" "$([ "$BAD" = "0" ] && echo 0 || echo 1)"
 
 # ---------------------------------------------------------------- hostile input
 # Every case below is a defect a review found by testing it, not a hypothetical. The repo
@@ -679,10 +679,10 @@ git -C "$RH" add -A
 commit_at "$RH" "2024-02-02T00:00:00" "$(printf 'feat(infra-mon): pwn\tFORGED\t/etc/passwd\tforged')"
 OUT="$(scan "$RH" --detectors 2,3)"
 BAD=$(printf '%s\n' "$OUT" | grep -v '^SUMMARY' | awk -F'\t' 'NR>1 && NF != 4' | wc -l | tr -d ' ')
-assert "every output row has exactly four TSV fields ($BAD malformed)" $([ "$BAD" = "0" ] && echo 0 || echo 1) \
+assert "every output row has exactly four TSV fields ($BAD malformed)" "$([ "$BAD" = "0" ] && echo 0 || echo 1)" \
   "-- got: $OUT"
 printf '%s\n' "$OUT" | grep -q '^3	FIX	/etc/passwd'; R=$?
-assert "a crafted filename cannot forge a detector-3 FIX row" $([ "$R" -ne 0 ] && echo 0 || echo 1)
+assert "a crafted filename cannot forge a detector-3 FIX row" "$([ "$R" -ne 0 ] && echo 0 || echo 1)"
 
 # A path named like the git-log header used to poison the timestamp of the file after it,
 # whose arithmetic then failed and dropped a real candidate silently.
@@ -741,7 +741,7 @@ assert "--staging-dir outside the repo is refused, not scanned" $R "-- got: $OUT
 
 # A non-numeric threshold reached arithmetic and a find argument, both of which read as a pass.
 OUT="$(scan "$RH" --detectors 5 --cold-days nonsense 2>&1)"; RC=$?
-assert "a non-numeric threshold is rejected at parse time" $([ "$RC" -ne 0 ] && echo 0 || echo 1) "-- rc=$RC out=$OUT"
+assert "a non-numeric threshold is rejected at parse time" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)" "-- rc=$RC out=$OUT"
 
 # ---------------------------------------------------------------- wiring
 echo "-- wiring: registration surfaces --"

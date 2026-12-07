@@ -716,7 +716,7 @@ FAKE_CARDS="$CLEAN" run "$NOW" --cluster alpha; k1="$(jq -r .key <<<"$(last)")"
 FAKE_CARDS="$CLEAN" run "$NOW" --cluster alpha --force; k2="$(jq -r .key <<<"$(last)")"
 eq "the key is stable within a day" "$k1" "$k2"
 FAKE_CARDS="$CLEAN" run $((NOW + DAY)) --cluster alpha; k3="$(jq -r .key <<<"$(last)")"
-[ "$k1" != "$k3" ]; eq "and changes the next day" "$?" "0"
+eq "and changes the next day" "$([ "$k1" != "$k3" ] && echo 0 || echo 1)" "0"
 fresh
 FAKE_CARDS="$CLEAN" run $TUE --cluster alpha
 eq "details are absent when there are none" "$(jq -r 'has("details")' <<<"$(last)")" "false"
@@ -747,10 +747,10 @@ eq "board health reads the same file (its own section)" "$(printf '%s\n' "$out" 
 command rm -f "$HOME/.config/dwarves-kit/board.json"
 echo '{oops' > "$WORK/bad.json"
 python3 "$BRIEF" run --config "$WORK/bad.json" --now "$NOW" 2>"$WORK/bad.err"; rc=$?
-[ "$rc" -ne 0 ]; eq "a bad config file is an error" "$?" "0"
+eq "a bad config file is an error" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)" "0"
 has "naming the file" "$(cat "$WORK/bad.err")" "cannot read config"
 python3 "$BRIEF" run --config 2>"$WORK/bad.err"; rc=$?
-[ "$rc" -ne 0 ]; eq "--config without a file is an error" "$?" "0"
+eq "--config without a file is an error" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)" "0"
 
 echo "case report-hooks (adapters' brief_decisions providers; the mirror word is an adapter constant):"
 mk_ok() {  # mk_ok <adapters dir>: a healthy provider that also names the mirror

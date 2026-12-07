@@ -5,7 +5,7 @@
 # bin/ aside and leave symlinks pointing at themselves, killing every hook with
 # ELOOP. The guard in kit_symlink_hardened must leave the checkout untouched.
 set -euo pipefail
-KIT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+KIT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
 chk() { if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 
@@ -31,9 +31,9 @@ ln -s "$FAKE_KIT" "$TMP/dwarves-kit"
 out="$(HOME="$HOME_SB" CLAUDE_DIR="$TMP" bash "$FAKE_KIT/install.sh" 2>&1 || true)"
 
 { trap '' PIPE; printf '%s' "$out" 2>/dev/null || :; } | grep -q '\[skip\]'; chk "guard fired (reported a skip)" $?
-[ -d "$FAKE_KIT/hooks" ] && [ ! -L "$FAKE_KIT/hooks" ]; chk "hooks/ still a real directory" $?
-[ -d "$FAKE_KIT/lib" ] && [ ! -L "$FAKE_KIT/lib" ];     chk "lib/ still a real directory" $?
-[ -f "$FAKE_KIT/hooks/marker.sh" ];                     chk "hook file still readable (no ELOOP)" $?
+chk "hooks/ still a real directory" "$([ -d "$FAKE_KIT/hooks" ] && [ ! -L "$FAKE_KIT/hooks" ] && echo 0 || echo 1)"
+chk "lib/ still a real directory" "$([ -d "$FAKE_KIT/lib" ] && [ ! -L "$FAKE_KIT/lib" ] && echo 0 || echo 1)"
+chk "hook file still readable (no ELOOP)" "$([ -f "$FAKE_KIT/hooks/marker.sh" ] && echo 0 || echo 1)"
 [ -z "$(ls -d "$FAKE_KIT"/*.pre-symlink.bak.* 2>/dev/null)" ]; chk "no dir moved aside to a .pre-symlink.bak" $?
 
 [ "$fail" -eq 0 ] && echo "PASS: install self-symlink guard" || { echo "SOME TESTS FAILED"; exit 1; }

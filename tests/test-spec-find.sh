@@ -13,6 +13,7 @@
 #
 # Run: bash tests/test-spec-find.sh     Exit 0 = all pass.
 set -uo pipefail
+# shellcheck disable=SC2046  # unset takes a word-split list of var names on purpose
 unset $(git rev-parse --local-env-vars)
 SF_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; HOME="$SF_HOME"; export HOME
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -142,7 +143,7 @@ cp "$KIT_DIR/tests/fixtures/gates-on/kit.toml" "$NCO/kit.toml"; printf '\n[gate]
 sn()    { ( cd "$1" && env DWARVES_KIT_LOG_DIR="$(fresh)" SPEC_RESERVE_FILE="$(fresh)/res.log" bash "$K/lib/spec/spec-next.sh" "${@:2}" 2>/dev/null ); }
 vr()    { ( cd "$1" && env DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/gate/gate-ledger.sh" validate-round open "$2" "$3" 2>&1 ); }
 gate()  { ( cd "$1" && printf '{"tool_input":{"command":"git push -u origin HEAD"}}' \
-            | CLAUDE_PLUGIN_ROOT="$K" DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/hooks/ship-gate.sh" 2>&1 >/dev/null ); }
+            | CLAUDE_PLUGIN_ROOT="$K" DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/hooks/ship-gate.sh" >/dev/null ) 2>&1; }
 negctl(){ ( cd "$1" && env KIT_CONFIG_OPERATOR="$NCO" DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/gate/proof-ledger.sh" check "$1" "$(git -C "$1" rev-parse HEAD~1)" nc >/dev/null 2>&1 ); }
 pitch() { ( cd "$1" && env DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/pitch.sh" ask "$2" 2>/dev/null ); }
 

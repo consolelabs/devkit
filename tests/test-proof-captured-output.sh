@@ -236,7 +236,7 @@ printf '# Verification\n%s\n' "$NOUT" > "$D/docs/verification/vf.md"
 blocks "negctl on a silent test: its own lines are not read as output" "$D"
 
 echo "=== land: the PR body is built from the proof file ==="
-PROOF_LEDGER_SH="$LIB"
+export PROOF_LEDGER_SH="$LIB"
 # shellcheck source=lib/wrap/wrap-land.sh
 source "$KIT/lib/wrap/wrap-land.sh"
 D="$(new_repo body)"; BASE="$(git -C "$D" rev-parse HEAD)"
