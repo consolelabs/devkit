@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-lane-telemetry.sh -- SPEC-099, kit-telemetry SG-04.
 # Pins the `render` routing-diagram subcommand: a seeded corpus renders the
 # task-type -> lane -> gate table + flow + counts; the filter narrows; an empty
@@ -208,7 +209,7 @@ REAL_ROWS_CALLS="$(grep -c '_rows' <(sed -n '/^misfires()/,/^}/p' "$LT"))"
 # --- shipped-incomplete verdict cache ---
 # A shim kit copy: the real lib tree plus a gate-ledger.sh wrapper that counts every call.
 SH="$TD/shim"; mkdir -p "$SH"
-cp -R "$KIT_DIR/lib" "$SH/lib"; cp "$KIT_DIR/kit.toml" "$SH/kit.toml"
+cp -R "$KIT_DIR/lib" "$SH/lib"; cp "$KIT_DIR/defaults/kit.toml" "$SH/kit.toml"
 mv "$SH/lib/gate/gate-ledger.sh" "$SH/lib/gate/gate-ledger-real.sh"
 cat > "$SH/lib/gate/gate-ledger.sh" <<'WRAP'
 #!/usr/bin/env bash

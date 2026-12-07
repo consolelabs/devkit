@@ -231,11 +231,11 @@ chk_has "commands/wrap.md checks writers against a mark" "$(cat "$KIT_DIR/comman
 chk_has "commands/wrap.md never excludes the main checkout" "$(cat "$KIT_DIR/commands/wrap.md")" "The main checkout is never excluded"
 chk_has "commands/wrap.md passes every session worktree as self" "$(cat "$KIT_DIR/commands/wrap.md")" "agent-*"
 chk_has "commands/wrap.md follow-through includes pending-check PRs" "$(cat "$KIT_DIR/commands/wrap.md")" "own OPEN PRs left open for pending checks"
-chk_has "kit.toml ships build_lanes defaulting to tiny" "$(cat "$KIT_DIR/kit.toml")" 'build_lanes = "tiny"'
+chk_has "kit.toml ships build_lanes defaulting to tiny" "$(cat "$KIT_DIR/defaults/kit.toml")" 'build_lanes = "tiny"'
 chk_no "commands/wrap.md no longer files a candidate with board capture" "$(cat "$KIT_DIR/commands/wrap.md")" "bin/board capture"
 chk_no "commands/wrap.md no longer stages a candidate" "$(cat "$KIT_DIR/commands/wrap.md")" "bin/wrap stage \"<title>\""
 chk_no "commands/wrap.md dropped the staged-exclusion form" "$(cat "$KIT_DIR/commands/wrap.md")" "build_lanes excludes"
-chk_no "kit.toml dropped the staged-exclusion form" "$(cat "$KIT_DIR/kit.toml")" "build_lanes excludes"
+chk_no "kit.toml dropped the staged-exclusion form" "$(cat "$KIT_DIR/defaults/kit.toml")" "build_lanes excludes"
 # The LIST form: a bare `**Built:**` header followed by `- ` bullets, one candidate per
 # line. Added after a real report crammed three candidates onto one unreadable line. Each
 # bullet owes the same ENHANCE/NEW token as the inline form, checked per bullet, so one bare

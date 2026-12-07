@@ -228,12 +228,12 @@ echo "=== the directory ==="
 for shell in bash /bin/bash; do
   rc=0; msg="$(KIT_ADAPTERS_DIR=rel/dir "$shell" -c '. "$0"; adapters_dir' "$SH" 2>&1)" || rc=$?
   eq "a relative KIT_ADAPTERS_DIR is refused ($shell)" "$rc:$msg" "1:adapters: KIT_ADAPTERS_DIR must be an absolute path"
-  rc=0; msg="$(KIT_ADAPTERS_DIR= "$shell" -c '. "$0"; adapters_dir' "$SH" 2>&1)" || rc=$?
+  rc=0; msg="$(KIT_ADAPTERS_DIR='' "$shell" -c '. "$0"; adapters_dir' "$SH" 2>&1)" || rc=$?
   eq "an empty KIT_ADAPTERS_DIR is refused ($shell)" "$rc:$msg" "1:adapters: KIT_ADAPTERS_DIR must be an absolute path"
 done
 rc=0; msg="$(KIT_ADAPTERS_DIR=rel/dir "$PY" -I "$W/pydump.py" "$KIT/lib/sync" dir 2>&1)" || rc=$?
 eq "a relative KIT_ADAPTERS_DIR is refused (python)" "$rc:$msg" "1:adapters: KIT_ADAPTERS_DIR must be an absolute path"
-rc=0; msg="$(KIT_ADAPTERS_DIR= "$PY" -I "$W/pydump.py" "$KIT/lib/sync" dir 2>&1)" || rc=$?
+rc=0; msg="$(KIT_ADAPTERS_DIR='' "$PY" -I "$W/pydump.py" "$KIT/lib/sync" dir 2>&1)" || rc=$?
 eq "an empty KIT_ADAPTERS_DIR is refused (python)" "$rc:$msg" "1:adapters: KIT_ADAPTERS_DIR must be an absolute path"
 eq "the default is lib/adapters of the running kit (bash)" "$(sh_run bash - adapters_dir)" "$KIT/lib/adapters"
 eq "the default is lib/adapters of the running kit (python)" "$(py_run - dir)" "$KIT/lib/adapters"
@@ -407,7 +407,7 @@ eq "negative control: a deleted opt row makes the frozen-flag loop name its flag
 # every [sync] key of kit.toml that starts with an app prefix is read by an opt row, a secret row or a derived filter key
 reg_keys="$({ sh_run bash - adapters_rows opt | awk -F'\t' '{print $3}'; sh_run bash - adapters_rows secret | awk -F'\t' '{print $3}'
   sh_run bash - adapters_rows app | awk -F'\t' '{a=$2; gsub(/-/,"_",a); m=$3; print a "_only_tags"; print a "_skip_tags"; if (m=="two-way") print a "_intake"}'; } | sort -u)"
-toml_keys="$(awk '/^\[sync\]/{f=1;next} /^\[/{f=0} f && /^[a-z_]+ *=/ {print $1}' "$KIT/kit.toml" | grep -E '^(reminders|notion|hermes|multica|github)_' | sort -u)"
+toml_keys="$(awk '/^\[sync\]/{f=1;next} /^\[/{f=0} f && /^[a-z_]+ *=/ {print $1}' "$KIT/defaults/kit.toml" | grep -E '^(reminders|notion|hermes|multica|github)_' | sort -u)"
 unread="$(comm -23 <(printf '%s\n' "$toml_keys") <(printf '%s\n' "$reg_keys") | tr '\n' ' ')"
 eq "every app-prefixed [sync] key of kit.toml is read by a manifest row" "$unread" ""
 unread_mut="$(comm -23 <(printf '%s\n' "$toml_keys") <(printf '%s\n' "$reg_keys" | grep -vx hermes_target) | tr '\n' ' ')"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-gauntlet-remote-key.sh -- run-remote.sh with a remote runner_host refuses to start
 # (exit 65, before any ssh) while gauntlet.probe_key_ref is empty or a placeholder, and
 # gets past that guard once the operator file sets a ref. The shipped kit.toml leaves the
@@ -17,7 +18,7 @@ printf '#!/bin/bash\necho "$@" >> "%s/ssh.log"\ncat >/dev/null\nexit 99\n' "$T" 
 chmod +x "$T/bin/ssh"
 
 echo "== shipped default is empty =="
-SHIPPED="$(grep -E '^probe_key_ref' "$KIT_DIR/kit.toml" | sed -E 's/^probe_key_ref[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/')"
+SHIPPED="$(grep -E '^probe_key_ref' "$KIT_DIR/defaults/kit.toml" | sed -E 's/^probe_key_ref[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/')"
 assert_true "kit.toml ships an empty probe_key_ref" "$([ -z "$SHIPPED" ]; echo $?)"
 
 run_remote() { # $1 = operator config DIR (holds kit.toml); kit-root is the checkout's shipped kit.toml

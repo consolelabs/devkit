@@ -1103,11 +1103,17 @@ def _chip(status):
     return f'<span class="chip {cls}">{label}</span>'
 
 
+def kit_root_toml():
+    """The shipped-default kit.toml: defaults/ in a checkout, the root file in an install."""
+    root = Path(__file__).resolve().parents[2]
+    cfg = root / "defaults" / "kit.toml"
+    return cfg if cfg.exists() else root / "kit.toml"
+
+
 def collect_config():
     """kit.toml module + status surface for the visual config view. Uses stdlib
     tomllib; degrades to raw-line scan when the file has no parseable sections."""
-    root = Path(__file__).resolve().parents[2]
-    cfg = root / "kit.toml"
+    cfg = kit_root_toml()
     if not cfg.exists():
         return None
     out = {"path": str(cfg), "modules": {}, "keys": []}
@@ -2045,7 +2051,7 @@ def observe_config(key, cli_value=None):
     except ImportError:
         if key == "repos": raise ValueError("no TOML reader for observe.repos")
         return None
-    kit_root = Path(__file__).resolve().parents[2] / "kit.toml"
+    kit_root = kit_root_toml()
     if key == "push_url":
         xdg = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
         op_dir = os.environ.get("KIT_CONFIG_OPERATOR") or os.path.join(xdg, "dwarves-kit")

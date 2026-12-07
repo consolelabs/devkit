@@ -4,7 +4,7 @@
 #
 # Checks:
 #   1. Cursor mirror parity: .cursor/rules/repokit.mdc hash + body match AGENTS.md.
-#   2. One-way door parity: repokit.toml door_paths matches AGENTS.md door table.
+#   2. One-way door parity: kit.toml door_paths matches AGENTS.md door table.
 #   3. Shipped runtime hygiene: no compiled binaries in bin/hooks/lib/scripts, and every
 #      registered hook entrypoint across settings.json and hooks/*.json is a .sh script
 #      (statusline carve-out allowed).
@@ -73,12 +73,12 @@ check_cursor_mirror() {
   rm -f "$body_tmp"
 }
 
-# 2. One-way door parity (repokit.toml door_paths <-> AGENTS.md door table)
+# 2. One-way door parity (kit.toml door_paths <-> AGENTS.md door table)
 check_door_paths_parity() {
   local root="$1"
-  local toml="$root/repokit.toml"
+  local toml="$root/kit.toml"
   local agents="$root/AGENTS.md"
-  [ -f "$toml" ] || { printf 'missing repokit.toml\n'; return 0; }
+  [ -f "$toml" ] || { printf 'missing kit.toml\n'; return 0; }
   [ -f "$agents" ] || { printf 'missing AGENTS.md\n'; return 0; }
 
   local toml_paths agents_paths
@@ -244,7 +244,7 @@ check_rename_safe_pr_guards() {
 echo "=== Live tree contributor-contract checks ==="
 # ============================================================
 chk "1. .cursor/rules/repokit.mdc matches AGENTS.md hash and body" "$(check_cursor_mirror "$KIT_DIR")"
-chk "2. repokit.toml door_paths matches AGENTS.md door table" "$(check_door_paths_parity "$KIT_DIR")"
+chk "2. kit.toml door_paths matches AGENTS.md door table" "$(check_door_paths_parity "$KIT_DIR")"
 chk "3a. no compiled binaries in bin/, hooks/, lib/, scripts/" "$(check_no_compiled_binaries "$KIT_DIR")"
 chk "3b. all registered hook entrypoints are .sh scripts" "$(check_hook_manifest_shell_only "$KIT_DIR")"
 chk "4. CLAUDE.md does not duplicate command inventory or repo tree" "$(check_claude_single_source "$KIT_DIR/CLAUDE.md")"
@@ -269,11 +269,11 @@ if [ -n "$nc1" ]; then ok "NC1: mutated AGENTS.md caught as Cursor mirror drift"
 
 # NC2: door_paths drift
 mkdir -p "$TMP/nc2"
-cp "$KIT_DIR/repokit.toml" "$TMP/nc2/repokit.toml"
+cp "$KIT_DIR/kit.toml" "$TMP/nc2/kit.toml"
 cp "$KIT_DIR/AGENTS.md" "$TMP/nc2/AGENTS.md"
-sed 's/"LICENSE"/"LICENSE", "bin\/"/' "$KIT_DIR/repokit.toml" > "$TMP/nc2/repokit.toml"
+sed 's/"LICENSE"/"LICENSE", "bin\/"/' "$KIT_DIR/kit.toml" > "$TMP/nc2/kit.toml"
 nc2="$(check_door_paths_parity "$TMP/nc2")"
-if [ -n "$nc2" ]; then ok "NC2: extra door_path in repokit.toml caught as parity drift"; else bad "NC2: missed door_paths drift"; fi
+if [ -n "$nc2" ]; then ok "NC2: extra door_path in kit.toml caught as parity drift"; else bad "NC2: missed door_paths drift"; fi
 
 # NC3a: planted ELF binary in bin/
 mkdir -p "$TMP/nc3a/bin" "$TMP/nc3a/hooks" "$TMP/nc3a/lib" "$TMP/nc3a/scripts"

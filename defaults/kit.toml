@@ -1,0 +1,761 @@
+# kit.toml , dwarves-kit configuration (SHIPPED DEFAULT, SPEC-183)
+#
+# This is the shipped default of the FORWARD-LOOKING config surface for the
+# harness. Two levels:
+#   1. kit-root  kit.toml (this file)  , the default that ships with the kit.
+#   2. <project>/kit.toml [dev.*]      , per-project override (project keys WIN; write only
+#                                         the keys you change, the rest inherit; legacy: .kit.toml).
+# The kit's own project override is the root kit.toml of its checkout, not this file.
+#
+# `install.sh` renders `~/.claude/dwarves-kit/kit.toml` (the live install copy)
+# FROM this file at install time, recomputing only the `[modules]` section from
+# the run's `--with` flags; every other section copies through verbatim. In a
+# kit-repo-local dev session (KIT_CONFIG_ROOT / DWARVES_KIT pointed at this
+# checkout), the resolver reads THIS file directly, no install step needed.
+#
+# READ MODEL (locked, ADR pending): a single resolver `lib/config/kit-config.sh`
+# owns load + merge + precedence (mirrors lib/telemetry/kit-log-dir.sh , "one
+# place the default lives"). COMMANDS and feature libs call it AT INVOCATION; the
+# hot spine hooks NEVER read it (that keeps the no-runtime-manifest-read lint
+# green , the lint forbids HOOK reads, not command reads).
+#
+# STATUS TAGS on every key , do not assume an inert key does anything:
+#   [impl]     wired today; the resolver just needs to surface it (usually an env var)
+#   [design]   concretely designed, not built yet (has a design doc / mega)
+#   [reserved] placeholder for a planned feature; no code path yet
+#   [consumer] the toggle lives in an external consumer skill, not the kit engine;
+#              kept here so the harness has ONE control surface (Han, 2026-07-06)
+# ---------------------------------------------------------------------------
+
+# ======================= HARNESS OPS (ships today) =======================
+
+[modules]                       # [impl] lib/config/modules.tsv is the module table (hooks, CLIs, core or
+                                #        opt-in); these defaults MIRROR its default column, pinned by
+                                #        tests/test-modules-table.sh. core = true, opt-in = false.
+                                #        Gates HOOKS + PATH CLI shims; commands/skills install regardless.
+board          = true           # core: board-row-gate; backlog-stage and intake-sweep stay inert until configured
+update_check   = true           # core: kit-update-notice SessionStart notice when a newer release exists; KIT_UPDATE_CHECK=0 also disables
+session        = false
+advisor        = false
+cosmetic       = false
+queue          = false          # hookless (orchestrate/dispatch are commands)
+stats          = false          # hookless
+quiz_gate      = false          # hookless; backs commands/quiz-gate.md
+weekend_batch  = false          # hookless; backs lib/queue/weekend-batch.sh
+# bridge: folded into `sync` 2026-07-16 (one engine surface; legacy
+#         mirror/status/writeback verbs remain until the SPEC-002 P2 port, ID-290)
+worktree       = false          # hookless; exposes the worktree-provision CLI
+proof_capture  = false          # hookless; exposes the proof-capture CLI (visual proof capture)
+money_gate     = false          # money-gate.sh PreToolUse guard; inert without MONEY_GATE_REPOS
+prose_rag      = false          # prose-rag.sh recall inject + CLI adapter; dormant without PROSE_RAG_INJECT=1
+                                # (the engine lives in context-kit's ctx: cargo install --path src/ctx)
+sync           = false          # hookless; `board sync` two-way spoke mirror, inert without [sync] sources
+team_mode      = false          # reserved , install.sh hard-rejects it today
+
+[ledger]                        # where the harness stores its operation record
+location            = "shared"  # [impl] "shared" (XDG, one root for all projects)
+                                #        | "isolated" (this project's own ./.kit/logs)
+                                #        | "<explicit path>".  Resolves KIT_LEDGER_DIR.
+telemetry           = true      # [impl] write run-tracking streams or not
+delivery_ratio_warn = 3         # [impl] KIT_DELIVERY_RATIO_WARN (proof-vs-real gate)
+delivery_real_floor = 40        # [impl] KIT_DELIVERY_REAL_FLOOR
+# retention         = ...       # [reserved] ledger is append-only today, no rotation
+
+[data]                          # where the kit keeps its runtime state and cache (config data where shows every path)
+# root = ""                     # [impl] one root for state and cache: <root>/state/<name>, <root>/cache/<name>.
+                                #        An absolute path, read from the OPERATOR kit.toml only. KIT_DATA_ROOT beats it; an entry's
+                                #        own env var beats both. Old data keeps being used until you run `config data move`, so
+                                #        writing this ahead of the move resets nothing. Unset: the XDG dirs.
+
+[mega]                          # read when /kit:mega + orchestrate scaffold/run
+wave_cap           = 2          # [impl] WAVE_CAP
+tier4_close        = true       # [impl] TIER4_CLOSE (SPEC-118)
+multiplexer        = false      # [impl] MULTIPLEXER (SPEC-119)
+merge_autonomy     = "gated-final"      # [impl] "gated-final" | "full-auto"
+mega_merge_posture = "auto-to-final"    # [impl] "auto-to-final" | "per-pr-review"
+default_model      = "sonnet"   # [design] GLOBAL fallback. Real control today is the
+                                #        per-sub-goal `Model:` goal-file field. Kept as a
+                                #        global so an adopter on a DIFFERENT harness/model
+                                #        (not Claude Code) can set one default. Precedence:
+                                #        goal-file `Model:` > project cfg > this default.
+over_test          = false      # [design] GLOBAL default for scaffold rigor. Real control
+                                #        today is per-sub-goal `Done-mode: over-test`
+                                #        (SPEC-112). Global default for other-harness adopters.
+enabled_agent_clis = ""         # [impl] opt-in NON-claude dispatch. Space-separated list
+                                #        of agent CLIs a sub-goal's `Harness:` header may
+                                #        name (codex | pi | opencode). EMPTY = claude-only
+                                #        (default; multi-vendor OFF). claude is always
+                                #        available and never listed here. e.g.
+                                #        enabled_agent_clis = "codex" bills those sub-goals
+                                #        to codex's quota. Enable only CLIs you have installed
+                                #        AND authenticated. SECURITY: read from the KIT-ROOT
+                                #        install kit.toml ONLY, never a project .kit.toml (a
+                                #        committed .kit.toml rides inside an untrusted PR and
+                                #        could self-enable a vendor). See commands/mega.md
+                                #        "Harness routing (multi-vendor dispatch)".
+turn_cap           = 300        # [impl] TURN_CAP. Per-agent turn CEILING for `claude -p`
+                                #        sub-goal dispatch: a session hitting it stops, a
+                                #        deterministic handoff is generated, and the SAME
+                                #        sub-goal resumes in a fresh segment. ~100 is the
+                                #        measured sweet spot (a 352-turn builder re-read
+                                #        549 tokens per output token; ~100-turn segments
+                                #        cut cache-read ~46%). 0 disables. The stall
+                                #        watchdog (WATCHDOG_STALL_SECS) stays the LEASE:
+                                #        it alerts on a lapsed lease and never kills;
+                                #        only the ceiling stops a segment. Non-claude
+                                #        harnesses have no --max-turns and are exempt.
+verify             = "off"      # [impl] "off" | "tiered" (SPEC-421). `tiered`: the join runs `[test] join_cmd` (the
+                                #        affected selection of the union of heads) once per wave on the merged
+                                #        tree inside `_wave_converge`. Read at the base commit (`kit_config_get_at`),
+                                #        never from a node's branch. Refused with WAVE_ROLLING=1. The serial path runs the
+                                #        join once per DAG level on the base tree.
+turn_cap_segments  = 10         # [impl] TURN_CAP_SEGMENTS. Max segments per sub-goal per
+                                #        `orchestrate.sh run` invocation -- the stuck-loop
+                                #        bound. Exhaustion halts the sub-goal for a human
+                                #        (re-running resumes from the records on disk).
+
+[gate]                          # quality gates, OPT-IN: every key defaults to false here except
+                                #        board_row_gate, fixture_identities and review_verdict, which default to true. Read when
+                                #        a hook fires, through lib/gate/gate-policy.sh (project
+                                #        .kit.toml wins, then the operator kit.toml at
+                                #        ~/.config/dwarves-kit/kit.toml, then this file). Turn one on
+                                #        per repo with `<key> = true` in the repo's .kit.toml (adopt
+                                #        seeds the block), or machine-wide in the operator file. A
+                                #        project-level false over an operator true applies once
+                                #        .kit.toml is committed and clean. A gate that is off logs
+                                #        OFF-BY-CONFIG and passes. Safety gates (safety-gate,
+                                #        secrets-guard) have no key here and are always on.
+proof_of_done      = false      # [impl] hooks/ship-gate.sh proof-of-done check (ADR-0025). Also needs
+                                #        the docs/verification/README.md marker (adopt writes it).
+negative_control   = "always"   # [impl] lib/gate/proof-ledger.sh: "always" = every behavioral proof needs a NEGATIVE
+                                #        CONTROL; "full" = only a hard-path diff or a full-lane spec does.
+lane_gates         = false      # [impl] hooks/ship-gate.sh lane x phase required-gate check plus
+                                #        the no-Lane refusal in adopted repos (ADR-0024)
+understanding_gate = false      # [impl] hooks/anti-rationalization.sh (ADR-0031)
+commit_format      = false      # [impl] hooks/commit-format.sh commit-subject lint
+board_row_gate     = true       # [impl] hooks/board-row-gate.sh: a commit adding a new board row
+                                #        needs a board-row-ok line. Default ON; a repo opts out
+                                #        with `board_row_gate = false` in a committed .kit.toml.
+fixture_identities  = true       # [impl] hooks/ship-gate.sh: a push whose new commits carry a fixture git
+                                #        identity (x@x, t@t.dev, example.com, .local) is refused. Default ON; a repo
+                                #        with legit internal domains opts out with `fixture_identities = false`.
+review_verdict      = true       # [impl] hooks/ship-gate.sh: a push is refused while the branch spec's last `## Review`
+                                #        verdict (`### Verdict: ...`, as /kit:review and /kit:review-team write it) is
+                                #        DO NOT SHIP. No Review section or no verdict passes. Default ON; a repo opts out
+                                #        with `review_verdict = false` in a committed .kit.toml.
+# hard_path_canaries = ["src/billing/login.ts"]  # project .kit.toml only; literal repo paths that ADD to the built-in canaries,
+#                                 so a hard_path_exempt glob that matches one is refused
+# Hard-path exemptions: project .kit.toml only (ignored here and in the operator file), read at the merge base.
+# Keep this example LAST in the block: any key written after the header below belongs to that table.
+# Only kinds auth and migration can be exempted; one invalid entry refuses them all. docs/WORKFLOW.md has the rule.
+# [[gate.hard_path_exempt]]
+# paths  = ["experiments/*/cases/**"]   # git-style globs: * and ? stay in one segment, ** crosses directories
+# kinds  = ["auth"]
+# reason = "public practice-site oracle scripts, no auth code"
+
+[proof]                         # the proof-of-done image rule, OPT-IN: everything below is inert
+                                #        while `visual` is false (the push gate is then byte-identical
+                                #        to before). Read by lib/gate/proof-ledger.sh check (visual)
+                                #        and bin/proof-asset (assets, asset_bucket). A repo turns the
+                                #        rule on with `visual = true` in its .kit.toml. The owner
+                                #        routing keys (account_<owner>, base_url_<owner>) live ONLY in
+                                #        the operator kit.toml and resolve root-only, so a project
+                                #        file can never redirect the upload bucket.
+visual         = false          # [impl] R1: on, a behavioral diff touching a UI file
+                                #        (.tsx .jsx .vue .svelte .css .scss .html) owes one
+                                #        qualifying image on top of every existing proof rule.
+assets         = "r2"           # [impl] r2 = upload to the proof bucket via bin/proof-asset;
+                                #        local = keep bytes under .kit/proof-assets/ (counts only
+                                #        when set in a tracked, clean project .kit.toml).
+asset_bucket   = "kit-proof-assets"  # [impl] the R2 bucket name; the account id comes from the
+                                #        operator file's proof.account_<owner> routing.
+
+# ---- lanes as data ----------------------------------------------------------
+# One source for which phases each lane runs. `lib/gate/lane-data.sh` reads these blocks; the
+# lane x phase table in docs/WORKFLOW.md is the human view, pinned equal by
+# tests/test-lanes-data.sh. One-line arrays only. A phase in `phases` and not in `light` is
+# required; in both it is light; absent it is skipped. Array order is plan order. A repo may
+# override a lane in a committed .kit.toml; an unknown phase name or a malformed array is
+# never applied silently.
+[lane.tiny]                     # [impl] lib/gate/lane-data.sh
+phases = ["build", "review"]
+light  = ["build", "review"]
+
+[lane.normal]                   # [impl] lib/gate/lane-data.sh
+phases = ["think", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship"]
+light  = ["think", "validate", "design-record", "test-plan", "docs"]
+
+[lane.full]                     # [impl] lib/gate/lane-data.sh
+phases = ["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship", "reflect"]
+light  = ["ui-design"]
+
+[lane.bug]                      # [impl] lib/gate/lane-data.sh
+phases = ["test-plan", "build", "review", "ship", "debug"]
+light  = ["test-plan", "ship"]
+
+[lane.backfill]                 # [impl] lib/gate/lane-data.sh
+phases = ["think", "spec", "validate", "review", "docs"]
+light  = ["think", "spec", "validate", "review"]
+
+[lanes]                         # [impl] lib/classify/lane-classify.sh, lib/gate/lane-data.sh
+default          = "normal"     #        the lane classify returns when no rule picks another
+extra_hard_paths = ""           #        ERE over changed paths; ADDS to the built-in hard paths, never removes
+
+[adopt]                         # [impl] lib/adopt.sh; read at adopt time, never by a hook
+single_source = false           #        Default for `--single-source` when neither that flag nor
+                                 #        `--no-single-source` is passed: folds an existing
+                                 #        CLAUDE.md into AGENTS.md and targets the operate-contract
+                                 #        block at AGENTS.md instead of CLAUDE.md. An explicit flag
+                                 #        always wins over this knob. Root-only (a project
+                                 #        .kit.toml never sets it): it changes what adopt writes
+                                 #        into the target, and a project toml rides inside an
+                                 #        untrusted PR.
+agents_only   = false           # [impl] true = AGENTS.md is this repo's ONE instruction file. adopt,
+                                 #        fresh or --refresh, never creates, restores or edits
+                                 #        CLAUDE.md; an existing CLAUDE.md is left exactly as found.
+                                 #        The operate-contract block goes into AGENTS.md instead (the
+                                 #        block --single-source writes), and `adopt --check` and the
+                                 #        `wrap adopt` collision checks stop expecting CLAUDE.md. It
+                                 #        wins over --single-source and `single_source`. A project
+                                 #        .kit.toml MAY set it (project > operator > kit-root): it only
+                                 #        picks which file adopt writes inside the repo being adopted.
+                                 #        Needs Claude Code v2.1.277 or later, which reads AGENTS.md
+                                 #        directly when no CLAUDE.md exists in the working directory
+                                 #        or above it; before v2.1.281 some sessions (Bedrock,
+                                 #        telemetry off) read only CLAUDE.md. Source:
+                                 #        https://code.claude.com/docs/en/memory ("AGENTS.md").
+                                 #        Default false: the CLAUDE.md `@AGENTS.md` loader, as today.
+
+[output]                        # [impl] lib/adopt.sh step 6b (SPEC-252); read at adopt time, never by a hook
+style = ""                      #        Claude Code output style for adopted projects. A name under
+                                #        output-styles/ (adhd) is copied into <project>/.claude/output-styles/
+                                #        and set as .outputStyle in <project>/.claude/settings.json; any
+                                #        other name sets the key only. "" leaves the project's setting alone.
+                                #        The /output-style picker writes settings.local.json, which outranks it.
+
+[features]                      # harness-adjacent toggles (kept as one control surface)
+auto_improvement = false        # [impl] `reflect propose` (SPEC-195): read-plane loop over the
+                                #        ledger -> cited, deduped, adversarially-checked backlog
+                                #        proposals. The command is always available; this flag
+                                #        gates only the WEEKLY unattended cadence, consumer-side
+                                #        (SG-10 LaunchAgent), never kit-side. Default off (opt-in).
+learning_ledger  = true         # [consumer] the orchestration is an external skill
+                                #        (the operator's own tooling, SPEC-126); the kit only
+                                #        collects (weekend-batch.sh) + routes. Toggle kept
+                                #        here so the harness config is the single surface.
+memory_tidy      = false        # [consumer] the unattended biweekly memory-audit cadence.
+                                #        The judgment skill itself ships with the kit
+                                #        (skills/memory-tidy, pairing with `stats memory-sweep`)
+                                #        and is always available; this flag gates only the
+                                #        scheduled consumer-side runner (e.g. a LaunchAgent
+                                #        the operator owns). Default off (opt-in).
+
+# =============== TEAM COLLABORATION (designed, not built , all off) ===============
+# Source: the operator's personal-tools repo, `_meta/megagoals/team-mode/` (ROADMAP + DESIGN-01..07),
+#         docs/research/2026-07-04-team-collab-workflow-proposal.md (v3).
+# Held until kit-modularity ships; install.sh rejects team_mode until then.
+
+[team]
+actor_identity   = false        # [design] `actor=` on gate rows + Owner col + `claim` verb
+attestation      = false        # [design] docs/runs/<rid>.md branch-riding + `attested-for=`
+ci_recheck       = false        # [design] report-only GitHub Action, always exit 0
+spec_reservation = false        # [design] pushed spec-stub branch = SPEC-number reservation
+policy           = false        # [design] git-tracked [policy]: path fences, guarded verbs
+onboarding       = false        # [design] adopt --with team -> TEAM.md
+pilot            = false        # [design] end-to-end UAT (held)
+
+# --- sync: two-way spoke mirror for the kanban board (`board sync`) ----------
+# Per-repo values live in the project's .kit.toml; this block declares the keys
+# and kit-wide defaults. Sources plug in by listing them in `sources` and
+# filling that spoke's keys (the plugin mechanism: no section entry, no spoke).
+# Engine: lib/sync/ (python, stdlib); resolution happens in board.sh cmd_sync
+# via kit-config.sh -- the engine itself never reads TOML.
+
+[sync]
+apps           = ""             # [impl] comma list of apps to sync to: reminders,notion,hermes,multica,notion-taskboard (notion-taskboard-pull runs alone, never listed here); empty = sync off. Legacy aliases: `surfaces`, `sources`
+mode           = "manual"       # [impl] manual | cron; cron gates lib/sync/deploy/macos/install (kit ID-289)
+interval_secs  = 3600           # [impl] cron LaunchAgent StartInterval seconds; --interval-secs overrides at install
+reminders_list = "Backlog"      # [impl] Reminders list name
+notion_db      = ""             # [impl] bind an existing Notion database id
+notion_parent  = ""             # [impl] Notion page id to create the board under (bootstrap)
+notion_title   = ""             # [impl] title of the Notion board created at bootstrap; empty = "Backlog"
+hermes_target  = ""             # [impl] where the hermes instance lives: ssh host, or "local", or "sudo:<user>" for another uid on this host. No default (it names one machine); unset aborts the sync
+scope_exit_cap = 20             # [impl] max rows one run may close on an app when a filter changes; --allow-scope-exit overrides
+# Per-app audience filters (SPEC-002 P1). only_tags: row must carry one;
+# skip_tags: row must carry none; intake: all | tagged:<tag> | none.
+reminders_only_tags = ""        # [impl]
+reminders_skip_tags = ""        # [impl]
+reminders_intake    = ""        # [impl] default all
+notion_only_tags    = ""        # [impl]
+notion_skip_tags    = ""        # [impl]
+notion_intake       = ""        # [impl] default all
+hermes_only_tags    = ""        # [impl]
+hermes_skip_tags    = ""        # [impl]
+hermes_intake       = ""        # [impl] default all
+multica_only_tags   = ""        # [impl]
+multica_skip_tags   = ""        # [impl]
+multica_intake      = ""        # [impl] default all
+hermes_home    = ""             # [impl] HERMES_HOME of the kanban store to sync
+hermes_board     = ""           # [impl] kanban board slug; default is the instance's own current board
+hermes_assignee  = ""           # [impl] profile every relayed task is assigned to; unset leaves tasks unassigned
+hermes_workspace = ""           # [impl] workspace for every relayed task, e.g. "dir:/path/outbox/{id}"; {id} is the board id
+# Read-only intake FROM a foreign team board (SPEC-004). Runs alone: never list
+# it in `apps` beside another app, the engine refuses that invocation.
+notion_taskboard_pull_db          = ""  # [impl] source Notion database id
+notion_taskboard_pull_props       = ""  # [impl] JSON prop-name overrides {title,status,notes,queue}
+notion_taskboard_pull_done_option = ""  # [impl] Status option never pulled; default Done
+
+[observe]                       # the bench/observability plane (lib/bench)
+# Scope of the exported fleet payload. Empty = PERSONAL (everything on this
+# host). Non-empty = TEAM: a hard allowlist of repos, filtered before any
+# metric, so a shared payload cannot leak other projects' numbers.
+repos = ""                      # [impl] comma list, e.g. "dwarves-kit,webapp"; CLI --repos overrides
+push_url = ""                   # [impl] gateway base for `export --push` (FORGE_ADMIN_TOKEN in env)
+
+[session_report]                # `session-report` (lib/session/observe/bin/session-report); operator-only, root-only reads
+url          = ""               # [impl] infra-mon base URL; empty = session-report exits 2 with a one-line message. --url and $SESSION_REPORT_URL beat it
+host_id      = ""               # [impl] the id the worker registers for this host; empty = the local short hostname
+hmac_key_cmd = ""               # [impl] command whose stdout is the snapshot HMAC key, used when $SESSION_REPORT_HMAC_KEY is unset
+hb_token_cmd = ""               # [impl] command whose stdout is the heartbeat token, used when $SESSION_REPORT_HB_TOKEN is unset
+
+[stats]                         # `stats` (lib/stats); operator-only, root-only read
+home_repo = ""                  # [impl] repo a proposed backlog row is homed to; empty = the staged block carries no Home line
+
+[gauntlet]                      # side-flow 11 (commands/gauntlet.md); read by tests/gauntlet/cleanroom/run-remote.sh
+runner_host = "local"           # "local" runs rounds on this machine; an ssh host alias (e.g. "build-box") ships committed state there, runs the round, pulls the record back. The host resolves the probe key from ITS OWN secret store; the key never travels over ssh.
+probe_key_ref = ""             # 1P ref the RUNNER host resolves at run time, e.g. "op://<vault>/<item>/credential". Empty ships on purpose: set your own ref in ~/.config/dwarves-kit/kit.toml [gauntlet] (root-only key; a project .kit.toml is ignored). A remote run refuses to start while it is empty.
+
+# Command autonomy. Same contract as the `[wrap]` knobs below: each key gates an
+# action that is REVERSIBLE IN GIT, the shipped default acts, and a `false` turns
+# the action into a report line rather than turning the step off. All of them read
+# from the operator `kit.toml` or the KIT-ROOT `kit.toml` ONLY, because each one
+# authorizes a write and a project `.kit.toml` rides inside an untrusted PR.
+
+[ship]                          # `/kit:ship` (commands/ship.md)
+confirm_commit   = false        # [impl] false = stage intentionally and commit, then show what
+                                 #        landed. true = show the proposed commits and wait. The
+                                 #        operator already invoked ship; a wrong message is one
+                                 #        `git commit --amend` away, before anything is pushed.
+confirm_bump     = "major"      # [impl] which version bumps still need a yes: "major" (default,
+                                 #        only the breaking bump, because that one is a semver
+                                 #        promise to consumers), "always", or "never". A minor or
+                                 #        patch bump applies and is reported.
+create_changelog = true         # [impl] true = create the changelog file when none exists, rather
+                                 #        than offering to. An unwanted file is one `git rm` away.
+
+[debug]                         # `/kit:debug` (commands/debug.md)
+confirm_fix      = false        # [impl] false = when Phase 4 has a failing test that now passes,
+                                 #        no other test broke, and the symptom is gone, declare it
+                                 #        fixed and report the evidence. true = hold the verdict for
+                                 #        a human yes. The loop's own verification is the proof; a
+                                 #        second confirmation re-asks a question already answered.
+                                 #        A fix that does NOT meet all three conditions is never
+                                 #        declared fixed, at either setting.
+
+[execute]                       # `/kit:execute` (commands/execute.md)
+recheck_sample   = 5            # [impl] one run in N rechecks every end-verifier PASS with a
+                                 #        fresh-context `kit:recheck-verifier`. 0 = never sample, 1 =
+                                 #        recheck every PASS. A full-lane run always uses 1.
+                                 #        `(self-attested)` rows are always rechecked. Root-only: a project `.kit.toml` cannot lower it.
+
+[test]                          # test settings; the work loop always runs the affected selection (bin/test-affected)
+known_failures   = "tests/known-failures.txt"  # [impl] a tiered mega-goal's lead-committed list, one failure name per line; read with `git show <base>:<path>` (lib/gate/known-failures.sh). A path inside the repo.
+failure_line     = ""           # [impl] ERE (a TOML literal string, single quotes); capture group 1 is a failure name in a test log. Read at the base. Empty: a red run is a plain failure.
+count_line       = ""           # [impl] ERE; every numeric capture group is summed into the executed count of a run. Read at the base. Empty: a red run is a plain failure.
+join_cmd         = ""           # [impl] the affected-selection command the join runs on the merged tree (`[mega] verify = "tiered"`), with KIT_JOIN_BASE set to the base commit to diff against; in this repo `bin/test-affected --base "$KIT_JOIN_BASE"`. A red run is judged against the known-failures list. Read at the base. Empty with verify = "tiered": the join refuses and nothing merges.
+load_warn        = 16           # [impl] KIT_LOAD_WARN. 1-minute load average over which bin/test-affected runs and the mega dispatch print one warning line (lib/host/load-warn.sh). Warning only: nothing is rerouted or blocked.
+
+[review]                        # `/kit:review-team` decision gate (commands/review-team.md)
+apply_findings   = true         # [impl] true = `gated_auto` findings the `responding-to-review`
+                                 #        agent VERIFIED are applied on the branch by `fix-agent`,
+                                 #        and the PR is the review surface. false = they are proposed
+                                 #        and the operator applies them. A finding that agent pushed
+                                 #        back on is never applied at either setting, and `manual`
+                                 #        and `advisory` findings never route here.
+
+[precedent]                     # `precedent find` inventory surface (lib/precedent/inventory.py)
+registry = ""                   # [consumer] extra scan locations for `find --surface inventory|all`:
+                                 #        a `<kind> <path>` registry file (kind = repo|scripts|skills|
+                                 #        crons|memory). Empty = built-in scan only (this repo + the
+                                 #        kit + home dirs). Env override: PRECEDENT_REGISTRY. Default
+                                 #        path when both are empty (inventory.py's own fallback):
+                                 #        ${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit/inventory.txt
+
+[intake]                        # `intake gate` decision stores (lib/intake/intake.sh)
+url_ledger = ""                 # [consumer] command that answers "have we consumed this URL",
+                                 #        called as `<cmd> check <url>`, exit 0 = seen. Empty, or
+                                 #        not on PATH, skips the url source with a stderr line.
+verdicts = ""                   # [consumer] absolute or ~-prefixed path to the operator's
+                                 #        verdict ledger, one decided evaluation per line.
+boards = ""                     # [consumer] absolute or ~-prefixed path to the boards registry
+                                 #        (`<name> <path-to-BACKLOG.md>` rows, `#` comments).
+notes = ""                      # [consumer] command that answers "have I written about this",
+                                 #        called as `<cmd> query <subject> --k N --floor F --json`.
+
+[merge]                         # how the kit merges a PR (lib/config/merge-command.sh)
+command = ""                    # [impl] the command that merges a PR, run as `<command> <pr-number>`
+                                 #        (example: `bash scripts/pr-merge.sh`). Empty = the kit's own
+                                 #        squash merge, as before. When set, EVERY merge the kit makes
+                                 #        goes through it: `wrap land`, `wrap merge`,
+                                 #        `lib/goal/mega-merge.sh merge` and `lib/goal/stack-merge.sh`.
+                                 #        It replaces the plain merge outright, so the kit passes no merge
+                                 #        flags. The head the kit gated rides in KIT_MERGE_HEAD_COMMIT (the
+                                 #        PR number in KIT_MERGE_PR); that variable is ADVISORY, so the
+                                 #        script should pass `--match-head-commit "$KIT_MERGE_HEAD_COMMIT"`
+                                 #        to its own merge call. Before it runs, the kit re-reads the PR
+                                 #        head and refuses if it moved off the gated one; afterwards it
+                                 #        checks GitHub reports the PR MERGED (mega-merge also checks the
+                                 #        merged head is the gated one). A non-zero exit stops the kit
+                                 #        flow with the command's own output: no retry, no fallback to the
+                                 #        plain merge, no timeout. WHO SETS IT: anyone who can push to the
+                                 #        default branch (project file), or the operator. Code pushed there
+                                 #        runs on the operator's machine at the next merge, without a local
+                                 #        pull (the kit fetches the ref itself; a failed fetch leaves a
+                                 #        possibly stale ref, but the merge needs the network anyway).
+                                 #        WHERE IT IS READ: the `.kit.toml` COMMITTED on the default branch
+                                 #        (refs/remotes/origin/<default>), never the working tree, HEAD or
+                                 #        the PR being merged, so a PR cannot change how it is merged; then
+                                 #        the operator `kit.toml`, then the kit-root one. WHERE IT RUNS: a
+                                 #        CLEAN detached checkout of that commit (untracked local files are
+                                 #        not there), with BASH_ENV, ENV, GIT_DIR, GIT_WORK_TREE,
+                                 #        GIT_INDEX_FILE, GIT_COMMON_DIR and the KIT_* config variables
+                                 #        removed; GH_TOKEN, PATH and the rest are inherited on purpose.
+                                 #        THE ONE SHAPE READ: `command = "..."` under a plain `[merge]`
+                                 #        header, with no backslash and no `#` inside the quotes. The
+                                 #        dotted form (`merge.command = ...`), an inline table, `[[merge]]`,
+                                 #        a single- or triple-quoted value, a repeated key and a `#` in the
+                                 #        value are REFUSED (the kit never reads them as unset). An
+                                 #        unreadable key, or a value that is not one simple command (no
+                                 #        ; & | < > backtick $( or newline), also refuses the merge. That
+                                 #        denylist guards against mistakes; it is NOT a security boundary,
+                                 #        because whoever can write the value can write the script it names.
+                                 #        `wrap merge --repo <slug>` has no checkout to run it in, so it is
+                                 #        refused when this is set. A value set in the operator or kit-root
+                                 #        file applies to every repo on the host.
+
+[wrap]                          # `/kit:wrap` landing-step config (lib/wrap/wrap.sh log)
+activity_log = ""               # [consumer] absolute or ~-prefixed path, under $HOME, to the
+                                 #        operator's own activity log file. Read from the KIT-ROOT
+                                 #        `kit.toml` ONLY; a project `.kit.toml` is never read for
+                                 #        this key, because it names a file the kit writes to, not a
+                                 #        per-project setting. Empty = `wrap log` prints the line and
+                                 #        says where it did not land, exit 0. The kit prepends
+                                 #        `<date> · <text>` newest-first (mode preserved, no clobber).
+before = ""                     # [consumer] name of a skill `/kit:wrap` invokes FIRST, before
+                                 #        step 0. Read from the operator `kit.toml` or the KIT-ROOT
+                                 #        `kit.toml` ONLY; a project `.kit.toml` is never read for
+                                 #        this key, because it names code the command runs. The
+                                 #        skill's report lines fold into the wrap report after its
+                                 #        `FYI` line. Empty = no skill runs, which is the default.
+                                 #        Pick this side only when the skill must read the working
+                                 #        tree before wrap commits or tidies it.
+after = ""                      # [consumer] name of a skill `/kit:wrap` invokes LAST, after step 8
+                                 #        and before the step 9 report. Same fence and fold as
+                                 #        `before`. The right side for a knowledge flush: a flush on
+                                 #        the `before` side greps every note store while the git work
+                                 #        waits behind it, and nothing in a flush informs a board flip
+                                 #        or a merge. Empty = no skill runs, which is the default.
+roots = ""                      # [impl] space-separated list of directories (no TOML array
+                                 #        support in the resolver's parser; same shape as
+                                 #        wrap.build_lanes), tilde ok, a bare `bin/wrap scan|apply
+                                 #        --under` (no directory after it) expands to. Each root is
+                                 #        scanned the same way as an explicit `--under <root>`:
+                                 #        every immediate child holding a .git file or directory, in
+                                 #        sorted order. Empty = a bare --under exits 64 naming this
+                                 #        key; `--under <root>` with a path is unaffected either
+                                 #        way. Resolved with `kit_config_get_root`, same fence and
+                                 #        reason as the knobs below: it decides what a bare flag
+                                 #        sweeps across every project on the machine.
+
+sweep_roots = ""                # [impl] space-separated list of root directories `wrap sweep`
+                                 #        scans when no `<root>` argument is passed, tilde ok.
+                                 #        Each root is either a git repo or a parent holding repos
+                                 #        at depth 1 or 2 (`<root>/*/` and `<root>/*/*/`). Empty =
+                                 #        `wrap sweep` with no argument exits 1 naming this key.
+                                 #        Resolved with `kit_config_get_root` (operator or kit-root
+                                 #        `kit.toml` only).
+
+workspace_rm = ""               # [consumer] optional command run after `wrap apply --apply --worktrees`,
+                                 #        `wrap sweep --apply --worktrees`, or `wrap land` removes
+                                 #        a linked worktree: `<cmd> <worktree_path> <repo_path>` with
+                                 #        a 20s timeout. Empty by default; failures never undo or
+                                 #        block removal. Resolved with `kit_config_get_root`.
+
+land_ignored_allow = ""         # [impl] space-separated allow entries for `wrap land`'s ignored-file
+                                 #        guard. The guard refuses a land when the worktree holds a
+                                 #        gitignored file under a directory the branch touches, since
+                                 #        a clean checkout will not have it. Build output, caches,
+                                 #        and local config (node_modules, dist, .venv/, .env, ...)
+                                 #        are always allowed in code; this list adds to them. An
+                                 #        entry with no `/` globs the last path component; ending in
+                                 #        `/` it allows that directory's whole subtree at any depth;
+                                 #        any other entry with a `/` globs the repo-relative path.
+                                 #        Read from the operator `kit.toml` or the KIT-ROOT
+                                 #        `kit.toml` ONLY; a project `.kit.toml` is never read for
+                                 #        this key, because it loosens a refusal and a project file
+                                 #        rides inside a PR. A value cannot contain `#`. Empty = the
+                                 #        built-in list only.
+
+distill = true                  # [impl] the distill half. true = every wrap runs the distill half
+                                 #        (the pre-step-0 candidate scan, both seams (`before`/
+                                 #        `after`), and all of step 7: DEBT marker, candidates,
+                                 #        memory notes, drain). Ships on because operators asked for
+                                 #        it to run every session; a plain `/kit:wrap` with no
+                                 #        `distill` word still lands the session first, the distill
+                                 #        half runs after. false = wrap LANDS only: board rows,
+                                 #        commit, merge, deploy check, tidy, pull, activity line,
+                                 #        retro, report; the report says `SKIPPED: distill off` on
+                                 #        `Built:` and `Seam:`. Set it in the operator `kit.toml` for
+                                 #        landing-only every time. "harvest" = the distill half is
+                                 #        the transcript sweep's job on hosts where the sweep is
+                                 #        installed (the <state>/sweep/installed marker plus
+                                 #        harvest.enable, per host); the report says
+                                 #        `SKIPPED: distill runs in the harvest sweep` there, and
+                                 #        distills as true everywhere else. The `distill` word in
+                                 #        the invocation still wins for one run either way.
+                                 #        Resolves root-only like the knobs
+                                 #        below: the distill half writes to home repos.
+
+# Autonomy knobs. Each one authorizes a WRITE, so each one reads from the
+# operator `kit.toml` or the KIT-ROOT `kit.toml` ONLY; a project `.kit.toml`
+# rides inside a pull request and must never be able to widen what wrap does to
+# the machine it runs on. The shipped defaults act; an operator who wants a
+# report instead of an action flips the one knob that covers that step.
+merge_own_prs = true            # [impl] step 3. true = merge the operator's own green PRs, one per
+                                 #        call, base default branch only. false = leave every PR open
+                                 #        and list it as `OPEN` in `Shipped`. Never merges a PR the
+                                 #        operator did not open, at either setting.
+tidy_worktrees = true           # [impl] step 5. true = pass `--worktrees` to `wrap apply`, which
+                                 #        removes clean secondary worktrees and frees the branches
+                                 #        they hold. false = leave every worktree and report it under
+                                 #        `Left alone`. `apply` refuses a dirty, detached, or
+                                 #        checked-out worktree at either setting.
+delete_merged_remote_branches = true  # [impl] step 5. true = `wrap apply --apply` deletes, in one
+                                 #        leased `git push`, every GitHub origin branch
+                                 #        whose same-repo PR merged at that exact tip, never the
+                                 #        default branch and never a head or base of an open PR.
+                                 #        false = report `N merged branches left on origin` and
+                                 #        delete nothing. `merge` never passes --delete-branch, so
+                                 #        this is the only pass that clears merged heads on origin.
+origin_sweep_max = 500           # [impl] step 5. Maximum remote heads the origin-branch sweep
+                                 #        walks. Above the cap it prints `SKIP origin sweep: N remote
+                                 #        heads over cap` and emits no origin rows, so a fork with a
+                                 #        huge branch inventory only adds keeps. Resolved with
+                                 #        `kit_config_get_root` (operator or kit-root `kit.toml` only).
+archive_worktree_min_age_hours = 72  # [impl] step 5, only with `wrap apply --archive-worktrees`
+                                 #        (opt-in, the operator names it). A worktree is a
+                                 #        candidate only when idle at least this many hours: the
+                                 #        newest reflog entry, the admin HEAD, commondir and
+                                 #        locked mtimes, and every uncommitted path's mtime. A
+                                 #        whole number >= 1; anything else skips the sweep with
+                                 #        exit 2. Root-only: it widens a remote write.
+checks_secs = 300               # [impl] `wrap land`: seconds to wait for a PR's pending checks
+                                 #        before refusing the merge. A project `.kit.toml` may set
+                                 #        it for a repo with a slow CI: it only lengthens or
+                                 #        shortens a wait and authorizes no write, so it is read
+                                 #        with `kit_config_get`, not the root-only accessor. The
+                                 #        env var KIT_WRAP_CARRY_CHECKS_SECS wins when set. A whole
+                                 #        number from 1 to 3600; anything else prints one stderr
+                                 #        line and waits 300.
+drain_staged = false            # [impl] step 7b tail. The ONE knob here whose default does NOT
+                                 #        act, deliberately. Step 7b stages nothing, so a wrap owns
+                                 #        no staged rows; true drains only rows the operator staged
+                                 #        by hand this session with `wrap stage` and gave a goal
+                                 #        pointer, via `queue run` on a session tsv (never
+                                 #        `--from-boards`). `queue run` drives a real interactive
+                                 #        claude with QUEUE_CLAUDE_FLAGS (default
+                                 #        --dangerously-skip-permissions) for up to
+                                 #        QUEUE_TIMEOUT_SECS per row, which STARTS work nobody has
+                                 #        decided on, at the moment the operator said to stop.
+pull_past_dirty = false         # [impl] step 5 pull. false = a checkout whose ff pull git refuses
+                                 #        over dirty TRACKED files reports `FAILED` and stays behind,
+                                 #        which is the behavior before this key existed. true = the
+                                 #        files that block the fast-forward go into a stash named for
+                                 #        this run, the pull lands, and the stash pops straight back
+                                 #        by ref. Only the blocking files are stashed; every other
+                                 #        dirty file, every untracked file, and every pre-existing
+                                 #        stash stays put, and a dirty index skips the path entirely.
+                                 #        A pop conflict keeps the stash, leaves the markers, and
+                                 #        reports `PULLED, POP CONFLICT`. Turn it on for a checkout
+                                 #        several sessions share, where the dirty file is somebody
+                                 #        else's and the pull is the whole point of the step.
+carry_stray_lines = true        # [impl] step 5, before the pull, main checkout only, on any
+                                 #        branch. true = for each dirty merge=union file, the
+                                 #        lines neither origin/<default> nor HEAD holds go onto a new
+                                 #        wrap/stray-<file>-<stamp> branch cut from origin/<default>
+                                 #        in a scratch worktree, pushed, with the `gh pr create`
+                                 #        command printed; no PR is opened and the working copy is
+                                 #        never touched. On a kanban board a flipped row replaces
+                                 #        origin's row of that id in place, then `dedupe-all` runs.
+                                 #        Also stray COMMITS: the main checkout on the default
+                                 #        branch and ahead of origin gets its commits pushed to
+                                 #        wrap/stray-commits-<stamp> (PR command printed), then
+                                 #        `reset --keep` to the fork point when only merge=union
+                                 #        files are dirty, so the pull fast-forwards.
+                                 #        false = report the count and carry nothing.
+autoland_carry = false          # [impl] step 5, with carry_stray_lines. true = each carry branch
+                                 #        (new, reused, or an orphan an earlier run left) gets its
+                                 #        PR opened when none is open and merged through
+                                 #        `wrap merge --apply --pr`: same own-PR gate, re-merge and
+                                 #        tree verify. A refused gate leaves the PR open for step 3.
+                                 #        false = print the `gh pr create` command, open nothing.
+build_candidates = true        # [impl] step 7b. true = a precedent hit wires the enhancement into
+                                 #        that tool and a clear-shaped miss builds it, both committed
+                                 #        in the home repo. false = every candidate is REPORTED in
+                                 #        the wrap report instead. Neither setting writes a board
+                                 #        row or a staging block: a candidate not built is reported.
+build_lanes = "tiny"            # [impl] step 7b sizing. Space-separated lanes step 7b builds INLINE;
+                                 #        every other lane is REPORTED with a one-line why, never
+                                 #        filed or staged. `full` is the one lane listing cannot buy
+                                 #        an inline build for, because a spec and a review do not fit
+                                 #        in the minutes an operator gave you to close the session;
+                                 #        wrap reports it as `(lane=full, reported: <why>)`.
+                                 #        Ignored entirely when `build_candidates` is false, which
+                                 #        reports everything. Step 10 (`follow_through`) builds
+                                 #        the same lanes, minus `full`, after the report.
+follow_through = "off"          # [impl] step 10, after the step 9 report. One of off, lanes, all.
+                                 #        off = the first report ends the pass. lanes = background
+                                 #        workers build every REPORTED candidate whose lane is in
+                                 #        `build_lanes` (never `full`) and every FYI follow-up the
+                                 #        pass can finish in those lanes, merge the green own PRs
+                                 #        through `wrap merge`, and print a `## Follow-through:`
+                                 #        report. all = lanes, plus each REPORTED full-lane
+                                 #        candidate through the home repo's full lane unattended;
+                                 #        its PR opens as a DRAFT and wrap never merges it, the
+                                 #        report asks `REVIEW #<pr>` in `Needs you`. The argument
+                                 #        `follow` runs lanes, `follow all` runs all, for one run.
+                                 #        Any other value prints one line and runs as off.
+                                 #        Needs-you items never run at any setting.
+
+[decide]                        # `flick` (bin/flick), the fast "pick one of N" decision CLI. Every key
+                                 #        resolves ROOT-ONLY (kit_config_get_root: the operator kit.toml or
+                                 #        this file, never a project .kit.toml), because the block names a
+                                 #        credential source and authorizes egress. Lists are space-separated
+                                 #        strings (the resolver reads single-line scalars). Hooks never read
+                                 #        or call it. Contract: docs/specs/SPEC-381-flick.md.
+                                 #        The default an operator runs stays `jev`; clef is the opt-in
+                                 #        Cloudflare Workers AI fallback. To switch, the operator
+                                 #        kit.toml sets exactly these lines:
+                                 #          backend = "clef"
+                                 #          clef_account = "op://<vault>/<item>/<field>"   (or a literal account id)
+                                 #          clef_token_cmd = "/abs/path/print-clef-token"  (or export FLICK_CLEF_TOKEN)
+backend = "none"                # [impl] jev | openai | clef | none. none leaves every kit step unchanged and
+                                 #        sends nothing. openai is a stub that answers `unsupported` until
+                                 #        the vendor publishes its request shape. clef is the Cloudflare
+                                 #        Workers AI fallback: it needs clef_account and the token named by
+                                 #        clef_token_env, and answers `no_token` until the token resolves
+                                 #        and `no_account` until the account does.
+mode = "shadow"                 # [impl] shadow logs beside the caller's own decision and never acts.
+                                 #        decide is accepted and runs as shadow for wrap-7b, the only point.
+points = ""                     # [impl] space-separated enabled decision points. Empty means nothing
+                                 #        leaves the host. The one point today: wrap-7b.
+# timeout_ms: unset, per call. Default is 1500, or 3000 when backend is clef (Clef's p50 is about
+# 1.1 s from Da Nang with a heavier tail). Values under 1500 clamp up (the vendor trial's screen),
+# over 10000 clamp down.
+jev_model = "jev-1.13.0"        # [impl] pinned, never a `latest` alias.
+openai_model = ""               # [reserved] unused while the openai backend is a stub.
+clef_model = "clef"             # [impl] clef or clef-flash; anything else falls back to clef.
+clef_account = ""               # [impl] the Cloudflare account id, or an op:// ref resolved through
+                                 #        secret-cache-read from PATH, else ~/.local/bin (cache name
+                                 #        FLICK_CLEF_ACCT_<sha8 of ref>). Billing-tied: never logged,
+                                 #        never printed. A missing or unresolvable value is no_account.
+clef_token_env = "FLICK_CLEF_TOKEN" # [impl] same rule as jev_token_env. A token scoped to Workers
+                                 #        AI; the broad, directory-dependent CLOUDFLARE_API_TOKEN is
+                                 #        not the default (set this key explicitly to use it).
+clef_token_cmd = ""             # [impl] same rule as jev_token_cmd.
+jev_token_env = "JEV_API_TOKEN" # [impl] the NAME of the env var holding the token. The token itself
+                                 #        never sits in a file, argv, a log, or stdout.
+jev_token_cmd = ""              # [impl] optional second token source for a host that keeps secrets out of
+                                 #        the shell env. Used only when the env var above is empty. A
+                                 #        command line split on whitespace and run WITHOUT a shell (no
+                                 #        quotes, globs or expansion; a `#` starts a comment). The first
+                                 #        word must be an absolute path. stdin is /dev/null, stderr is
+                                 #        dropped, and the command runs in its own process group, killed
+                                 #        (TERM, then KILL) after 10 s. Output is capped at 4096 bytes.
+                                 #        Its stdout, minus one trailing newline, is the token; a failure,
+                                 #        timeout, empty or oversized output, or a token with a quote,
+                                 #        backslash or control character gives `no_token`. The output is
+                                 #        never logged or printed.
+                                 #        Example: "/usr/local/bin/read-secret jev-token".
+openai_token_env = "OPENAI_API_KEY" # [reserved] same rule, unused while the backend is a stub.
+openai_token_cmd = ""           # [reserved] same rule as jev_token_cmd, unused while the backend is a stub.
+allow_names = ""                # [impl] extra public tool names the egress guard accepts, exact match,
+                                 #        added to the names under this kit's bin/, commands/, skills/,
+                                 #        agents/.
+deny_words = ""                 # [impl] space-separated words that block a candidate slug (client names,
+                                 #        private repo names). Case-folded substring match.
+word_gate = "on"                # [impl] "on" (default) or "off". While on, every hyphen segment of a
+                                 #        candidate slug must be a dictionary word (case-insensitive, whole
+                                 #        line), a built-in dev word (pr, ci, api, json, ...), or a name
+                                 #        this kit publishes; any other segment denies that question
+                                 #        (log reason `word_gate`). Catches client names a deny list
+                                 #        misses. A segment under 3 characters passes only as a dev
+                                 #        word or a public name (a dictionary lists every letter, so
+                                 #        `z-o-r-b-i-x` would pass otherwise). deny_words still applies
+                                 #        on top and still matters: the gate cannot see a name that is
+                                 #        an English word (stripe, notion, slack, linear, apple, loft),
+                                 #        so list those. Any value but "off" counts as on. Root-only.
+dict_file = "/usr/share/dict/words" # [impl] one word per line. Must be an absolute path to a regular file
+                                 #        under 16 MB. Anything else (missing, unreadable, relative,
+                                 #        oversize) denies every candidate (log reason
+                                 #        `word_gate_no_dict`); egress fails closed. Root-only.
+
+[knowledge]                     # context tree root for repo knowledge notes (context-kit fills this)
+root = ""                       # [consumer] absolute or ~-prefixed path to the context tree
+                                 #        root. Read from the operator `kit.toml` or the
+                                 #        KIT-ROOT `kit.toml` ONLY; a project `.kit.toml` is
+                                 #        never read for this key, because it names a tree
+                                 #        outside the repo. Empty means repo-local: knowledge
+                                 #        notes stay under `<repo>/.claude/memory/`, same as a
+                                 #        dwarves-kit-only install today. Filled, repo knowledge
+                                 #        files land under `<root>/projects/<repo-basename>/`.
+                                 #        `~` expands the same way `wrap.activity_log` does.
+
+[understand]                    # the Understanding gate's teacher seam (ADR-0036)
+teach = ""                      # [consumer] name of a skill that PAYS the understanding debt
+                                 #        the gate recorded: an explainer for `/kit:explain`, a
+                                 #        quiz for `/kit:quiz-gate`, a paydown session for the
+                                 #        weekend batch. Read from the operator `kit.toml` or the
+                                 #        KIT-ROOT `kit.toml` ONLY; a project `.kit.toml` is
+                                 #        never read for this key, because it names code the
+                                 #        command runs. Empty means no teacher: the gate still
+                                 #        records the debt (unchanged), and the command prints
+                                 #        `skipped: no teacher` plus the gathered material's path
+                                 #        instead of teaching badly. Filled by learning-kit's
+                                 #        `understand` lane, or the operator directly.
+
+[harvest]                       # the scheduled transcript sweep (hooks/harvest_sweep.py, run as
+                                #        `hooks/harvest.py --sweep`). Install it per host with
+                                #        `bash deploy/macos/harvest-sweep/install --apply`. A run
+                                #        holds (exit 0, cursor kept) on a 5-hour or weekly usage limit.
+                                #        EVERY key resolves operator `kit.toml` -> this
+                                #        KIT-ROOT file ONLY (kit_config_get_root): a project
+                                #        `.kit.toml` is never read for [harvest], because it
+                                #        rides inside an untrusted PR and can neither switch
+                                #        the sweep on nor keep the per-session hook running.
+enable = false                  # [impl] the switch; a host is ACTIVE only when this is true
+                                #        AND its `<state>/sweep/installed` marker exists --
+                                #        the marker rides with `install --apply`, never with
+                                #        a config sync, so enabling here does not sweep on a
+                                #        host the operator never installed.
+schedule_hours = 6              # [impl] the run gap, rendered into the launchd plist's
+                                #        StartInterval at install time.
+sources = "claude"              # [impl] space-separated source adapters to read:
+                                #        claude devin.
+max_sessions_per_run = 20       # [impl] lead-session extractions per run; trivial skips do
+                                #        not count against it.
+hook_when_sweep_on = false      # [impl] true = the per-session PreCompact/SessionEnd hook
+                                #        keeps running while the sweep is active. False =
+                                #        harvest.sh's auto modes exit 0 without work, so a
+                                #        session is never staged or paid for twice.
+extractor_model = "sonnet"      # [impl] the Claude model for the sweep extractor
+                                #        (`claude -p --model <this>`); every safety flag
+                                #        stays. Sonnet costs about 3-5x Haiku quota a call.
+extractor_fallback = "codex"    # [impl] `codex` = when the Claude call fails for any reason
+                                #        but auth (a usage limit included), run the same
+                                #        prompt once through `codex exec --sandbox read-only`
+                                #        on the host's ChatGPT login; the report gets a
+                                #        STATE row. `none` disables it. Codex cannot turn its
+                                #        shell off: the sandbox blocks writes and network,
+                                #        not reads (SPEC-357 DEC-92).
+extractor_fallback_model = ""   # [impl] `codex exec -m <this>`; empty = Codex's own default.

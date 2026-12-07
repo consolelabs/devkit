@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034  # some captures only swallow output
 # test-gate-ledger-inherit.sh -- `gate-ledger.sh inherit <rid> full --from <parent>` carries a
 # validated spec's spec-level gates onto a task branch rid, and refuses, writing nothing, when
 # the parent's ledger does not hold `ran` as the last state for every one of them.
@@ -201,9 +202,9 @@ for variant in malformed empty; do
   KC="$(_mk)/kit"; mkdir -p "$KC/lib"
   for sub in gate telemetry ledger config spec; do cp -R "$KIT_DIR/lib/$sub" "$KC/lib/"; done
   if [ "$variant" = malformed ]; then
-    sed -E 's/^(phases = \["think", "design", "design-critique".*)$/phases = "not-an-array"/' "$KIT_DIR/kit.toml" > "$KC/kit.toml"
+    sed -E 's/^(phases = \["think", "design", "design-critique".*)$/phases = "not-an-array"/' "$KIT_DIR/defaults/kit.toml" > "$KC/kit.toml"
   else
-    sed -E 's/^(phases = \["think", "design", "design-critique".*)$/phases = ["build", "review", "docs", "ship", "reflect"]/' "$KIT_DIR/kit.toml" > "$KC/kit.toml"
+    sed -E 's/^(phases = \["think", "design", "design-critique".*)$/phases = ["build", "review", "docs", "ship", "reflect"]/' "$KIT_DIR/defaults/kit.toml" > "$KC/kit.toml"
   fi
   new_log; full_parent p; GLX="$KC/lib/gate/gate-ledger.sh"
   run inherit c full --from p

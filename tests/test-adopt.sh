@@ -433,7 +433,7 @@ fi
 # The knob is set in a temp COPY of the kit tree (lib, kit.toml, AGENTS.md): the tracked kit.toml
 # is never edited, so a concurrent run cannot see a flipped knob.
 KT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkdir "$KT/lib"; cp lib/adopt.sh "$KT/lib/"; cp -R lib/adopt lib/config "$KT/lib/"
-cp AGENTS.md "$KT/"; cp kit.toml "$KT/kit.toml.orig"
+cp AGENTS.md "$KT/"; cp defaults/kit.toml "$KT/kit.toml.orig"
 set_single_source_knob() {
   awk -v v="$1" '{ if ($0 ~ /^single_source = /) print "single_source = " v; else print }' "$KT/kit.toml.orig" > "$KT/kit.toml"
 }
@@ -1033,7 +1033,7 @@ if command -v jq >/dev/null 2>&1; then
   # 3. In-place symlink checkout install (~/.claude/dwarves-kit -> checkout) keeps working.
   S_KIT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
   mkdir -p "$S_KIT/docs" "$S_KIT/.agents"
-  cp "$KIT_REPO/install.sh" "$KIT_REPO/kit.toml" "$KIT_REPO/settings.json" "$KIT_REPO/AGENTS.md" "$KIT_REPO/WORKFLOW.md" "$KIT_REPO/VERSION" "$S_KIT/"
+  cp -R "$KIT_REPO/defaults" "$S_KIT/"; cp "$KIT_REPO/install.sh" "$KIT_REPO/kit.toml" "$KIT_REPO/settings.json" "$KIT_REPO/AGENTS.md" "$KIT_REPO/WORKFLOW.md" "$KIT_REPO/VERSION" "$S_KIT/"
   cp "$KIT_REPO/docs/WORKFLOW.md" "$S_KIT/docs/"
   cp -R "$KIT_REPO/docs/impl-playbook" "$S_KIT/docs/"
   cp -R "$KIT_REPO/hooks" "$KIT_REPO/bin" "$KIT_REPO/commands" "$KIT_REPO/agents" "$S_KIT/"

@@ -4,6 +4,7 @@
 #   bash scripts/pr-merge.sh <number>            check, then merge and delete the branch
 #   bash scripts/pr-merge.sh --wait <number>     wait for pending checks, then check and merge
 #   bash scripts/pr-merge.sh --dry-run <number>  print the verdict, merge nothing
+#   bash scripts/pr-merge.sh --allow-harness-change=<head sha> <number>
 #   bash scripts/pr-merge.sh --help
 #
 # Refuses a draft, zero registered checks, a failing or pending check, and a merge
@@ -12,16 +13,20 @@
 # (default 900) bounds the wait: on a timeout it exits 1 and names the checks still
 # pending. PR_MERGE_POLL_SECS sets the poll interval (default 15).
 # It also refuses (MRG-06) a PR that changes scripts/, .github/, .githooks/,
-# .claude/, .repokit/, kit.toml, repokit.toml, _meta/next-id or .gitattributes
+# .claude/, .repokit/, kit.toml, defaults/kit.toml, repokit.toml, _meta/next-id or .gitattributes
 # unless another maintainer (not the PR author) has submitted a latest APPROVED
-# review on the exact PR head commit.
-# And it refuses (MRG-04) a PR that changes a path in door_paths of repokit.toml
+# review on the exact PR head commit. --allow-harness-change=<head sha> names the
+# commit you read: any other head refuses. It only adds a check; it never stands in
+# for the recorded yes, because an agent could pass it too.
+# And it refuses (MRG-04) a PR that changes a path in door_paths of kit.toml [repo]
 # (read from the PR's base branch, so the PR cannot edit its own door) unless
 # the body has a line `One-way door: <door>. Second yes: #<login>` and <login>,
-# who is not the author, approved the exact PR head commit (latest review). A
-# repokit.toml this script cannot read with certainty is a refusal.
+# who is not the author, approved the exact PR head commit (latest review). With no
+# kit.toml, or a kit.toml with no [repo] table, the settings are the top-level keys
+# of repokit.toml. A settings file this script cannot read with certainty is a
+# refusal, and so is a kit.toml with no [repo] and no repokit.toml beside it.
 #
-# Two optional keys in that same base-branch file change who can say yes:
+# Two optional keys in that same settings file change who can say yes:
 #   maintainers = ["<login>", ...]   only these logins' approvals count. With
 #       exactly one, a door PR that login wrote needs no second yes (MRG-04).
 #   agent_author = "<login>"         the account the agents open PRs from.
@@ -38,6 +43,8 @@ set -euo pipefail
 
 dry=0
 wait=0
+allow=""
+allow_set=0
 timeout=900
 timeout_set=0
 number=""
@@ -46,11 +53,15 @@ while [ $# -gt 0 ]; do
     shift
     case "$arg" in
     -h | --help)
-        sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
     --dry-run) dry=1 ;;
     --wait) wait=1 ;;
+    --allow-harness-change=*)
+        allow="${arg#--allow-harness-change=}"
+        allow_set=1
+        ;;
     --timeout | --timeout=*)
         if [ "$arg" = "--timeout" ]; then
             [ $# -gt 0 ] || {
@@ -91,14 +102,17 @@ fi
 
 view() { gh pr view "$number" --json "$1" --jq "$2"; }
 
-# read_settings: repokit.toml on stdin -> one "<key><TAB><value>" line per string
-# of door_paths, maintainers and agent_author. Exit 1, print nothing, when the
-# file holds anything it cannot read with certainty: a dotted or quoted key, an
-# inline table, a multi-line string, a repeated key, an escape or an empty string
-# in one of the three, or one of the three inside a table. A door list that reads
-# as empty by mistake would open the door, so doubt is a refusal.
+# read_settings <home>: a settings file on stdin -> one "<key><TAB><value>" line per
+# string of door_paths, maintainers and agent_author. <home> is the table that holds
+# them: "repo" for kit.toml, "" (the top level) for repokit.toml. Exit 1, print
+# nothing, when the file holds anything it cannot read with certainty: a dotted or
+# quoted key, an inline table, a multi-line string, a repeated key or [repo], an
+# escape or an empty string in one of the three, or one of the three outside <home>
+# (in kit.toml a table other than [repo] belongs to another tool and may use the
+# names). Exit 3 when kit.toml reads clean and has no [repo] table. A door list that
+# reads as empty by mistake would open the door, so doubt is a refusal.
 read_settings() {
-    LC_ALL=C awk -v q="'" '
+    LC_ALL=C awk -v q="'" -v home="$1" '
     function bad() { failed = 1; exit 1 }
     function blank() { sub(/^[ \t]+/, "", l) }
     function done_line() { blank(); if (l != "" && l !~ /^#/) bad() }
@@ -132,13 +146,15 @@ read_settings() {
         if (l == "" || l ~ /^#/) next
         if (l ~ /^\[/) {
             if (l !~ /^(\[[A-Za-z0-9_.-]+\]|\[\[[A-Za-z0-9_.-]+\]\])[ \t]*(#.*)?$/) bad()
-            if (l ~ /^\[+(door_paths|maintainers|agent_author)[].]/) bad()
+            if (l ~ /^\[+(repo\.)?(door_paths|maintainers|agent_author)[].]/) bad()
+            name = l; gsub(/^\[+|\].*$/, "", name)
+            if (name == "repo" && (l ~ /^\[\[/ || repo++)) bad()
             table++; next
         }
         if (!match(l, /^[A-Za-z0-9_-]+[ \t]*=/)) bad()
         key = substr(l, 1, RLENGTH - 1); sub(/[ \t]+$/, "", key); l = substr(l, RLENGTH + 1)
         want = (key == "door_paths" || key == "maintainers" || key == "agent_author")
-        if (want && table) bad()
+        if (want && name != home) { if (home == "" || name == "") bad(); want = 0 }
         if ((table, key) in seen) bad()
         seen[table, key] = 1
         blank()
@@ -150,7 +166,7 @@ read_settings() {
         if (substr(l, 1, 1) == "\"" || substr(l, 1, 1) == q) { string(); done_line(); next }
         if (want || l !~ /^[A-Za-z0-9+:._-]+[ \t]*(#.*)?$/) bad()
     }
-    END { if (failed || open) exit 1; printf "%s", out }'
+    END { if (failed || open) exit 1; if (home != "" && !repo) exit 3; printf "%s", out }'
 }
 setting() { printf '%s\n' "$settings" | sed -n "s/^$1$(printf '\t')//p"; }
 lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
@@ -205,7 +221,7 @@ if changed="$(gh api "repos/{owner}/{repo}/pulls/$number/files" --paginate --jq 
         door_candidates="${door_candidates}${path}
 "
         case "$path" in
-        scripts/* | .github/* | .githooks/* | .claude/* | .repokit/* | kit.toml | repokit.toml | _meta/next-id | .gitattributes) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
+        scripts/* | .github/* | .githooks/* | .claude/* | .repokit/* | kit.toml | defaults/kit.toml | repokit.toml | _meta/next-id | .gitattributes) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
         esac
     done <<EOF
 $changed
@@ -218,8 +234,9 @@ else
     harness_hits="(the changed files could not be read from the GitHub API)"
 fi
 
-# MRG-04: the door paths come from repokit.toml on the base branch. A file that
-# is not there means no doors; any other read failure fails closed.
+# MRG-04: the door paths come from kit.toml [repo] on the base branch, or from
+# repokit.toml when kit.toml is absent or has no [repo]. Neither file there means no
+# doors; any other read failure fails closed.
 door_hits=""
 door_unreadable=""
 door_unreadable_fix="gh auth status, then run again"
@@ -227,18 +244,35 @@ settings=""
 base="$(view baseRefName '.baseRefName // empty')"
 ref=""
 [ -z "$base" ] || ref="?ref=$base"
-if toml="$(gh api "repos/{owner}/{repo}/contents/repokit.toml$ref" -H 'Accept: application/vnd.github.raw' 2>&1)"; then
-    if ! settings="$(printf '%s\n' "$toml" | read_settings)"; then
-        settings=""
-        door_unreadable=1
-        toml="it is not written in the plain TOML this guard reads"
-        door_unreadable_fix="on the base branch, write door_paths and maintainers as top-level key = [\"a\", \"b\"] lists, then run again"
-    fi
+cfg="kit.toml"
+read_rc=0
+base_file() { gh api "repos/{owner}/{repo}/contents/$1$ref" -H 'Accept: application/vnd.github.raw' 2>&1; }
+absent() { case "$toml" in *404* | *"Not Found"*) return 0 ;; *) return 1 ;; esac; }
+if toml="$(base_file kit.toml)"; then
+    settings="$(printf '%s\n' "$toml" | read_settings repo)" || read_rc=$?
+elif absent; then
+    read_rc=4
 else
-    case "$toml" in
-    *404* | *"Not Found"*) ;;
-    *) door_unreadable=1 ;;
-    esac
+    door_unreadable=1
+fi
+if [ "$read_rc" -ge 3 ]; then
+    cfg="repokit.toml"
+    if toml="$(base_file repokit.toml)"; then
+        read_rc=0
+        settings="$(printf '%s\n' "$toml" | read_settings "")" || read_rc=1
+    elif ! absent; then
+        door_unreadable=1
+    elif [ "$read_rc" -eq 3 ]; then
+        door_unreadable=1
+        toml="kit.toml has no [repo] table and there is no repokit.toml"
+        door_unreadable_fix="on the base branch, put door_paths under [repo] in kit.toml, then run again"
+    fi
+fi
+if [ "$read_rc" -eq 1 ] || [ "$read_rc" -eq 2 ]; then
+    settings=""
+    door_unreadable=1
+    toml="it is not written in the plain TOML this guard reads"
+    door_unreadable_fix="on the base branch, write door_paths and maintainers as key = [\"a\", \"b\"] lists (under [repo] in kit.toml, at the top level in repokit.toml), then run again"
 fi
 door_paths="$(setting door_paths)"
 maintainers="$(lower "$(setting maintainers)")"
@@ -325,7 +359,11 @@ if [ -n "$harness_hits" ] || [ -n "$door_hits" ]; then
     fi
 fi
 
-# MRG-06: harness edits require a yes to the exact head commit.
+# MRG-06: harness edits require a yes to the exact head commit. The flag pins the head
+# the caller read and clears nothing.
+if [ "$allow_set" -eq 1 ] && [ "$allow" != "$head" ]; then
+    refuse "MRG-06 --allow-harness-change names \"$allow\" but the PR head is $head. Fix: read the diff (gh pr diff $number), then pass the full head sha"
+fi
 if [ -n "$harness_hits" ] && [ -z "$head_approvers" ] && [ "$owner_yes" != 1 ]; then
     if [ -n "$reviews_error" ]; then
         refuse "MRG-06 could not read PR reviews from the GitHub API ($reviews_error). Fix: gh auth status, then run again"
@@ -335,9 +373,9 @@ if [ -n "$harness_hits" ] && [ -z "$head_approvers" ] && [ "$owner_yes" != 1 ]; 
 fi
 
 if [ -n "$door_unreadable" ]; then
-    refuse "MRG-04 repokit.toml could not be read from the base branch, so the door paths are unknown: $toml. Fix: $door_unreadable_fix"
+    refuse "MRG-04 $cfg could not be read from the base branch, so the door paths are unknown: $toml. Fix: $door_unreadable_fix"
 elif [ -n "$door_hits" ] && [ -n "$solo" ] && [ "$author" = "$solo" ]; then
-    echo "pr-merge: #$solo is the sole maintainer (maintainers in repokit.toml) and wrote this PR, so the door change ($door_hits) needs no second yes (MRG-04)"
+    echo "pr-merge: #$solo is the sole maintainer (maintainers in $cfg) and wrote this PR, so the door change ($door_hits) needs no second yes (MRG-04)"
 elif [ -n "$door_hits" ] && [ "$owner_yes" = 1 ]; then
     echo "pr-merge: a maintainer commented Second yes: $head on this agent PR, so the door change ($door_hits) has its second yes (MRG-04)"
 elif [ -n "$door_hits" ]; then

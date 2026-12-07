@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034  # some captures only swallow output
 # test-ceremony-fits-diff.sh -- the ceremony a diff owes follows what the diff changes.
 #   1. Proof class (lib/gate/proof-ledger.sh classify/check): a diff made only of docs owes no proof.
 #      Docs = *.md/*.txt anywhere, .kit.toml, and any file under a docs/ tree whatever its extension
@@ -893,7 +894,7 @@ case_floor_workflow_base_byte_rule() {
 # no-op, `return 1` becomes `true`) must turn that finding's rows RED; the real libs keep them green.
 mut_libs() {  # mut_libs <id> <extra-sed-expr-lane-classify|-> <extra-sed-expr-ship-rules|->; prints the copy dir
   local d id="$1" re
-  d="$(_mk)"; cp -R "$KIT/lib" "$d/lib"; cp "$KIT/kit.toml" "$d/kit.toml" 2>/dev/null
+  d="$(_mk)"; cp -R "$KIT/lib" "$d/lib"; cp "$KIT/defaults/kit.toml" "$d/kit.toml" 2>/dev/null
   re="# chk:([A-Za-z0-9]+ )*$id( [A-Za-z0-9]+)*\$"
   sed -E -e "/$re/s/(bad|unsafe)\\(/ign(/g" -e "/$re/s/return 1/true/g" "$KIT/lib/classify/lane-classify.sh" > "$d/lib/classify/lane-classify.sh"
   [ "${2:--}" = - ] || { sed -E -e "$2" "$d/lib/classify/lane-classify.sh" > "$d/lc.tmp" && mv "$d/lc.tmp" "$d/lib/classify/lane-classify.sh"; }

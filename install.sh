@@ -46,22 +46,120 @@ KIT_MOD_PARTS=".claude-plugin hooks src types LICENSE VENDORED.md"
 # Out-of-place installs copy only these files instead of unreferenced playbooks.
 KIT_IMPL_PLAYBOOKS="cloudflare.md coding-hygiene.md exploratory-testing.md financial-data-handling.md frontend-design-engineering.md red-team-engagement.md security.md test-case-design.md testing-strategy.md threat-modeling.md"
 
+# Temp files: every mktemp joins KIT_TMPS, and one EXIT trap removes what is left.
+KIT_TMPS=()
+kit_cleanup_tmps() { [ "${#KIT_TMPS[@]}" -eq 0 ] || rm -rf "${KIT_TMPS[@]}"; }
+trap kit_cleanup_tmps EXIT
+
+# kit_settings_preflight -- refuse before any write when settings.json is not one JSON object. The
+# file is left as is, with a copy in backups/. An absent or empty file is fine: nothing to lose.
+kit_settings_preflight() {
+  local bak
+  [ -s "$SETTINGS_FILE" ] || return 0
+  jq -se 'length == 1 and (.[0] | type == "object")' "$SETTINGS_FILE" >/dev/null 2>&1 && return 0
+  bak="$BACKUP_DIR/settings-invalid-$(date +%Y%m%d-%H%M%S).json"
+  mkdir -p "$BACKUP_DIR" && cp "$SETTINGS_FILE" "$bak" || bak="(none, the copy failed)"
+  echo "[error] $SETTINGS_FILE is not a valid JSON object. It is left untouched; nothing was changed." >&2
+  echo "        Fix it (check with: jq . $SETTINGS_FILE), then re-run. Backup copy: $bak" >&2
+  exit 1
+}
+
+# kit_settings_update <jq args...> -- the ONE writer of settings.json. Runs jq over the current file
+# ({} when absent or empty) into a temp file beside it, checks the result is one JSON object, then
+# renames it into place, so a crash leaves the old file or the new one. A symlinked settings.json
+# keeps its link, and the file keeps its mode. Any failure exits 1 with the file unchanged.
+kit_settings_update() {
+  local dst="$SETTINGS_FILE" link tmp mode="" hops=0
+  while [ -L "$dst" ] && [ "$hops" -lt 40 ]; do
+    link="$(readlink "$dst")"
+    case "$link" in /*) dst="$link" ;; *) dst="$(dirname "$dst")/$link" ;; esac
+    hops=$((hops + 1))
+  done
+  if mkdir -p "$(dirname "$dst")" && tmp="$(mktemp "$(dirname "$dst")/.settings.json.XXXXXX")"; then
+    KIT_TMPS+=("$tmp")
+    if [ -e "$dst" ]; then mode="$(stat -c '%a' "$dst" 2>/dev/null || stat -f '%Lp' "$dst" 2>/dev/null || true)"; fi
+    [ -n "$mode" ] || mode="$(printf '%o' $((0666 & ~$(umask))))"
+    if { if [ -s "$dst" ]; then cat "$dst"; else echo '{}'; fi; } | jq "$@" > "$tmp" \
+      && jq -se 'length == 1 and (.[0] | type == "object")' "$tmp" >/dev/null 2>&1 \
+      && chmod "$mode" "$tmp"; then
+      if cmp -s "$tmp" "$dst" || mv -f "$tmp" "$dst"; then return 0; fi
+    fi
+  fi
+  echo "[error] Could not update $SETTINGS_FILE; it is unchanged. Fix the cause above, then re-run." >&2
+  exit 1
+}
+
+# jq: drop the kit's own hooks, and any group or event that ends empty because of it. A hook group in
+# a shape the kit does not know stays as is.
+KIT_JQ_STRIP_HOOKS='def strip_kit_hooks:
+  if (.hooks | type) != "object" then . else
+    .hooks |= with_entries(
+      (.value | length) as $before
+      | .value |= (if type == "array" then map(
+          if type == "object" and (.hooks | type) == "array" and (.hooks | length) > 0
+          then .hooks |= map(select((.command? // "") | tostring | contains("dwarves-kit") | not)) | select(.hooks | length > 0)
+          else . end) else . end)
+      | select($before == 0 or (.value | length) > 0))
+  end;'
+
+# INSTALL-MANIFEST: what this installer added that cannot be told apart from a user's own by looking
+# at it, one `key=value` line each. `deny=<rule>` is a permissions.deny rule that was not in
+# settings.json before the kit merged it; `agent=<file> <git blob id>` is an agent file as copied.
+# Written by every install mode that adds one, the in-place one included (gitignored there).
+KIT_MANIFEST="$CLAUDE_DIR/dwarves-kit/INSTALL-MANIFEST"
+kit_manifest_get() { sed -n "s/^$1=//p" "$KIT_MANIFEST" 2>/dev/null || true; }
+# kit_manifest_set <key> <values, one per line> -- replace every <key> line, keep the rest.
+kit_manifest_set() {
+  local tmp
+  mkdir -p "$(dirname "$KIT_MANIFEST")"
+  tmp="$(mktemp "$KIT_MANIFEST.XXXXXX")"; KIT_TMPS+=("$tmp")
+  { sed "/^$1=/d" "$KIT_MANIFEST" 2>/dev/null || true; printf '%s\n' "$2" | sed -e '/^$/d' -e "s/^/$1=/"; } > "$tmp"
+  mv -f "$tmp" "$KIT_MANIFEST"
+}
+
+# kit_owns_command_link <path> -- true for a symlink into this kit, into the install dir, or into
+# another kit checkout (the clone moved, or a second clone installed it).
+kit_owns_command_link() {
+  local target root
+  [ -L "$1" ] || return 1
+  target="$(readlink "$1")"
+  case "$target" in "$KIT_DIR"/*|"$CLAUDE_DIR/dwarves-kit"/*) return 0 ;; esac
+  [ "$1" -ef "$KIT_DIR/commands/${1##*/}" ] && return 0   # the same file through another spelling of the path
+  root="${target%/commands/*}"
+  [ "$root" != "$target" ] && [ -f "$root/install.sh" ] \
+    && [ "$(jq -r '.name // empty' "$root/.claude-plugin/plugin.json" 2>/dev/null)" = "kit" ]
+}
+
+# kit_owns_agent <file name> -- true when $CLAUDE_DIR/agents/<name> is a copy the kit made and nobody
+# edited: equal to this checkout's file, to the copy the manifest recorded, or (an install older
+# than the manifest) to any version of that agent in the kit's git history.
+kit_owns_agent() {
+  local file="$CLAUDE_DIR/agents/$1" blob
+  [ -f "$file" ] && [ ! -L "$file" ] || return 1
+  cmp -s "$file" "$KIT_DIR/agents/$1" && return 0
+  blob="$(git hash-object --no-filters "$file" 2>/dev/null)" || return 1
+  case "
+$(kit_manifest_get agent)
+" in *"
+$1 $blob
+"*) return 0 ;; esac
+  [ -n "$(git -C "$KIT_DIR" log --all --full-history --find-object="$blob" -1 --format=%h -- "agents/$1" 2>/dev/null)" ]
+}
+
 # kit_drop_mod_dirs <path>... -- remove each path from env.CLAUDE_CODE_PLUGIN_DIRS in settings.json
 # (every other entry stays) and drop the key when it ends empty.
 kit_drop_mod_dirs() {
-  [ -f "$SETTINGS_FILE" ] || return 0
-  local drop cleaned
-  drop=$(printf '%s\n' "$@" | jq -R . | jq -s . 2>/dev/null) || return 0
-  cleaned=$(jq --argjson d "$drop" '
+  [ -s "$SETTINGS_FILE" ] || return 0
+  local drop
+  drop="$(printf '%s\n' "$@" | jq -R . | jq -s .)"
+  kit_settings_update --argjson d "$drop" '
     if (.env.CLAUDE_CODE_PLUGIN_DIRS // null) == null then .
     else
       (.env.CLAUDE_CODE_PLUGIN_DIRS | split(":") | map(select(length > 0 and (. as $e | $d | index($e) | not)))) as $rest
-      | if ($rest | length) == 0 then del(.env.CLAUDE_CODE_PLUGIN_DIRS)
+      | if ($rest | length) == 0 then del(.env.CLAUDE_CODE_PLUGIN_DIRS) | if .env == {} then del(.env) else . end
         else .env.CLAUDE_CODE_PLUGIN_DIRS = ($rest | join(":")) end
     end
-  ' "$SETTINGS_FILE" 2>/dev/null || true)
-  [ -n "$cleaned" ] && echo "$cleaned" | jq '.' > "$SETTINGS_FILE"
-  return 0
+  '
 }
 
 # kit_mod_skip_dup <name> -- when another entry of env.CLAUDE_CODE_PLUGIN_DIRS already loads a plugin
@@ -139,7 +237,7 @@ usage: bash install.sh [--with <a,b,c>] [--prune] [--no-mods] [--force-both]
   --prune          with --with: trim the enabled set to exactly the named modules
   --no-mods        skip registering the Claude Code mods in settings.json
   --force-both     wire hooks even when the Claude Code plugin is installed
-  --uninstall      remove kit hooks, commands, skills (must be the first argument)
+  --uninstall      remove what the installer added (must be the only argument)
   -h, --help       print this usage and exit 0
 
 Installs into $CLAUDE_DIR (default ~/.claude) and ~/.local/bin. Idempotent.
@@ -157,15 +255,23 @@ unset _arg
 # UNINSTALL
 # ============================================================
 if [ "${1:-}" = "--uninstall" ]; then
+  if [ "$#" -gt 1 ]; then
+    echo "[error] --uninstall takes no other argument: '$2'" >&2
+    kit_usage >&2
+    exit 64
+  fi
+  kit_settings_preflight
   echo "=== dwarves-kit uninstaller ==="
 
-  # Remove command symlinks
+  # Remove command symlinks that point into a kit; a user's file or foreign link stays.
   for CMD_FILE in "$KIT_DIR/commands/"*.md; do
     CMD_NAME=$(basename "$CMD_FILE")
     LINK="$CLAUDE_DIR/commands/$CMD_NAME"
-    if [ -L "$LINK" ]; then
+    if kit_owns_command_link "$LINK"; then
       rm "$LINK"
       echo "[ok] Removed command: /${CMD_NAME%.md}"
+    elif [ -e "$LINK" ] || [ -L "$LINK" ]; then
+      echo "[keep] $LINK is not the kit's"
     fi
   done
 
@@ -202,14 +308,30 @@ if [ "${1:-}" = "--uninstall" ]; then
     fi
   done
 
-  # Remove agents
-  for AGENT_FILE in "$KIT_DIR/agents/"*.md; do
-    AGENT_NAME=$(basename "$AGENT_FILE")
-    if [ -f "$CLAUDE_DIR/agents/$AGENT_NAME" ]; then
+  # Remove the agent copies the kit made, retired names included; an edited or user-authored file stays.
+  while IFS= read -r AGENT_NAME; do
+    [ -n "$AGENT_NAME" ] || continue
+    if kit_owns_agent "$AGENT_NAME"; then
       rm "$CLAUDE_DIR/agents/$AGENT_NAME"
       echo "[ok] Removed agent: ${AGENT_NAME%.md}"
+    elif [ -e "$CLAUDE_DIR/agents/$AGENT_NAME" ]; then
+      echo "[keep] $CLAUDE_DIR/agents/$AGENT_NAME is not an unedited kit copy"
     fi
-  done
+  done <<EOF
+$({ for AGENT_FILE in "$KIT_DIR/agents/"*.md; do basename "$AGENT_FILE"; done; kit_manifest_get agent | sed 's/ [^ ]*$//'; } | sort -u)
+EOF
+
+  # Remove the ~/.local/bin CLI shims that exec into THIS install dir. A shim of another install
+  # (a fixture run keeps the real HOME) or a user's own script stays. A shim is a few hundred bytes.
+  if [ -d "$HOME/.local/bin" ]; then
+    while IFS= read -r SHIM; do
+      [ -n "$SHIM" ] && grep -qF "exec \"$CLAUDE_DIR/dwarves-kit/bin/" "$SHIM" || continue
+      rm "$SHIM"
+      echo "[ok] Removed CLI shim: $SHIM"
+    done <<EOF
+$(find "$HOME/.local/bin" -maxdepth 1 -type f -size -8 -exec grep -lF '# dwarves-kit CLI shim' {} + 2>/dev/null || true)
+EOF
+  fi
 
   # Detect an in-place install (checkout IS $CLAUDE_DIR/dwarves-kit, directly, via symlink,
   # or through a case-variant path on case-insensitive filesystems). Compare by inode (-ef).
@@ -277,6 +399,11 @@ if [ "${1:-}" = "--uninstall" ]; then
       rm "$SETTINGS_TEMPLATE_DEST" && echo "[ok] Removed copied settings.json template: $SETTINGS_TEMPLATE_DEST"
     fi
 
+    # The VERSION link a compat install makes; a full install never writes one.
+    if [ -L "$CLAUDE_DIR/dwarves-kit/VERSION" ]; then
+      rm "$CLAUDE_DIR/dwarves-kit/VERSION" && echo "[ok] Removed VERSION symlink: $CLAUDE_DIR/dwarves-kit/VERSION"
+    fi
+
     # Remove the operate-contract files (SPEC-049 symlinks, or SPEC-066 copies recorded in
     # the stamp's managed= list; a user's own file is never in the list and never removed).
     UNMANAGED="$(grep '^managed=' "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" 2>/dev/null | cut -d= -f2- || true)"
@@ -290,31 +417,26 @@ if [ "${1:-}" = "--uninstall" ]; then
     [ -f "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" ] && rm "$CLAUDE_DIR/dwarves-kit/INSTALL-STAMP" && echo "[ok] Removed install stamp"
   fi
 
-  # Remove dwarves-kit hooks from settings.json
-  if [ -f "$SETTINGS_FILE" ] && command -v jq >/dev/null 2>&1; then
-    # Backup first
+  # Clean settings.json: the kit's hooks, its statusLine, and the permissions.deny rules the manifest
+  # says the kit added. A rule with no record may be the user's own, so it stays and is named.
+  if [ -s "$SETTINGS_FILE" ]; then
     mkdir -p "$BACKUP_DIR"
     cp "$SETTINGS_FILE" "$BACKUP_DIR/settings-pre-uninstall-$(date +%Y%m%d-%H%M%S).json"
-
-    # Remove any hook whose command path contains "dwarves-kit"
-    CLEANED=$(jq '
-      .hooks |= (
-        to_entries | map(
-          .value |= (
-            map(
-              .hooks |= map(select(.command | tostring | contains("dwarves-kit") | not))
-            ) | map(select(.hooks | length > 0))
-          )
-        ) | from_entries
-      )
-    ' "$SETTINGS_FILE" 2>/dev/null || true)
-
-    if [ -n "$CLEANED" ]; then
-      echo "$CLEANED" | jq '.' > "$SETTINGS_FILE"
-      echo "[ok] Removed dwarves-kit hooks from settings.json"
-    else
-      echo "[warn] Could not clean settings.json automatically. Remove dwarves-kit entries manually."
-    fi
+    KIT_DENY_ADDED="$(kit_manifest_get deny | jq -R . | jq -s .)"
+    kit_settings_update --argjson deny "$KIT_DENY_ADDED" "$KIT_JQ_STRIP_HOOKS"'
+      strip_kit_hooks
+      | if .hooks == {} then del(.hooks) else . end
+      | if ((.statusLine.command? // "") | tostring | contains("dwarves-kit/hooks/statusline.sh")) then del(.statusLine) else . end
+      | if ($deny | length) > 0 and (.permissions.deny? | type) == "array" then
+          .permissions.deny -= $deny
+          | if .permissions.deny == [] then del(.permissions.deny) else . end
+          | if .permissions == {} then del(.permissions) else . end
+        else . end
+    '
+    echo "[ok] Removed the kit's hooks, statusLine and recorded permissions.deny rules from settings.json"
+    KIT_DENY_KEPT="$(jq -r --slurpfile kit "$KIT_DIR/settings.json" '
+      (.permissions.deny? // []) as $d | ($kit[0].permissions.deny // [])[] | select(. as $r | $d | index([$r]))' "$SETTINGS_FILE" 2>/dev/null | tr '\n' ' ' || true)"
+    [ -z "$KIT_DENY_KEPT" ] || echo "[keep] permissions.deny rules with no record that the kit added them: $KIT_DENY_KEPT"
   fi
 
   # Claude Code mods: drop only OUR paths (copy and checkout forms) from env.CLAUDE_CODE_PLUGIN_DIRS
@@ -344,6 +466,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     fi
   fi
   unset _m _mod_paths
+  rm -f "$KIT_MANIFEST"
 
   echo ""
   echo "=== Uninstall complete ==="
@@ -404,14 +527,14 @@ kit_write_cli_shim() {
 
 # kit_toml_modules_section_true <file> -- print the bare keys set `= true` WITHIN
 # the [modules] section only (SPEC-183). Scoped on purpose: the full-schema kit.toml
-# (repo-root default + its install-rendered copy) legitimately ships `= true`
+# (defaults/kit.toml + its install-rendered copy) legitimately ships `= true`
 # defaults in OTHER sections too ([ledger] telemetry, [mega] tier4_close, [gate]
 # understanding_gate, [features] learning_ledger); a file-wide grep would
 # misidentify those as "modules". INVARIANT: only ever call this on an
-# INSTALL-RENDERED kit.toml (i.e. $KIT_TOML below), never the repo-root default --
+# INSTALL-RENDERED kit.toml (i.e. $KIT_TOML below), never defaults/kit.toml --
 # the match requires the line to end right after `true` with no trailing comment,
 # which `kit_render_install_toml` guarantees for [modules] lines (it always emits
-# a bare `key = true|false`), but the repo-root file's [modules] section has
+# a bare `key = true|false`), but the default's [modules] section has
 # inline `#` comments on several keys and would silently under-match.
 # `tests/test-install-modules.sh` keeps an identical `modules_section_true()`
 # (can't source this file directly -- it's a full script, not a library); keep
@@ -427,7 +550,7 @@ kit_toml_modules_section_true() {
 }
 
 # kit_render_install_toml <src-default> <dst-install> -- render the install kit.toml
-# (SPEC-183): copy the repo-root default VERBATIM (full schema, every section), then
+# (SPEC-183): copy defaults/kit.toml VERBATIM (full schema, every section), then
 # recompute ONLY the [modules] section's booleans from this run's actual enabled set
 # (uses the caller's $KIT_ENABLED_MODULES). Every other section (`[ledger]`, `[mega]`,
 # `[gate]`, `[features]`, `[team]`) rides through unchanged, so the install copy is
@@ -443,13 +566,13 @@ kit_render_install_toml() {
     [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) ;;
     *) mode="0644" ;;
   esac
-  tmp="$(mktemp "$(dirname "$dst")/.kit.toml.XXXXXX")"
+  tmp="$(mktemp "$(dirname "$dst")/.kit.toml.XXXXXX")"; KIT_TMPS+=("$tmp")
   {
-    echo "# --- Rendered by install.sh from the repo-root kit.toml + --with (SPEC-183). ---"
+    echo "# --- Rendered by install.sh from the kit defaults/kit.toml + --with (SPEC-183). ---"
     echo "# Do not hand-edit the [modules] section; re-run \`install.sh --with <modules>\`"
     echo "# (or \`--prune --with <modules>\` to trim) to change it. Every other section is"
-    echo "# copied verbatim from the repo-root default; edit that file upstream to change a"
-    echo "# default, or this project's .kit.toml to override just this project."
+    echo "# copied verbatim from defaults/kit.toml; edit that file upstream to change a"
+    echo "# default, or a project's kit.toml [dev.*] to override just that project."
     echo ""
     awk -v mods=" $KIT_ENABLED_MODULES " '
       /^\[/ { insec = ($0 ~ /^\[modules\]/); print; next }
@@ -524,10 +647,7 @@ if [ -n "$KIT_WITH_ARG" ]; then
 fi
 KIT_REQUESTED_MODULES="$(echo "$KIT_REQUESTED_MODULES" | xargs)"
 
-# --- One-time log migration -----------------------------------------------
-# Old run and hook logs move into the durable ledger root here, once, and never from a hook or a
-# resolver (lib/telemetry/kit-migrate.sh). Runs before the plugin-compat branch so both modes get it.
-bash "$KIT_DIR/lib/telemetry/kit-migrate.sh" || true
+kit_settings_preflight
 
 # --- Plugin-aware compat mode --------------------------------------------
 # If the kit is already installed as a Claude Code plugin, the plugin provides
@@ -550,6 +670,18 @@ if ! KIT_INSTALL_MODE="$(CLAUDE_DIR="$CLAUDE_DIR" bash "$KIT_DIR/lib/onboard-det
   KIT_INSTALL_MODE=none
 fi
 case "$KIT_INSTALL_MODE" in plugin|both) KIT_PLUGIN_PRESENT=1 ;; *) KIT_PLUGIN_PRESENT=0 ;; esac
+
+# Modules select hooks, and here the plugin owns the hooks: refuse the request before any write.
+if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ] && [ -n "$KIT_WITH_ARG" ]; then
+  echo "[refused] --with $KIT_WITH_ARG: the kit plugin is installed and owns the hooks. Nothing was changed." >&2
+  echo "          Run install.sh without --with, or add --force-both to wire the bash hooks too (they then fire twice)." >&2
+  exit 64
+fi
+
+# --- One-time log migration -----------------------------------------------
+# Old run and hook logs move into the durable ledger root here, once, and never from a hook or a
+# resolver (lib/telemetry/kit-migrate.sh). Runs before the compat branch below so both modes get it.
+bash "$KIT_DIR/lib/telemetry/kit-migrate.sh" || true
 
 # kit_symlink_hardened <target> <linkname> -- `ln -sfn` silently no-ops on macOS
 # when LINKNAME already exists as a REAL (non-symlink) directory: -n only guards
@@ -588,20 +720,13 @@ kit_symlink_hardened() {
 # location, leaves the list so one plugin dir never loads the mod twice. Both the full install
 # (a pinned copy) and the plugin-compat install (the live checkout) call this one function.
 kit_register_mod_dir() {
-  local path="$1" drop="${2:-}" merged
+  local path="$1" drop="${2:-}"
   [ "$drop" = "$path" ] && drop=""
-  mkdir -p "$(dirname "$SETTINGS_FILE")"
-  [ -f "$SETTINGS_FILE" ] || echo '{}' > "$SETTINGS_FILE"
-  merged=$(jq --arg p "$path" --arg d "$drop" '
+  kit_settings_update --arg p "$path" --arg d "$drop" '
     ((.env.CLAUDE_CODE_PLUGIN_DIRS // "") | split(":") | map(select(length > 0 and . != $d))) as $dirs
     | .env = ((.env // {}) + {CLAUDE_CODE_PLUGIN_DIRS: ((if ($dirs | index($p)) then $dirs else $dirs + [$p] end) | join(":"))})
-  ' "$SETTINGS_FILE" 2>/dev/null || true)
-  if [ -n "$merged" ]; then
-    echo "$merged" | jq '.' > "$SETTINGS_FILE"
-    echo "[ok] Mod ${path##*/} registered in settings.json env.CLAUDE_CODE_PLUGIN_DIRS: $path (opt out: --no-mods)"
-  else
-    echo "[warn] Could not register the ${path##*/} mod; add $path to CLAUDE_CODE_PLUGIN_DIRS by hand"
-  fi
+  '
+  echo "[ok] Mod ${path##*/} registered in settings.json env.CLAUDE_CODE_PLUGIN_DIRS: $path (opt out: --no-mods)"
 }
 
 # The plugin's cache dir, when there is one (a roster-only plugin has none): the source of the
@@ -629,9 +754,6 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
   echo "[refused] Not wiring kit hooks into settings.json: the plugin already registers every kit hook,"
   echo "          so a second set would fire each hook twice. Doing a COMPAT-ONLY install instead"
   echo "          (legacy path shims). To wire the bash hooks anyway: bash install.sh --force-both"
-  if [ -n "$KIT_WITH_ARG" ]; then
-    echo "[refused] --with $KIT_WITH_ARG ignored: modules select hooks, and the plugin owns the hooks here."
-  fi
   if [ "$KIT_INSTALL_MODE" = "both" ]; then
     echo "[warn] settings.json ALREADY carries kit hooks next to the plugin's, so every hook fires twice right now."
     echo "       Keep one path: bash install.sh --uninstall, then bash install.sh (compat-only, the plugin's hooks stay)."
@@ -662,10 +784,18 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
     done
   fi
   mkdir -p "$CLAUDE_DIR/dwarves-kit/docs"
-  for f in bin lib hooks WORKFLOW.md AGENTS.md kit.toml VERSION settings.json docs/WORKFLOW.md docs/impl-playbook; do
+  for f in bin lib hooks WORKFLOW.md AGENTS.md VERSION settings.json docs/WORKFLOW.md docs/impl-playbook; do
     kit_symlink_hardened "$KIT_DIR/$f" "$CLAUDE_DIR/dwarves-kit/$f"
     echo "[ok] compat symlink ~/.claude/dwarves-kit/$f -> $KIT_DIR/$f"
   done
+  # kit.toml links to the shipped defaults. When the install dir IS this checkout, kit.toml there is
+  # the repo's own project config, and the resolver already finds defaults/kit.toml beside it.
+  if [ "$KIT_DIR" -ef "$CLAUDE_DIR/dwarves-kit" ]; then
+    echo "[skip] $CLAUDE_DIR/dwarves-kit is this checkout; its defaults/kit.toml is read in place"
+  else
+    kit_symlink_hardened "$KIT_DIR/defaults/kit.toml" "$CLAUDE_DIR/dwarves-kit/kit.toml"
+    echo "[ok] compat symlink ~/.claude/dwarves-kit/kit.toml -> $KIT_DIR/defaults/kit.toml"
+  fi
   # CLI shims too: a plugin/compat machine is a dev machine, so expose every
   # module's CLIs (module gating only applies to the full bash install, which is
   # the only path that resolves an enabled set).
@@ -907,6 +1037,8 @@ fi
 #       core set reaches new installs, never a re-run on a machine that already chose.
 # --prune drops (a)+(b)+(d) and trims to exactly --with (spine-only if --with is empty).
 KIT_TOML="$CLAUDE_DIR/dwarves-kit/kit.toml"
+# In place, the checkout's root kit.toml is the repo's own project config; the defaults sit apart.
+if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then KIT_TOML="$CLAUDE_DIR/dwarves-kit/defaults/kit.toml"; fi
 
 KIT_PRIOR_MODULES=""
 # A kit.toml that is a symlink is a compat install's link into the checkout, not an install record.
@@ -963,12 +1095,12 @@ unset _h _esc
 # An un-installed module's hook is never present here, so it can never reach the
 # consumer's settings.json below.
 # statusLine ships with the `cosmetic` module (its command is statusline.sh); strip
-# it here too, not just in step 7's gate, so a fresh (no-prior-settings.json) install
+# it here too, not just in step 6's gate, so a fresh (no-prior-settings.json) install
 # doesn't smuggle it in via the blind first-time copy below.
 KIT_STATUSLINE_ON=0
 case " $KIT_ENABLED_HOOK_NAMES " in *" statusline.sh "*) KIT_STATUSLINE_ON=1 ;; esac
 
-KIT_SETTINGS_FILTERED="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
+KIT_SETTINGS_FILTERED="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"; KIT_TMPS+=("$KIT_SETTINGS_FILTERED")
 jq --arg re "$KIT_HOOK_RE" --argjson sl "$KIT_STATUSLINE_ON" '
   .hooks |= (
     to_entries | map(
@@ -982,39 +1114,28 @@ jq --arg re "$KIT_HOOK_RE" --argjson sl "$KIT_STATUSLINE_ON" '
   | if ($sl == 1) then . else del(.statusLine) end
 ' "$KIT_DIR/settings.json" > "$KIT_SETTINGS_FILTERED"
 
-# 2. Merge settings.json
-if [ ! -f "$SETTINGS_FILE" ]; then
-  # No existing settings, just copy the filtered (spine + opted-in) set
-  cp "$KIT_SETTINGS_FILTERED" "$SETTINGS_FILE"
+# 2. Merge settings.json. The manifest first records which deny rules are new here, on top of what an
+# earlier run recorded, so --uninstall can take back the kit's rules and leave the user's.
+KIT_DENY_BASE="$SETTINGS_FILE"; [ -s "$SETTINGS_FILE" ] || KIT_DENY_BASE=/dev/null
+kit_manifest_set deny "$({ kit_manifest_get deny
+  jq -nr --slurpfile kit "$KIT_SETTINGS_FILTERED" --slurpfile cur "$KIT_DENY_BASE" \
+    '(($kit[0].permissions.deny // []) - ($cur[0].permissions.deny // []))[]' || true; } | sort -u)"
+if [ ! -s "$SETTINGS_FILE" ]; then
+  # No existing settings: the filtered (spine + opted-in) set is the whole file
+  kit_settings_update --slurpfile kit "$KIT_SETTINGS_FILTERED" '$kit[0]'
   echo "[ok] Created $SETTINGS_FILE"
 else
-  if command -v jq >/dev/null 2>&1; then
-    # Backup existing settings
-    mkdir -p "$BACKUP_DIR"
-    cp "$SETTINGS_FILE" "$BACKUP_DIR/settings-pre-install-$(date +%Y%m%d-%H%M%S).json"
-    echo "[ok] Backed up existing settings.json"
+  mkdir -p "$BACKUP_DIR"
+  cp "$SETTINGS_FILE" "$BACKUP_DIR/settings-pre-install-$(date +%Y%m%d-%H%M%S).json"
+  echo "[ok] Backed up existing settings.json"
 
-    # First, remove any existing dwarves-kit hooks (idempotent reinstall)
-    EXISTING_CLEAN=$(jq '
-      .hooks |= (
-        to_entries | map(
-          .value |= (
-            map(
-              .hooks |= map(select(.command | tostring | contains("dwarves-kit") | not))
-            ) | map(select(.hooks | length > 0))
-          )
-        ) | from_entries
-      )
-    ' "$SETTINGS_FILE" 2>/dev/null || cat "$SETTINGS_FILE")
-
-    # Then merge: CONCAT arrays (don't deduplicate by matcher)
-    # This preserves the user's existing hooks alongside ours
-    MERGED=$(echo "$EXISTING_CLEAN" | jq --slurpfile kit "$KIT_SETTINGS_FILTERED" '
-      . as $existing |
-      $kit[0] as $new |
-      ($new.hooks // {}) as $kh |
-      .hooks = (
-        ((.hooks // {}) | to_entries) + ($kh | to_entries)
+  # First drop any existing dwarves-kit hooks (idempotent reinstall), then merge: CONCAT arrays
+  # (don't deduplicate by matcher), which preserves the user's existing hooks alongside ours.
+  kit_settings_update --slurpfile kit "$KIT_SETTINGS_FILTERED" "$KIT_JQ_STRIP_HOOKS"'
+    strip_kit_hooks
+    | $kit[0] as $new
+    | .hooks = (
+        ((.hooks // {}) | to_entries) + (($new.hooks // {}) | to_entries)
         | group_by(.key)
         | map({
             key: .[0].key,
@@ -1022,25 +1143,12 @@ else
           })
         | from_entries
       )
-      | .permissions = ((.permissions // {}) + {deny: (((.permissions.deny // []) + ($new.permissions.deny // [])) | unique)})
-    ' 2>/dev/null)
-
-    if [ -n "$MERGED" ] && echo "$MERGED" | jq '.' >/dev/null 2>&1; then
-      echo "$MERGED" | jq '.' > "$SETTINGS_FILE"
-      echo "[ok] Merged hooks into $SETTINGS_FILE (existing hooks preserved)"
-    else
-      echo "[warn] jq merge failed. Manual merge needed."
-      echo "       Copy hooks from $KIT_DIR/settings.json into $SETTINGS_FILE"
-    fi
-  else
-    echo "[warn] jq not installed. Cannot auto-merge settings.json."
-    echo "       Install jq: brew install jq (macOS) or apt install jq (Linux)"
-    echo "       Then re-run this script, or manually merge $KIT_DIR/settings.json"
-  fi
+    | .permissions = ((.permissions // {}) + {deny: (((.permissions.deny // []) + ($new.permissions.deny // [])) | unique)})
+  '
+  echo "[ok] Merged hooks into $SETTINGS_FILE (existing hooks preserved)"
 fi
-rm -f "$KIT_SETTINGS_FILTERED"
 
-# 2b. Render the install kit.toml (SPEC-183): the repo-root default (full,
+# 2b. Render the install kit.toml (SPEC-183): defaults/kit.toml (full,
 # status-tagged schema) rendered into the live install, recomputing ONLY the
 # [modules] section from this run's enabled set -- still a shell-install RECORD
 # driving the wiring above, never a runtime registry (no hook reads this file;
@@ -1053,17 +1161,17 @@ if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
 else
   mkdir -p "$(dirname "$KIT_TOML")"
   # A compat install leaves kit.toml as a symlink into the checkout. Writing through it
-  # would rewrite the checkout's own kit.toml, so the full install drops that link first.
+  # would rewrite the checkout's defaults, so the full install drops that link first.
   if [ -L "$KIT_TOML" ]; then
     rm -f "$KIT_TOML"
   fi
-  if [ -f "$KIT_DIR/kit.toml" ]; then
-    kit_render_install_toml "$KIT_DIR/kit.toml" "$KIT_TOML"
+  if [ -f "$KIT_DIR/defaults/kit.toml" ]; then
+    kit_render_install_toml "$KIT_DIR/defaults/kit.toml" "$KIT_TOML"
   else
-    # Defensive fallback (should not happen in a real checkout: kit.toml ships at
-    # repo root). Falls back to the pre-SPEC-183 minimal [modules]-only manifest so
+    # Defensive fallback (should not happen in a real checkout: it ships in
+    # defaults/). Falls back to the pre-SPEC-183 minimal [modules]-only manifest so
     # install still succeeds.
-    echo "[warn] repo-root kit.toml not found at $KIT_DIR/kit.toml; writing a minimal [modules]-only manifest"
+    echo "[warn] shipped defaults not found at $KIT_DIR/defaults/kit.toml; writing a minimal [modules]-only manifest"
     {
       echo "# dwarves-kit module manifest. Generated by install.sh -- do not hand-edit;"
       echo "# use \`install.sh --with <modules>\` (or \`--prune --with <modules>\` to trim) to change it."
@@ -1133,8 +1241,13 @@ else
   for CMD_FILE in "$KIT_DIR/commands/"*.md; do
     CMD_NAME=$(basename "$CMD_FILE")
     LINK="$CLAUDE_DIR/commands/$CMD_NAME"
-    if [ -L "$LINK" ] || [ -f "$LINK" ]; then
+    # Replace our own link, a dead link, or an old plain copy; a user's file or live link stays.
+    if kit_owns_command_link "$LINK" || { [ -L "$LINK" ] && [ ! -e "$LINK" ]; } \
+      || { [ ! "$LINK" -ef "$CMD_FILE" ] && [ ! -L "$LINK" ] && cmp -s "$LINK" "$CMD_FILE"; }; then
       rm "$LINK"
+    elif [ -e "$LINK" ]; then
+      echo "[warn] $LINK is not the kit's; left as is, so /${CMD_NAME%.md} runs your version"
+      continue
     fi
     ln -s "$CMD_FILE" "$LINK"
     echo "[ok] Linked command: /${CMD_NAME%.md}"
@@ -1200,11 +1313,21 @@ elif [ -d "$KIT_DIR/agents" ]; then
   # (Codex/Gemini agents, external tools, a human's Task call); kit-internal
   # cross-dispatch in this mode needs the plugin, same as /kit: command refs.
   mkdir -p "$CLAUDE_DIR/agents"
+  # The manifest keeps the record of a retired agent name, so --uninstall still finds its copy.
+  KIT_AGENT_RECORD="$(kit_manifest_get agent | while IFS= read -r _rec; do [ -f "$KIT_DIR/agents/${_rec% *}" ] || printf '%s\n' "$_rec"; done)"
   for AGENT_FILE in "$KIT_DIR/agents/"*.md; do
     AGENT_NAME=$(basename "$AGENT_FILE")
-    cp "$AGENT_FILE" "$CLAUDE_DIR/agents/$AGENT_NAME"
+    LINK="$CLAUDE_DIR/agents/$AGENT_NAME"
+    if { [ -e "$LINK" ] || [ -L "$LINK" ]; } && ! kit_owns_agent "$AGENT_NAME"; then
+      echo "[warn] $LINK is not an unedited kit copy; left as is (move it away and re-run to get the kit's)"
+      continue
+    fi
+    cp "$AGENT_FILE" "$LINK"
+    KIT_AGENT_RECORD="$KIT_AGENT_RECORD
+$AGENT_NAME $(git hash-object --no-filters "$AGENT_FILE")"
     echo "[ok] Installed agent: ${AGENT_NAME%.md}"
   done
+  kit_manifest_set agent "$KIT_AGENT_RECORD"
 fi
 
 # 5. Create log directory
@@ -1228,30 +1351,10 @@ if [ -n "$KIT_CLI_NAMES" ]; then
   echo "[ok] CLI shims on ~/.local/bin: $KIT_CLI_NAMES"
 fi
 
-# 6. Install path-scoped rules templates
-if [ -d "$KIT_DIR/templates/rules" ]; then
-  mkdir -p ".claude/rules"
-  RULES_INSTALLED=0
-  for RULE_FILE in "$KIT_DIR/templates/rules/"*.md; do
-    RULE_NAME=$(basename "$RULE_FILE")
-    # Only copy if the project doesn't already have this rule
-    if [ ! -f ".claude/rules/$RULE_NAME" ]; then
-      cp "$RULE_FILE" ".claude/rules/$RULE_NAME"
-      RULES_INSTALLED=$((RULES_INSTALLED + 1))
-      echo "[ok] Installed rule template: $RULE_NAME"
-    else
-      echo "[skip] Rule exists: .claude/rules/$RULE_NAME (not overwriting)"
-    fi
-  done
-  if [ "$RULES_INSTALLED" -eq 0 ]; then
-    echo "[ok] All rule templates already present in .claude/rules/"
-  fi
-  echo "  Customize paths in YAML frontmatter to match your project structure."
-  echo "  NOTE: path-scoped rules only activate when Claude READS matching files."
-  echo "  They must live in project .claude/rules/, not ~/.claude/rules/."
-fi
+# No step here writes into the caller's working directory: path-scoped rules are project files, so
+# a project copies templates/rules/*.md itself (docs/MANUAL.md, "Path-scoped rules").
 
-# 7. Merge statusLine config (part of the `cosmetic` module; gated the same as its hook)
+# 6. Merge statusLine config (part of the `cosmetic` module; gated the same as its hook)
 case " $KIT_ENABLED_HOOK_NAMES " in
   *" statusline.sh "*)
     if [ -f "$SETTINGS_FILE" ] && command -v jq >/dev/null 2>&1; then
@@ -1259,7 +1362,7 @@ case " $KIT_ENABLED_HOOK_NAMES " in
       if [ "$HAS_STATUSLINE" = "null" ]; then
         STATUSLINE_CMD=$(jq -r '.statusLine.command' "$KIT_DIR/settings.json" 2>/dev/null)
         if [ -n "$STATUSLINE_CMD" ] && [ "$STATUSLINE_CMD" != "null" ]; then
-          jq --arg cmd "$STATUSLINE_CMD" '.statusLine = {"command": $cmd}' "$SETTINGS_FILE" > "$SETTINGS_FILE.tmp" && mv "$SETTINGS_FILE.tmp" "$SETTINGS_FILE"
+          kit_settings_update --arg cmd "$STATUSLINE_CMD" '.statusLine = {"command": $cmd}'
           echo "[ok] Registered statusLine"
         fi
       else
@@ -1272,7 +1375,7 @@ case " $KIT_ENABLED_HOOK_NAMES " in
     ;;
 esac
 
-# 7b. Output style, operator-level (closes the SPEC-252 gap: adopt.sh step 6b writes a
+# 6b. Output style, operator-level (closes the SPEC-252 gap: adopt.sh step 6b writes a
 # per-PROJECT outputStyle, but nothing wrote an OPERATOR's own default). `[output] style`
 # resolves operator > kit-root here -- KIT_PROJECT_ROOT points at an empty scratch dir so a
 # nearby repo's .kit.toml can never leak into a person's own global setting (install has no
@@ -1280,13 +1383,13 @@ esac
 # outputStyle in $CLAUDE_DIR/settings.json; empty never touches the file. Not run on
 # --uninstall (handled above, before this point): we do not strip a person's chosen style
 # back out on uninstall, it is their own setting, not ours to revoke.
-if [ -f "$KIT_DIR/kit.toml" ] && [ -f "$SETTINGS_FILE" ] && command -v jq >/dev/null 2>&1; then
+if [ -f "$KIT_DIR/defaults/kit.toml" ] && [ -f "$SETTINGS_FILE" ] && command -v jq >/dev/null 2>&1; then
   _kit_load_config_resolver_for_style() {
     # shellcheck source=lib/config/kit-config.sh
     source "$KIT_DIR/lib/config/kit-config.sh"
   }
   if _kit_load_config_resolver_for_style 2>/dev/null; then
-    KIT_STYLE_SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"
+    KIT_STYLE_SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"; KIT_TMPS+=("$KIT_STYLE_SCRATCH")
     OUTPUT_STYLE_NAME="$(KIT_CONFIG_ROOT="$KIT_DIR" KIT_PROJECT_ROOT="$KIT_STYLE_SCRATCH" \
       kit_config_get "output.style" "")"
     rmdir "$KIT_STYLE_SCRATCH" 2>/dev/null || true
@@ -1299,8 +1402,7 @@ if [ -f "$KIT_DIR/kit.toml" ] && [ -f "$SETTINGS_FILE" ] && command -v jq >/dev/
     if [ -n "$OUTPUT_STYLE_NAME" ]; then
       EXISTING_OUTPUT_STYLE="$(jq -r '.outputStyle // ""' "$SETTINGS_FILE" 2>/dev/null)"
       if [ "$EXISTING_OUTPUT_STYLE" != "$OUTPUT_STYLE_NAME" ]; then
-        jq --arg s "$OUTPUT_STYLE_NAME" '.outputStyle = $s' "$SETTINGS_FILE" > "$SETTINGS_FILE.tmp" \
-          && mv "$SETTINGS_FILE.tmp" "$SETTINGS_FILE"
+        kit_settings_update --arg s "$OUTPUT_STYLE_NAME" '.outputStyle = $s'
         echo "[ok] Set outputStyle=$OUTPUT_STYLE_NAME (operator kit.toml [output] style)"
       else
         echo "[ok] outputStyle already $OUTPUT_STYLE_NAME"

@@ -18,7 +18,7 @@
 # only a full-path reference, never inside a longer path or a comment. A source (lib/, hooks/,
 # bin/, commands/, skills/, agents/) matches by full path, or by a basename over 5 chars only
 # where the suite runs or sources it (`bash|sh|source|. <name>`, `$VAR/<name>`, a direct call);
-# a basename in a string, an echo, a comment or a grep pattern does not pick. A kit.toml change
+# a basename in a string, an echo, a comment or a grep pattern does not pick. A kit.toml or defaults/kit.toml change
 # picks only the suites naming kit.toml and a changed key or its [section] (bare key, `section.key`,
 # KIT_<KEY>, `[section]`, `kit_config_get section`), attributed from the diff hunks; a hunk no section owns picks every
 # suite naming kit.toml. A path
@@ -252,13 +252,13 @@ FILE: for my $f (@suites) {
   for my $re (@tok) { if ($text =~ $re) { print "$f\n"; next FILE } }
 }
 '
-kit_toml_narrow() {  # args: the suites naming kit.toml; prints the ones that read a changed section or key
-  local mb
+kit_toml_narrow() {  # <kit.toml path> <suites naming it>: prints the ones that read a changed section or key
+  local mb kt="$1"; shift
   [ "$#" -gt 0 ] || return 0
   mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" || mb=""
-  if [ -z "$mb" ] || [ ! -f kit.toml ] || ! git show "$mb:kit.toml" >"$TMP/kit.old" 2>/dev/null; then printf '%s\n' "$@"; return 0; fi
-  git diff -U0 "$mb" -- kit.toml >"$TMP/kit.diff" 2>/dev/null || { printf '%s\n' "$@"; return 0; }
-  perl -e "$NARROW_PL" "$TMP/kit.old" kit.toml "$TMP/kit.diff" "$@" || printf '%s\n' "$@"
+  if [ -z "$mb" ] || [ ! -f "$kt" ] || ! git show "$mb:$kt" >"$TMP/kit.old" 2>/dev/null; then printf '%s\n' "$@"; return 0; fi
+  git diff -U0 "$mb" -- "$kt" >"$TMP/kit.diff" 2>/dev/null || { printf '%s\n' "$@"; return 0; }
+  perl -e "$NARROW_PL" "$TMP/kit.old" "$kt" "$TMP/kit.diff" "$@" || printf '%s\n' "$@"
 }
 
 # --- test-meta: the area suites ---------------------------------------------------------------
@@ -393,9 +393,9 @@ while IFS= read -r f; do
     hits="$(refs_run "$f" "$b" $SUITE_FILES || true)"
   else
     hits="$(refs_exact "$f" $SUITE_FILES || true)"
-    if [ "$f" = kit.toml ] && [ -n "$hits" ]; then
+    if { [ "$f" = kit.toml ] || [ "$f" = defaults/kit.toml ]; } && [ -n "$hits" ]; then
       # shellcheck disable=SC2046
-      hits="$(kit_toml_narrow $hits || true)"
+      hits="$(kit_toml_narrow "$f" $hits || true)"
     fi
   fi
   # A lib/<mod>/ change also picks the suites named for the module: tests/test-<mod>*.sh, and the

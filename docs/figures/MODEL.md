@@ -323,3 +323,130 @@ edges:
   - {from: spec, to: integ, label: same level, dashed: true, tone: green}
   - {from: execute, to: task, label: built, tone: green}
 ```
+
+## Rev F contract state machines
+
+The four state-machine contracts from `docs/SYSTEM-DESIGN.md` Rev F, drawn as figures: the `wrap` worktree lifecycle, the gate-and-ledger enforcement cycle, the lane classifier, and the `install.sh` lifecycle. The sheet text is the same in both files; the manifest hash pins this copy.
+
+```uml
+id: sm-wrap-worktree
+type: state
+title: Wrap worktree and branch lifecycle
+level: L4
+review:
+  - MERGED_UNTIDY exits 3 on an otherwise successful land; only `wrap apply --own` retires it. Should a re-run of `wrap land` retry the tidy itself?
+  - Archive recovery verifies remote SHA == local tip on retry. Should the archive push also record a proof-ledger line so a deleted worktree is auditable?
+states:
+  - {name: absent, initial: true, at: [0, 0]}
+  - {name: active_clean, at: [1, 0]}
+  - {name: active_dirty, at: [2, 0]}
+  - {name: archived_remote, at: [3, 0]}
+  - {name: pushed, at: [1, 1]}
+  - {name: pr_draft, at: [0, 2]}
+  - {name: pr_open, at: [1, 2]}
+  - {name: pr_recovering, at: [2, 2]}
+  - {name: merged_remote, at: [1, 3]}
+  - {name: merged_untidy, at: [2, 3]}
+transitions:
+  - {from: absent, to: active_clean, event: "wrap start (repo lock, slug free, fetch OK)"}
+  - {from: active_clean, to: active_dirty, event: local edit}
+  - {from: active_dirty, to: active_clean, event: "commit, stash or reset"}
+  - {from: active_dirty, to: archived_remote, event: "apply --archive-worktrees (idle 72h, !busy)", tone: gray}
+  - {from: archived_remote, to: absent, event: "read-back OK + leased ref delete", via: [[3, -0.6], [0, -0.6]]}
+  - {from: active_clean, to: pushed, event: "wrap land: ship-gate OK + push"}
+  - {from: pushed, to: pr_draft, event: "gh pr create --draft"}
+  - {from: pushed, to: pr_open, event: gh pr create}
+  - {from: pr_draft, to: pr_open, event: "gh pr ready / merge --pr"}
+  - {from: pr_open, to: pr_recovering, event: "CONFLICTING (re-merge/rebase)", tone: rose}
+  - {from: pr_recovering, to: pr_open, event: resolved}
+  - {from: pr_open, to: merged_remote, event: "checks green + _merge_pr match-head"}
+  - {from: merged_remote, to: absent, event: "_land_tidy OK"}
+  - {from: merged_remote, to: merged_untidy, event: "_land_tidy fail (exit 3)", tone: rose}
+  - {from: merged_untidy, to: absent, event: "apply --own (branch_merged proof)"}
+  - {from: active_clean, to: absent, event: "apply --worktrees (merged_proof, clean, !busy)", via: [[1, -0.6], [0, -0.6]]}
+```
+
+```uml
+id: sm-gate-ledger
+type: state
+title: Gate and ledger enforcement
+level: L4
+review:
+  - BLOCKED_GATE returns to PUSH_EVALUATING only after a real record or a named override; nothing pins the override to the pushed SHA until Wave 5. Acceptable gap?
+  - proof-ledger overrides apply to docs and inert classes only. Should a stateful override also need the ledger class stamped on the GATE line?
+states:
+  - {name: no_ledger, initial: true, at: [0, 1]}
+  - {name: started, at: [1, 1]}
+  - {name: phase_logged, at: [1, 2]}
+  - {name: push_evaluating, at: [1, 3]}
+  - {name: blocked_hard, tone: rose, at: [0, 4]}
+  - {name: blocked_gate, tone: rose, at: [1, 4]}
+  - {name: allowed, tone: green, at: [2, 4]}
+transitions:
+  - {from: no_ledger, to: started, event: "start rid lane (lane in lane_declared)"}
+  - {from: started, to: started, event: "start --amend (down needs --lower --reason)"}
+  - {from: started, to: phase_logged, event: "record <phase> ran|skipped"}
+  - {from: phase_logged, to: phase_logged, event: "record, override (reason not reused)"}
+  - {from: phase_logged, to: push_evaluating, event: "git push / wrap land / pr-merge"}
+  - {from: push_evaluating, to: blocked_hard, event: "default-branch push, unaccounted refs, force push", tone: rose}
+  - {from: push_evaluating, to: blocked_gate, event: "identities/proof/review-verdict/missing gate/floor gap", tone: rose}
+  - {from: push_evaluating, to: allowed, event: "all gates ran|override at $PHEAD + floor OK", tone: green}
+  - {from: blocked_gate, to: push_evaluating, event: "run missing gate + commit proof, or override"}
+```
+
+```uml
+id: sm-classify
+type: state
+title: Lane classification
+level: L4
+review:
+  - "SUGGEST is advisory: a hard-flagged task still lands `default` unless the operator picks full. Should ship-gate refuse a `default` lane whose SUGGEST said full?"
+  - "`check` only logs a downgrade to completeness.log. Should a repeated downgrade on one rid block the run, not just warn?"
+states:
+  - {name: unclassified, initial: true, at: [0, 1]}
+  - {name: evaluating, at: [1, 1]}
+  - {name: lane_tiny, at: [2, 0]}
+  - {name: lane_normal, at: [2, 1]}
+  - {name: lane_full, tone: rose, at: [2, 2]}
+  - {name: lane_bug, at: [3, 0]}
+  - {name: lane_backfill, at: [3, 2]}
+  - {name: floor_full, tone: rose, at: [0, 3]}
+  - {name: escalate, at: [1, 3]}
+  - {name: downgrade_warn, tone: gray, at: [2, 3]}
+transitions:
+  - {from: unclassified, to: evaluating, event: "classify [--files F] \"desc\""}
+  - {from: evaluating, to: lane_full, event: "--files hard-path hit (before tiny)", tone: rose}
+  - {from: evaluating, to: lane_backfill, event: "backfill phrase, no hard keyword"}
+  - {from: evaluating, to: lane_tiny, event: "tiny cosmetic, or doc-bootstrap without SUGGEST"}
+  - {from: evaluating, to: lane_bug, event: bug keywords}
+  - {from: evaluating, to: lane_normal, event: "soft flags 2..3 (>=4 adds SUGGEST full)"}
+  - {from: lane_normal, to: downgrade_warn, event: "check: chosen < suggested", tone: gray}
+  - {from: lane_normal, to: escalate, event: "escalate: rank(spec) > rank(L)"}
+  - {from: lane_normal, to: floor_full, event: "floor at ship: hard-path hit (fail closed)", tone: rose, via: [[1, 3.6], [0, 3.6]]}
+```
+
+```uml
+id: sm-install
+type: state
+title: install.sh lifecycle
+level: L4
+review:
+  - DUAL_CONFLICT is reachable by installing the plugin after a bash install, with no warning at plugin install time. Should SessionStart warn when both payloads are live?
+  - PLUGIN_COMPAT retires bare commands/agents, but a stale `~/.agents/skills/kit-*` link survives a payload update until `agent-skills check` runs. Wire the check into the install?
+states:
+  - {name: uninstalled, initial: true, at: [0, 1]}
+  - {name: full_bash_installed, at: [2, 0]}
+  - {name: plugin_compat, at: [1, 2]}
+  - {name: dual_conflict, tone: rose, at: [2, 2]}
+transitions:
+  - {from: uninstalled, to: full_bash_installed, event: "install.sh [--with M] (jq+git, plugin absent)"}
+  - {from: uninstalled, to: plugin_compat, event: "install.sh (plugin detected, no --force-both)"}
+  - {from: full_bash_installed, to: full_bash_installed, event: "re-run, --with, --prune --with"}
+  - {from: plugin_compat, to: plugin_compat, event: "re-run (idempotent)"}
+  - {from: full_bash_installed, to: dual_conflict, event: "plugin installed later", tone: rose}
+  - {from: plugin_compat, to: dual_conflict, event: "--force-both (explicit opt-in)", tone: rose}
+  - {from: dual_conflict, to: plugin_compat, event: "--uninstall then install.sh"}
+  - {from: full_bash_installed, to: uninstalled, event: "--uninstall (owned entries only)", via: [[2, -0.6], [0, -0.6]]}
+  - {from: plugin_compat, to: uninstalled, event: "--uninstall", via: [[1, 3], [0, 3]]}
+```
+

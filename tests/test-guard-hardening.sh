@@ -96,7 +96,8 @@ case "$1 ${2:-}" in
   reviews) jq -r '[.[] | select(.state == "APPROVED") | .user.login] | join(" ")' "$d/reviews" ;;
   esac ;;
 "api repos/{owner}/{repo}/pulls/7/files") echo "F $(cat "$d/file")" ;;
-"api repos/{owner}/{repo}/contents/repokit.toml"*) cat "$d/toml" ;;
+"api repos/{owner}/{repo}/contents/kit.toml"*) [ -f "$d/kit" ] || { echo "HTTP 404: Not Found"; exit 1; }; cat "$d/kit" ;;
+"api repos/{owner}/{repo}/contents/repokit.toml"*) grep -q . "$d/toml" || { echo "HTTP 404: Not Found"; exit 1; }; cat "$d/toml" ;;
 "api repos/{owner}/{repo}/pulls/7/reviews") cat "$d/reviews" ;;
 "api repos/{owner}/{repo}/issues/7/comments") cat "$d/comments" ;;
 *) exit 1 ;;
@@ -115,7 +116,7 @@ merge() { # merge <author> <file> <toml> <reviews> <comments> -> exit code of a 
 eq "door: approval of the head passes" "$(merge alice hooks/a.sh "$DOORS" "$(review bob headsha)" '[]')" 0
 eq "door: approval of an older commit refuses" "$(merge alice hooks/a.sh "$DOORS" "$(review bob oldsha)" '[]')" 1
 eq "door: the refusal is MRG-04" "$(said 'MRG-04 #bob has not approved head commit headsha')" yes
-for f in kit.toml repokit.toml .repokit/x _meta/next-id .gitattributes; do
+for f in kit.toml defaults/kit.toml repokit.toml .repokit/x _meta/next-id .gitattributes; do
   eq "harness path $f needs a review" "$(merge alice "$f" "$DOORS" '[]' '[]')" 1
 done
 eq "plain path needs none" "$(merge alice README.md "$DOORS" '[]' '[]')" 0
@@ -124,7 +125,6 @@ echo "== pr-merge: repokit.toml is read in full or refused =="
 Q="'"
 eq "single-quoted door still guards" "$(merge alice hooks/a.sh "door_paths = [${Q}hooks/${Q}]" '[]' '[]')" 1
 eq "multi-line list with comments still guards" "$(merge alice hooks/a.sh $'door_paths = [ # ]\n  "lib/", # x\n  "hooks/",\n]' '[]' '[]')" 1
-eq "the committed repokit.toml reads clean" "$(merge alice README.md "$(cat "$KIT/repokit.toml")" '[]' '[]')" 0
 while IFS= read -r t; do
   eq "refused: $t" "$(merge alice README.md "$(printf '%b' "$t")" '[]' '[]')" 1
 done <<'SHAPES'
@@ -157,6 +157,50 @@ eq "agent door PR with the agent's own comment refuses" "$(merge bot hooks/a.sh 
 eq "two maintainers: the author's own door PR refuses" "$(merge owner hooks/a.sh "$DOORS$TWO" '[]' '[]')" 1
 eq "two maintainers: the author's own comment refuses" "$(merge owner scripts/a.sh "$DOORS$TWO"$'\nagent_author = "owner"' '[]' "$(comment owner headsha)")" 1
 eq "no maintainers list: a comment changes nothing" "$(merge owner scripts/a.sh "$DOORS" '[]' "$(comment owner headsha)")" 1
+
+echo "== pr-merge: kit.toml [repo] first, repokit.toml second =="
+kmerge() { # kmerge <kit.toml text> <merge args...> -> merge with a kit.toml on the base branch
+  printf '%b\n' "$1" > "$G/kit"; shift; merge "$@"; rm -f "$G/kit"
+}
+KREPO='[repo]\ndoor_paths = ["hooks/"]\nmaintainers = ["Owner"]'
+eq "[repo] door guards" "$(kmerge "$KREPO" alice hooks/a.sh '' '[]' '[]')" 1
+eq "...and the refusal is MRG-04" "$(said 'MRG-04')" yes
+eq "[repo] sole maintainer's own door PR passes" "$(kmerge "$KREPO" owner hooks/a.sh '' '[]' '[]')" 0
+eq "[repo] wins over repokit.toml" "$(kmerge "$KREPO" alice hooks/a.sh 'door_paths = []' '[]' '[]')" 1
+eq "a [dev] door_paths is another tool's" "$(kmerge "$KREPO\n[dev]\ndoor_paths = [\"docs/\"]" alice docs/a.md '' '[]' '[]')" 0
+eq "no [repo]: repokit.toml still guards" "$(kmerge '[modules]\nboard = true' alice hooks/a.sh "$DOORS" '[]' '[]')" 1
+eq "no [repo]: a plain path passes" "$(kmerge '[modules]\nboard = true' alice README.md "$DOORS" '[]' '[]')" 0
+cp "$KIT/defaults/kit.toml" "$G/kit"
+eq "a base branch with the old root kit.toml falls back too" "$(merge alice README.md "$DOORS" '[]' '[]')" 0
+eq "...and its doors still guard" "$(merge alice hooks/a.sh "$DOORS" '[]' '[]')" 1
+cp "$KIT/kit.toml" "$G/kit"
+eq "the committed kit.toml reads clean" "$(merge alice README.md '' '[]' '[]')" 0
+eq "...and guards install.sh" "$(merge alice install.sh '' '[]' '[]')" 1
+rm -f "$G/kit"
+while IFS= read -r t; do
+  eq "refused: $t" "$(kmerge "$t" alice README.md '' '[]' '[]')" 1
+done <<'SHAPES'
+[modules]\nboard = true
+[repos]\ndoor_paths = ["hooks/"]
+door_paths = ["hooks/"]
+door_paths = ["hooks/"]\n[repo]\nprofile = "x"
+[[repo]]\ndoor_paths = ["hooks/"]
+[repo]\nprofile = "x"\n[repo]\ndoor_paths = ["hooks/"]
+[repo.door_paths]\nx = 1
+["repo"]\ndoor_paths = ["hooks/"]
+[repo]\n"door_paths" = ["hooks/"]
+[repo]\ndoor_paths = ["hooks/"
+SHAPES
+
+echo "== pr-merge: --allow-harness-change pins the head and clears nothing =="
+pin() { # pin <sha> <reviews> -> exit code of a dry run on a harness PR
+  merge alice scripts/a.sh "$DOORS" "$2" '[]' >/dev/null
+  PATH="$G/bin:$PATH" rc bash "$KIT/scripts/pr-merge.sh" --dry-run "--allow-harness-change=$1" 7
+}
+eq "the head sha without a review refuses" "$(pin headsha '[]')" 1
+eq "the head sha with a review passes" "$(pin headsha "$(review bob headsha)")" 0
+eq "an old sha with a review refuses" "$(pin oldsha "$(review bob headsha)")" 1
+eq "an empty sha with a review refuses" "$(pin '' "$(review bob headsha)")" 1
 
 echo "== hook fast path: a benign command never reaches awk =="
 hook() { # hook <script> <command> -> exit code; the hook reads the text, nothing runs it

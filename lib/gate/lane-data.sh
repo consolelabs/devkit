@@ -25,7 +25,7 @@ _LD_KIT_ROOT="$(cd "$_LD_DIR/../.." && pwd)"
 source "$_LD_DIR/../config/kit-config.sh"
 LANE_NAMES="tiny normal full bug backfill"
 
-_ld_kit_file() { printf '%s/kit.toml' "$_LD_KIT_ROOT"; }
+_ld_kit_file() { kit_config_defaults_file "$_LD_KIT_ROOT"; }
 _ld_operator_file() { kit_config_operator; }
 
 # _ld_array <raw>: one element per line; exit 1 when raw is not a one-line array of names.

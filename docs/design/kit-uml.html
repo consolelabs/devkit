@@ -120,14 +120,21 @@ td{padding:10px 12px 10px 0;border-bottom:1px solid var(--rule);vertical-align:t
 [class*="tone-"] .t-lane{fill:var(--ti)}
 .boundary{fill:var(--sheet);fill-opacity:.55;stroke:var(--ink-2);stroke-width:1.3}
 .band{stroke:var(--rule);stroke-dasharray:3 5}
+.c4-frame{fill:none;stroke:var(--ink-2);stroke-width:1.3;stroke-dasharray:7 5}
+.c4-frame[class*="tone-"]{fill:var(--tf);fill-opacity:.25;stroke:var(--ts);stroke-width:1.5}
+a.zoom{cursor:pointer} a.zoom:hover .box{stroke-width:2.2}
+.zi{fill:none;stroke:var(--ink-2);stroke-width:1.5;stroke-linecap:round}
+[class*="tone-"] .zi{stroke:var(--ti)}
 .t-lane{font:500 calc(10px * var(--fz)) var(--mono);letter-spacing:.08em;fill:var(--ink-2);text-transform:uppercase}
 .t-sys{font:700 calc(15px * var(--fz)) var(--display);fill:var(--ink)}
 .t-name{font:600 calc(13px * var(--fz)) var(--body);fill:var(--ink)}
 .t-case{font:500 calc(12.5px * var(--fz)) var(--body);fill:var(--ink)}
 .t-note{font:400 calc(10.5px * var(--fz)) var(--mono);fill:var(--ink-2)}
+.t-desc{font:400 calc(11px * var(--fz)) var(--body);fill:var(--ink-2)}
+.t-bnd{font:600 calc(11.5px * var(--fz)) var(--body);fill:var(--ink)}
 .t-stereo{font:italic 400 calc(10.5px * var(--fz)) var(--body);fill:var(--ink-2)}
 .t-edge{font:400 calc(10.5px * var(--fz)) var(--mono);fill:var(--ink-2);paint-order:stroke;stroke:var(--sheet);stroke-width:4px;stroke-linejoin:round}
-:where([class*="tone-"]) :is(.t-name,.t-note,.t-case,.t-stereo){fill:var(--ti)}
+:where([class*="tone-"]) :is(.t-name,.t-note,.t-case,.t-stereo,.t-desc,.t-bnd){fill:var(--ti)}
 .t-rm{fill:var(--rm);text-decoration:line-through}
 .t-new{fill:var(--new)} .t-chg{fill:var(--chg)}
 .edge{fill:none;stroke:var(--ink-2);stroke-width:1.3}
@@ -164,6 +171,1665 @@ td{padding:10px 12px 10px 0;border-bottom:1px solid var(--rule);vertical-align:t
 </div>
 
 <script type="text/plain" id="uml-cur" data-model="docs/SYSTEM-DESIGN.md">---
+rev: F
+decided:
+  - "Hermes stays reached by two bridges, kept as separate jobs: the cockpit mirror is the estate read-mirror over bridge=on boards, and the per-board sync spoke is the two-way sync for one board."
+  - "Hooks of an off module are skipped in anchor-root.sh, so a plugin install honors [modules]."
+  - "Adopted repos seed lane_gates and proof_of_done on; raw installs stay lenient."
+  - "Lowering a run's lane needs --lower --reason; the verdict in the spec must match the run ledger."
+  - "The UML design review sits between design and spec, runs through the kit's system-design skill, and stays advisory (no gate)."
+  - "Every mutating wrap verb holds one shared re-entrant per-repo flock; WRAP_LOCK_WAIT_SECS bounds the wait."
+  - "ship-gate pins every check to $PHEAD and proof-ledger reads committed files only; there is no --force bypass."
+  - "lane-classify evaluates --files before prose and floor fails closed on a bad diff; install.sh owns only what INSTALL-STAMP records."
+---
+
+# dwarves-kit
+
+The kit is six clusters of bash, Python and prose commands that meet at a few shared stores. The spine (lane commands and their agents) moves one unit of work from intake to land. Gates and ledgers record and enforce what the spine did. Execution planes run many sessions at once. The board and signal path carries work items and proposals. Session and knowledge reads transcripts and distills them. Hooks wire all of it to Claude Code events and run the audit loops.
+
+This model is a backfill. It maps the kit as the code stands on master, from a read-only pass with `path:line` evidence, spot-checked against the code. Rev F records the Wave 1-3 hardening that closed the Phase-0 audit holes and adds four contract state machines (`sm-wrap-worktree`, `sm-gate-ledger`, `sm-classify`, `sm-install`) at L4. Amber marks planned work: the workset module. Cluster colors hold on every sheet: spine blue, gates rose, planes violet, board green, hooks gray, session plain. Boxes marked «external» belong to another cluster or sit outside the kit.
+
+## Use cases
+
+Four actors drive the kit. The operator starts and lands work, the agent session runs the lane commands, a scheduler (launchd or cron) runs the unattended passes, and the Claude Code runtime fires hooks on its own events. The operator can also review a design as UML before the spec.
+
+```uml
+id: use-cases
+type: usecase
+title: Who drives the kit
+level: L1
+system: dwarves-kit
+review:
+  - The scheduler drives three passes (sweep, queue drain, reflect) with no operator in the loop. Is that the intended boundary, or should a sweep or a queue drain need an operator start?
+  - Spec approval is the only operator step inside the plan band. Should Done (grill and phase 0) also need an explicit operator yes?
+actors:
+  - {id: operator, name: operator, kind: human, side: left, tone: blue}
+  - {id: agent, name: agent session, kind: system, side: right, tone: violet}
+  - {id: runtime, name: Claude Code runtime, kind: external, side: right, tone: green}
+  - {id: scheduler, name: "scheduler (launchd, cron)", kind: system, side: right, tone: gray}
+cases:
+  - {id: start, name: Orient and pick next work, actor: operator, at: [0, 0]}
+  - {id: think, name: Challenge and design an idea, actor: operator, at: [0, 1]}
+  - {id: umlreview, name: Review the design as UML, actor: operator, at: [2, 0]}
+  - {id: approve, name: Approve the spec, actor: operator, at: [0, 2]}
+  - {id: assign, name: Assign a row to a goal, actor: agent, include: [grill], at: [1, 0]}
+  - {id: grill, name: Grill and define Done, actor: agent, at: [1, 1]}
+  - {id: spec, name: Write and validate a spec, actor: agent, at: [1, 2]}
+  - {id: mega, name: Run a mega-goal roadmap, actor: operator, at: [0, 3]}
+  - {id: hold, name: Release a held wave merge, actor: operator, at: [0, 4]}
+  - {id: execute, name: Build a spec with verifiers, actor: agent, at: [1, 3]}
+  - {id: dispatch, name: Fan out disjoint specs, actor: agent, at: [1, 4]}
+  - {id: debug, name: Debug to root cause, actor: agent, at: [1, 5]}
+  - {id: reverify, name: Re-verify a branch, actor: operator, at: [0, 6]}
+  - {id: gauntlet, name: Probe an artifact clean-room, actor: operator, at: [0, 7]}
+  - {id: review, name: Review a branch with lenses, actor: agent, at: [1, 6]}
+  - {id: proof, name: Write the proof of done, actor: agent, at: [1, 7]}
+  - {id: wrap, name: Land and wrap the session, actor: operator, at: [0, 8]}
+  - {id: ship, name: Ship a PR, actor: agent, include: [gate], at: [1, 8]}
+  - {id: gate, name: Gate a push or PR, actor: runtime, at: [1, 9]}
+  - {id: promote, name: Promote staged rows, actor: operator, at: [0, 10]}
+  - {id: adopt, name: Adopt a consumer repo, actor: operator, at: [0, 11]}
+  - {id: guard, name: Guard every tool call, actor: runtime, at: [1, 10]}
+  - {id: audit, name: Run an audit loop, actor: agent, at: [1, 11]}
+  - {id: sweep, name: Sweep and mirror boards, actor: scheduler, at: [1, 12]}
+  - {id: queue, name: Drain the overnight queue, actor: scheduler, at: [1, 13]}
+  - {id: quiz, name: Answer the quiz tap, actor: operator, at: [0, 14]}
+  - {id: harvest, name: Harvest learnings, actor: runtime, at: [1, 14]}
+  - {id: reflect, name: Propose rows from ledgers, actor: scheduler, at: [1, 15]}
+  - {id: recall, name: Recall a past session, actor: agent, at: [1, 16]}
+bands:
+  - {name: plan, rows: [0, 2]}
+  - {name: build, rows: [3, 5]}
+  - {name: verify, rows: [6, 7]}
+  - {name: ship and land, rows: [8, 9]}
+  - {name: operate, rows: [10, 13]}
+  - {name: learn, rows: [14, 16]}
+```
+
+## V-model
+
+Every artifact is checked twice: a static review when it is built (left arm, rose gates) and a dynamic test when it runs (right arm, green), paired level by level. Test design (`/kit:test-plan`) sits on the right arm in the command inventory, though it runs before the build.
+
+```uml
+id: v-model
+type: component
+title: The V-model, build and test
+level: L1
+caption: Blue is the left arm (build), green the right arm (test), rose the static quality gates (review, not test execution). Dashed green edges pair each right-arm verifier with the left-arm level it tests; rose edges show the static gate that reviews that level.
+review:
+  - "Lanes skip whole levels: tiny runs only build and review, bug starts at test-plan, backfill never builds. Is that the right floor, or should the bug lane also run design critique for a risky fix?"
+  - "`/kit:execute` dispatches task, integration and acceptance verifiers, but system-verifier runs only from `/kit:verify`. Should execute run the system level on the full lane, so it is not on-demand only?"
+lanes:
+  - {id: gates, name: static quality gates, tone: rose}
+nodes:
+  - {id: bgate, name: brief-reviewer, note: "agent, clarity and testability", tone: rose, lane: gates, at: [0, 0]}
+  - {id: dgate, name: /kit:devs-team, note: 5 lenses on the design, tone: rose, lane: gates, at: [0, 1]}
+  - {id: sgate, name: /kit:spec-validate, note: "7 lenses, sets VALIDATED", tone: rose, lane: gates, at: [0, 2]}
+  - {id: cgate, name: "/kit:review, review-team", note: "code, security and domain lenses", tone: rose, lane: gates, at: [0, 3]}
+  - {id: battery, name: /kit:battery, note: "re-run, lenses, advisor", tone: rose, lane: gates, at: [0, 4]}
+  - {id: brief, name: Brief, note: "/kit:think, assign, grill", tone: blue, at: [1, 0]}
+  - {id: design, name: Design, note: "/kit:design, prototype", tone: blue, at: [2, 1]}
+  - {id: spec, name: Spec, note: "/kit:spec", tone: blue, at: [3, 2]}
+  - {id: execute, name: Execute, note: "/kit:execute, /kit:next", tone: blue, at: [4, 3]}
+  - {id: builder, name: "builder, fix-agent", note: write-capable agents, tone: blue, at: [4, 4]}
+  - {id: testplan, name: /kit:test-plan, note: "coverage matrix, test-write", tone: green, at: [3, 4]}
+  - {id: task, name: task-verifier, note: "each task's criteria", tone: green, at: [5, 3]}
+  - {id: recheck, name: recheck-verifier, note: re-audit of a sampled PASS, tone: green, at: [5, 4]}
+  - {id: integ, name: integration-verifier, note: cross-task wiring, tone: green, at: [6, 2]}
+  - {id: system, name: system-verifier, note: whole project suite, tone: green, at: [7, 1]}
+  - {id: accept, name: acceptance-verifier, note: "spec Verification section", tone: green, at: [8, 0]}
+edges:
+  - {from: bgate, to: brief, label: reviews, tone: rose}
+  - {from: dgate, to: design, label: reviews, tone: rose}
+  - {from: sgate, to: spec, label: reviews, tone: rose}
+  - {from: cgate, to: execute, label: reviews, tone: rose}
+  - {from: battery, to: cgate, label: runs lenses, tone: rose}
+  - {from: brief, to: design, tone: blue}
+  - {from: design, to: spec, tone: blue}
+  - {from: spec, to: execute, tone: blue}
+  - {from: execute, to: builder, label: dispatches, tone: blue}
+  - {from: testplan, to: builder, label: target matrix, tone: green}
+  - {from: execute, to: task, tone: green}
+  - {from: task, to: integ, tone: green}
+  - {from: integ, to: system, tone: green}
+  - {from: system, to: accept, tone: green}
+  - {from: recheck, to: task, label: re-audits, tone: green}
+  - {from: accept, to: brief, label: verifies, dashed: true, tone: green}
+  - {from: system, to: design, label: verifies, dashed: true, tone: green}
+  - {from: integ, to: spec, label: verifies, dashed: true, tone: green}
+  - {from: task, to: execute, label: verifies, dashed: true, tone: green}
+```
+
+Which lanes run which levels, from the lane x phase depth matrix in `docs/WORKFLOW.md` (the human view of `[lane.*]` in `kit.toml`). Design covers the design critique too; spec covers validate.
+
+| Lane | Brief | Design | Spec | Test plan | Build | Review | Ship |
+|---|---|---|---|---|---|---|---|
+| tiny | skip | skip | skip | skip | run-lite | run-lite | skip |
+| normal | run-lite | skip | measure-twice | run-lite | measure-twice | measure-twice | measure-twice |
+| full | measure-twice | measure-twice | measure-twice | measure-twice | measure-twice | measure-twice | measure-twice |
+| bug | skip | skip | skip | run-lite | measure-twice | measure-twice | run-lite |
+| backfill | run-lite | skip | run-lite | skip | skip | run-lite | skip |
+
+The right arm has no lane columns of its own. `/kit:execute` dispatches the task, integration and acceptance verifiers inside every build, `/kit:verify` re-runs all four levels on demand, and the ship-gate enforces the lane's required phases only at push.
+
+## How the clusters connect
+
+The one-page answer: six clusters, five shared stores, and the outside systems they call. Only cluster-to-cluster and cluster-to-store edges are drawn, each labelled with its dominant verb; the component sheets that follow open each cluster.
+
+```uml
+id: context
+type: component
+title: How the clusters connect
+level: L2
+caption: Toned boxes are the six clusters (session is plain); boxes with a top band are shared stores; shaded «external» boxes sit outside the kit. Each edge carries its dominant verb only.
+review:
+  - Gates is the only cluster every other cluster writes into (through gate-ledger). Is one append-only ledger root the right single point of truth, or should planes keep their own journal outside it as the queue does today?
+  - Board is the only core module beyond the spine; session, advisor and cosmetic are opt-in. Is that the right default for a fresh install?
+nodes:
+  - {id: runtime, name: Claude Code runtime, note: hook events, kind: ext, at: [1, 0]}
+  - {id: transcripts, name: Claude Code transcripts, note: "~/.claude/projects/*.jsonl", kind: store, at: [3, 0]}
+  - {id: kittoml, name: kit.toml layers, note: "project > operator > root", kind: store, at: [0, 1]}
+  - {id: hooks, name: hooks and audit loops, note: "anchor-root, module table, config, adopt, audits", tone: gray, at: [1, 1]}
+  - {id: session, name: session and knowledge, note: "recall, reflect, harvest, precedent", at: [3, 1]}
+  - {id: claude, name: claude -p, note: "haiku, sonnet passes", kind: ext, at: [4, 1]}
+  - {id: ledger, name: ledger root, note: "runs/<rid>.log, sibling logs", kind: store, at: [0, 3]}
+  - {id: gates, name: gates and ledgers, note: "ship-gate, gate-ledger, proof, stats", tone: rose, at: [1, 3]}
+  - {id: spine, name: spine and lanes, note: "assign, spec, execute, ship, wrap", tone: blue, at: [2, 3]}
+  - {id: board, name: board and signal path, note: "backlog.sh, promote, sync, sweep", tone: green, at: [3, 3]}
+  - {id: backlog, name: BACKLOG and staging, note: "BACKLOG.md, backlog-staging.md", kind: store, at: [4, 3]}
+  - {id: docs, name: repo docs, note: "specs, briefs, proof, memory", kind: store, at: [0, 4]}
+  - {id: hermes, name: Hermes kanban, kind: ext, at: [4, 4]}
+  - {id: planes, name: execution planes, note: "orchestrate, queue, dispatch, gauntlet", tone: violet, at: [2, 5]}
+  - {id: flickapi, name: Jev or Clef API, note: flick shadow pick, kind: ext, at: [4, 5]}
+  - {id: gh, name: gh, note: "PRs, issues, merges", kind: ext, at: [1, 6]}
+  - {id: workers, name: claude -p workers, note: "tmux session or headless", kind: ext, at: [2, 6]}
+edges:
+  - {from: runtime, to: hooks, label: fires events}
+  - {from: hooks, to: kittoml, label: "seeds, reads"}
+  - {from: hooks, to: gates, label: runs gate hooks}
+  - {from: hooks, to: session, label: runs capture hooks}
+  - {from: session, to: transcripts, label: reads}
+  - {from: session, to: claude, label: LLM passes}
+  - {from: session, to: backlog, label: stages proposals}
+  - {from: spine, to: gates, label: records gates}
+  - {from: spine, to: board, label: flips row status}
+  - {from: spine, to: planes, label: "claims, fans out"}
+  - {from: spine, to: session, label: "precedent, handoffs"}
+  - {from: spine, to: docs, label: "writes spec, proof"}
+  - {from: gates, to: ledger, label: appends}
+  - {from: gates, to: kittoml, label: "reads [gate], [lane]"}
+  - {from: planes, to: gates, label: "START, merge check"}
+  - {from: planes, to: workers, label: spawns}
+  - {from: planes, to: gh, label: merges PRs}
+  - {from: board, to: planes, label: "queues #auto rows"}
+  - {from: board, to: backlog, label: writes rows}
+  - {from: board, to: hermes, label: mirrors cards}
+  - {from: board, to: flickapi, label: shadow pick}
+```
+
+## Spine and lanes
+
+The spine is prose commands plus a few classifiers. `/kit:assign` is the one mutator at intake; every other lane command records its own gate through gate-ledger (only the heaviest writers are drawn). The write agents (builder, fix-agent) are separate from the read-only verifiers on purpose. The brief reaches the spec through a UML design review, run by the kit's system-design skill. The review is advisory and records no gate.
+
+```uml
+id: c-spine
+type: component
+title: Spine and lanes
+level: L2
+review:
+  - "ship-gate compares the spec's `## Review` verdict with the one recorded in the run ledger, but the ledger is append-only, not tamper-proof: any writer can append a line. Should ledger writes be signed or fenced?"
+  - Seven commands write one spec file (replace-not-stack sections). Keep the single file, or split Review and Test plan into sibling files?
+  - The UML design review is advisory. Should `/kit:spec-validate` require a rendered UML set for full-lane work, or stay advisory?
+lanes:
+  - {id: up, name: board and planes, tone: gray}
+  - {id: plan, name: plan, tone: blue}
+  - {id: build, name: build and verify, tone: blue}
+  - {id: down, name: gates and docs, tone: gray}
+  - {id: land, name: ship and land, tone: blue}
+nodes:
+  - {id: board, name: backlog.sh, note: board cluster, kind: ext, lane: up, at: [1, 0]}
+  - {id: registry, name: goal-registry, note: planes cluster, kind: ext, lane: up, at: [2, 0]}
+  - {id: start, name: /kit:start, note: read-only next-step detector, lane: plan, at: [0, 2]}
+  - {id: assign, name: /kit:assign, note: "row to goal draft, START, claim", lane: plan, at: [1, 2]}
+  - {id: think, name: "think, design, prototype", note: Decision Brief, lane: plan, at: [2, 2]}
+  - {id: sysdesign, name: system-design skill, note: "UML sheets, design review", lane: plan, at: [3, 2]}
+  - {id: classify, name: classify libs, note: "lane, type, role, significance", lane: plan, at: [0, 3]}
+  - {id: grill, name: /kit:grill, note: type-shaped interview, lane: plan, at: [1, 3]}
+  - {id: spec, name: "spec, validate, test-plan", note: "SPEC-NNN, 7 reviewers", lane: plan, at: [2, 3]}
+  - {id: execute, name: /kit:execute, note: "lane re-check, fix loop max 2", lane: build, at: [1, 5]}
+  - {id: writers, name: builder and fix-agent, note: write-capable agents, lane: build, at: [2, 5]}
+  - {id: verifiers, name: right-arm verifiers, note: "task, integration, acceptance, recheck", lane: build, at: [1, 6]}
+  - {id: ledger, name: gate-ledger, note: gates cluster, kind: ext, lane: down, at: [3, 5]}
+  - {id: docs, name: "spec, brief, verification log", note: repo docs, kind: store, lane: down, at: [3, 6]}
+  - {id: ship, name: /kit:ship, note: "tests, version, PR", lane: land, at: [0, 8]}
+  - {id: review, name: "review-team, battery", note: "## Review verdict", lane: land, at: [1, 8]}
+  - {id: lenses, name: lenses and advisor, note: "security, code, domain, break-it", lane: land, at: [2, 8]}
+  - {id: wrap, name: /kit:wrap and bin/wrap, note: "land, merge, tidy, distill", lane: land, at: [0, 9]}
+edges:
+  - {from: start, to: assign, label: suggests}
+  - {from: assign, to: board, label: "next, set claimed"}
+  - {from: assign, to: registry, label: claim}
+  - {from: assign, to: grill, label: Q&A digest}
+  - {from: assign, to: think, label: freeform intent}
+  - {from: assign, to: classify, label: "type, lane"}
+  - {from: think, to: sysdesign, label: brief to UML}
+  - {from: sysdesign, to: spec, label: reviewed design, via: [[3, 2.5], [2, 2.5]]}
+  - {from: spec, to: execute, label: VALIDATED spec}
+  - {from: spec, to: ledger, label: validate round}
+  - {from: execute, to: writers, label: dispatches}
+  - {from: execute, to: verifiers, label: dispatches}
+  - {from: verifiers, to: writers, label: "FAIL:fixable"}
+  - {from: execute, to: classify, label: "escalate, agent-for"}
+  - {from: execute, to: ledger, label: record build}
+  - {from: verifiers, to: docs, label: verification log}
+  - {from: verifiers, to: review, label: suggests review}
+  - {from: review, to: lenses, label: dispatches}
+  - {from: review, to: docs, label: writes Review}
+  - {from: ship, to: review, label: reads verdict}
+  - {from: ship, to: wrap, label: wrap land}
+  - {from: ship, to: ledger, label: record Ship}
+```
+
+## Gates and ledgers
+
+Two hooks do most of the stopping: safety-gate (always on) and ship-gate (per `[gate]` key). Other policy hooks block too; `docs/reference/hard-rules.tsv` lists every rule code blocks on. Ship-gate composes push-refs, ship-rules, the config readers and two ledgers; since Wave 2 every check pins to `$PHEAD` (the commit about to be pushed, never ambient `HEAD`) and `proof-ledger` reads committed files in `$base..$PHEAD` only. Every writer appends through one substrate, `lib/ledger/ledger.sh`, which resolves the ledger root; the read plane recomputes from those files and persists nothing.
+
+```uml
+id: c-gates
+type: component
+title: Gates and ledgers
+level: L2
+review:
+  - Spec-drift and descent only warn, even in an adopted repo where `lane_gates` and `proof_of_done` are on. Should either block once a repo is adopted?
+  - ship-gate closes on an unloadable ship-rules, an unaccounted push or a missing Lane in an adopted repo, and opens when no kit lib exists. Should the no-lib case also close once the kit is installed?
+nodes:
+  - {id: safety, name: safety-gate, note: "always on: deletes, main push", tone: rose, at: [0, 0]}
+  - {id: shipgate, name: ship-gate, note: "PreToolUse Bash, exit 2 blocks", tone: rose, at: [1, 0]}
+  - {id: rules, name: "push-refs, ship-rules", note: "refs, base, floor, identities", tone: rose, at: [2, 0]}
+  - {id: classify, name: lane-classify, note: spine cluster, kind: ext, at: [3, 0]}
+  - {id: hooklogs, name: hook logs, note: "<ledger root>/hooks/", kind: store, at: [0, 1]}
+  - {id: gateledger, name: gate-ledger, note: "start, record, check, outcome, debt", tone: rose, at: [1, 1]}
+  - {id: proof, name: "proof-ledger, proof-gate, negctl", note: "proof class, check, override", tone: rose, at: [2, 1]}
+  - {id: verif, name: docs/verification, note: proof files and marker, kind: store, at: [3, 1]}
+  - {id: policyhooks, name: policy hooks, note: "anti-rationalization, commit, board-row, money", tone: rose, at: [0, 2]}
+  - {id: substrate, name: ledger substrate, note: "ledger.sh, kit-log-dir.sh, hook-log-dir.sh", tone: rose, at: [1, 2]}
+  - {id: advisory, name: advisory gates, note: "quiz-gate, coverage-delta, mutation-smoke, redteam", tone: rose, at: [2, 2]}
+  - {id: megamerge, name: mega-merge, note: planes cluster, kind: ext, at: [3, 2]}
+  - {id: config, name: "gate-policy, lane-data", note: the two kit.toml readers, tone: rose, at: [0, 3]}
+  - {id: ledgerroot, name: ledger root, note: "runs/, proof-overrides, completeness", kind: store, at: [1, 3]}
+  - {id: readplane, name: "lane-telemetry, stats", note: "in-memory DuckDB, persists nothing", tone: rose, at: [2, 3]}
+  - {id: staging, name: backlog staging, note: board cluster, kind: store, at: [3, 3]}
+  - {id: kittoml, name: kit.toml layers, kind: store, at: [0, 4]}
+  - {id: spine, name: spine commands, note: spine cluster, kind: ext, at: [1, 4]}
+edges:
+  - {from: shipgate, to: rules, label: parse refs}
+  - {from: rules, to: classify, label: hard-path floor}
+  - {from: shipgate, to: gateledger, label: "check lane, outcome"}
+  - {from: shipgate, to: proof, label: check proof}
+  - {from: shipgate, to: hooklogs, label: "BLOCKED, ALLOWED"}
+  - {from: shipgate, to: config, label: enabled key --at base}
+  - {from: safety, to: hooklogs, label: BLOCKED}
+  - {from: substrate, to: hooklogs, label: resolves dir}
+  - {from: policyhooks, to: config, label: enabled key}
+  - {from: config, to: kittoml, label: "[gate], [lane.*]"}
+  - {from: gateledger, to: config, label: required gates}
+  - {from: gateledger, to: substrate, label: ledger_append}
+  - {from: proof, to: substrate, label: overrides}
+  - {from: proof, to: verif, label: reads fresh proof}
+  - {from: substrate, to: ledgerroot, label: appends}
+  - {from: spine, to: gateledger, label: "START, GATE, OUTCOME"}
+  - {from: megamerge, to: gateledger, label: check}
+  - {from: advisory, to: gateledger, label: "DEBT, GATE, MUTATION"}
+  - {from: readplane, to: ledgerroot, label: reads runs}
+  - {from: readplane, to: staging, label: anomalies --propose}
+```
+
+## Execution planes
+
+Four engines run agents: the orchestrator (one fresh `claude -p` per sub-goal, serial or in waves), the overnight queue (an interactive session in a tmux window), `/kit:dispatch` (Agent-tool workers in worktrees) and the gauntlet (a clean-room probe in docker). They share the dispatch-gate disjointness check and the goal registry, not code.
+
+```uml
+id: c-planes
+type: component
+title: Execution planes
+level: L2
+review:
+  - No code caps `/kit:dispatch` workers; `WAVE_CAP` of 2 limits waves only. Should `dispatch-gate plan` enforce a cap?
+  - The queue works in the real checkout with `--dangerously-skip-permissions` and detects protected-path writes only after the run. Move it to a worktree like the wave sessions?
+nodes:
+  - {id: mega, name: /kit:mega, note: "ROADMAP, goals/NN-*.md", tone: violet, at: [0, 0]}
+  - {id: orchestrate, name: orchestrate.sh, note: "waves, converge, tier-4 close", tone: violet, at: [1, 0]}
+  - {id: megamerge, name: mega-merge, note: "gate, merge, mark", tone: violet, at: [2, 0]}
+  - {id: gh, name: gh, note: "PR view, squash merge", kind: ext, at: [3, 0]}
+  - {id: dispatchgate, name: dispatch-gate, note: "Touches disjointness, drift", tone: violet, at: [1, 1]}
+  - {id: handoffgen, name: handoff-gen, note: transcript to HANDOFF.md, tone: violet, at: [2, 1]}
+  - {id: claude, name: "claude -p, vendor CLIs", note: headless workers, kind: ext, at: [3, 1]}
+  - {id: dispatch, name: /kit:dispatch, note: one worker per spec, tone: violet, at: [0, 2]}
+  - {id: registry, name: "goal-registry, wt", note: "claim, log, release", tone: violet, at: [1, 2]}
+  - {id: ledger, name: gate-ledger, note: gates cluster, kind: ext, at: [2, 2]}
+  - {id: gauntlet, name: "/kit:gauntlet, clean-room", note: docker probe per round, tone: violet, at: [3, 2]}
+  - {id: attempts, name: attempt-state, note: task and attempt machine, tone: violet, at: [0, 3]}
+  - {id: agenttool, name: Agent tool, note: "background, worktree", kind: ext, at: [1, 3]}
+  - {id: watch, name: watch-board, note: "#auto rows, reaper", tone: violet, at: [0, 4]}
+  - {id: queue, name: queue.sh, note: "tmux window, types /goal", tone: violet, at: [1, 4]}
+  - {id: journal, name: queue journal, note: "queue-journal.tsv, sidecars", kind: store, at: [2, 4]}
+  - {id: board, name: parse-board, note: board cluster, kind: ext, at: [0, 5]}
+  - {id: tmux, name: tmux, kind: ext, at: [1, 5]}
+edges:
+  - {from: mega, to: orchestrate, label: run <dir>}
+  - {from: orchestrate, to: megamerge, label: "per landed PR, merge-dry-run"}
+  - {from: megamerge, to: gh, label: "squash merge, pr view"}
+  - {from: orchestrate, to: dispatchgate, label: wave admission}
+  - {from: orchestrate, to: handoffgen, label: "turn cap, usage"}
+  - {from: orchestrate, to: claude, label: spawns}
+  - {from: orchestrate, to: ledger, label: "START, TOKENS"}
+  - {from: gauntlet, to: ledger, label: "outcome, record"}
+  - {from: dispatch, to: dispatchgate, label: "plan, drift"}
+  - {from: dispatch, to: registry, label: claim}
+  - {from: dispatch, to: attempts, label: dispatch}
+  - {from: dispatch, to: agenttool, label: worker per spec}
+  - {from: registry, to: dispatchgate, label: overlap check}
+  - {from: watch, to: queue, label: queue run plan}
+  - {from: watch, to: board, label: queue-rows}
+  - {from: queue, to: journal, label: "appends verdict, no-delta"}
+  - {from: queue, to: tmux, label: send-keys /goal}
+```
+
+## Which plane to reach for
+
+The side-by-side table from `docs/reference/execution-planes.md`, drawn as a sheet. Four engines run agents (orchestrator, queue, `/kit:dispatch`, gauntlet); the board is a box beside them for contrast, not an executor. FORMAT.md has no table type, so this borrows the ERD: each box is one plane and each row is an attribute with its value. The isolation gaps it shows for the queue and the serial orchestrator are accepted trade-offs (see Risks), because neither path runs today.
+
+```uml
+id: planes-compare
+type: erd
+title: The planes side by side
+level: L2
+caption: "Borrowed ERD: each box is one plane, each row an attribute and its value, read across boxes like table columns. There are no links: the boxes stand side by side."
+review:
+  - "The queue ran 10 rows ever, all on one laptop, none in the last month. Keep it as a plane beside the orchestrator, or retire it and note the live-login auth as the one thing lost?"
+tables:
+  - name: board
+    at: [0, 0]
+    cols: [[unit of work, a BACKLOG row], [runs, no agent], [concurrency, n/a], [auth, n/a], [isolation, n/a], [mutates, "the row's Status"], [ends when, a human sets a state], [stops on, parse-board refuses the token], [reach for, "track work, pick what is next"]]
+  - name: orchestrator
+    at: [1, 0]
+    cols: [[unit of work, a ROADMAP sub-goal], [runs, "claude -p or a vendor CLI"], [concurrency, "a wave, WAVE_CAP 2"], [auth, the host session], [isolation, "wave: worktree; serial: real checkout"], [mutates, the code], [ends when, "every box checked, tier-4 HOLD"], [stops on, "Touches overlap, gate!, merge refused"], [reach for, a plan with dependent steps]]
+  - name: queue
+    at: [2, 0]
+    cols: [[unit of work, a plan.tsv row], [runs, interactive claude in tmux], [concurrency, one row at a time], [auth, "the operator's live login"], [isolation, "none, the real checkout"], [mutates, the code], [ends when, "a verdict; done needs a git delta"], [stops on, "timeout, 2 failures, quarantine"], [reach for, "prepared work, unattended overnight"]]
+  - name: /kit:dispatch
+    at: [0, 1]
+    cols: [[unit of work, a VALIDATED spec with Touches], [runs, "Agent tool workers, background"], [concurrency, "the PARALLEL set, cap 4 by hand"], [auth, the lead session], [isolation, a worktree per worker], [mutates, "the code, on goal/<slug>"], [ends when, "READY branches go to /kit:ship"], [stops on, "REJECT, drift, a lost attempt"], [reach for, "several disjoint specs, now"]]
+  - name: gauntlet
+    at: [1, 1]
+    cols: [[unit of work, a probe card], [runs, claude -p sonnet in docker], [concurrency, one probe per round], [auth, a spend-capped API key], [isolation, a fresh container per round], [mutates, the artifact under test], [ends when, two unaided passes in a row], [stops on, "round cap, severity stops falling"], [reach for, do the docs work for a stranger]]
+```
+
+## Board and signal path
+
+`backlog.sh` owns the row grammar and the only lock-held status flip. Proposers never write the board: they append `[staged]` blocks, and `board promote` is the human gate that turns a block into a `queued` row. A scheduled sweep syncs spokes, publishes, and mirrors rows to Hermes kanban; writeback turns a card move into a held PR.
+
+```uml
+id: c-board
+type: component
+title: Board and signal path
+level: L2
+review:
+  - Rows go through `backlog.sh add` and the kit board is lint-clean after `board normalize`. Should lint run in CI so a hand edit cannot reintroduce short rows?
+  - Writeback collapses four card states to `ready`, and a closed held PR is never re-proposed. Keep that, or map the states one to one?
+nodes:
+  - {id: proposers, name: proposers, note: "stats, reflect, session-audit, hooks", kind: ext, at: [0, 0]}
+  - {id: format, name: staging-format, note: "grammar, staging_lock, .jq twin", tone: green, at: [1, 0]}
+  - {id: parse, name: parse-board, note: "#queue{} allow-list", tone: green, at: [2, 0]}
+  - {id: queue, name: "watch-board, queue", note: planes cluster, kind: ext, at: [3, 0]}
+  - {id: spokes, name: spoke apps, note: "gh issues, Notion, Reminders, Multica", kind: ext, at: [4, 0]}
+  - {id: staging, name: backlog-staging.md, note: "## [staged] blocks", kind: store, at: [1, 1]}
+  - {id: cli, name: board CLI, note: board.sh dispatcher, tone: green, at: [2, 1]}
+  - {id: sweep, name: board-sweep, note: "sync, digest, publish, mirror", tone: green, at: [3, 1]}
+  - {id: sync, name: sync engine, note: "hub and spokes, 3-way merge", tone: green, at: [4, 1]}
+  - {id: spine, name: "assign, wrap, audits", note: spine and hooks clusters, kind: ext, at: [0, 2]}
+  - {id: promote, name: board promote, note: "calls add, 3 refusals", tone: green, at: [1, 2]}
+  - {id: backlogsh, name: backlog.sh, note: "add, next, get, set, dedupe", tone: green, at: [2, 2]}
+  - {id: mirror, name: mirror and writeback, note: "snapshot, held PR", tone: green, at: [3, 2]}
+  - {id: hermes, name: Hermes kanban, kind: ext, at: [4, 2]}
+  - {id: backlog, name: BACKLOG.md, note: "pipe table, Status column", kind: store, at: [2, 3]}
+  - {id: flick, name: flick, note: wrap 7b shadow pick, tone: green, at: [0, 4]}
+  - {id: jev, name: Jev or Clef API, kind: ext, at: [1, 4]}
+edges:
+  - {from: proposers, to: format, label: render_block}
+  - {from: format, to: staging, label: appends under lock}
+  - {from: promote, to: staging, label: reads, rewrites}
+  - {from: promote, to: backlogsh, label: add queued row}
+  - {from: cli, to: promote, label: promote}
+  - {from: cli, to: backlogsh, label: "board, set"}
+  - {from: cli, to: parse, label: queue-rows}
+  - {from: backlogsh, to: backlog, label: add, set under lock}
+  - {from: spine, to: backlogsh, label: "add, next, set state"}
+  - {from: spine, to: flick, label: step 7b}
+  - {from: queue, to: parse, label: board queue}
+  - {from: sweep, to: cli, label: "sync, publish, mirror"}
+  - {from: sweep, to: sync, label: per registry row}
+  - {from: sync, to: spokes, label: "read, apply"}
+  - {from: sync, to: backlog, label: spoke flips}
+  - {from: sweep, to: mirror, label: mirror tick}
+  - {from: mirror, to: hermes, label: hermes kanban}
+  - {from: flick, to: jev, label: HTTPS pick}
+```
+
+## Session and knowledge
+
+This cluster turns transcripts and ledgers into staged proposals, ledger rows and memory notes, and answers "done before?". Every LLM pass here fails open and exits 0, and a failed call lands in `egress-failures.log`, so an outage shows up there instead of reading as "nothing learned".
+
+```uml
+id: c-session
+type: component
+title: Session and knowledge
+level: L2
+review:
+  - harvest and transcript.sh need `python3` for the shared parser. Check for it at install time, or keep the hooks fail-open?
+  - "`handoffs.sh`, `explain.sh` and `pitch.sh` have no `bin/` forwarder, so callers use raw lib paths. Add forwarders before the workset module depends on one of them?"
+nodes:
+  - {id: transcripts, name: transcripts, note: "~/.claude/projects/*.jsonl", kind: store, at: [0, 0]}
+  - {id: harvest, name: harvest hook and sweep, note: "PreCompact, 6h sweep, shared parser", at: [1, 0]}
+  - {id: learned, name: learned-ledger.md, note: queued learnings, kind: store, at: [2, 0]}
+  - {id: claude, name: claude -p, note: "haiku, sonnet", kind: ext, at: [3, 0]}
+  - {id: recallcli, name: session recall, note: "--sessions, --tail", at: [0, 1]}
+  - {id: stagehooks, name: stage hooks, note: "backlog-stage, intake-sweep", at: [1, 1]}
+  - {id: curator, name: skill-curator, note: "drafts SKILL.md, human promote", at: [3, 1]}
+  - {id: observe, name: "observe, intel, audit", note: "usage, weekly digest, deep audit", at: [0, 2]}
+  - {id: staging, name: backlog staging, note: board cluster, kind: store, at: [1, 2]}
+  - {id: reflect, name: reflect, note: "propose, drain, debt", at: [2, 2]}
+  - {id: gates, name: "stats, run ledger", note: gates cluster, kind: ext, at: [3, 3]}
+  - {id: handoffs, name: handoffs.sh, note: "list LIVE, DEAD; archive", at: [0, 4]}
+  - {id: wrapdistill, name: wrap distill, note: "steps 1b, 7, 8", at: [1, 4]}
+  - {id: precedent, name: "precedent, prose-rag", note: done before?, at: [2, 4]}
+  - {id: memory, name: ".claude/memory, handoffs", note: repo-committed, kind: store, at: [3, 4]}
+  - {id: explain, name: "explain, pitch, retro", note: grounded write-ups, at: [1, 5]}
+  - {id: memtidy, name: memory-tidy, note: "memory-sweep, PR-gated", at: [3, 5]}
+edges:
+  - {from: recallcli, to: transcripts, label: reads}
+  - {from: observe, to: transcripts, label: reads}
+  - {from: harvest, to: transcripts, label: reads tail}
+  - {from: harvest, to: learned, label: appends queued}
+  - {from: harvest, to: claude, label: haiku}
+  - {from: stagehooks, to: staging, label: stages}
+  - {from: observe, to: staging, label: intel stages}
+  - {from: reflect, to: staging, label: stages}
+  - {from: reflect, to: gates, label: stats lenses}
+  - {from: reflect, to: claude, label: sonnet}
+  - {from: curator, to: claude, label: reviewer}
+  - {from: wrapdistill, to: handoffs, label: "list, archive"}
+  - {from: wrapdistill, to: precedent, label: find per candidate}
+  - {from: wrapdistill, to: explain, label: retro call}
+  - {from: wrapdistill, to: memory, label: incident note}
+  - {from: precedent, to: memory, label: reads notes}
+  - {from: precedent, to: gates, label: reads reasons}
+  - {from: memtidy, to: memory, label: PR-gated edits}
+```
+
+## Hooks runtime
+
+Every wired hook runs through one entry, `hooks/anchor-root.sh` (`secrets-guard` is unanchored on Claude Code), which skips any hook whose module is off. Codex, agy, and Devin invoke the same entry with `--runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` and normalize stdin payloads through `hooks/entry-normalize.jq` from `hooks/codex-hooks.json`, `hooks/agy-hooks.json`, and `hooks/devin-hooks.json`. Owner setup is required per non-Claude runtime: agy and Devin manifests must be registered by the owner in their runtime config, and Codex requires a re-trust in `/hooks` after updates. Wave 1 added the command surface for those runtimes: `lib/registry/agent-skills.sh` renders 10 thin `kit-*` adapters from `integrations/agent-skills/` and links them into `~/.agents/skills/`, so the same lifecycle commands resolve in every runtime. The gate hooks live in the gates cluster and the capture hooks in session; this sheet holds the wiring, config, consumer install and the context hooks.
+
+```uml
+id: c-hooks
+type: component
+title: Hooks runtime and config
+level: L2
+review:
+  - "`hooks.json` registers every hook and `anchor-root.sh` skips the ones whose module is off. Generate `hooks.json` per module, or accept one bash start per skipped hook?"
+  - Migration of old logs runs at install and adopt only, so a plugin-only machine that never runs either keeps its old logs and sees a stderr note. Is the note enough, or should `/kit:start` offer the migration?
+nodes:
+  - {id: runtime, name: Agent runtimes, note: "Claude, Codex, agy, Devin JSON on stdin", kind: ext, at: [0, 0]}
+  - {id: anchor, name: anchor-root.sh, note: "one entry (--runtime, --event), cd root, exec", tone: gray, at: [1, 0]}
+  - {id: pretool, name: PreToolUse guards, note: "secrets, tool-policy, spec-drift", tone: gray, at: [2, 0]}
+  - {id: manifests, name: hook manifests, note: "hooks.json, settings.json, codex/agy/devin-hooks.json", kind: store, at: [0, 1]}
+  - {id: context, name: context hooks, note: "readiness, reinject, hints, budget", tone: gray, at: [2, 1]}
+  - {id: normalizer, name: entry-normalize.jq, note: "maps codex/agy/devin payloads", tone: gray, at: [0, 2]}
+  - {id: conv, name: convenience hooks, note: "format, offload, notify, approve", tone: gray, at: [2, 2]}
+  - {id: snapshots, name: snapshot hooks, note: pre-compact backup, tone: gray, at: [2, 3]}
+  - {id: statedirs, name: session state, note: ".claude/session-state, backups", kind: store, at: [3, 3]}
+  - {id: gatehooks, name: gate hooks, note: gates cluster, kind: ext, at: [2, 4]}
+  - {id: capture, name: capture hooks, note: session cluster, kind: ext, at: [2, 5]}
+  - {id: configcli, name: bin/config, note: "list, get, explain, seams", tone: gray, at: [0, 6]}
+  - {id: kitconfig, name: kit-config.sh, note: the only TOML reader, tone: gray, at: [1, 6]}
+  - {id: kittoml, name: kit.toml layers, kind: store, at: [0, 7]}
+  - {id: adopt, name: "adopt, onboard, install.sh", note: "consumer wiring, reads modules.tsv", tone: gray, at: [1, 7]}
+  - {id: hookmodule, name: hook-module.sh, note: "off when [modules] says false", tone: gray, at: [1, 1]}
+  - {id: modtable, name: modules.tsv, note: "module table: hooks, CLIs, default", kind: store, at: [1, 2]}
+  - {id: consumer, name: consumer repo, note: "AGENTS.md, .claude/settings.json", kind: store, at: [2, 7]}
+  - {id: adapters, name: agent-skills adapters, note: "~/.agents/skills/kit-* links", kind: store, at: [3, 7]}
+edges:
+  - {from: runtime, to: anchor, label: fires}
+  - {from: runtime, to: manifests, label: reads wiring}
+  - {from: anchor, to: normalizer, label: "--runtime stdin"}
+  - {from: anchor, to: hookmodule, label: module on?}
+  - {from: anchor, to: pretool, label: exec each family}
+  - {from: anchor, to: context}
+  - {from: anchor, to: conv}
+  - {from: anchor, to: snapshots}
+  - {from: anchor, to: gatehooks}
+  - {from: anchor, to: capture}
+  - {from: snapshots, to: statedirs, label: writes}
+  - {from: context, to: statedirs, label: reads backup}
+  - {from: configcli, to: kitconfig, label: get}
+  - {from: kitconfig, to: kittoml, label: "project > operator > root"}
+  - {from: hookmodule, to: modtable}
+  - {from: hookmodule, to: kittoml, via: [[0.5, 1], [0.5, 7]]}
+  - {from: adopt, to: kitconfig, label: module toggles}
+  - {from: adopt, to: consumer, label: writes contract}
+  - {from: adopt, to: kittoml, label: seeds .kit.toml}
+  - {from: adopt, to: adapters, label: "agent-skills link, check"}
+```
+
+## Audit loops
+
+Split from the hooks sheet to keep both readable. Each audit skill gathers mechanically (Tier 1), hands the evidence to the read-only audit-scanner agent (Tier 2), applies only its one allowed mutation, and appends a cadence marker.
+
+```uml
+id: c-audit
+type: component
+title: Audit loops
+level: L2
+review:
+  - Nothing schedules an audit; `bin/audit due` only reports age. Wire a cadence job, or keep audits operator-started?
+  - Audit skills file rows through `backlog.sh add`, so a noisy audit can flood a board. Add a per-run row cap?
+nodes:
+  - {id: runs, name: audit-runs.log, note: ledger root, kind: store, at: [0, 0]}
+  - {id: trigger, name: operator or schedule, kind: ext, at: [1, 0]}
+  - {id: cadence, name: Cadence table, note: docs/patterns/audit-loop.md, kind: store, at: [2, 0]}
+  - {id: ghapi, name: gh api, note: "workflows, secrets, runs", kind: ext, at: [0, 1]}
+  - {id: audit, name: bin/audit, note: "due, cadences, ran", tone: gray, at: [1, 1]}
+  - {id: worktree, name: worktree PR, note: the operator merges, kind: ext, at: [2, 1]}
+  - {id: webcheck, name: webcheck, note: "stdlib HTTP probe, public sites", tone: gray, at: [0, 2]}
+  - {id: skills, name: audit skills, note: "doc, ci, web, topology, repo, backlog, gauntlet, memory", tone: gray, at: [1, 2]}
+  - {id: scanner, name: audit-scanner, note: "read-only judge, sonnet", tone: gray, at: [2, 2]}
+  - {id: backlog, name: backlog.sh, note: board cluster, kind: ext, at: [0, 3]}
+  - {id: hygiene, name: repohygiene.sh, note: 5 detectors, tone: gray, at: [1, 3]}
+  - {id: registry, name: feature-registry, note: generate and cmp, tone: gray, at: [2, 3]}
+edges:
+  - {from: trigger, to: audit, label: due?}
+  - {from: audit, to: runs, label: reads ages}
+  - {from: audit, to: cadence, label: parses}
+  - {from: skills, to: audit, label: ran <instance>}
+  - {from: skills, to: scanner, label: evidence chunks}
+  - {from: skills, to: webcheck, label: sites audit}
+  - {from: skills, to: hygiene, label: scan}
+  - {from: skills, to: registry, label: generate}
+  - {from: skills, to: backlog, label: "set state, rows"}
+  - {from: skills, to: worktree, label: opens PR}
+  - {from: skills, to: ghapi, label: ci-drift reads}
+```
+
+## Workset (planned)
+
+Planned: a workset is a whole work stream (one or more sessions, browser tabs, a handoff, refs to rows and PRs) that can be parked and restored. It sits beside session and board and reuses their reads rather than adding stores of its own beyond one file per workset. Everything on this sheet is amber because none of it exists in the kit yet.
+
+```uml
+id: c-workset
+type: component
+title: Workset beside session and board
+level: L2
+review:
+  - Workset reads `session recall` through `bin/session` and `handoffs.sh` through a raw lib path today. Add a `bin/` forwarder for `handoffs.sh` as part of the fold?
+  - The terminal launcher and the browser are host adapters. Ship the fold with both behind a config seam, or with the browser leg off?
+lanes:
+  - {id: host, name: host adapters and outside, tone: gray}
+  - {id: ws, name: workset (planned), tone: amber}
+  - {id: session, name: session cluster, tone: gray}
+  - {id: board, name: board and planes, tone: gray}
+nodes:
+  - {id: launcher, name: terminal launcher, note: resumes a session, kind: ext, lane: host, at: [0, 0]}
+  - {id: browser, name: Chromium browser over CDP, note: "list, open, close tabs", kind: ext, lane: host, at: [0, 1]}
+  - {id: gh, name: gh, note: PR state, kind: ext, lane: host, at: [0, 4]}
+  - {id: files, name: workset files, note: "one JSON per workset, machine-local", kind: store, tone: amber, lane: ws, at: [1, 0]}
+  - {id: cli, name: workset CLI, note: "scan, park, brief, restore, close-tabs", tone: amber, lane: ws, at: [1, 1]}
+  - {id: brief, name: brief, note: "live PR and row state, next step", tone: amber, lane: ws, at: [1, 2]}
+  - {id: transcripts, name: transcripts, kind: store, lane: session, at: [2, 0]}
+  - {id: recall, name: session recall, note: "--sessions, --tail", kind: ext, lane: session, at: [2, 1]}
+  - {id: handoffs, name: handoffs.sh, note: "list, archive", kind: ext, lane: session, at: [2, 2]}
+  - {id: backlogsh, name: backlog.sh get, note: row lookup, kind: ext, lane: board, at: [1, 4]}
+  - {id: registry, name: goal-registry, note: who holds a worktree, kind: ext, lane: board, at: [2, 4]}
+edges:
+  - {from: cli, to: files, label: "writes, reads", tone: amber}
+  - {from: cli, to: launcher, label: restore, tone: amber}
+  - {from: cli, to: browser, label: tabs, tone: amber}
+  - {from: cli, to: recall, label: finds sessions, tone: amber}
+  - {from: recall, to: transcripts, label: reads}
+  - {from: cli, to: handoffs, label: "reads, archives", tone: amber}
+  - {from: cli, to: registry, label: claims, tone: amber}
+  - {from: cli, to: brief, label: before restore, tone: amber}
+  - {from: brief, to: backlogsh, label: row status, tone: amber}
+  - {from: brief, to: gh, label: PR state, tone: amber}
+```
+
+## Ledger stores
+
+The ledger root holds append-only text, one physical line per event. Every `runs/<rid>.log` line goes through `gate-ledger.sh` and `ledger_append`; only a GATE line with `ran` or `override` satisfies `check`, and every other line type is additive. The rid is the branch slug with its `type/` prefix stripped. Writers and readers per table:
+
+- `runs/<rid>.log`: written by gate-ledger verbs (called by the spine commands, orchestrate, wt.sh, quiz-gate, significance-classify, coverage-delta, mutation-smoke, weekend-batch, harvest sweep). Read by ship-gate, mega-merge, lane-telemetry, stats, weekend-batch, batch-debt-warn, precedent, pitch, the mega projections and reflect.
+- `proof-overrides.log`: written by `proof-ledger override` (operator, wrap-adopt, agents on docs paths). Read only by `proof-ledger is-overridden`.
+- `completeness.log`: written by `lane-classify check` on a downgrade. Read by `lane-telemetry misfires`.
+- `queue-journal.tsv`: written by queue.sh and the watch-board reaper. Read by watch-board dedup and `queue wait`.
+- `audit-runs.log`: written by `audit ran`. Read by `audit due`.
+- `merge-watch/<sid>.log` and the two `.cache` files: written and read by the one tool that owns each (batch-debt-warn, gate-ledger `check`, lane-telemetry).
+
+```uml
+id: erd-ledgers
+type: erd
+title: Ledger root stores
+level: L3
+review:
+  - "`proof-overrides.log` keys on repo-id plus slug while runs key on rid. Should an override also land as a GATE override line in the run, so one file answers \"why did this ship\"?"
+  - The check cache trusts file stat for 2 seconds. Acceptable, or key it on content hash?
+tables:
+  - name: START line
+    at: [0, 0]
+    cols: [[ts], [kind, "START | START-AMEND"], [lane], [classified], [type], [ctype, NULL], [repo]]
+  - name: GATE line
+    at: [1, 0]
+    cols: [[ts], [phase], [status, "ran | skipped | rejected | override"], [reason], [via, NULL]]
+  - name: OUTCOME line
+    at: [2, 0]
+    cols: [[ts], [phase], [at, "start | end"], [caught, NULL], [dur_s, NULL], [policy, NULL]]
+  - name: TOKENS line
+    at: [3, 0]
+    cols: [[ts], [in], [out], [cache_read], [cache_create], [cost, NULL], [phase, NULL]]
+  - name: DEBT line
+    at: [0, 1]
+    cols: [[ts], [significance], [worthiness], [verdict], [response, NULL], [reason, NULL]]
+  - name: run
+    at: [1, 1]
+    cols: [[rid, PK], [file, "runs/<rid>.log"]]
+  - name: ROUND line
+    at: [2, 1]
+    cols: [[ts], [state, "open | closing | close | void | incomplete"], [token]]
+  - name: proof override
+    at: [0, 2]
+    cols: [[ts], [repo_id], [slug, FK], [reason]]
+  - name: gate-check cache entry
+    at: [1, 2]
+    cols: [[lane], [rid, FK], [kitlanes], [size], [mtime], [inode], [ctime], [verdict, "pass | fail:phases"]]
+  - name: ACTION or MUTATION line
+    at: [2, 2]
+    cols: [[ts], [kind], [note]]
+  - name: completeness line
+    at: [0, 3]
+    cols: [[ts], [chosen], [suggested], [desc]]
+  - name: queue journal row
+    at: [1, 3]
+    cols: [[ts], [slug, "<repo>__<ID>"], [verdict, "done | gated | stalled | error"], [reason]]
+  - name: audit run
+    at: [2, 3]
+    cols: [[epoch], [iso], [instance], [note]]
+  - name: merge-watch line
+    at: [3, 3]
+    cols: [[ts], [session_id], [kind, "MERGE | WARNED"]]
+rels:
+  - {from: run, to: START line, cardinality: "1:N"}
+  - {from: run, to: GATE line, cardinality: "1:0..N"}
+  - {from: run, to: OUTCOME line, cardinality: "1:0..N"}
+  - {from: run, to: TOKENS line, cardinality: "1:0..N"}
+  - {from: run, to: DEBT line, cardinality: "1:0..N"}
+  - {from: run, to: ROUND line, cardinality: "1:0..N"}
+  - {from: run, to: ACTION or MUTATION line, cardinality: "1:0..N"}
+  - {from: run, to: proof override, cardinality: "1:0..N", label: slug = rid}
+  - {from: run, to: gate-check cache entry, cardinality: "1:0..N"}
+```
+
+## Repo-committed stores
+
+What lives in git (or in the git common dir) and how one unit of work threads through it: a staged block becomes a row, a row becomes a goal draft, a draft targets a spec, and the spec owns its proof and notes. Mega-goal folders and the goal registry sit beside that chain.
+
+```uml
+id: erd-repo
+type: erd
+title: Repo-committed stores
+level: L3
+review:
+  - The row-to-draft-to-spec chain is joined by hand-typed IDs and slugs, with no checker. Add a lint that a goal draft's `id` and `target_spec` resolve?
+  - Goal drafts are gitignored and the registry lives in the git common dir, so neither survives a fresh clone. Is that intended?
+tables:
+  - name: staging block
+    at: [0, 0]
+    cols: [[title, PK], [state, "staged | promoted ID-N | rejected | expired"], [Intent], [Approach], [Tags], [Home], [Source]]
+  - name: BACKLOG row
+    at: [1, 0]
+    cols: [[ID, PK], [Item], [Notes, "#u-* #f-* #queue{} #auto"], [Status, "queued .. shipped"]]
+  - name: handoff
+    at: [2, 0]
+    cols: [[path, PK], [cited IDs], [state, "open | archived"]]
+  - name: goal registry entry
+    at: [0, 1]
+    cols: [[slug, PK], [lane], [status, "running | blocked | ready | done"], [branch], [worktree], [touches]]
+  - name: goal draft
+    at: [1, 1]
+    cols: [[slug, PK], [id, FK], [target_spec, FK], [status], [created]]
+  - name: SPEC
+    at: [2, 1]
+    cols: [[NNN, PK], [slug, UQ], [Status, "DRAFT .. SHIPPED"], [Lane], [Depth], [Verification], [Review], [Test plan]]
+  - name: decision brief
+    at: [3, 1]
+    cols: [[slug, PK], [verdict, "BUILD | RETHINK | KILL"], [Solution, NULL], [Design, NULL]]
+  - name: attempt store
+    at: [0, 2]
+    cols: [[task, PK], [state], [winner, NULL], [result_ref, NULL], [excluded]]
+  - name: verification log
+    at: [2, 2]
+    cols: [[slug, "PK FK"], [Command], [Exit], [Output], [Verdict], [NEGATIVE CONTROL, NULL]]
+  - name: impl-notes
+    at: [3, 2]
+    cols: [[slug, FK], [entry, "## date title"]]
+  - name: memory note
+    at: [0, 3]
+    cols: [[slug, PK], [description], [body], [MEMORY.md line]]
+  - name: ROADMAP
+    at: [1, 3]
+    cols: [[megadir, PK], [SG line, "box, auto | gate | gate!, depends, PR #n"]]
+  - name: goal file
+    at: [2, 3]
+    cols: [[SG id, PK], [Model], [Effort], [Harness], [Branch], [Touches], [Done]]
+  - name: HANDOFF or DECISIONS
+    at: [3, 3]
+    cols: [[megadir, FK], [SG id, "FK NULL"], [body]]
+rels:
+  - {from: BACKLOG row, to: staging block, cardinality: "1:0..1", label: promoted from}
+  - {from: BACKLOG row, to: handoff, cardinality: "0..N:0..N", label: cited by}
+  - {from: BACKLOG row, to: goal draft, cardinality: "1:0..N", label: id}
+  - {from: goal draft, to: SPEC, cardinality: "0..N:0..1", label: target_spec}
+  - {from: goal registry entry, to: goal draft, cardinality: "0..1:0..1", label: slug}
+  - {from: goal registry entry, to: attempt store, cardinality: "1:0..N", label: task}
+  - {from: SPEC, to: decision brief, cardinality: "0..N:0..1", label: folds in}
+  - {from: SPEC, to: verification log, cardinality: "1:0..1"}
+  - {from: SPEC, to: impl-notes, cardinality: "1:0..1"}
+  - {from: ROADMAP, to: goal file, cardinality: "1:N"}
+  - {from: goal file, to: HANDOFF or DECISIONS, cardinality: "1:0..1"}
+```
+
+## Push gate
+
+A `git push` or `gh pr create` from the agent passes two hooks in order. The safety-gate refuses destructive commands and default-branch pushes; the ship-gate then runs its checks in a fixed order and stops at the first gap. A `case` fast-path skips ref parsing for commands that cannot push, there is no `--force` bypass, and every check (identities, proof, impl-notes, floor, review-verdict, required gates) inspects `$PHEAD`, the commit being pushed. In the kit's own repo it also refuses doc-projection drift and a stale feature registry, right after the proof check. A pass still writes an OUTCOME pair, so the ledger shows the gate ran.
+
+```uml
+id: seq-push-gate
+type: sequence
+title: A push through the gates
+level: L3
+review:
+  - The proof-ledger check fails open (no base, bad ref, missing lib) while the push-ref parse fails closed on an unparsable push. One policy for both?
+  - "`start --amend` may only raise a lane, but any writer can pass `--lower --reason`. Should a lowering need a marker only the operator can set?"
+participants:
+  - {name: agent session, tone: violet}
+  - {name: Claude Code runtime}
+  - {name: anchor-root, tone: gray}
+  - {name: safety-gate, tone: rose}
+  - {name: ship-gate, tone: rose}
+  - {name: push-refs, tone: rose}
+  - {name: gate-policy, tone: rose}
+  - {name: proof-ledger, tone: rose}
+  - {name: gate-ledger, tone: rose}
+messages:
+  - {from: agent session, to: Claude Code runtime, text: "Bash git push", kind: call}
+  - {from: Claude Code runtime, to: anchor-root, text: "PreToolUse JSON", kind: call}
+  - {from: anchor-root, to: safety-gate, text: "cd root, exec", kind: call}
+  - {from: safety-gate, to: anchor-root, text: "exit 0 (or 2 on main push)", kind: return}
+  - {from: anchor-root, to: ship-gate, text: "cd root, exec", kind: call}
+  - {from: ship-gate, to: push-refs, text: "parse command refs", kind: call}
+  - {from: push-refs, to: ship-gate, text: "@@REF or @@DEFAULT-PUSH", kind: return}
+  - {from: ship-gate, to: ship-gate, text: "fixture identity check", kind: call}
+  - {from: ship-gate, to: gate-policy, text: "enabled proof_of_done --at base", kind: call}
+  - {from: ship-gate, to: proof-ledger, text: "check root base slug", kind: call}
+  - {from: proof-ledger, to: ship-gate, text: "0 proven, 1 gap", kind: return}
+  - {from: ship-gate, to: ship-gate, text: "doc-projection-check (kit repo only)", kind: call}
+  - {from: ship-gate, to: ship-gate, text: "registry freshness (kit repo only)", kind: call}
+  - {from: ship-gate, to: gate-ledger, text: "outcome ship start", kind: call}
+  - {from: ship-gate, to: gate-ledger, text: "show slug (last START-AMEND lane)", kind: call}
+  - {from: ship-gate, to: gate-ledger, text: "check lane slug, then check full on hard paths", kind: call}
+  - {from: gate-ledger, to: ship-gate, text: "missing gates or none", kind: return}
+  - {from: ship-gate, to: gate-ledger, text: "outcome ship end caught=", kind: call}
+  - {from: ship-gate, to: Claude Code runtime, text: "exit 2 BLOCKED, or exit 0", kind: return}
+  - {from: Claude Code runtime, to: agent session, text: "blocked with override hint, or push runs", kind: return}
+```
+
+## Intake to land
+
+One unit of work on the normal lane. Assign opens the run (START) and claims it; every phase command after that records its own gate, which the push gate later checks. Spec validation and the fix loop are the two bounded loops.
+
+```uml
+id: seq-lifecycle
+type: sequence
+title: One unit of work, intake to land
+level: L3
+review:
+  - A small normal spec replaces steps 7 to 9 with `override Validate`. Is the size floor the right trigger for that skip?
+  - The fix loop stops at 2 retries and then records PARTIAL (step 15). Should PARTIAL block ship, or only warn?
+participants:
+  - {name: operator, tone: blue}
+  - {name: /kit:assign, tone: blue}
+  - {name: /kit:spec, tone: blue}
+  - {name: validators, tone: blue}
+  - {name: /kit:execute, tone: blue}
+  - {name: builder, tone: blue}
+  - {name: verifiers, tone: blue}
+  - {name: review-team, tone: blue}
+  - {name: "ship, wrap", tone: blue}
+  - {name: gate-ledger, tone: rose}
+messages:
+  - {from: operator, to: /kit:assign, text: "assign ID-NNN (after /kit:start)", kind: call}
+  - {from: /kit:assign, to: /kit:assign, text: "grill: type-shaped questions", kind: call}
+  - {from: /kit:assign, to: gate-ledger, text: "record grill; start rid lane type", kind: call}
+  - {from: /kit:assign, to: operator, text: "goal draft, row claimed", kind: return}
+  - {from: operator, to: /kit:spec, text: write the spec, kind: call}
+  - {from: /kit:spec, to: operator, text: "DRAFT, approve?", kind: return}
+  - {from: /kit:spec, to: validators, text: "validate round, 7 in parallel", kind: call}
+  - {from: validators, to: /kit:spec, text: "APPROVED: Status VALIDATED", kind: return}
+  - {from: /kit:spec, to: gate-ledger, text: "validate-round close", kind: call}
+  - {from: operator, to: /kit:execute, text: "execute (Go?)", kind: call}
+  - {from: /kit:execute, to: builder, text: whole-spec brief, kind: call}
+  - {from: builder, to: /kit:execute, text: commit per task, kind: return}
+  - {from: /kit:execute, to: verifiers, text: "task, integration, acceptance", kind: call}
+  - {from: verifiers, to: /kit:execute, text: "PASS or FAIL:fixable (fix max 2)", kind: return}
+  - {from: /kit:execute, to: gate-ledger, text: "record build ran (or PARTIAL)", kind: call}
+  - {from: operator, to: review-team, text: review the branch, kind: call}
+  - {from: review-team, to: gate-ledger, text: record review ran, kind: call}
+  - {from: operator, to: "ship, wrap", text: ship, kind: call}
+  - {from: "ship, wrap", to: gate-ledger, text: "record Ship ran pr=#N", kind: call}
+  - {from: "ship, wrap", to: operator, text: "PR open (push passed the gates)", kind: return}
+  - {from: operator, to: "ship, wrap", text: wrap, kind: call}
+  - {from: "ship, wrap", to: operator, text: "merged, row shipped, report", kind: return}
+```
+
+## Mega-goal wave
+
+One orchestrator cycle with `WAVE_CAP` of 2 or more. Admission is greedy in ROADMAP order and needs disjoint `## Touches`; a `gate` sub-goal is never admitted to a wave. Siblings drain on a failure and are never killed. The merge step is a dry run unless the operator set `WAVE_MERGE_CMD`.
+
+```uml
+id: seq-mega-wave
+type: sequence
+title: One orchestrate wave cycle
+level: L3
+review:
+  - Step 12 refuses converge when two branches touched one file, after both ran. Check declared Touches against the real diff earlier?
+  - Converge records `merge-dry-run` when `gh` does not report MERGED, and the wave carries on. Should the wave stop at the first unmerged PR?
+participants:
+  - {name: orchestrate, tone: violet}
+  - {name: ROADMAP}
+  - {name: dispatch-gate, tone: violet}
+  - {name: git worktree}
+  - {name: spec-next, tone: blue}
+  - {name: gate-ledger, tone: rose}
+  - {name: claude -p worker}
+  - {name: mega-merge, tone: violet}
+  - {name: gh}
+messages:
+  - {from: orchestrate, to: ROADMAP, text: "read unchecked SGs, deps", kind: call}
+  - {from: orchestrate, to: dispatch-gate, text: "disjoint Touches per candidate", kind: call}
+  - {from: dispatch-gate, to: orchestrate, text: admitted set, kind: return}
+  - {from: orchestrate, to: git worktree, text: ".claude/worktrees/<SG>", kind: call}
+  - {from: orchestrate, to: spec-next, text: reserve a SPEC number, kind: call}
+  - {from: orchestrate, to: gate-ledger, text: "start rid (lane-classify)", kind: call}
+  - {from: orchestrate, to: claude -p worker, text: "prompt + FLIP contract", kind: async}
+  - {from: claude -p worker, to: gh, text: open PR, kind: call}
+  - {from: claude -p worker, to: ROADMAP, text: "flip box (flip.lock)", kind: call}
+  - {from: claude -p worker, to: orchestrate, text: exit code, kind: return}
+  - {from: orchestrate, to: orchestrate, text: "reap: kill -0 poll, drain siblings", kind: call}
+  - {from: orchestrate, to: git worktree, text: "converge: union of diffs, refuse overlap", kind: call}
+  - {from: orchestrate, to: mega-merge, text: "merge pr rid lane", kind: call}
+  - {from: mega-merge, to: gate-ledger, text: check lane rid, kind: call}
+  - {from: mega-merge, to: gh, text: "squash merge (only with --execute)", kind: call}
+  - {from: mega-merge, to: orchestrate, text: "0 (also on dry run)", kind: return}
+  - {from: orchestrate, to: ROADMAP, text: "re-read; all checked: tier-4 close, HOLD", kind: call}
+```
+
+## Overnight queue night
+
+One `#auto` row through one watcher tick and one `queue.sh run`: the row is planned, typed into a live session as `/goal`, polled, and judged against the git delta (`watch-board.sh:247-325`, `queue.sh:605-683`, `queue.sh:1013-1024`). The window opens in the watcher's own checkout, and the protected-path check runs after the run (step 16), on because the watcher passes `--sanitize-prompt` (`watch-board.sh:325`). Running each row in a worktree is an accepted trade-off until the queue runs regularly again (see Risks).
+
+```uml
+id: seq-queue-night
+type: sequence
+title: One overnight queue row, tick to verdict
+level: L3
+review:
+  - "Protected paths are only detected after the run (step 16), and the row runs in the real checkout. Is post-run detection enough while the queue sits idle, with a worktree per row as the reopen fix?"
+  - "The reaper (step 18) can never write `done` because it does not know the slug's repo. Should the plan file record the repo so the reaper can check the delta itself?"
+participants:
+  - {name: watch-board, tone: violet}
+  - {name: parse-board, tone: green}
+  - {name: queue journal}
+  - {name: queue.sh, tone: violet}
+  - {name: git}
+  - {name: tmux}
+  - {name: claude session}
+  - {name: gh}
+messages:
+  - {from: watch-board, to: parse-board, text: "rows: keep queued and #auto", kind: call}
+  - {from: watch-board, to: parse-board, text: "queue-rows: #queue{} token, containment", kind: call}
+  - {from: parse-board, to: watch-board, text: "id, repo_root, pointer", kind: return}
+  - {from: watch-board, to: queue journal, text: "last verdict: skip done, gated", kind: call}
+  - {from: watch-board, to: queue.sh, text: "run plan.tsv --sanitize-prompt (--apply only)", kind: call}
+  - {from: queue.sh, to: git, text: "preflight: clean, default branch; HEAD, tips", kind: call}
+  - {from: queue.sh, to: tmux, text: "new-window -c repo: claude, skip permissions", kind: call}
+  - {from: queue.sh, to: tmux, text: "send-keys /goal <sanitized pointer>, Enter", kind: call}
+  - {from: tmux, to: claude session, text: typed /goal, kind: async}
+  - {from: claude session, to: gh, text: "commit, push, draft PR", kind: call}
+  - {from: claude session, to: queue.sh, text: "<slug>.status EXIT_SIGNAL, or RUNNER_DONE", kind: async}
+  - {from: queue.sh, to: tmux, text: "poll 15s: beat, pane, status, ceiling, timeout", kind: call}
+  - {from: queue.sh, to: tmux, text: kill-window, kind: call}
+  - {from: queue.sh, to: git, text: "delta: HEAD moved or branch tip moved", kind: call}
+  - {from: queue.sh, to: gh, text: "pr list since the window opened", kind: call}
+  - {from: queue.sh, to: git, text: "protected paths, after the run, sanitize on", kind: call}
+  - {from: queue.sh, to: queue journal, text: "done | gated (no-delta) | stalled | error", kind: call}
+  - {from: watch-board, to: queue journal, text: "next tick, reaper: dead beat is gated or stalled", kind: call}
+```
+
+## Dispatch fan-out
+
+`/kit:dispatch` is prose the lead executes (`commands/dispatch.md:19-169`); the scripts it calls are the disjointness gate, the goal registry and the attempt store. A worker that drops its stream is `disconnected`, never failed: the lead resumes the same agent with `SendMessage`, and only the lead declares an attempt `lost` after the grace window (`attempt-state.sh:274-297`). The attempt store has no lock; one lead calls it in sequence, an accepted trade-off (see Risks).
+
+```uml
+id: seq-dispatch
+type: sequence
+title: Dispatch fan-out, disconnect, resume, lost
+level: L3
+review:
+  - "The claim (step 4) comes after the Agent call (step 3) in the prose, which calls it a double-check. Should claim move before the launch, so a REFUSED overlap never starts a worker?"
+  - "Loss is declared by hand only (step 13); nothing times out a silent worker. A watchdog running `lose-attempt` would be a second caller of the store, which reopens the lock trade-off. Worth it?"
+participants:
+  - {name: lead, tone: violet}
+  - {name: dispatch-gate, tone: violet}
+  - {name: goal-registry, tone: violet}
+  - {name: attempt-state, tone: violet}
+  - {name: worker (worktree)}
+  - {name: operator, tone: blue}
+  - {name: /kit:ship, tone: blue}
+messages:
+  - {from: lead, to: dispatch-gate, text: "plan <specs>: Touches disjointness", kind: call}
+  - {from: dispatch-gate, to: lead, text: "PARALLEL, WAIT after, or REJECT", kind: return}
+  - {from: lead, to: worker (worktree), text: "Agent tool, background, worktree", kind: async}
+  - {from: lead, to: goal-registry, text: "claim slug lane touches", kind: call}
+  - {from: goal-registry, to: lead, text: "CLAIMED, or REFUSED on overlap", kind: return}
+  - {from: lead, to: attempt-state, text: "dispatch slug worker-id", kind: call}
+  - {from: worker (worktree), to: goal-registry, text: "switch -c goal/<slug>; log attempts", kind: call}
+  - {from: worker (worktree), to: lead, text: "stream drops, no STATUS line", kind: async}
+  - {from: lead, to: attempt-state, text: "mark-disconnected --grace 120", kind: call}
+  - {from: lead, to: worker (worktree), text: "SendMessage, same agent, never re-dispatch", kind: async}
+  - {from: worker (worktree), to: lead, text: "replies in the window", kind: return}
+  - {from: lead, to: attempt-state, text: "resume: disconnected to running", kind: call}
+  - {from: lead, to: attempt-state, text: "or, window over: lose-attempt, worker excluded", kind: call}
+  - {from: worker (worktree), to: lead, text: "STATUS: READY, or BLOCKED with a line", kind: return}
+  - {from: lead, to: dispatch-gate, text: "drift merge-base goal/<slug> spec", kind: call}
+  - {from: lead, to: attempt-state, text: "commit-result slug attempt branch", kind: call}
+  - {from: lead, to: operator, text: "ask per BLOCKED or FAILED goal", kind: call}
+  - {from: lead, to: /kit:ship, text: "READY, drift-clean branches; human merges", kind: call}
+  - {from: lead, to: goal-registry, text: "release; worktree remove", kind: call}
+```
+
+## Gauntlet round
+
+One gauntlet run: a clean-room probe attempts the outcome contract unaided, the lead scores it, and a separate reviser edits only the artifact before the room respins. The round loop, the cap of 3 and the two-pass rule live in `commands/gauntlet.md:150-236`, prose the lead follows; the scripts only stage, run and persist a room (`tests/gauntlet/cleanroom/run.sh:28-316`). Batch-2 plans no change here.
+
+```uml
+id: seq-gauntlet
+type: sequence
+title: Gauntlet probe, revise, respin
+level: L3
+review:
+  - "No code enforces the round cap or counts two consecutive passes; both are prose the lead follows. Should `stats.sh` refuse a SOLID record that lacks a repeated green round?"
+  - "The probe runs `--dangerously-skip-permissions` with only a 1800 s timeout (step 7, `run-remote.sh:36`). Is the container plus the spend-capped key the whole safety layer, or should the probe also get a turn cap?"
+participants:
+  - {name: operator, tone: blue}
+  - {name: lead, tone: violet}
+  - {name: gate-ledger, tone: rose}
+  - {name: run-remote, tone: violet}
+  - {name: room (run.sh), tone: violet}
+  - {name: probe (docker)}
+  - {name: round record}
+  - {name: reviser}
+messages:
+  - {from: operator, to: lead, text: "card, checker, artifact globs, cap 3", kind: call}
+  - {from: lead, to: gate-ledger, text: outcome gauntlet start, kind: call}
+  - {from: lead, to: lead, text: "Tier 1 suite; any RED is the findings", kind: call}
+  - {from: lead, to: run-remote, text: "persona, row, RUN_OUT", kind: call}
+  - {from: run-remote, to: room (run.sh), text: "git archive HEAD; key read on the runner", kind: call}
+  - {from: room (run.sh), to: room (run.sh), text: "stage tarball, strip the answer key", kind: call}
+  - {from: room (run.sh), to: probe (docker), text: "docker run --rm: claude -p sonnet, CARD.md", kind: async}
+  - {from: probe (docker), to: room (run.sh), text: "transcript, submission, exit code", kind: return}
+  - {from: room (run.sh), to: run-remote, text: "redact key, persist out/ (or SCRUB-REFUSED)", kind: return}
+  - {from: run-remote, to: lead, text: rsync the room back, kind: return}
+  - {from: lead, to: lead, text: "checker, transcript: BLOCKER, MAJOR, MINOR", kind: call}
+  - {from: lead, to: round record, text: "round-N, ROUNDS.md, QL-VERDICT", kind: call}
+  - {from: lead, to: reviser, text: "severity fell, N < cap: edit artifact only", kind: call}
+  - {from: reviser, to: lead, text: revision committed, kind: return}
+  - {from: lead, to: run-remote, text: "respin: fresh room from committed state", kind: call}
+  - {from: lead, to: lead, text: "green: repeat once; two passes = SOLID", kind: call}
+  - {from: lead, to: gate-ledger, text: "outcome end caught=, record gauntlet ran", kind: call}
+  - {from: lead, to: operator, text: "SOLID, REVISE (cap hit) or RECONSIDER", kind: return}
+```
+
+## Signal to row to ship
+
+The signal path ends at a human: proposers only stage, and promote is the gate into the board. The sweep tick runs on its own schedule and touches rows only through sync and the Hermes mirror.
+
+```uml
+id: seq-signal
+type: sequence
+title: Signal to row, and the sweep tick
+level: L3
+review:
+  - Promote refuses blocks older than 14 days while drain expires them at 30. Align the two windows?
+  - One failed `git fetch` skips the mirror for every repo in the tick (step 13). Keep the all-or-nothing rule?
+participants:
+  - {name: proposer}
+  - {name: staging}
+  - {name: operator, tone: blue}
+  - {name: board promote, tone: green}
+  - {name: BACKLOG.md}
+  - {name: /kit:assign, tone: blue}
+  - {name: "/kit:ship, wrap", tone: blue}
+  - {name: board-sweep, tone: green}
+  - {name: sync engine, tone: green}
+  - {name: Hermes kanban}
+messages:
+  - {from: proposer, to: staging, text: "append [staged] (dedup by title)", kind: call}
+  - {from: operator, to: board promote, text: "promote n | all", kind: call}
+  - {from: board promote, to: staging, text: "read, refuse stale or mis-homed", kind: call}
+  - {from: board promote, to: BACKLOG.md, text: "board_lock, next_id, row queued", kind: call}
+  - {from: board promote, to: staging, text: "mark [promoted ID-N]", kind: call}
+  - {from: operator, to: /kit:assign, text: "assign --next", kind: call}
+  - {from: /kit:assign, to: BACKLOG.md, text: "set claimed, then speccing", kind: call}
+  - {from: operator, to: "/kit:ship, wrap", text: "ship, then wrap", kind: call}
+  - {from: "/kit:ship, wrap", to: BACKLOG.md, text: "set shipped \"<PR>\"", kind: call}
+  - {from: board-sweep, to: sync engine, text: "sync per registry row", kind: async}
+  - {from: sync engine, to: BACKLOG.md, text: "spoke flips under board_lock", kind: call}
+  - {from: board-sweep, to: BACKLOG.md, text: "publish: commit, push or rebase", kind: call}
+  - {from: board-sweep, to: Hermes kanban, text: "mirror plan, apply (skip tick on fetch fail)", kind: call}
+```
+
+## Board row lifecycle
+
+The Status column's leading keyword is the state; the rest of the cell is prose. The states, their class (active, hold, terminal) and the forward path are declared once in `lib/board/states.tsv`; `backlog.sh machine` prints them. `set` accepts any declared state from any state and prints a notice on a move out of a terminal state, so the arrows below are the paths callers actually take, not guards. `/kit:spec` sets `validated` when an APPROVED validate round closes on a spec with a `Board:` header; `/kit:execute` sets `executing` when the build starts.
+
+```uml
+id: sm-board-row
+type: state
+title: Board row status
+level: L4
+states:
+  - {name: queued, initial: true, at: [0, 1]}
+  - {name: claimed, at: [1, 1]}
+  - {name: speccing, at: [2, 0]}
+  - {name: validated, at: [3, 0]}
+  - {name: executing, at: [3, 1]}
+  - {name: shipped, final: true, at: [4, 1]}
+  - {name: parked, at: [3, 2]}
+  - {name: dropped, final: true, at: [1, 2]}
+transitions:
+  - {from: queued, to: claimed, event: "assign --next, wt start"}
+  - {from: claimed, to: speccing, event: assign (lane has spec)}
+  - {from: claimed, to: executing, event: "assign (tiny), wayfind"}
+  - {from: speccing, to: validated, event: "/kit:spec, round approved"}
+  - {from: validated, to: executing, event: /kit:execute}
+  - {from: executing, to: shipped, event: "wrap, sync close, reconcile"}
+  - {from: executing, to: parked, event: "wrap, reconcile"}
+  - {from: queued, to: dropped, event: "wrap, reconcile, sync archive"}
+  - {from: shipped, to: queued, event: spoke reopens, via: [[4, 2.6], [0, 2.6]]}
+```
+
+## Spec status
+
+The spec's `Status:` header changes in place; nothing migrates the file. Execute accepts APPROVED or VALIDATED, but its preflight also needs a passing `validate` GATE (or an override) on normal, full and backfill lanes. Nothing sets PARKED except a hand edit.
+
+```uml
+id: sm-spec-status
+type: state
+title: Spec Status header
+level: L4
+review:
+  - PARKED has no setter and no command reads it except the active-spec resolver. Give `/kit:wrap` a park verb?
+  - A mid-flight amend keeps VALIDATED (add-only). Should an amend that adds a task re-open the validate round?
+states:
+  - {name: DRAFT, initial: true, at: [1, 0]}
+  - {name: APPROVED, at: [1, 1]}
+  - {name: VALIDATED, at: [1, 2]}
+  - {name: SHIPPED, final: true, at: [1, 3]}
+  - {name: PARKED, at: [0, 2]}
+transitions:
+  - {from: DRAFT, to: APPROVED, event: operator approves}
+  - {from: APPROVED, to: APPROVED, event: NEEDS-REVISION at ceiling}
+  - {from: APPROVED, to: VALIDATED, event: "round APPROVED, or override Validate"}
+  - {from: VALIDATED, to: VALIDATED, event: add-only amend}
+  - {from: VALIDATED, to: SHIPPED, event: "/kit:ship (drafts archive)"}
+  - {from: VALIDATED, to: PARKED, event: "hand edit (from any state)", tone: gray}
+```
+
+## Run ledger lifecycle
+
+A run is the rid's file, read as a state by `check`. Nothing stores the state itself; `check` derives it from the lines each time (with a stat-keyed cache). `blocked` is what the push hook or mega-merge sees, not a line in the file.
+
+```uml
+id: sm-run-ledger
+type: state
+title: Run ledger, as check sees it
+level: L4
+review:
+  - A run with no START (a queue run, or a sub-goal with no `**Branch:**`) shows lane `?` in telemetry and is never checked. Should queue runs write START?
+  - An override reason reused for a second gate is refused (exit 65). Is a free-text reason enough for an override, or should it name a backlog row?
+states:
+  - {name: absent, initial: true, at: [1, 0]}
+  - {name: started, at: [1, 1]}
+  - {name: gating, at: [1, 2]}
+  - {name: blocked, at: [0, 2]}
+  - {name: complete, at: [1, 3]}
+  - {name: shipped, final: true, at: [1, 4]}
+transitions:
+  - {from: absent, to: started, event: "start (assign, orchestrate, wt)"}
+  - {from: started, to: started, event: start --amend}
+  - {from: started, to: gating, event: first record}
+  - {from: gating, to: gating, event: "record, override, inherit"}
+  - {from: gating, to: blocked, event: "check exits 1 at push or merge", tone: rose}
+  - {from: blocked, to: gating, event: record or override the gap}
+  - {from: gating, to: complete, event: last required gate}
+  - {from: complete, to: shipped, event: "push passes, record Ship on land"}
+```
+
+## Queue row run
+
+One overnight queue row, from plan to verdict, as `queue.sh` and the watch-board reaper see it. `done` and `gated` are terminal for the watcher; plain `queue run` skips `done` and a `gated` row whose reason is `no-delta`. A row is `done` only after a HEAD move, a moved local branch tip or an operator PR created since the window opened.
+
+```uml
+id: sm-queue-row
+type: state
+title: Queue row run
+level: L4
+review:
+  - A clean exit with no git delta is `gated` (`no-delta`), and `queue run` skips it on re-run. Should the reaper re-queue it once, or leave it for a human?
+  - Three stalls quarantine a row with no alert. Should quarantine stage a proposal so a human sees it?
+states:
+  - {name: planned, initial: true, at: [0, 1]}
+  - {name: in-flight, at: [1, 1]}
+  - {name: done, final: true, at: [2, 0]}
+  - {name: gated, final: true, at: [3, 0]}
+  - {name: stalled, at: [2, 2]}
+  - {name: error, at: [2, 1]}
+  - {name: quarantined, final: true, at: [3, 2]}
+  - {name: cooldown, at: [3, 1]}
+transitions:
+  - {from: planned, to: in-flight, event: "window opened, beat"}
+  - {from: in-flight, to: done, event: "EXIT_SIGNAL true and a git delta", via: [[1, 0]]}
+  - {from: in-flight, to: gated, event: "REASON, RUNNER_GATED, no-delta, protected path", via: [[1, -0.4], [3, -0.4]]}
+  - {from: in-flight, to: error, event: "launch failed twice, breaker"}
+  - {from: in-flight, to: stalled, event: "timeout, ceiling, beat 3600s", via: [[1, 2]]}
+  - {from: stalled, to: planned, event: retry_after elapsed, via: [[2, 2.6], [0, 2.6]]}
+  - {from: stalled, to: quarantined, event: 3 stalls}
+  - {from: error, to: cooldown, event: cooldown_until set}
+  - {from: cooldown, to: planned, event: cooldown elapsed, via: [[3, 0.55], [0, 0.55]]}
+```
+
+## Mega-goal sub-goal
+
+One ROADMAP sub-goal as `orchestrate.sh` sees it. The ROADMAP stores only unchecked or checked; every other state is the last event in `.orchestrate/events.log` (`orchestrate.sh:466-553`). A serial run accepts a bare local `[x]` with no `PR #n` (`orchestrate.sh:2795-2830`), and only a `gate` sub-goal is checked against `gh pr view` (`orchestrate.sh:456-463`). The watchdog only alerts on a stall and never kills (`orchestrate.sh:1101-1105`). No `.orchestrate/events.log` exists on the Mini or the Air, so this path has not run there. Pre-flight records `blocked` for a bad `Model:`, `Effort:` or `Harness:`, and for a `gate` or `gate!` sub-goal whose goal file has no `**Branch:**` (`orchestrate.sh:1335-1340`, `orchestrate.sh:2700-2705`). An `auto` sub-goal without the header keeps running (190 of 771 goal files lack it).
+
+```uml
+id: sm-mega-subgoal
+type: state
+title: Mega-goal sub-goal
+level: L4
+review:
+  - "The pre-flight refusal covers `gate` and `gate!` only (`orchestrate.sh:2700`). An `auto` sub-goal without `**Branch:**` still runs and skips START, so telemetry shows lane `?`. Should it at least warn at pre-flight?"
+  - "A serial run accepts a bare local `[x]` with no PR (exit 0 to checked). Is the first serial orchestrator run the right trigger to require gh to show the PR, or should the serial path warn on a box with no `PR #n` now?"
+states:
+  - {name: unchecked, initial: true, at: [0, 1]}
+  - {name: executing, at: [1, 1]}
+  - {name: "gate / gate! hold", at: [1, 0]}
+  - {name: checked, at: [2, 1]}
+  - {name: merged, final: true, at: [3, 2]}
+  - {name: blocked, at: [1, 2]}
+  - {name: tier-4 HOLD, final: true, at: [3, 1]}
+transitions:
+  - {from: unchecked, to: executing, event: "picked: first unchecked, or ready and disjoint"}
+  - {from: unchecked, to: blocked, event: "pre-flight: bad Model, Effort, Harness; gate with no **Branch:**"}
+  - {from: executing, to: "gate / gate! hold", event: "gate: gh pr view finds the PR"}
+  - {from: executing, to: checked, event: "exit 0, box checked"}
+  - {from: executing, to: blocked, event: "exit nonzero, turn cap, box not flipped, no PR"}
+  - {from: "gate / gate! hold", to: checked, event: "human merges, box checked, re-run", via: [[2, 0]]}
+  - {from: checked, to: merged, event: "converge: mega-merge --execute, MERGED", via: [[2, 2]]}
+  - {from: checked, to: tier-4 HOLD, event: "last box: no-orphan sweep, 3 verifiers PASS"}
+  - {from: tier-4 HOLD, to: blocked, event: "close blocked: an orphan or a dissent", via: [[3, 1.6], [1.5, 1.6], [1.5, 2]]}
+  - {from: blocked, to: unchecked, event: "operator re-runs; box still unchecked"}
+```
+
+## Attempt store
+
+The `/kit:dispatch` flow from `seq-dispatch`, as `attempt-state.sh` records it: a task machine (blue) and an attempt machine per worker (violet), with legal moves listed in `attempt-state.sh:63-75` and anything else refused. The two meet in the verbs: `dispatch` opens a `running` attempt, `lose-attempt` sends the task back to `queued`, and `commit-result` marks it `done`. The store has no lock and relies on the lead calling it in sequence (`attempt-state.sh:26-29`), an accepted trade-off until two callers can hit it at once.
+
+```uml
+id: sm-attempt
+type: state
+title: Task and attempt states
+level: L4
+review:
+  - "A late `commit-result` on a `lost` attempt is refused (no `lost` to `committed` move), so a worker that answers after `lose-attempt` loses its work. Allow that move when the task is still `queued`?"
+  - "`release` deletes the task file outright. Should a `done` record stay until the branch merges, so a re-dispatch of the same slug sees the winner?"
+states:
+  - {name: queued, initial: true, tone: blue, at: [0, 0]}
+  - {name: dispatched, tone: blue, at: [1, 0]}
+  - {name: done, final: true, tone: blue, at: [2, 0]}
+  - {name: task lost, final: true, tone: blue, at: [1, 1]}
+  - {name: running, tone: violet, at: [0, 2]}
+  - {name: disconnected, tone: violet, at: [1, 2]}
+  - {name: attempt lost, final: true, tone: violet, at: [2, 2]}
+  - {name: committed, final: true, tone: violet, at: [0, 3]}
+  - {name: superseded, final: true, tone: violet, at: [1, 3]}
+transitions:
+  - {from: queued, to: dispatched, event: "dispatch: worker not excluded, no live attempt", tone: blue}
+  - {from: dispatched, to: done, event: commit-result, tone: blue}
+  - {from: dispatched, to: queued, event: "lose-attempt, window over", tone: blue, via: [[1, -0.4], [0, -0.4]]}
+  - {from: queued, to: task lost, event: abandon, tone: blue, via: [[0, 1]]}
+  - {from: dispatched, to: task lost, event: abandon, tone: blue}
+  - {from: running, to: disconnected, event: "mark-disconnected, until = now + grace", tone: violet}
+  - {from: disconnected, to: running, event: "resume, until cleared", tone: violet, via: [[1, 1.6], [0, 1.6]]}
+  - {from: disconnected, to: attempt lost, event: "lose-attempt, now > until", tone: violet}
+  - {from: running, to: committed, event: commit-result, tone: violet}
+  - {from: disconnected, to: committed, event: "commit-result, late", tone: violet, route: straight}
+  - {from: running, to: superseded, event: "sibling won, or abandon", tone: violet, via: [[-0.4, 2], [-0.4, 3.6], [1, 3.6]]}
+  - {from: disconnected, to: superseded, event: "sibling won, or abandon", tone: violet}
+```
+
+## Waves 1-3 hardening
+
+A Phase-0 audit graded the kit's runtime contracts against three tracks (code reality, state-machine gaps, product parity); Waves 1-3 of the v2.4.0 program close every hole it found.
+
+- Wave 1 (cross-agent surface, wrap hygiene): `integrations/agent-skills/kit-*` ships 10 thin generated adapters rendered and linked by `lib/registry/agent-skills.sh` into `~/.agents/skills/`, so `agy`, Codex and Devin resolve the same lifecycle commands as Claude. Every mutating `wrap` verb holds the shared re-entrant per-repo `flock`; trailing-value flag parsing is bounded (`--pr` with no value exits 64 in under a second); writer mark keys hash the canonical repo path.
+- Wave 2 (gate and guard hardening): `proof-ledger` inspects only committed files in `$base..$PHEAD`; ship-gate checks `$PHEAD` instead of ambient `HEAD`, drops the `--force` bypass, and gains a `case` fast-path; `lane-classify` evaluates `--files` before `tiny` and `floor` fails closed on a bad diff; `scripts/` gains `repokit#52` (agent-guard blocks pushes to main), `#30` (head-pinned one-way-door approvals) and `#1279` (one TOML parser); the `no-tenant-leak` gate keeps operator paths and internal names out of this public repo.
+- Wave 3 (unified config, install): shipped defaults move to `defaults/kit.toml`; a consumer repo's root `kit.toml` holds `[repo]` (Repokit) beside `[dev.*]` (kit) so `repokit check` passes natively; `install.sh` writes `settings.json` atomically and `--uninstall` removes exactly the set `INSTALL-STAMP` records.
+
+Four audited subsystems had no explicit state machine. The four sheets below are the post-fix contracts, each with its state sheet, the ASCII diagram, the transition table and the invariants its negative controls pin down.
+
+## Wrap worktree lifecycle
+
+One `wrap start` worktree from create to retire, as `lib/wrap/wrap-common.sh` and the verbs see it. `wrap land` pushes through ship-gate, opens (or drafts) the PR and merge-pins it to `headRefOid`; `apply --worktrees` retires a clean merged worktree under the 3-way `branch_merged` proof; `apply --archive-worktrees` snapshots a stale dirty one to `refs/archive/<slug>-<date>` before deleting. `MERGED_UNTIDY` is the only state that exits nonzero on success (`3`): the merge landed, the tidy did not. Rendered: [`figures/sm-wrap-worktree.png`](figures/sm-wrap-worktree.png).
+
+```text
+                        wrap start <repo> <branch>
+ [ABSENT] ----------------------------------------------------+
+    ^                                                         |
+    |                                                         v
+    | wrap apply --worktrees / _land_tidy              [ACTIVE_CLEAN]
+    | (guard: merged_proof && clean && !busy)            |       ^
+    |                                         local edit |       | git commit /
+    |                                                    v       | stash / reset
+    |                                              [ACTIVE_DIRTY]
+    |                                                    |
+    |                                    wrap start      | (idle >= 72h,
+    |                                    --carry / ship  |  apply --archive-worktrees)
+    |                                                    v
+    |                                              [ARCHIVED_REMOTE]
+    |                                           (refs/archive/<slug>-<date>)
+    |                                                    |
+    |                             remote read-back OK +  |
+    |                             leased ref delete      |
+    +----------------------------------------------------+
+    |
+    |  (from ACTIVE_CLEAN: wrap land -> push -> PR -> merge)
+    |
+ [ACTIVE_CLEAN] --(ship-gate OK + push)--> [PUSHED]
+                                              |
+                        gh pr create --draft  |  gh pr create
+                       +----------------------+----------------------+
+                       v                                             v
+                  [PR_DRAFT] ----(gh pr ready / merge --pr)----> [PR_OPEN]
+                                                                   |   ^
+                                     CONFLICTING (re-merge/rebase) |   | resolved
+                                                                   v   |
+                                                             [PR_RECOVERING]
+                                                                   |
+                                           checks green +          |
+                                           _merge_pr (match-head)  v
+                                                               [MERGED_REMOTE]
+                                                                   |
+                                             _land_tidy OK         |   _land_tidy fail
+                                       +---------------------------+------------------+
+                                       v                                              v
+                                   [ABSENT]                                   [MERGED_UNTIDY]
+                                   (exit 0)                                     (exit 3)
+```
+
+```uml
+id: sm-wrap-worktree
+type: state
+title: Wrap worktree and branch lifecycle
+level: L4
+review:
+  - MERGED_UNTIDY exits 3 on an otherwise successful land; only `wrap apply --own` retires it. Should a re-run of `wrap land` retry the tidy itself?
+  - Archive recovery verifies remote SHA == local tip on retry. Should the archive push also record a proof-ledger line so a deleted worktree is auditable?
+states:
+  - {name: absent, initial: true, at: [0, 0]}
+  - {name: active_clean, at: [1, 0]}
+  - {name: active_dirty, at: [2, 0]}
+  - {name: archived_remote, at: [3, 0]}
+  - {name: pushed, at: [1, 1]}
+  - {name: pr_draft, at: [0, 2]}
+  - {name: pr_open, at: [1, 2]}
+  - {name: pr_recovering, at: [2, 2]}
+  - {name: merged_remote, at: [1, 3]}
+  - {name: merged_untidy, at: [2, 3]}
+transitions:
+  - {from: absent, to: active_clean, event: "wrap start (repo lock, slug free, fetch OK)"}
+  - {from: active_clean, to: active_dirty, event: local edit}
+  - {from: active_dirty, to: active_clean, event: "commit, stash or reset"}
+  - {from: active_dirty, to: archived_remote, event: "apply --archive-worktrees (idle 72h, !busy)", tone: gray}
+  - {from: archived_remote, to: absent, event: "read-back OK + leased ref delete", via: [[3, -0.6], [0, -0.6]]}
+  - {from: active_clean, to: pushed, event: "wrap land: ship-gate OK + push"}
+  - {from: pushed, to: pr_draft, event: "gh pr create --draft"}
+  - {from: pushed, to: pr_open, event: gh pr create}
+  - {from: pr_draft, to: pr_open, event: "gh pr ready / merge --pr"}
+  - {from: pr_open, to: pr_recovering, event: "CONFLICTING (re-merge/rebase)", tone: rose}
+  - {from: pr_recovering, to: pr_open, event: resolved}
+  - {from: pr_open, to: merged_remote, event: "checks green + _merge_pr match-head"}
+  - {from: merged_remote, to: absent, event: "_land_tidy OK"}
+  - {from: merged_remote, to: merged_untidy, event: "_land_tidy fail (exit 3)", tone: rose}
+  - {from: merged_untidy, to: absent, event: "apply --own (branch_merged proof)"}
+  - {from: active_clean, to: absent, event: "apply --worktrees (merged_proof, clean, !busy)", via: [[1, -0.6], [0, -0.6]]}
+```
+
+| State | Event / verb | Guard | Next | Exit |
+|---|---|---|---|---|
+| `ABSENT` | `wrap start <repo> <branch>` | Repo lock held; slug path free; fetch OK | `ACTIVE_CLEAN` | `0` (`2` if `--pick`/`--carry` fails, wt stays) |
+| `ACTIVE_CLEAN` | `wrap land --draft` | Clean, ahead of default, ignored-guard OK, ship-gate OK | `PR_DRAFT` | `0` |
+| `ACTIVE_CLEAN` | `wrap land` | Same + checks green + `_merge_pr` + `_tree_verify` | `MERGED_REMOTE` -> `ABSENT` | `0` (`3` -> `MERGED_UNTIDY`) |
+| `PR_OPEN` | `wrap merge --apply --pr N` | Own PR, checks green, mergeable, ship-gate OK | `MERGED_REMOTE` | `0` (`4` skipped, `2` fail) |
+| `ACTIVE_CLEAN` / `MERGED_REMOTE` | `wrap apply --worktrees` | Lock, `_wt_remove_guard`, `!_wt_busy`, 3-way `branch_merged` proof | `ABSENT` | `0` (`2` partial) |
+| `ACTIVE_DIRTY` (stale) | `wrap apply --archive-worktrees` | Idle >= `archive_worktree_min_age_hours`, `!_wt_busy`, no secret paths | `ARCHIVED_REMOTE` -> `ABSENT` | `0` (`2` partial) |
+| `MERGED_UNTIDY` | `wrap apply --own` | Lock, `branch_merged` proof, `_wt_remove_guard` | `ABSENT` | `0` |
+
+Invariants:
+
+- I-W1 (single repo lock): every mutating `wrap` verb (`start`, `apply`, `sweep`, `land`, `merge`, `ship`, `adopt`, `rebase`) acquires the same per-repo `flock` (`$XDG_STATE_HOME/wrap/locks/<sha1>.gate`) before touching worktrees or refs.
+- I-W2 (lossless archive recovery): if the push to `refs/archive/<slug>-<date>` succeeded and local delete failed, a retry verifies remote SHA == local tip and completes the local delete instead of failing on "already exists".
+- I-W3 (canonical slug and mark key): worktree slug and gate-ledger `rid` share one function; writer mark filenames hash the canonical repo path (`sha1`), never `tr '/' '-'`.
+- I-W4 (bounded argument parsing): every flag that takes a value checks `[ $# -ge 2 ]` before `shift 2` and rejects `-*` values; unknown flags exit `64` on all verbs.
+
+Negative controls: `wrap merge --pr` with no value exits `64` in under a second; `wrap apply --own --apply <repo>` exits `64`; concurrent `sweep --apply --worktrees` and `start` on one repo serialize under the lock with no worktree collision; two similar repo paths produce two distinct mark files; an archive retry after a simulated local `update-ref -d` failure succeeds when the remote ref already holds the local tip.
+
+## Gate and ledger lifecycle
+
+One run through `gate-ledger` and `ship-gate`, from `start` to the push verdict. The ledger is append-only text: `START`, `GATE`, `OUTCOME`, `TOKENS`, `DEBT`, `ROUND` lines (see `erd-ledgers`). The push evaluation is not a ledger state; ship-gate derives it fresh from the files each time, pinned to `$PHEAD`. Rendered: [`figures/sm-gate-ledger.png`](figures/sm-gate-ledger.png).
+
+```text
+                                 gate-ledger start <rid> <lane> ...
+  [NO_LEDGER] ---------------------------------------------------------> [STARTED(lane)]
+                                                                           |    |    ^
+                                            record <phase> ran/skipped     |    |    | start --amend
+                                                                           v    |    | (up: free;
+                                                                   [PHASE_LOGGED]    |  down: --lower --reason)
+                                                                           |         |
+                                       +-----------------------------------+---------+
+                                       |  (at git push / wrap land / pr-merge)
+                                       v
+                                [PUSH_EVALUATING]
+                                       |
+          +----------------------------+----------------------------+
+          |                            |                            |
+          v (default branch push       v (identities/proof/         v (all gates ran|override
+          |  or unaccounted refs       |  review-verdict/           |  at $PHEAD + floor OK)
+          |  or force-push)            |  missing gate/floor gap)   |
+          |                            |                            |
+          v                            v                            v
+   [BLOCKED_HARD]               [BLOCKED_GATE]                  [ALLOWED]
+     (exit 2)                     (exit 2)                      (exit 0)
+                                       |
+                         +-------------+-------------+
+                         |                           |
+               run missing gate &           override <rid> <phase> <reason>
+               commit proof in PHEAD        (docs/inert only for proof-ledger)
+                         |                           |
+                         +------------->-------------+
+                                       |
+                                       v
+                               [PUSH_EVALUATING]
+```
+
+```uml
+id: sm-gate-ledger
+type: state
+title: Gate and ledger enforcement
+level: L4
+review:
+  - BLOCKED_GATE returns to PUSH_EVALUATING only after a real record or a named override; nothing pins the override to the pushed SHA until Wave 5. Acceptable gap?
+  - proof-ledger overrides apply to docs and inert classes only. Should a stateful override also need the ledger class stamped on the GATE line?
+states:
+  - {name: no_ledger, initial: true, at: [0, 1]}
+  - {name: started, at: [1, 1]}
+  - {name: phase_logged, at: [1, 2]}
+  - {name: push_evaluating, at: [1, 3]}
+  - {name: blocked_hard, tone: rose, at: [0, 4]}
+  - {name: blocked_gate, tone: rose, at: [1, 4]}
+  - {name: allowed, tone: green, at: [2, 4]}
+transitions:
+  - {from: no_ledger, to: started, event: "start rid lane (lane in lane_declared)"}
+  - {from: started, to: started, event: "start --amend (down needs --lower --reason)"}
+  - {from: started, to: phase_logged, event: "record <phase> ran|skipped"}
+  - {from: phase_logged, to: phase_logged, event: "record, override (reason not reused)"}
+  - {from: phase_logged, to: push_evaluating, event: "git push / wrap land / pr-merge"}
+  - {from: push_evaluating, to: blocked_hard, event: "default-branch push, unaccounted refs, force push", tone: rose}
+  - {from: push_evaluating, to: blocked_gate, event: "identities/proof/review-verdict/missing gate/floor gap", tone: rose}
+  - {from: push_evaluating, to: allowed, event: "all gates ran|override at $PHEAD + floor OK", tone: green}
+  - {from: blocked_gate, to: push_evaluating, event: "run missing gate + commit proof, or override"}
+```
+
+| State | Event / verb | Guard | Next | Exit |
+|---|---|---|---|---|
+| `NO_LEDGER` | `gate ledger start <rid> <lane>` | `lane` in `lane_declared` | `STARTED` | `0` (`64` bad lane/args) |
+| `STARTED(L1)` | `start --amend <rid> <L2>` | `L2` in `LANE_NAMES`; rank down needs `--lower --reason` | `STARTED(L2)` | `0` (`65` unreasoned lower) |
+| `STARTED` | `record <rid> <phase> <state>` | `state` in `ran|skipped|rejected`; `grill+skipped` needs closed `reason=` enum | `PHASE_LOGGED` | `0` (`64` bad enum) |
+| `STARTED` | `override <rid> <phase> <reason>` | Non-empty reason, not reused on another phase in the run | `PHASE_LOGGED` | `0` (`65` reuse) |
+| `PUSH_EVALUATING` | `hooks/ship-gate.sh` | `push-refs` resolves one non-default `$PHEAD`; identities clean; committed `$base..$PHEAD` proof; verdict != `DO NOT SHIP`; gate check + floor pass | `ALLOWED` / `BLOCKED_*` | `0` / `2` |
+| `PR_OPEN` | `scripts/pr-merge.sh <N>` | Not draft, checks green, `MERGEABLE`, head-pinned MRG-06/MRG-04 approval | `MERGED` / `REFUSED` | `0` / `1` (`64` usage) |
+
+Invariants:
+
+- I-G1 (committed-tree-only proof): `proof-ledger.sh` inspects only committed files in `$base..$PHEAD`, never untracked or unstaged worktree files.
+- I-G2 (PHEAD consistency): every `ship-gate.sh` check (identities, proof-ledger, impl-notes, floor, review-verdict) inspects `$PHEAD`, never ambient `HEAD`.
+- I-G3 (SHA-pinned approvals and overrides): MRG-06 and MRG-04 in `scripts/pr-merge.sh` pin approvals to `headRefOid`; `proof-overrides.log` and `gate-ledger` records bind to a commit SHA or base+head range so a stale approval cannot carry across new commits.
+- I-G4 (single TOML parser): `scripts/pr-merge.sh` reads config through the `_kit_toml_shape`-backed fail-closed parser (`repokit#1279`), not a private `toml_list`.
+- I-G5 (force-push still gated): `ship-gate.sh` never exits `0` early on `@@FORCE`; `--force-with-lease` on a feature branch runs every check.
+
+Negative controls: an untracked `docs/verification/<slug>.md` plus a behavioral commit in `$PHEAD` blocks (exit 1 / ship-gate exit 2); pushing `HEAD~1` when only `HEAD` carries impl-notes blocks; a one-way-door PR approved at commit A refuses after commit B lands (stale head pin); `agent-guard.sh` blocks a bare `git push` whose upstream is `origin/main`; `secret-scan.sh` fails a `.gitattributes`-`binary` file containing an `AKIA...` key.
+
+## Lane classification machine
+
+One `classify` call, from input to lane, plus the three post-intake moves (`check`, `escalate`, `floor`). The `--files` pass runs before any prose keyword so file facts outrank descriptions; `floor` runs again at ship time against the real diff and fails closed when the diff cannot be read. Rendered: [`figures/sm-classify.png`](figures/sm-classify.png).
+
+```text
+  [INPUT(desc, --files, --rid)]
+               |
+               v
+     (1) --files hard-path hit? --(yes)--> [LANE: full] (reason: hard-path)
+               | (no)
+               v
+     (2) backfill phrase? --------(yes)--> hard keyword? --(yes)--> [LANE: default + SUGGEST: full]
+               | (no)                           | (no)
+               |                                +-----------------> [LANE: backfill]
+               v
+     (3) tiny cosmetic? ----------(yes)--> [LANE: tiny]
+               | (no)
+               v
+     (4) hard-gate text flags ---> sets SUGGEST (never sets LANE=full)
+               |
+               v
+     (5) doc-bootstrap & !SUGGEST -(yes)-> [LANE: tiny]
+               | (no)
+               v
+     (6) bug keywords? -----------(yes)--> [LANE: bug (+ SUGGEST)]
+               | (no)
+               v
+     (7) soft flags >= 4 ---------(yes)--> [LANE: default + SUGGEST: full]
+               | (no)
+               v
+     (8) soft flags 2..3 ---------(yes)--> [LANE: normal]
+               | (no)
+               v
+         [LANE: default]
+
+  Post-intake transitions (monotonic):
+    [STARTED(L)] --(escalate <L> <spec>, rank(spec) > rank(L))--> [ESCALATE L -> L']
+    [STARTED(L)] --(floor <root> <base>, hard-path hit)---------> [FLOOR_FULL] (enforced at ship)
+    [SHIPPED(L)] --(deescalate <L>, diff < N lines)-------------> [NUDGE_ONLY] (advisory)
+```
+
+```uml
+id: sm-classify
+type: state
+title: Lane classification
+level: L4
+review:
+  - "SUGGEST is advisory: a hard-flagged task still lands `default` unless the operator picks full. Should ship-gate refuse a `default` lane whose SUGGEST said full?"
+  - "`check` only logs a downgrade to completeness.log. Should a repeated downgrade on one rid block the run, not just warn?"
+states:
+  - {name: unclassified, initial: true, at: [0, 1]}
+  - {name: evaluating, at: [1, 1]}
+  - {name: lane_tiny, at: [2, 0]}
+  - {name: lane_normal, at: [2, 1]}
+  - {name: lane_full, tone: rose, at: [2, 2]}
+  - {name: lane_bug, at: [3, 0]}
+  - {name: lane_backfill, at: [3, 2]}
+  - {name: floor_full, tone: rose, at: [0, 3]}
+  - {name: escalate, at: [1, 3]}
+  - {name: downgrade_warn, tone: gray, at: [2, 3]}
+transitions:
+  - {from: unclassified, to: evaluating, event: "classify [--files F] \"desc\""}
+  - {from: evaluating, to: lane_full, event: "--files hard-path hit (before tiny)", tone: rose}
+  - {from: evaluating, to: lane_backfill, event: "backfill phrase, no hard keyword"}
+  - {from: evaluating, to: lane_tiny, event: "tiny cosmetic, or doc-bootstrap without SUGGEST"}
+  - {from: evaluating, to: lane_bug, event: bug keywords}
+  - {from: evaluating, to: lane_normal, event: "soft flags 2..3 (>=4 adds SUGGEST full)"}
+  - {from: lane_normal, to: downgrade_warn, event: "check: chosen < suggested", tone: gray}
+  - {from: lane_normal, to: escalate, event: "escalate: rank(spec) > rank(L)"}
+  - {from: lane_normal, to: floor_full, event: "floor at ship: hard-path hit (fail closed)", tone: rose, via: [[1, 3.6], [0, 3.6]]}
+```
+
+| State | Event / verb | Guard | Next | Exit |
+|---|---|---|---|---|
+| `UNCLASSIFIED` | `classify lane classify [--files F] "<desc>"` | `--files` hard-path evaluated before `tiny` | `LANE` (`tiny|normal|full|bug|backfill`) | `0` (`64` bad args) |
+| `CHOSEN(L)` | `check <L> "<desc>"` | `L` in `LANE_NAMES` | `OK` / `DOWNGRADE_WARN` | `0` (`64` unknown lane) |
+| `SPEC_READY(L)` | `escalate <L> <spec>` | `L` in `LANE_NAMES`, spec exists, up-only | `ESCALATE` / `HOLD` | `0` (`64` unknown) |
+| `PUSHING` | `floor <root> [<base>]` | `git diff` exits `0` (fail closed on error) | `FLOOR_FULL` / `CLEAR` | `0` (`1` on git error) |
+
+Invariants:
+
+- I-C1 (file facts beat prose): `--files` hard-path hits always outrank `tiny` and `backfill` prose keywords.
+- I-C2 (fail-closed floor): `floor` never swallows `git diff` errors with `|| true`; an unreadable base or diff exits nonzero so `ship-rules.sh` blocks rather than opening the floor.
+- I-C3 (strict lane domain): unknown lane names in `check`, `escalate` and `deescalate` exit `64`, never `0`.
+
+Negative controls: `classify --files "db/migrations/002.sql" "typo in comment"` outputs `full`; `check bogus-lane "add feature"` exits `64`; `floor <repo> nonexistent-ref` exits nonzero.
+
+## Install lifecycle
+
+`install.sh` as a machine: fresh bash install, plugin-compat mode when a plugin is already present, and the dual-conflict state where hooks would fire twice. The plugin path is the compat path by default; `--force-both` is the only deliberate way into `DUAL_CONFLICT`. Rendered: [`figures/sm-install.png`](figures/sm-install.png).
+
+```text
+                        bash install.sh (no plugin)
+  [UNINSTALLED] -------------------------------------------------> [FULL_BASH_INSTALLED]
+       |  ^                                                           |    ^         |
+       |  |                                    re-run (--with /       |    |         | plugin installed
+       |  |                                    --prune --with)        +----+         | later
+       |  |                                                                          v
+       |  | bash install.sh --uninstall                                        [DUAL_CONFLICT]
+       |  +---------------------------------------------------------------+    (hooks fire 2x!)
+       |                                                                  |         |
+       |  bash install.sh (plugin detected)                               |         | --uninstall then
+       +-------------------------------------> [PLUGIN_COMPAT] <----------+---------+ install.sh
+                                                  |      ^
+                                                  |      | re-run (idempotent)
+                                                  +------+
+                                                  |
+                                                  | --force-both (explicit opt-in)
+                                                  v
+                                               [DUAL_CONFLICT]
+```
+
+```uml
+id: sm-install
+type: state
+title: install.sh lifecycle
+level: L4
+review:
+  - DUAL_CONFLICT is reachable by installing the plugin after a bash install, with no warning at plugin install time. Should SessionStart warn when both payloads are live?
+  - PLUGIN_COMPAT retires bare commands/agents, but a stale `~/.agents/skills/kit-*` link survives a payload update until `agent-skills check` runs. Wire the check into the install?
+states:
+  - {name: uninstalled, initial: true, at: [0, 1]}
+  - {name: full_bash_installed, at: [2, 0]}
+  - {name: plugin_compat, at: [1, 2]}
+  - {name: dual_conflict, tone: rose, at: [2, 2]}
+transitions:
+  - {from: uninstalled, to: full_bash_installed, event: "install.sh [--with M] (jq+git, plugin absent)"}
+  - {from: uninstalled, to: plugin_compat, event: "install.sh (plugin detected, no --force-both)"}
+  - {from: full_bash_installed, to: full_bash_installed, event: "re-run, --with, --prune --with"}
+  - {from: plugin_compat, to: plugin_compat, event: "re-run (idempotent)"}
+  - {from: full_bash_installed, to: dual_conflict, event: "plugin installed later", tone: rose}
+  - {from: plugin_compat, to: dual_conflict, event: "--force-both (explicit opt-in)", tone: rose}
+  - {from: dual_conflict, to: plugin_compat, event: "--uninstall then install.sh"}
+  - {from: full_bash_installed, to: uninstalled, event: "--uninstall (owned entries only)", via: [[2, -0.6], [0, -0.6]]}
+  - {from: plugin_compat, to: uninstalled, event: "--uninstall", via: [[1, 3], [0, 3]]}
+```
+
+| State | Event / flags | Guard | Next | Exit |
+|---|---|---|---|---|
+| `UNINSTALLED` | `install.sh [--with M]` | `jq` + `git` present, plugin absent, valid modules | `FULL_BASH_INSTALLED` | `0` (`1` merge fail, `64` bad flag) |
+| `UNINSTALLED` / `PLUGIN_ONLY` | `install.sh` | Plugin detected, no `--force-both`, no `--with` | `PLUGIN_COMPAT` | `0` (`64` if `--with` without `--force-both`) |
+| `FULL_BASH_INSTALLED` | `install.sh --prune --with M` | Valid module list | `FULL_BASH_INSTALLED` | `0` |
+| `ANY` | `install.sh --uninstall` | No unknown flags; ownership via `INSTALL-STAMP` / `readlink` | `UNINSTALLED` | `0` (`64` extra flags) |
+
+Invariants:
+
+- I-I1 (atomic settings writes): every mutation of `settings.json` writes to `mktemp` in the same directory, validates with `jq -e .`, and atomically `mv`s into place; a merge failure exits `1`, never `0`.
+- I-I2 (zero CWD side effects): `install.sh` never writes to relative `.claude/rules/` in `$PWD`; project-level rules belong to `lib/adopt.sh` only.
+- I-I3 (symmetric owned uninstall): everything `install.sh` creates (`~/.local/bin` shims, `statusLine`, the `VERSION` symlink, owned links) is recorded in `INSTALL-STAMP` and removed by `--uninstall`; unowned user symlinks and files in `commands/` and `agents/` are never deleted.
+- I-I4 (refusal is nonzero): `--with` in plugin-compat mode, or unknown flags after `--uninstall`, exits `64`, never `0`.
+
+Negative controls: a run from a clean temp `$PWD` creates no `$PWD/.claude/rules`; install then `--uninstall` removes the `~/.local/bin` shims, `statusLine` and `VERSION` symlink while a user-authored `~/.claude/agents/custom.md` and a non-kit command symlink survive; a corrupt `settings.json` makes the run exit nonzero with the original preserved via backup, never truncated.
+
+## Cross-cutting concepts
+
+- Layered config. One TOML reader, `lib/config/kit-config.sh`, resolves a key from the project `.kit.toml`, then the operator `~/.config/dwarves-kit/kit.toml`, then the kit-root `kit.toml`. Wave 3 moves the kit's shipped defaults into `defaults/kit.toml` and unifies a consumer repo's config into one root `kit.toml` holding `[repo]` (Repokit settings) beside `[dev.*]` (kit settings), so `repokit check` passes natively on an adopted repo. The project layer counts only when it is tracked and clean, or when read at a revision with `--at`. Two readers sit on top: `gate-policy.sh` for `[gate]` keys (any reader error means ON) and `lane-data.sh` for `[lane.*]` phases. Vendor enablement, `runner_host`, `probe_key_ref` and `[decide]` are root-only on purpose. `[modules]` decides which hooks run: `lib/config/modules.tsv` maps each hook to its module, and `anchor-root.sh` skips a hook whose module is off (the spine never is).
+- The ledger root resolver. `kit-log-dir.sh` picks `$KIT_LEDGER_DIR`, else `$DWARVES_KIT_LOG_DIR`, else `[ledger].location`, else `${XDG_STATE_HOME:-~/.local/state}/dwarves-kit/logs`. A set-but-empty `KIT_LEDGER_DIR` is fatal. Every append goes through `lib/ledger/ledger.sh`, which collapses newlines so one event is one physical line. Hook audit logs use the same root through `hook-log-dir.sh`, in a `hooks/` subdirectory.
+- Fail-open versus fail-closed, per gate. safety-gate: always on, documented accepted holes. ship-gate: closed on an unloadable ship-rules, an unparsable push in an adopted repo, a missing Lane; open when no kit `lib/` exists. proof-ledger `check`: open on no base, a bad ref or a missing lib. gate-policy: an unreadable reader means ON. Advisory measures (coverage-delta, mutation-smoke, check-edit, load-warn, money-gate without STRICT): always exit 0. Shared multi-runtime entry (`hooks/anchor-root.sh --runtime`): closed on blocking guards, open with a log entry on note-only guards; Codex still treats an engine failure or timeout as non-blocking.
+- Egress points. `claude -p --model haiku` from harvest and backlog-stage (transcript tails); `claude -p` sonnet from reflect propose, session-audit and the skill-curator reviewer; `claude -p` workers from the orchestrator and the queue; Jev or Clef HTTPS from flick (candidate slugs, gated by `decide.points`, `deny_words`, `word_gate`); webcheck HTTP to consumer-declared sites (http(s) only, same-host redirects); `hermes kanban` from the mirror and the sync spoke; `gh` from mega-merge, writeback, wrap and ci-drift; `bin/activate` to the forge API (`FORGE_API`, default `forge-api.infras.workers.dev`) through curl; `lib/bench/dashboard.py --push` to the URL passed or `[observe] push_url`, with `FORGE_ADMIN_TOKEN` as the bearer. Every LLM egress fails open and exits 0.
+- Worktree isolation and merge at the lead. Wave sessions, dispatch workers and `wrap start` each get a worktree under `<repo>/.claude/worktrees/`. Workers never merge: the orchestrator converges one PR at a time under `flip.lock`, `/kit:dispatch` hands READY branches to the lead's `/kit:ship`, and tier-4 close HOLDs for a human. The serial orchestrator path and the queue still run in the real checkout. Since Wave 1 every mutating `wrap` verb also holds the shared re-entrant per-repo `flock` (`$XDG_STATE_HOME/wrap/locks/<sha1>.gate`, `WRAP_LOCK_WAIT_SECS` default 120), so two parallel workers on one repo serialize their mutations (see `sm-wrap-worktree`).
+- Staging as the human gate. Proposers (stats anomalies, reflect propose, session-audit triage, session-intel, the stage hooks, `wrap stage`) append `[staged]` blocks through one grammar (`staging-format.py`, with a `.jq` twin for bash). `board promote` is the gate that mints a row, and every row write goes through `backlog.sh add`, under the board lock. Staging writes go through one lock, `staging_lock`.
+- One rid per run. The rid is the branch slug with `type/` stripped, derived after the branch exists. The same key joins assign-time records, ship-gate's push check, mega-merge and telemetry.
+
+## Risks and technical debt
+
+Ranked by blast radius, widest first. Open risks come first; accepted trade-offs follow. Closed items live in git and the PRs, the latest being the pre-flight refusal of a `gate` sub-goal with no `**Branch:**` (#1010).
+
+No open risks; accepted trade-offs below carry their reopen triggers.
+
+**Accepted trade-offs**
+
+- Hermes bridges: two separate jobs, because retiring either breaks a running job.
+- One spec file, many writers: replace-not-stack sections and a pinned blob keep voided rounds cheap.
+- Narrow verifier allowlists: the narrow list is the safer default, and recheck re-executes what it allows.
+- Plugin hooks register for every module: one bash start per skipped hook is cheap.
+- Stat-keyed caches: the 2-second window is short and a recheck is cheap.
+- Advisory and unwired parts: advisory by design, and the `bin/` forwarders arrive with the workset fold.
+- Unsandboxed workers on shared state. The queue and the serial orchestrator run `--dangerously-skip-permissions` in the real checkout, and protected-path writes are detected only after the run, with sanitize on (implied by `--from-boards`, and passed by the watcher). Mitigation: sanitize, the XPIA fence, `#queue{}` allow-listing, wave worktrees, the `flip.lock`. The queue ran 10 rows ever, all on one workstation, none in the last month, and no `.orchestrate/events.log` exists on either of its two hosts. Reopen when the queue or the serial path runs regularly again.
+- Self-reported completion on the serial path. A serial sub-goal counts done on its box alone: a bare local `[x]` passes, and only the remote reconcile needs `PR #n` (`orchestrate.sh:2795-2830`). The queue already needs a git delta or a new PR for `done`, and a `gate` sub-goal needs `gh pr view` to find its PR. Reopen on the first serial orchestrator run.
+- `attempt-state.sh` has no lock: one lead calls it in sequence. Reopen when two callers can hit the store at once.
+- Degrade path, vendor harnesses: they run with no turn cap, watchdog or token capture, and no goal file in the estate declares `**Harness:**`. Reopen on the first one that does.
+- Degrade path, an `auto` sub-goal with no `**Branch:**`: it runs without START, so telemetry shows lane `?`; 190 of 771 goal files lack the header. Reopen on the first serial orchestrator run.
+- Degrade path, a failed SPEC reservation: the worker picks its own number. Stopping it was rejected, not deferred: the code documents the reservation as best-effort over a scan-safe fallback (`orchestrate.sh:1342-1348`, `orchestrate.sh:1951-1953`), so stopping would turn a rare duplicate number into a stopped wave.
+
+## Drift register
+
+All 47 rows of the first drift pass were resolved in #989 to #1003, each either fixed or not applicable. The history is in git (`git log -p -- docs/SYSTEM-DESIGN.md`). New doc-versus-code drift goes in a fresh table here, with the columns Fix, Doc claim, Code reality and Locations.
+
+| Fix | Doc claim | Code reality | Locations |
+|---|---|---|---|
+| open | The ROADMAP checkbox plus a recorded `PR #n` is the only source of truth for done. | A serial run accepts a bare local `[x]` with no `PR #n`; only the remote reconcile and the `gate` hold look for a PR. | `commands/mega.md:163-164`, `lib/queue/orchestrate.sh:2795-2830` |
+| open | Dispatch persists no durability state, by design. | `attempt-state.sh` persists one `<task>.task` file per task under the git common dir until `release`. | `commands/dispatch.md:172`, `lib/goal/attempt-state.sh:103-169` |</script>
+<script type="text/plain" id="uml-base" data-ref="HEAD">---
 rev: E
 decided:
   - "Hermes stays reached by two bridges, kept as separate jobs: the cockpit mirror is the estate read-mirror over bridge=on boards, and the per-board sync spoke is the two-way sync for one board."
@@ -659,7 +2325,7 @@ edges:
 
 ## Hooks runtime
 
-Every wired hook runs through `anchor-root.sh` (secrets-guard is the one exception), which also skips a hook whose module is off. The gate hooks live in the gates cluster and the capture hooks in session; this sheet holds the wiring, config, consumer install and the context hooks.
+Every wired hook runs through one entry, `hooks/anchor-root.sh` (`secrets-guard` is unanchored on Claude Code), which skips any hook whose module is off. Codex, agy, and Devin invoke the same entry with `--runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` and normalize stdin payloads through `hooks/entry-normalize.jq` from `hooks/codex-hooks.json`, `hooks/agy-hooks.json`, and `hooks/devin-hooks.json`. Owner setup is required per non-Claude runtime: agy and Devin manifests must be registered by the owner in their runtime config, and Codex requires a re-trust in `/hooks` after updates. The gate hooks live in the gates cluster and the capture hooks in session; this sheet holds the wiring, config, consumer install and the context hooks.
 
 ```uml
 id: c-hooks
@@ -670,12 +2336,12 @@ review:
   - "`hooks.json` registers every hook and `anchor-root.sh` skips the ones whose module is off. Generate `hooks.json` per module, or accept one bash start per skipped hook?"
   - Migration of old logs runs at install and adopt only, so a plugin-only machine that never runs either keeps its old logs and sees a stderr note. Is the note enough, or should `/kit:start` offer the migration?
 nodes:
-  - {id: runtime, name: Claude Code runtime, note: event JSON on stdin, kind: ext, at: [0, 0]}
-  - {id: anchor, name: anchor-root.sh, note: cd to repo root then exec, tone: gray, at: [1, 0]}
+  - {id: runtime, name: Agent runtimes, note: "Claude, Codex, agy, Devin JSON on stdin", kind: ext, at: [0, 0]}
+  - {id: anchor, name: anchor-root.sh, note: "one entry (--runtime, --event), cd root, exec", tone: gray, at: [1, 0]}
   - {id: pretool, name: PreToolUse guards, note: "secrets, tool-policy, spec-drift", tone: gray, at: [2, 0]}
-  - {id: manifests, name: hook manifests, note: "hooks.json, settings.json", kind: store, at: [0, 1]}
+  - {id: manifests, name: hook manifests, note: "hooks.json, settings.json, codex/agy/devin-hooks.json", kind: store, at: [0, 1]}
   - {id: context, name: context hooks, note: "readiness, reinject, hints, budget", tone: gray, at: [2, 1]}
-  - {id: codex, name: codex adapter, note: 5 hooks for Codex, tone: gray, at: [0, 2]}
+  - {id: normalizer, name: entry-normalize.jq, note: "maps codex/agy/devin payloads", tone: gray, at: [0, 2]}
   - {id: conv, name: convenience hooks, note: "format, offload, notify, approve", tone: gray, at: [2, 2]}
   - {id: snapshots, name: snapshot hooks, note: pre-compact backup, tone: gray, at: [2, 3]}
   - {id: statedirs, name: session state, note: ".claude/session-state, backups", kind: store, at: [3, 3]}
@@ -691,6 +2357,7 @@ nodes:
 edges:
   - {from: runtime, to: anchor, label: fires}
   - {from: runtime, to: manifests, label: reads wiring}
+  - {from: anchor, to: normalizer, label: "--runtime stdin"}
   - {from: anchor, to: hookmodule, label: module on?}
   - {from: anchor, to: pretool, label: exec each family}
   - {from: anchor, to: context}
@@ -698,7 +2365,6 @@ edges:
   - {from: anchor, to: snapshots}
   - {from: anchor, to: gatehooks}
   - {from: anchor, to: capture}
-  - {from: codex, to: gatehooks, label: dispatches 5}
   - {from: snapshots, to: statedirs, label: writes}
   - {from: context, to: statedirs, label: reads backup}
   - {from: configcli, to: kitconfig, label: get}
@@ -1428,9 +3094,9 @@ transitions:
 
 - Layered config. One TOML reader, `lib/config/kit-config.sh`, resolves a key from the project `.kit.toml`, then the operator `~/.config/dwarves-kit/kit.toml`, then the kit-root `kit.toml`. The project layer counts only when it is tracked and clean, or when read at a revision with `--at`. Two readers sit on top: `gate-policy.sh` for `[gate]` keys (any reader error means ON) and `lane-data.sh` for `[lane.*]` phases. Vendor enablement, `runner_host`, `probe_key_ref` and `[decide]` are root-only on purpose. `[modules]` decides which hooks run: `lib/config/modules.tsv` maps each hook to its module, and `anchor-root.sh` skips a hook whose module is off (the spine never is).
 - The ledger root resolver. `kit-log-dir.sh` picks `$KIT_LEDGER_DIR`, else `$DWARVES_KIT_LOG_DIR`, else `[ledger].location`, else `${XDG_STATE_HOME:-~/.local/state}/dwarves-kit/logs`. A set-but-empty `KIT_LEDGER_DIR` is fatal. Every append goes through `lib/ledger/ledger.sh`, which collapses newlines so one event is one physical line. Hook audit logs use the same root through `hook-log-dir.sh`, in a `hooks/` subdirectory.
-- Fail-open versus fail-closed, per gate. safety-gate: always on, documented accepted holes. ship-gate: closed on an unloadable ship-rules, an unparsable push in an adopted repo, a missing Lane; open when no kit `lib/` exists. proof-ledger `check`: open on no base, a bad ref or a missing lib. gate-policy: an unreadable reader means ON. Advisory measures (coverage-delta, mutation-smoke, check-edit, load-warn, money-gate without STRICT): always exit 0. Codex adapter: closed, but Codex treats a hook failure as non-blocking.
+- Fail-open versus fail-closed, per gate. safety-gate: always on, documented accepted holes. ship-gate: closed on an unloadable ship-rules, an unparsable push in an adopted repo, a missing Lane; open when no kit `lib/` exists. proof-ledger `check`: open on no base, a bad ref or a missing lib. gate-policy: an unreadable reader means ON. Advisory measures (coverage-delta, mutation-smoke, check-edit, load-warn, money-gate without STRICT): always exit 0. Shared multi-runtime entry (`hooks/anchor-root.sh --runtime`): closed on blocking guards, open with a log entry on note-only guards; Codex still treats an engine failure or timeout as non-blocking.
 - Egress points. `claude -p --model haiku` from harvest and backlog-stage (transcript tails); `claude -p` sonnet from reflect propose, session-audit and the skill-curator reviewer; `claude -p` workers from the orchestrator and the queue; Jev or Clef HTTPS from flick (candidate slugs, gated by `decide.points`, `deny_words`, `word_gate`); webcheck HTTP to consumer-declared sites (http(s) only, same-host redirects); `hermes kanban` from the mirror and the sync spoke; `gh` from mega-merge, writeback, wrap and ci-drift; `bin/activate` to the forge API (`FORGE_API`, default `forge-api.infras.workers.dev`) through curl; `lib/bench/dashboard.py --push` to the URL passed or `[observe] push_url`, with `FORGE_ADMIN_TOKEN` as the bearer. Every LLM egress fails open and exits 0.
-- Worktree isolation and merge at the lead. Wave sessions, dispatch workers and `wrap start` each get a worktree under `.claude/worktrees/`. Workers never merge: the orchestrator converges one PR at a time under `flip.lock`, `/kit:dispatch` hands READY branches to the lead's `/kit:ship`, and tier-4 close HOLDs for a human. The serial orchestrator path and the queue still run in the real checkout.
+- Worktree isolation and merge at the lead. Wave sessions, dispatch workers and `wrap start` each get a worktree under `<repo>/.claude/worktrees/`. Workers never merge: the orchestrator converges one PR at a time under `flip.lock`, `/kit:dispatch` hands READY branches to the lead's `/kit:ship`, and tier-4 close HOLDs for a human. The serial orchestrator path and the queue still run in the real checkout.
 - Staging as the human gate. Proposers (stats anomalies, reflect propose, session-audit triage, session-intel, the stage hooks, `wrap stage`) append `[staged]` blocks through one grammar (`staging-format.py`, with a `.jq` twin for bash). `board promote` is the gate that mints a row, and every row write goes through `backlog.sh add`, under the board lock. Staging writes go through one lock, `staging_lock`.
 - One rid per run. The rid is the branch slug with `type/` stripped, derived after the branch exists. The same key joins assign-time records, ship-gate's push check, mega-merge and telemetry.
 
@@ -1463,13 +3129,13 @@ All 47 rows of the first drift pass were resolved in #989 to #1003, each either 
 |---|---|---|---|
 | open | The ROADMAP checkbox plus a recorded `PR #n` is the only source of truth for done. | A serial run accepts a bare local `[x]` with no `PR #n`; only the remote reconcile and the `gate` hold look for a PR. | `commands/mega.md:163-164`, `lib/queue/orchestrate.sh:2795-2830` |
 | open | Dispatch persists no durability state, by design. | `attempt-state.sh` persists one `<task>.task` file per task under the git common dir until `release`. | `commands/dispatch.md:172`, `lib/goal/attempt-state.sh:103-169` |</script>
-<script type="text/plain" id="uml-base" data-ref=""></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js" integrity="sha384-+pxiN6T7yvpryuJmE1gM9PX7yQit15auDb+ZwwvJOd/4be2Cie5/IuVXgQb/S9du" crossorigin="anonymous"></script>
 <script>
 // system-design: parse a SYSTEM-DESIGN.md model and diff two of them. Pure functions, no DOM.
 // The build inlines this file into template.html; test.mjs requires it in node.
 
-var UML_TYPES = ['usecase', 'class', 'erd', 'sequence', 'state', 'component'];
+var UML_TYPES = ['usecase', 'class', 'erd', 'sequence', 'state', 'component', 'c4'];
+var C4_VIEWS = ['context', 'container', 'component', 'deployment'];
 
 var idn = function (e) { return typeof e === 'string' ? e : (e.id || e.name); };
 var arrowKey = function (extra) {
@@ -1483,15 +3149,16 @@ var UML_COLL = {
   erd: [['tables', 'table', idn], ['rels', 'rel', arrowKey('label')]],
   sequence: [['participants', 'participant', idn], ['messages', 'message', function (e) { return e.from + '|' + e.to + '|' + e.text; }]],
   state: [['states', 'state', idn], ['transitions', 'transition', arrowKey('event')]],
-  component: [['nodes', 'node', idn], ['edges', 'edge', arrowKey('label')]]
+  component: [['nodes', 'node', idn], ['edges', 'edge', arrowKey('label')]],
+  c4: [['elements', 'element', idn], ['relations', 'relation', arrowKey('label')]]
 };
 
 // Rows inside an element that get their own +/-/~ marks.
 var rowName = function (r) { return Array.isArray(r) ? String(r[0]) : String(r).split(/[:(\s]/)[0]; };
 var UML_ROWS = { table: [['cols', 'col']], class: [['attrs', 'attr'], ['ops', 'op']] };
 
-// Layout hints place an element on its sheet and tone colors it; neither is a design change, so the delta skips them.
-var LAYOUT_KEYS = { at: 1, via: 1, route: 1, side: 1, lane: 1, tone: 1 };
+// Layout hints place an element on its sheet, tone colors it and zoom links it to another sheet; none is a design change, so the delta skips them.
+var LAYOUT_KEYS = { at: 1, via: 1, route: 1, side: 1, lane: 1, tone: 1, zoom: 1 };
 function bare(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
   var o = {}, ks = Object.keys(v).filter(function (k) { return !LAYOUT_KEYS[k]; });
@@ -1550,6 +3217,7 @@ function parseModel(md, load) {
     if (!spec || typeof spec !== 'object') { model.errors.push('block ' + n + ': not a YAML mapping'); continue; }
     if (!spec.id) { model.errors.push('block ' + n + ': missing id'); continue; }
     if (UML_TYPES.indexOf(spec.type) < 0) { model.errors.push(spec.id + ': unknown type ' + spec.type); continue; }
+    if (spec.type === 'c4' && C4_VIEWS.indexOf(spec.view) < 0) { model.errors.push(spec.id + ': c4 view must be one of ' + C4_VIEWS.join(', ') + ', got ' + spec.view); continue; }
     if (seen[spec.id]) { model.errors.push(spec.id + ': duplicate id'); continue; }
     seen[spec.id] = 1;
     model.diagrams.push({ id: spec.id, type: spec.type, title: spec.title || spec.id, level: spec.level || '', note: note, review: [].concat(spec.review || []).map(String), caption: spec.caption ? String(spec.caption) : "", spec: spec });
@@ -1659,9 +3327,10 @@ function diffModels(base, cur) {
       return;
     }
     var merged = mergeDiagram(b, d, !base), st = '';
-    if (b && (b.type !== d.type || b.title !== d.title || b.level !== d.level)) {
+    var head = b && (b.type !== d.type || b.title !== d.title || b.level !== d.level), view = b && b.spec.view !== d.spec.view;
+    if (head || view) {
       st = 'changed';
-      list.push({ diagram: d.id, title: d.title, st: 'changed', kind: 'diagram', key: d.type, detail: ['~title/level/type'] });
+      list.push({ diagram: d.id, title: d.title, st: 'changed', kind: 'diagram', key: d.type, detail: (head ? ['~title/level/type'] : []).concat(view ? ['~view'] : []) });
     }
     UML_COLL[d.type].forEach(function (c) {
       merged[c[0]].forEach(function (it) {
@@ -1680,13 +3349,26 @@ function diffModels(base, cur) {
   return { list: list, sheets: sheets };
 }
 
+// Every c4 element that names a zoom sheet, and whether that sheet exists in the model.
+function c4Zoom(model) {
+  var ids = {}, out = [];
+  model.diagrams.forEach(function (d) { ids[d.id] = 1; });
+  model.diagrams.forEach(function (d) {
+    if (d.type !== 'c4') return;
+    (d.spec.elements || []).forEach(function (e) {
+      if (e && e.zoom != null && e.zoom !== '') out.push({ diagram: d.id, element: idn(e), zoom: String(e.zoom), ok: !!ids[String(e.zoom)] });
+    });
+  });
+  return out;
+}
+
 function deltaLines(delta) {
   return delta.list.map(function (x) {
     return x.st + ' ' + x.diagram + ' ' + x.kind + ' ' + x.key + (x.detail.length ? ': ' + x.detail.join(', ') : '');
   });
 }
 
-if (typeof module !== 'undefined') module.exports = { parseModel: parseModel, diffModels: diffModels, deltaLines: deltaLines, mergeList: mergeList };
+if (typeof module !== 'undefined') module.exports = { parseModel: parseModel, diffModels: diffModels, deltaLines: deltaLines, mergeList: mergeList, c4Zoom: c4Zoom };
 </script>
 <script>
 // system-design layout: grid placement, orthogonal routing, edge label placement. Pure functions, no DOM.
@@ -2066,7 +3748,72 @@ function layoutGraph(nodes, edges, o) {
   return { cell, box: G.box, routes: all, W: G.W, H: G.H, G };
 }
 
-if (typeof module !== 'undefined') module.exports = { rankNodes, placeGrid, planRoutes, layoutGraph, isCell };
+// C4 boundaries are lanes that can nest. bounds [{id, name, kind, in, tone}], els [{id, boundary}], edges [{v, w}].
+// Returns {order, laneOf, own, kids, roots, info}. order lists the lane ids that hold elements, each boundary before
+// its children and each subtree contiguous, so a parent frame never spans a foreign column. An element without a
+// boundary joins an unframed lane: left of the frames when it only calls into them, else right.
+function planBoundaries(bounds, els, edges, warn) {
+  warn = warn || [];
+  const info = {}, ids = [], own = {}, kids = {}, roots = [], laneOf = {}, order = [], seen = {};
+  const add = (id, b) => { if (!info[id]) { info[id] = Object.assign({ id, name: id }, b); ids.push(id); } };
+  bounds.forEach(b => add(b.id, b));
+  els.forEach(e => { if (e.boundary != null) add(e.boundary, {}); });
+  ids.forEach(id => { kids[id] = []; });
+  ids.forEach(id => {
+    const p = info[id].in;
+    if (p != null && p !== id && info[p]) kids[p].push(id);
+    else { if (p != null) warn.push('boundary ' + id + ': in ' + p + ' is not a boundary, drawn at the top level'); roots.push(id); }
+  });
+  els.forEach(e => { if (e.boundary != null) { laneOf[e.id] = e.boundary; (own[e.boundary] = own[e.boundary] || []).push(e.id); } });
+  const walk = id => { if (seen[id]) return; seen[id] = 1; if (own[id]) order.push(id); kids[id].forEach(walk); };
+  roots.forEach(walk);
+  ids.forEach(id => { if (!seen[id]) { warn.push('boundary ' + id + ': nesting loops back on itself'); roots.push(id); walk(id); } });
+  const loose = els.filter(e => e.boundary == null);
+  if (order.length && loose.length) {
+    const left = '\u0000left', right = '\u0000right', framed = {}, calls = {}, called = {};
+    els.forEach(e => { if (e.boundary != null) framed[e.id] = 1; });
+    edges.forEach(e => { if (framed[e.v] && !framed[e.w]) called[e.w] = 1; if (!framed[e.v] && framed[e.w]) calls[e.v] = 1; });
+    loose.forEach(e => { laneOf[e.id] = calls[e.id] && !called[e.id] ? left : right; });
+    if (loose.some(e => laneOf[e.id] === left)) order.unshift(left);
+    if (loose.some(e => laneOf[e.id] === right)) order.push(right);
+  }
+  return { order, laneOf, own, kids, roots, info };
+}
+
+// Frame rectangles around each boundary's elements and nested frames, outermost first. A frame leaves room
+// at the bottom for its label. box {id: {x, y, w, h}}. Returns [{id, x, y, w, h, members}].
+function boundaryFrames(plan, box, o) {
+  o = o || {};
+  const pad = o.pad || 18, nest = o.nestPad || 12, label = o.label || 30, out = [], done = {};
+  const rec = id => {
+    if (done[id]) return null;
+    done[id] = 1;
+    const mine = (plan.own[id] || []).filter(n => box[n]);
+    const rs = mine.map(n => ({ x: box[n].x, y: box[n].y, x2: box[n].x + box[n].w, y2: box[n].y + box[n].h }));
+    let members = mine.slice();
+    plan.kids[id].forEach(k => { const r = rec(k); if (r) { rs.push(r); members = members.concat(r.members); } });
+    if (!rs.length) return null;
+    const p = mine.length ? pad : nest;
+    const x = Math.min(...rs.map(r => r.x)) - p, y = Math.min(...rs.map(r => r.y)) - p;
+    const x2 = Math.max(...rs.map(r => r.x2)) + p, y2 = Math.max(...rs.map(r => r.y2)) + label;
+    out.push({ id, x, y, w: x2 - x, h: y2 - y, members });
+    return { x, y, x2, y2, members };
+  };
+  plan.roots.forEach(rec);
+  return out.reverse();
+}
+
+// Pairs [frame id, element id] where a frame covers a box that is not one of its members.
+function frameClashes(frames, box) {
+  const bad = [];
+  frames.forEach(f => Object.keys(box).forEach(n => {
+    const b = box[n];
+    if (f.members.indexOf(n) < 0 && f.x < b.x + b.w && b.x < f.x + f.w && f.y < b.y + b.h && b.y < f.y + f.h) bad.push([f.id, n]);
+  }));
+  return bad;
+}
+
+if (typeof module !== 'undefined') module.exports = { rankNodes, placeGrid, planRoutes, layoutGraph, isCell, planBoundaries, boundaryFrames, frameClashes };
 </script>
 <script>
 (function(){
@@ -2091,7 +3838,8 @@ function fonts(){
   const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
   const z = parseFloat(v('--fz')) || 1, px = n => (n * z).toFixed(2) + 'px';
   FONT = { name:`600 ${px(13)} ${v('--body')}`, case:`500 ${px(12.5)} ${v('--body')}`, stereo:`italic 400 ${px(10.5)} ${v('--body')}`,
-    note:`400 ${px(10.5)} ${v('--mono')}`, edge:`400 ${px(10.5)} ${v('--mono')}`, col:`400 ${px(11.5)} ${v('--mono')}`, th:`600 ${px(12.5)} ${v('--mono')}`, sys:`700 ${px(15)} ${v('--display')}` };
+    note:`400 ${px(10.5)} ${v('--mono')}`, edge:`400 ${px(10.5)} ${v('--mono')}`, col:`400 ${px(11.5)} ${v('--mono')}`, th:`600 ${px(12.5)} ${v('--mono')}`, sys:`700 ${px(15)} ${v('--display')}`,
+    desc:`400 ${px(11)} ${v('--body')}`, bnd:`600 ${px(11.5)} ${v('--body')}` };
 }
 const meas = (s,k) => { ctx.font = FONT[k]; return ctx.measureText(String(s)).width; };
 // Balanced wrap: one line when it fits in max, else the two-line split with the shortest longer line.
@@ -2199,6 +3947,111 @@ function rComp(d,M,warn){
     s+=`<g${n.tone?` class="tone-${n.tone}"`:''}><title>${esc(nm(e))}</title>${x}</g>`;
   });
   return svg(L.W,L.H,'Component diagram: '+d.title,s);
+}
+
+/* ---------- c4 ---------- */
+// Sheets by id, set by main() before any figure is drawn, so a zoom link can name its target.
+let SHEETS = {};
+const C4_KIND = { person:'Person', system:'Software System', container:'Container', component:'Component', db:'Container', queue:'Container', node:'Deployment Node' };
+const C4_ORDER = ['person','system','container','component','db','queue','node'];
+const C4_LEGEND = { person:'Person', system:'Software system', container:'Container', component:'Component', db:'Database', queue:'Queue', node:'Deployment node' };
+const C4_BOUND = { system:'System', container:'Container', account:'Account', region:'Region' };
+// One element's outline: a person is a head over shoulders, a db a cylinder, a queue a pipe, a node a box with a back face.
+function c4Shape(kind,b,cls){
+  const x=b.x, y=b.y, w=b.w, h=b.h, cx=x+w/2;
+  if(kind==='person'){
+    const m=h<30, hy=m?4:16, hr=m?3.2:8, by=m?15:38, bw=m?7:15, bh=m?6:12;
+    return R(x,y,w,h,cls,m?3:12)+`<circle cx="${f1(cx)}" cy="${f1(y+hy)}" r="${hr}" class="${cls}"/>`+
+      `<path d="M${f1(cx-bw)},${f1(y+by)} a${bw},${bh} 0 0 1 ${2*bw},0 z" class="${cls}"/>`;
+  }
+  if(kind==='db'){
+    const ry=Math.min(8,h/4);
+    return `<path d="M${f1(x)},${f1(y+ry)} a${f1(w/2)},${f1(ry)} 0 0 1 ${f1(w)},0 v${f1(h-2*ry)} a${f1(w/2)},${f1(ry)} 0 0 1 ${f1(-w)},0 z M${f1(x)},${f1(y+ry)} a${f1(w/2)},${f1(ry)} 0 0 0 ${f1(w)},0" class="${cls}"/>`;
+  }
+  if(kind==='queue'){
+    const rx=Math.min(10,w/4), ry=h/2;
+    return `<path d="M${f1(x+rx)},${f1(y)} H${f1(x+w-rx)} a${f1(rx)},${f1(ry)} 0 0 1 0,${f1(h)} H${f1(x+rx)} a${f1(rx)},${f1(ry)} 0 0 1 0,${f1(-h)} z M${f1(x+rx)},${f1(y)} a${f1(rx)},${f1(ry)} 0 0 1 0,${f1(h)}" class="${cls}"/>`;
+  }
+  if(kind==='node'){ const k=Math.min(6,h/3); return R(x+k,y,w-k,h-k,cls,3)+R(x,y+k,w-k,h-k,cls,3); }
+  return R(x,y,w,h,cls,kind==='component'?3:5);
+}
+function rC4(d,M,warn){
+  const sp=d.spec, its=M.elements;
+  const anyZoom=its.some(it=>it.el.zoom!=null&&it.el.zoom!=='');
+  const kindOf=it=>{ const k=it.el.c4==null?'container':String(it.el.c4);
+    if(C4_KIND[k]) return k;
+    const m='element '+nm(it.el)+': unknown c4 kind "'+k+'", drawn as container (use '+C4_ORDER.join(', ')+')';
+    if(warn.indexOf(m)<0) warn.push(m);
+    return 'container'; };
+  const typeLine=(e,k)=>'['+(e.ext?(k==='system'?'External System':'External '+C4_KIND[k]):C4_KIND[k])+(e.tech?': '+e.tech:'')+']';
+  const kinds=its.map(kindOf);
+  const BW=Math.ceil(Math.min(240,Math.max(184,...its.map(it=>meas(label(it.el),'name')+(anyZoom?44:28)))));
+  const TW=BW-(anyZoom?44:28);
+  const SPACE={person:[46,0],db:[18,10],node:[6,0]};
+  const info=its.map((it,i)=>{
+    const e=it.el, k=kinds[i], pp=SPACE[k]||[0,0];
+    const nl=wrapN(label(e),'name',TW,2), tl=wrapN(typeLine(e,k),'note',BW-20,2), dl=e.desc?wrapN(e.desc,'desc',BW-28,3):[];
+    const ch=nl.length*16+2+tl.length*13+(dl.length?4+dl.length*13:0);
+    return {k,pre:pp[0],post:pp[1],nl,tl,dl,ch,h:Math.max(72,pp[0]+ch+pp[1]+22)};
+  });
+  const edges=M.relations.map(it=>{ const r=it.el, t=[r.label,r.tech?'['+r.tech+']':''].filter(Boolean).join(' ');
+    return Object.assign({v:r.from,w:r.to,via:r.via,route:r.route,it,tone:toneOf(r,warn,'relation '+it.key)},t?edgeLabel(t):{lines:[],lw:0}); });
+  const bounds=list(sp.boundaries).map(b=>typeof b==='string'?{id:b,name:b}:b);
+  const plan=planBoundaries(bounds,its.map(it=>({id:nm(it.el),boundary:it.el.boundary})),edges.map(e=>({v:e.v,w:e.w})),warn);
+  Object.keys(plan.info).forEach(id=>{ const b=plan.info[id];
+    b.tone=toneOf(b,warn,'boundary '+id);
+    if(b.kind!=null&&!C4_BOUND[b.kind]){ const m='boundary '+id+': unknown kind "'+b.kind+'" (use '+Object.keys(C4_BOUND).join(', ')+')'; if(warn.indexOf(m)<0) warn.push(m); } });
+  const nodes=its.map((it,i)=>({id:nm(it.el),w:BW,h:info[i].h,at:it.el.at,lane:plan.laneOf[nm(it.el)],it,i,
+    tone:toneOf(it.el,warn,'element '+nm(it.el))||(plan.laneOf[nm(it.el)]&&plan.info[plan.laneOf[nm(it.el)]]?plan.info[plan.laneOf[nm(it.el)]].tone:'')}));
+  const btext=f=>{ const b=plan.info[f.id]; return {name:b.name||f.id,kind:b.kind?'['+(C4_BOUND[b.kind]||b.kind)+']':''}; };
+  const frames=G=>boundaryFrames(plan,G.box);
+  const L=layoutGraph(nodes,edges,{dir:'LR',lanes:plan.order.length?plan.order:null,warn,gutterW:70,gutterH:60,margin:48,
+    obstacles:G=>frames(G).reduce((acc,f)=>{ const t=btext(f);
+      // The label strip and the four frame borders: an edge label never sits on a dashed line.
+      return acc.concat([{x:f.x+6,y:f.y+f.h-24,w:meas(t.name,'bnd')+(t.kind?6+meas(t.kind,'note'):0)+16,h:20},
+        {x:f.x-3,y:f.y-3,w:f.w+6,h:6},{x:f.x-3,y:f.y+f.h-3,w:f.w+6,h:6},{x:f.x-3,y:f.y-3,w:6,h:f.h+6},{x:f.x+f.w-3,y:f.y-3,w:6,h:f.h+6}]); },[])});
+  const fr=frames(L.G);
+  frameClashes(fr,L.box).forEach(c=>{ const m='boundary '+c[0]+' covers element '+c[1]+'; move it with at: or boundary:'; if(warn.indexOf(m)<0) warn.push(m); });
+  let s=fr.map(f=>{ const b=plan.info[f.id], t=btext(f);
+    return TG(b.tone,R(f.x,f.y,f.w,f.h,'c4-frame'+TC(b.tone),8)+
+      `<text x="${f1(f.x+12)}" y="${f1(f.y+f.h-10)}" class="t-bnd">${esc(t.name)}${t.kind?`<tspan class="t-note" dx="6">${esc(t.kind)}</tspan>`:''}</text>`); }).join('');
+  s+=routeEdges(L,r=>E(st(r.e.it),arrow(r.pts,{dash:!!r.e.it.el.dashed,end:'fill'})+labelSvg(r),r.e.tone));
+  nodes.forEach(n=>{
+    const b=L.box[n.id], e=n.it.el, k=st(n.it), I=info[n.i], cx=b.x+b.w/2+(I.k==='node'?-3:0);
+    const cls='box'+(e.ext?' ext':'')+TC(n.tone)+(k?' '+k:'');
+    let x=`<title>${esc(nm(e))}</title>`+c4Shape(I.k,b,cls);
+    let y=b.y+I.pre+(b.h-I.pre-I.post-I.ch)/2+(I.k==='node'?3:0);
+    I.nl.forEach((l,j)=>{ x+=T(cx,y+12+j*16,l,'t-name'+(k==='rm'?' t-rm':''),'middle'); }); y+=I.nl.length*16+2;
+    I.tl.forEach((l,j)=>{ x+=T(cx,y+10+j*13,l,'t-note','middle'); }); y+=I.tl.length*13+4;
+    I.dl.forEach((l,j)=>{ x+=T(cx,y+10+j*13,l,'t-desc','middle'); });
+    let g=`<g${n.tone?` class="tone-${n.tone}"`:''}>${x}`;
+    const z=e.zoom==null||e.zoom===''?'':String(e.zoom);
+    if(z&&SHEETS[z]!=null){
+      const zx=b.x+b.w-(I.k==='queue'?24:14), zy=b.y+(I.k==='db'?22:12);
+      g+=`<circle cx="${f1(zx)}" cy="${f1(zy)}" r="3.6" class="zi"/><line x1="${f1(zx+2.6)}" y1="${f1(zy+2.6)}" x2="${f1(zx+6)}" y2="${f1(zy+6)}" class="zi"/>`;
+      g=`<a class="zoom" href="#${sid(z)}" aria-label="Zoom in: ${esc(SHEETS[z])}"><title>Zoom in: ${esc(SHEETS[z])}</title>`+g+'</g></a>';
+    } else {
+      if(z){ const m='element '+nm(e)+': zoom '+z+' is not a sheet in this model, no link drawn'; if(warn.indexOf(m)<0) warn.push(m); }
+      g+='</g>';
+    }
+    s+=g;
+  });
+  // Legend: only the kinds this sheet uses.
+  const used=C4_ORDER.filter(k=>info.some(I=>I.k===k));
+  const items=used.map(k=>({t:C4_LEGEND[k],draw:(x,y)=>c4Shape(k,{x,y,w:26,h:16},'box')}));
+  if(its.some(it=>it.el.ext)) items.push({t:'External',draw:(x,y)=>R(x,y,26,16,'box ext',3)});
+  const bks=[...new Set(fr.map(f=>plan.info[f.id].kind||''))];
+  bks.forEach(k=>items.push({t:(k&&C4_BOUND[k]?C4_BOUND[k]+' boundary':'Boundary'),draw:(x,y)=>R(x,y,26,16,'c4-frame',3)}));
+  if(edges.length) items.push({t:'Relation: label [technology]',draw:(x,y)=>arrow([[x,y+8],[x+26,y+8]],{end:'fill'})});
+  if(edges.some(e=>e.it.el.dashed)) items.push({t:'Asynchronous or indirect',draw:(x,y)=>arrow([[x,y+8],[x+26,y+8]],{dash:true,end:'fill'})});
+  const wid=items.map(it=>32+Math.ceil(meas(it.t,'note'))+22), maxW=Math.max(L.W-48,560);
+  let lx=24, ly=L.H+6, rows=1, legW=0, lg='';
+  items.forEach((it,i)=>{
+    if(lx>24&&lx+wid[i]-22>maxW+24){ lx=24; ly+=24; rows++; }
+    lg+=it.draw(lx,ly)+T(lx+32,ly+12,it.t,'t-note'); lx+=wid[i]; legW=Math.max(legW,lx-22);
+  });
+  const H=L.H+6+rows*24+10;
+  return svg(Math.max(L.W,legW+24),H,'C4 '+sp.view+' diagram: '+d.title,s+(items.length?`<g aria-label="Legend">${lg}</g>`:''));
 }
 
 /* ---------- erd ---------- */
@@ -2408,17 +4261,18 @@ function rSeq(d,M,warn){
   return svg(W,H,'Sequence diagram: '+d.title,head+body);
 }
 
-const RENDER={class:rClass,erd:rErd,state:rState,component:rComp,usecase:rUse,sequence:rSeq};
-const TYPE={class:'Class',erd:'Entity relationship',state:'State machine',component:'Component',usecase:'Use case',sequence:'Sequence'};
+const RENDER={class:rClass,erd:rErd,state:rState,component:rComp,usecase:rUse,sequence:rSeq,c4:rC4};
+const TYPE={class:'Class',erd:'Entity relationship',state:'State machine',component:'Component',usecase:'Use case',sequence:'Sequence',c4:'C4'};
 const CAPTION={
   component:'Boxes are deployable parts; frames are lanes. Solid arrows are calls or data flow; dashed arrows are indirect links. Shaded boxes are «external».',
   erd:'Crow’s feet mark the many side, a circle marks zero or optional, double bars mark exactly one. Rows marked + are new, ~ changed, - removed.',
   sequence:'Time runs down. Filled arrowheads are calls, dashed arrows are replies, open arrowheads are asynchronous notices.',
   state:'The filled dot is the start; the ringed dot is the end. Brackets hold a guard condition.',
   usecase:'Ellipses are use cases inside the system boundary; actors sit outside it. Dashed arrows are «include» and «extend».',
+  c4:'Each box shows its name, its [type: technology] and a short description. Persons have a head, cylinders are databases, pipes are queues, gray boxes are external, dashed frames are boundaries. A magnifier marks an element you can zoom into.',
   class:'Diamonds mark composition, hollow triangles realization, dashed open arrows dependency. Numbers at the ends are multiplicities.'
 };
-const COUNT={component:['Nodes','nodes'],erd:['Tables','tables'],sequence:['Steps','messages'],state:['States','states'],usecase:['Cases','cases'],class:['Classes','classes']};
+const COUNT={c4:['Elements','elements'],component:['Nodes','nodes'],erd:['Tables','tables'],sequence:['Steps','messages'],state:['States','states'],usecase:['Cases','cases'],class:['Classes','classes']};
 
 /* ---------- page ---------- */
 function inline(s){ return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>'); }
@@ -2445,6 +4299,7 @@ function main(){
   const cur=parseModel(curEl.textContent,jsyaml.load);
   const base=ref?parseModel(baseEl.textContent,jsyaml.load):null;
   const delta=diffModels(base,cur);
+  SHEETS={}; delta.sheets.forEach(sh=>{ SHEETS[sh.d.id]=sh.d.title; });
   const title=cur.title||'System design', rev=cur.rev;
   const cnt={new:0,changed:0,removed:0}; delta.list.forEach(x=>cnt[x.st]++);
   const sheets=[];
@@ -2458,7 +4313,7 @@ function main(){
     const review=d.review.length?`<div><h3>Check here</h3><ul>${d.review.map(r=>`<li>${inline(r)}</li>`).join('')}</ul></div>`:'';
     const changes=mine.length?`<div><h3>Changes</h3><ul class="delta">${mine.map(x=>`<li>${tag(ST[x.st])}<span><code>${esc(x.kind+' '+x.key)}</code>${x.name&&x.name!==x.key?' '+esc(x.name):''}${x.detail.length?' <code>'+esc(x.detail.join(', '))+'</code>':''}</span></li>`).join('')}</ul></div>`:'';
     const c=COUNT[d.type], n=(sh.merged[c[1]]||[]).filter(it=>it.st!=='removed').length;
-    sheets.push({id:sid(d.id),nav:d.title,lvl:(d.level?d.level+' · ':'')+TYPE[d.type],title:d.title,st:s,
+    sheets.push({id:sid(d.id),nav:d.title,lvl:(d.level?d.level+' · ':'')+(d.type==='c4'?'C4 '+d.spec.view:TYPE[d.type]),title:d.title,st:s,
       facts:[[c[0],String(n)]],
       body:(d.note.trim()?`<div class="note">${prose(d.note)}</div>`:'')+
         (warn.length?`<p class="err">${esc(warn.join('\n'))}</p>`:'')+

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319,SC2034  # chk captures the exit status of [ ] tests via $?
 # test-flick.sh -- flick, the fast decision CLI (lib/decide/flick.sh, bin/flick).
 #
 # Hermetic: a local stub (tests/lib/flick-stub.py, test-only) stands in for the provider and
@@ -399,7 +400,7 @@ out="$(decide_run ok "$IN1")"
 jqt "the kit-root kit.toml is read when no operator file exists" "$out" '.error == "" and .backend == "jev"'
 rm -f "$T/root/kit.toml"
 cfg backend=jev points=wrap-7b
-check "the shipped kit.toml has a [decide] block defaulting to backend none" "$(awk '/^\[decide\]/{s=1;next} /^\[/{s=0} s && /^backend *= *"none"/{f=1} END{exit !f}' "$KIT_DIR/kit.toml"; echo $?)"
+check "the shipped kit.toml has a [decide] block defaulting to backend none" "$(awk '/^\[decide\]/{s=1;next} /^\[/{s=0} s && /^backend *= *"none"/{f=1} END{exit !f}' "$KIT_DIR/defaults/kit.toml"; echo $?)"
 
 echo "== post-build fold: hit description in the question text =="
 # A fixture kit root: the engine derives KIT_ROOT from its own path, so a copied tree with a

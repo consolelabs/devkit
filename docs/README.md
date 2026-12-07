@@ -75,6 +75,7 @@ The kit's own board, staging buffer, and mega-goals live in the private `dwarves
 | [`reference/glossary.md`](reference/glossary.md) | Plain-word definitions of the kit's terms |
 | [`reference/credits.md`](reference/credits.md) | Where each pattern came from (`/kit:absorb` audits it) |
 | [`reference/roadmap.md`](reference/roadmap.md) | Work the kit defers on purpose |
+| [`FEATURES.md`](FEATURES.md) | Pointer to the generated feature registry |
 | [`reference/FEATURES.md`](reference/FEATURES.md) | Generated one-row-per-feature registry |
 | [`reference/hard-rules.tsv`](reference/hard-rules.tsv) | Hard-rule registry and what enforces each rule |
 | [`../lib/README.md`](../lib/README.md) | One-row-per-module index across `lib/` subsystems |
@@ -85,12 +86,15 @@ The kit's own board, staging buffer, and mega-goals live in the private `dwarves
 
 | Path | What it is |
 |---|---|
-| [`SYSTEM-DESIGN.md`](SYSTEM-DESIGN.md) | Canonical L1-L4 UML model, rendered to [`design/kit-uml.html`](design/kit-uml.html) |
+| [`SYSTEM-DESIGN.md`](SYSTEM-DESIGN.md) | Canonical L1-L4 UML model (Rev F: Wave 1-3 hardening, 4 contract state machines), rendered to [`design/kit-uml.html`](design/kit-uml.html) |
 | [`figures/`](figures/) | Conceptual guide figures rendered from [`figures/MODEL.md`](figures/MODEL.md) |
 | [`reference/PHILOSOPHY.md`](reference/PHILOSOPHY.md) | North Star commitments, fit check, and design rejection list |
 | [`reference/architecture.md`](reference/architecture.md) | Four-plane architecture, component fit, and hook fallback layering |
 | [`reference/data-flow.md`](reference/data-flow.md) | Signals, ledgers, and module call graph |
 | [`product/DIRECTION.md`](product/DIRECTION.md) | Product direction and design guidelines ([`product/design/guideline.md`](product/design/guideline.md)) |
+| [`product/ROADMAP.md`](product/ROADMAP.md) | Public product roadmap: v2.3.0 baseline, the v2.4.0 wave program, horizon |
+| [`product/USER-JOURNEY.md`](product/USER-JOURNEY.md) | Operator and developer journeys: install, adopt, daily cycle, parallel waves |
+| [`SECURITY-TRANSPARENCY.md`](SECURITY-TRANSPARENCY.md) | What the kit runs, reads, writes and fetches, and how to turn it off |
 | [`decisions/`](decisions/) | Architectural Decision Records (`ADR-NNNN`), superseded in place |
 | [`patterns/`](patterns/) | Reusable bounded-loop and state-machine engineering patterns |
 | [`briefs/`](briefs/) | Pre-spec brief template ([`briefs/TEMPLATE.md`](briefs/TEMPLATE.md)); folded into specs once approved |
