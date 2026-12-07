@@ -44,7 +44,7 @@ Each suite also passes under stock macOS `/bin/bash` 3.2.
 
 ## Known red, not from this branch
 
-`bash tests/run-all.sh --changed --time` ran 84 suites: 83 passed, `test-hooks` failed 2 of 843 checks. Both are `stack-merge` dry-run checks, and master CI fails the same two at `e85a4b70`. The checks expect a plain squash merge, but the repo `kit.toml` now sets `[dev.merge] command`, so `stack-merge` takes the project merge command instead.
+`bash tests/run-all.sh --changed --time` ran 84 suites: 83 passed, `test-hooks` failed 2 of 843 checks. Both are `stack-merge` dry-run checks, and master CI fails the same two at `e85a4b70`. The checks expect a plain squash merge, but the repo `kit.toml` now sets `[dev.merge] command`, so `stack-merge` takes the project merge command instead. Ubuntu CI also fails one `test-wrap-land` check (`PW6`) on both master and this branch; its cause is not known.
 
 ## Negative controls (must go RED)
 
@@ -109,6 +109,7 @@ Verdict: RED, as expected, six of six. Each suite also runs its own negative con
 
 ## Limits
 
+- A path with the wrong letter case passes on a case-insensitive macOS disk. Ubuntu CI catches it, as it did once on this branch.
 - The link lint reads backticked paths outside code fences. Paths inside a longer backticked command are not checked.
 - `history/<tag>:<path>` pointers are skipped, because a CI clone may lack the tag.
 - The listing budget counts 20 bytes of overhead per entry, as the audit did.

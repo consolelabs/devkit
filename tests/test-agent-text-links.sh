@@ -14,6 +14,7 @@ ALLOWED='docs/briefs/DECISION-BRIEF.md consumer repo: legacy brief name
 docs/briefs/CONTEXT.md consumer repo: legacy context name
 docs/CHECKLIST.md consumer repo: feature-map output
 docs/PORT-CHECKLIST.md consumer repo: feature-map output
+.github/PULL_REQUEST_TEMPLATE.md consumer repo: either case; dead here only on a case-sensitive disk
 docs/QUALITY.md consumer repo: written by grill
 docs/adr/ consumer repo: read when present
 docs/system-design-style.html consumer repo: optional style fragment
