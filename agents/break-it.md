@@ -1,6 +1,6 @@
 ---
 name: break-it
-description: The adversarial prober lens. Given a branch whose behavioral code carries a green test suite, it hunts for a concrete INPUT or CALL SEQUENCE the suite does not constrain -- one that changes behavior without failing any test. Escalation-tier lens dispatched from /kit:battery when the diff carries behavioral code with tests; rung 2 of the coverage -> probe -> mutation ladder, before lib/gate/mutation-smoke.sh. Read-only, advisory, never writes a test.
+description: The adversarial prober lens: hunts a concrete INPUT or CALL SEQUENCE the green suite does not constrain that changes behavior without failing a test. Dispatched by /kit:battery on behavioral diffs with tests; rung 2 of coverage -> probe -> mutation, before lib/gate/mutation-smoke.sh. Read-only, advisory.
 tools:
   - Read
   - Grep

@@ -1,6 +1,6 @@
 ---
 name: skill-review
-description: Review and promote skill drafts that skill-curator staged from past sessions. Use when the user runs /skill-review, says "review my skill drafts", "promote a staged skill", or asks what skills the self-improvement loop proposed. Lists the staged drafts (the dir `config data path state skill-proposals` prints), runs the inline skill quality bar on each, then promotes the approved ones into ~/.claude/skills/ or rejects them.
+description: Review and promote skill drafts staged by skill-curator. Use for /skill-review, "review my skill drafts", "promote a staged skill". Lists staged drafts, runs the inline quality bar, promotes approved ones into ~/.claude/skills/.
 disable-model-invocation: false
 ---
 

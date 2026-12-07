@@ -1,6 +1,6 @@
 ---
 name: stats
-description: Query or render ledger state and propose backlog rows off anomalies. Use when asked to SEE it -- "show me the ledger state", "my waived gates", "telemetry", "token cost", "kit runs", "render the ledger" -- or to check it -- "any ledger anomalies". NOT for understanding debt (`| DEBT |` lines; use `bin/reflect debt list`). NOT for editing/mutating any ledger. NOT for ad-hoc SQL exploration. NOT a persistent TUI/app.
+description: Query or render ledger state and propose backlog rows off anomalies: "show me the ledger state", "my waived gates", "telemetry", "token cost", "kit runs", "render the ledger", "any ledger anomalies". NOT for debt (`bin/reflect debt list`), ledger edits, ad-hoc SQL, or a persistent TUI.
 ---
 
 # stats

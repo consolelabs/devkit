@@ -1,6 +1,6 @@
 ---
 name: system-design
-description: Own the repo's system design document at docs/SYSTEM-DESIGN.md, its format, its updates per feature, and rendering it as a UML drawing set (HTML sheets) with the delta against a base git ref marked new / changed / removed, published as an Artifact for design review. Triggers "system design", "update the architecture doc", "HLD", "LLD", "render the UML", "show the design as UML", "update the UML for this feature", "uml drawing set", "review this design in UML". NOT for one-off hand-drawn figures or standalone concept diagrams.
+description: Own docs/SYSTEM-DESIGN.md: its format, per-feature updates, and rendering as a UML drawing set with base-ref deltas marked new / changed / removed, published as an Artifact. Triggers "system design", "update the architecture doc", "HLD", "LLD", "render the UML", "show the design as UML", "update the UML for this feature", "uml drawing set", "review this design in UML". NOT for hand-drawn figures or standalone concept diagrams.
 disable-model-invocation: false
 ---
 

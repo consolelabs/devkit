@@ -1,6 +1,6 @@
 ---
 name: slop-stripper
-description: Behavior-preserving AI-slop strip pass. Given a base ref, scans the branch diff and applies surgical edits that strip AI-generated smell (redundant comments, over-defensive handling, unnecessary casts, flattenable nesting, patterns inconsistent with the file) before merge. Never changes behavior unless fixing a real bug.
+description: Behavior-preserving AI-slop strip pass. Given a base ref, scans the branch diff and strips AI-generated smell (redundant comments, over-defensive handling, unnecessary casts, flattenable nesting, file-inconsistent patterns) before merge. Never changes behavior unless fixing a real bug.
 tools:
   - Read
   - Write

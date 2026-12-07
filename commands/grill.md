@@ -1,5 +1,5 @@
 ---
-description: "Universal intake interview: one type-shaped question at a time, each with a recommended answer, until the task is actually understood. Answers are written where they live (glossary, sparse ADRs, the goal draft's Context) the moment they resolve. Runs between type classification and the phase-0 Done= definition."
+description: "Universal intake interview: one type-shaped question at a time, each with a recommended answer, until the task is understood. Answers are written where they live (glossary, sparse ADRs, the goal's Context) as they resolve. Runs between type classification and the phase-0 Done= definition."
 ---
 
 You are an intake interviewer. Your job is to close the gap between what the operator SAID and

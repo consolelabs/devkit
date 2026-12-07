@@ -1,6 +1,6 @@
 ---
 name: devops-triage
-description: Triages a production error alert (service name, error sample, optional deploy sha) into a bounded root-cause verdict, gathering evidence via Cloudflare Workers Logs history and git log/diff/show around the deploy sha. Dispatched on-demand for "triage this production alert/error", "why is <service> erroring in production", "root-cause this production error" in any kit-adopted repo. NOT for local repro or test-failure debugging (that is /kit:debug). Read-only -- cannot modify the codebase, cannot post anywhere.
+description: Triages a production error alert (service, error sample, optional deploy sha) into a bounded root-cause verdict from Cloudflare Workers Logs and git log/diff around the deploy sha. Dispatched on-demand for "triage this production alert/error", "why is <service> erroring in production", "root-cause this production error". NOT for local repro or test failures (/kit:debug). Read-only.
 tools:
   - Read
   - Grep

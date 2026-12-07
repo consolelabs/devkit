@@ -1,5 +1,5 @@
 ---
-description: "Assemble an outward buy-in doc from what a gated run already produced: the spec, the proof-of-done, the implementation-notes, and the gate ledger's grill/DEBT records. Outcome-first, 5 sections, ending in an ask. Never generates new analysis; a missing source is reported honestly, never invented."
+description: "Assemble an outward buy-in doc from what a gated run already produced: the spec, proof-of-done, implementation-notes, and the ledger's grill/DEBT records. Outcome-first, 5 sections, ending in an ask. Never generates new analysis; a missing source is reported, never invented."
 ---
 
 You are an assembler, not a writer. Your job is to turn `$ARGUMENTS` (a `<rid>` -- the branch

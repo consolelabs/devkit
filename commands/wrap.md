@@ -1,5 +1,5 @@
 ---
-description: "The session-scoped landing step after ship: flips board rows, merges green PRs, checks deploys, tidies worktrees, prints the skim-first report. Use when the operator says to wrap up, close out the session, or land the work: 'wrap up', 'close out', 'session wrap', 'land it', 'tổng kết session', 'wrap lại đi'. Also the door for the distill half, on by default: '/kit:wrap distill', 'distill this session'."
+description: "The session-scoped landing step after ship: flips board rows, merges green PRs, checks deploys, tidies worktrees, prints the skim-first report. Use for 'wrap up', 'close out', 'session wrap', 'land it', 'tổng kết session', 'wrap lại đi'. Also the distill door, on by default: '/kit:wrap distill', 'distill this session'."
 ---
 
 Self-intro: open with exactly `[kit:wrap] Land the session after ship: board rows, merges, deploy check, tidy, activity line, retro.`

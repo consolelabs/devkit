@@ -1,6 +1,6 @@
 ---
 name: ci-drift
-description: Use for the whole-estate CI audit, "audit the CI", "are the runners clean", "check the release pipeline", "ci drift", "stale workflows / secrets / runners", or a scheduled CI-audit cadence run. NOT for one failing run (/kit:debug), NOT for doc prose (doc-drift).
+description: Use for the whole-estate CI audit, "audit the CI", "are the runners clean", "check the release pipeline", "ci drift", "stale workflows / secrets / runners". NOT for one failing run (/kit:debug) or doc prose (doc-drift).
 disable-model-invocation: false
 ---
 

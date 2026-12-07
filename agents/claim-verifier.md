@@ -1,6 +1,6 @@
 ---
 name: claim-verifier
-description: Adversarially verifies an ARBITRARY free-text claim before it is trusted. Runs an in-harness panel of N independent skeptics, each told to REFUTE the claim (default-refute-if-uncertain, fail-closed), then returns a STRUCTURED majority-vote verdict (HOLDS / REFUTED, how many refuted, the threshold, per-skeptic reasons). Dispatch it on a load-bearing assertion (a financial figure, an "X is faster/cheaper/safer than Y" comparison, an architecture or security claim, a "this is definitely the cause" diagnosis). Read-only. NOT for checking a cited file:line exists (that is the citation-guard hook); NOT for re-executing a specific recorded verification command (that is kit:recheck-verifier).
+description: Adversarially verifies an ARBITRARY free-text claim before it is trusted: N independent skeptics REFUTE it (default-refute, fail-closed) and return a majority verdict (HOLDS / REFUTED with reasons). Dispatch on load-bearing assertions (financial figures, X-is-better-than-Y comparisons, architecture/security claims, root-cause diagnoses). Read-only. NOT for file:line citations (citation-guard hook) or re-running a recorded command (kit:recheck-verifier).
 tools:
   - Read
   - Grep

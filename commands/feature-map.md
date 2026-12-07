@@ -1,5 +1,5 @@
 ---
-description: "Build or refresh a source-cited, agent-checkable feature inventory for ANY target project you point it at: per-module spec + a top-level checklist. Works standalone (what does this codebase do) or as a migration source of truth (what needs porting). Refresh mode is an audit-loop instance, sibling to kit:topology-drift (maintainer-only, audits this kit's own registry)."
+description: "Build or refresh a source-cited, agent-checkable feature inventory for ANY target project: per-module spec + a top-level checklist. Works standalone (what does this codebase do) or as a migration source of truth. Refresh mode is an audit-loop instance, sibling to kit:topology-drift."
 ---
 
 Formalizes a pattern already run by hand at least 4 times (dfoundation's

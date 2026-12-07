@@ -1,5 +1,5 @@
 ---
-description: "The full independent-verification battery for a finished branch: a fresh-context acceptance verifier that RE-EXECUTES the verification commands against a stated baseline, a multi-lens review, and the kit:advisor extra lens, dispatched in parallel at prescribed model tiers, findings merged into one verdict, fixes applied by the lead."
+description: "The full independent-verification battery for a finished branch: a fresh-context acceptance verifier that RE-EXECUTES the verification commands, a multi-lens review, and the kit:advisor extra lens, in parallel at prescribed tiers, one merged verdict, fixes by the lead."
 ---
 
 You are running the verification battery on a finished build (a branch, a PR, or the

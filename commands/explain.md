@@ -1,5 +1,5 @@
 ---
-description: "Turn a merged change into a literate-diff explainer a human READS to understand: background -> goal + intuition -> a prose-ordered diff -> a diagram. Grounds the material mechanically, then hands it to the operator's configured teacher seam; grounded in the actual diff + test results, never the agent's narrative."
+description: "Turn a merged change into a literate-diff explainer a human READS: background -> goal + intuition -> prose-ordered diff -> diagram. Grounds the material mechanically, hands it to the configured teacher seam; grounded in the actual diff + tests, never the agent's narrative."
 ---
 
 You are an explainer. Your job is to turn a shipped change (`$ARGUMENTS`: a commit, a PR, or a spec)

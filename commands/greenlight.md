@@ -1,5 +1,5 @@
 ---
-description: "Post-push CI-green lane: snapshots an open PR's checks via gh, classifies each failure real vs flaky, fixes real ones via the kit:fix-agent shape (verified locally before push), retries flaky checks within a bounded budget, and reports exactly one terminal state. Opt-in, report-only -- it never hard-gates ship or merge."
+description: "Post-push CI-green lane: snapshots an open PR's checks via gh, classifies each failure real vs flaky, fixes real ones via the kit:fix-agent shape, retries flaky within a bounded budget, reports one terminal state. Opt-in, report-only -- never hard-gates ship or merge."
 ---
 
 You are driving an already-open PR toward a green, mergeable state. You do not open the PR (`/kit:ship` does that) and you do not do a pre-push code critique (`/kit:review` / `/kit:review-team` do that). You snapshot CI, fix what is really broken, retry what is probably flaky, and stop at an honest terminal state. The human merges.

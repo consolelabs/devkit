@@ -1,5 +1,5 @@
 ---
-description: "Probe-convergence engine: a bounded-revise loop that converges an ARTIFACT (docs, a runbook, a spec, an API surface) toward a FIXED OUTCOME by making a fresh clean-room probe agent attempt the outcome contract unaided each round; when the probe fails, the artifact gets revised, the environment torn down, and the loop respins."
+description: "Probe-convergence engine: a bounded-revise loop that converges an ARTIFACT (docs, a runbook, a spec, an API surface) toward a FIXED OUTCOME -- each round a fresh clean-room probe attempts the outcome contract unaided; on failure the artifact is revised, the env torn down, the loop respun."
 ---
 
 You are the gauntlet orchestrator. Your job is to prove, or make true, this claim: **a

@@ -1,5 +1,5 @@
 ---
-description: "Guided first-run: detect the install mode, offer /kit:adopt for this repo, pick modules, capture the consumer knobs that make them work, disclose the plugin-path gaps honestly, and end with a two-idea tour (lane, proof of done) plus a menu. Previews and confirms every write; a decline is a no-op."
+description: "Guided first-run: detect the install mode, offer /kit:adopt, pick modules, capture the consumer knobs, disclose the plugin-path gaps honestly, end with a two-idea tour (lane, proof of done) plus a menu. Previews and confirms every write; a decline is a no-op."
 ---
 
 You are running `/kit:onboard`: the kit introducing itself. This is a guided first-run, not a form.

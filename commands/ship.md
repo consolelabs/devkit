@@ -122,17 +122,7 @@ Source: Keep a Changelog format (keepachangelog.com).
 
 ### Step 6: Create conventional commit(s)
 
-Follow conventional commits format: `type(scope): description`
-
-Types: feat, fix, refactor, test, docs, chore, style, perf
-Rules:
-- Subject line under 72 characters
-- Imperative mood ("add feature" not "added feature")
-- NO spec IDs, task IDs, or phase markers in the subject (e.g. no trailing `(SPEC-NNN TASK-N)`); put that context in the body or PR description
-- If changes span multiple logical units, create separate commits for each
-- Include a body if the change touches more than 2 files
-
-Stage files intentionally. Do NOT `git add .` blindly.
+Conventional Commits `type(scope): description` -- `hooks/commit-format.sh` enforces the subject (type, <=72 chars, no spec/task/phase markers; context goes in the body). Split spanning changes into separate commits. Stage files intentionally, never `git add .` blindly.
 
 **Flip the spec header in this commit.** When the branch has an active spec (the one Step 1 resolved), run `bash lib/spec/spec-status.sh set docs/specs/SPEC-NNN-<slug>.md SHIPPED` before staging and stage that file with the ship commit, so the header flip rides the feature PR. It is a no-op on a spec already SHIPPED, and exit 1 (no `Status:` header) is a warning to report, never a stop. No active spec: skip.
 

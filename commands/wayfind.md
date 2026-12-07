@@ -1,5 +1,5 @@
 ---
-description: "Plan a chunk of work too big for one agent session as a shared decision map: map.md + typed decision tickets in the mega-goal folder, resolved one per session through the kit's own grill/prototype/research machinery, until nothing is left to decide. Then hand off to /kit:spec or a ROADMAP, never straight to execute."
+description: "Plan work too big for one session as a shared decision map: map.md + typed decision tickets in the mega-goal folder, resolved one per session via the kit's grill/prototype/research machinery until nothing is undecided. Then hand off to /kit:spec or a ROADMAP, never straight to execute."
 disable-model-invocation: true
 ---
 
