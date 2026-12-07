@@ -61,7 +61,8 @@ trap kit_cleanup_tmps EXIT
 # devkit.install.<install|uninstall>/1, ok, code, exit_code, state, warnings}. The prose and stderr
 # go to temp files while the installer runs; the EXIT trap replays stderr and parses the tagged
 # lines: state.ok/skipped/refused are the [ok]/[skip]/[refused] lines, warnings the [warn] lines
-# plus every stderr line. A missing jq or git still refuses in prose, before this point.
+# plus every stderr line. A run that printed a [refused] line reads code REFUSED and ok false even
+# when it exits 0 (the plugin-compat install). A missing jq or git still refuses in prose, before this point.
 _kit_args=()
 for _arg in "$@"; do if [ "$_arg" = --json ]; then KIT_JSON=1; else _kit_args+=("$_arg"); fi; done
 set -- ${_kit_args[@]+"${_kit_args[@]}"}
@@ -81,7 +82,8 @@ kit_json_emit() {
     --arg claude "$CLAUDE_DIR" --arg kit "$KIT_DIR" --arg inst "${KIT_INSTALL_MODE:-}" --arg mods "${KIT_ENABLED_MODULES:-}" '
     def lines: split("\n") | map(select(length > 0));
     def tagged(t): ($out + "\n" + $err) | lines | map(select(startswith("[" + t + "] ")) | ltrimstr("[" + t + "] "));
-    {schema: "devkit.install.\($mode)/1", ok: ($rc == 0), code: (if $rc == 0 then "OK" else "ERROR" end), exit_code: $rc,
+    (if $rc != 0 then "ERROR" elif (tagged("refused") | length) > 0 then "REFUSED" else "OK" end) as $code |
+    {schema: "devkit.install.\($mode)/1", ok: ($code == "OK"), code: $code, exit_code: $rc,
      state: {mode: $mode, claude_dir: $claude, kit_dir: $kit, install_mode: (if $inst == "" then null else $inst end),
              enabled_modules: ($mods | split(" ") | map(select(length > 0))),
              ok: tagged("ok"), skipped: tagged("skip"), refused: tagged("refused")},

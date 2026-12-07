@@ -59,6 +59,8 @@
 #   check    <lane> <rid> [--kit-lanes]  exit 0 if every required gate's latest row is ran|override; else 1
 #                                       (--kit-lanes reads the kit root lane data only)
 #   show     <rid>                     print the run's ledger
+#   show|check ... --json              one AX envelope instead: {schema: devkit.gate.<verb>/1, ok, code,
+#                                       exit_code, state, warnings}
 #   lane     <rid> [--spec <path>] [--default]
 #                                       the run's effective lane: last START-AMEND, else first START, else the
 #                                       spec Lane: header, else (--default) the classifier default;
@@ -674,10 +676,11 @@ _check_cache_put() {  # <prefix> <fp> <ctime> <result>
   # The whole read-modify-write runs in a subshell under a mkdir lock ($file.lock): concurrent
   # checks wait their turn instead of dropping each other's entries, and the subshell's own traps
   # clean the temp file and the lock without touching the caller's traps. A lock whose writer is
-  # gone is reclaimed; a lock still busy after about 1 s skips the write (the cache is an optimisation).
+  # gone is reclaimed; a lock still busy after about 3 s skips the write (the cache is an optimisation).
   ( lock="$file.lock" tmp="" keep="" n=0 holder=""
     me="$(exec sh -c 'echo $PPID')"
     until mkdir "$lock" 2>/dev/null; do
+      n=$((n + 1)); [ "$n" -le 60 ] || exit 0
       holder="$(cat "$lock/pid" 2>/dev/null || true)"
       # stale: the holder's pid is dead, or no pid landed and the lock is over a minute old
       if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
@@ -685,7 +688,6 @@ _check_cache_put() {  # <prefix> <fp> <ctime> <result>
         mv "$lock" "$lock.stale.$me" 2>/dev/null && rm -rf "$lock.stale.$me"
         continue
       fi
-      n=$((n + 1)); [ "$n" -le 20 ] || exit 0
       sleep 0.05
     done
     trap 'rm -f "$tmp"; rm -rf "$lock"' EXIT
@@ -1906,7 +1908,8 @@ usage: gate-ledger.sh {required|start|record|action|actions|tokens|debt|debt-res
   actions <rid> <prefix> [--count]     read back ACTION lines whose text starts with <prefix>
   record-batch <rid> <lane> [--evidence-default "<text>"] <phase>=<ran|skipped|override>:<evidence> ...
   debt <rid> significance=<low|high> worthiness=<low|high> verdict=<tap|log|not-significant> [response=<engage|defer|accept>] [reason=...]
-  check <lane> <rid> [--kit-lanes]
+  check <lane> <rid> [--kit-lanes] [--json]
+  show <rid> [--json]
   plan <lane>
   progress <rid> <lane>
   rid                                  prints the rid derived from the current branch

@@ -60,6 +60,8 @@
 #                                                        -> down-only SHIP-time size nudge:
 #                                                           advisory line + ledger action, never blocks, exit 0
 #   lane-classify.sh lanes                              -> prints the 5 lane names
+#   classify|check|escalate|floor ... --json            -> one AX envelope instead: {schema:
+#                                                           devkit.classify.<verb>/1, ok, code, exit_code, state, warnings}
 #   lane-classify.sh flags                              -> prints the flag names
 
 set -euo pipefail
@@ -1229,7 +1231,7 @@ main() {
     deescalate) deescalate "$@";;
     lanes)    printf '%s\n' $LANE_NAMES;;
     flags)    printf '%s\n' "${_hard_name[@]}" "${_soft_name[@]}";;
-    *) echo "usage: lane-classify.sh {classify [--files \"<paths>\"] \"<desc>\"|explain [--files ...] \"<desc>\"|check [--files ...] <chosen-lane> \"<desc>\"|risk [--files \"<paths>\"] [--rid <rid>] \"<desc>\"|escalate <current-lane> <spec-file>|floor <root> [<base>]|deescalate <chosen-lane> [--rid <rid>] [--root <path>] [--base <ref>] [--floor <N>]|lanes|flags}" >&2; return 64;;
+    *) echo "usage: lane-classify.sh [--json on classify|check|escalate|floor] {classify [--files \"<paths>\"] \"<desc>\"|explain [--files ...] \"<desc>\"|check [--files ...] <chosen-lane> \"<desc>\"|risk [--files \"<paths>\"] [--rid <rid>] \"<desc>\"|escalate <current-lane> <spec-file>|floor <root> [<base>]|deescalate <chosen-lane> [--rid <rid>] [--root <path>] [--base <ref>] [--floor <N>]|lanes|flags}" >&2; return 64;;
   esac
 }
 

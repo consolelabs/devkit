@@ -12,7 +12,7 @@ Wave 5A. Four changes:
 ```text
 Command: bash tests/test-wave5-ax-ledger.sh
 Exit: 0
-Output: wave5-ax-ledger: 135 passed, 0 failed
+Output: wave5-ax-ledger: 136 passed, 0 failed
 
 Command: for t in test-gate-ledger-actions test-gate-ledger-amend test-gate-ledger-check-cache \
            test-gate-ledger-history test-gate-ledger-inherit test-gate-ledger-override-via \
@@ -43,7 +43,7 @@ test-bash32-parse: PASS under /bin/bash (3.2) (275 shipped shell files parsed; w
 Verdict: PASS
 ```
 
-`tests/test-wave5-ax-ledger.sh` also passes with `bash` resolved to `/bin/bash` 3.2 (135 passed, 0 failed).
+`tests/test-wave5-ax-ledger.sh` also passes with `bash` resolved to `/bin/bash` 3.2 (136 passed, 0 failed).
 
 ## NEGATIVE CONTROL
 

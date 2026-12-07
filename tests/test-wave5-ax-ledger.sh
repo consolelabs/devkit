@@ -292,6 +292,13 @@ chk "install --json --bogus: exit 64, the error is a warning and still on stderr
 rc="$(inst --uninstall --json)"
 env_ok "install.sh --uninstall --json" "$(cat "$IH/out")" devkit.install.uninstall/1 "$rc"
 chk "uninstall --json: settings.json no longer carries a kit hook" "$(jq -e '[(.hooks // {})[][]?.hooks[]?.command] | map(select(test("dwarves-kit"))) | length == 0' "$IH/.claude/settings.json" >/dev/null 2>&1; echo $?)"
+# With the Claude Code plugin installed the installer refuses to wire hooks but exits 0: the
+# envelope says REFUSED (ok false) and lists the refusal, the exit code stays the installer's.
+IP="$TD/iplugin"; mkdir -p "$IP/cwd" "$IP/tmp" "$IP/.claude/plugins/cache/dwarves-marketplace/kit/1.0.0/lib"
+( cd "$IP/cwd" && env -u CLAUDE_DIR -u DWARVES_KIT -u KIT_CONFIG_ROOT -u KIT_FORCE_FULL -u XDG_STATE_HOME -u XDG_CONFIG_HOME \
+    -u KIT_LEDGER_DIR HOME="$IP" TMPDIR="$IP/tmp" KIT_CONFIG_OPERATOR="$IP/none" bash "$KIT_DIR/install.sh" --json ) > "$IP/out" 2>/dev/null
+rc=$?
+chk "install --json under the plugin: exit 0, code REFUSED, ok false, the refusal listed" "$([ "$rc" -eq 0 ] && jq -e '.code == "REFUSED" and .ok == false and .exit_code == 0 and (.state.refused | length) > 0' "$IP/out" >/dev/null; echo $?)"
 rc="$(inst --no-mods)"
 chk "install without --json keeps the prose (exit 0)" "$([ "$rc" -eq 0 ] && grep -q '^=== Done ===' "$IH/out"; echo $?)"
 

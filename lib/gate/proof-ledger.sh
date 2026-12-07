@@ -37,7 +37,8 @@
 #                                     or inert); else exit 1 + what is missing. A proof counts only
 #                                     as committed at <head> (default HEAD): its name, its text and
 #                                     its images are read from that commit, never from the tree.
-#                                     A <head> that is not a commit exits 1
+#                                     A <head> that is not a commit exits 1. --json prints one AX
+#                                     envelope instead (schema devkit.proof.check/1)
 #   override <slug> <reason>          log a human override for this branch (leaves a trace); inside
 #                                     a git repo the entry ends in ` | head=<HEAD>`
 #   is-overridden <slug> [root] [head]
@@ -957,5 +958,5 @@ case "$cmd" in
   deployable)    deployable "$@" ;;
   delivery-ratio) delivery_ratio "$@" ;;
   negctl)        negctl "$@" ;;
-  *) echo "usage: proof-ledger.sh {classify|check|override|is-overridden|proof-files|captured-output|images|deployable|delivery-ratio|negctl} ..." >&2; exit 64 ;;
+  *) echo "usage: proof-ledger.sh {classify|check [--json]|override|is-overridden|proof-files|captured-output|images|deployable|delivery-ratio|negctl} ..." >&2; exit 64 ;;
 esac
