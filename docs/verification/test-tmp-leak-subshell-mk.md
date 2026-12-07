@@ -40,3 +40,34 @@ Verdict: PASS (red on master, green here)
 ## Not verified
 
 The other 300-odd suites were not re-run. The 86 suites with a `mktemp` and no `rm` trap are a separate class and are not touched here.
+
+## Recorded run
+
+```
+Command: bash tests/test-tmp-registry-subshell.sh
+Exit: 0
+Output:
+  PASS R1: no tests/ helper registers a temp dir inside a command substitution
+    PASS NC: the planted idiom is flagged
+    PASS NC: the rooted helper is not flagged
+    3 passed, 0 failed
+```
+
+```
+Command: TMPDIR=<empty dir> bash tests/run-all.sh --only test-queue-board-flip   (then the same for test-reaper-delta)
+Exit: 0
+Output:
+  master:       test-queue-board-flip ok / test-reaper-delta ok; entries left in TMPDIR matching kit.*: 27
+  this branch:  test-queue-board-flip ok / test-reaper-delta ok; entries left in TMPDIR matching kit.*: 0
+```
+
+```
+Command: grep -rnE 'TMPS\+=\(.*printf' --include='*.sh' tests | cut -d: -f1 | sort -u | wc -l   (run on master)
+Exit: 0
+Output:
+  24
+```
+
+## Rollback
+
+Test-only change with no runtime path and no state. `git revert` of the commit restores the old helpers; any leaked `kit.*` entries already in a host's TMPDIR are not touched by it.
