@@ -22,7 +22,47 @@ Each suite also passes under stock macOS `/bin/bash` 3.2.
 Each lint takes a tree as its argument. Every run below lints a clone of this branch with one planted fault.
 
 ```
-@RED@
+Command: bash tests/test-agent-text-links.sh <clone: dead path added to commands/wrap.md>
+Exit: 1
+Output:
+  commands/wrap.md:171: dead path `docs/research/2099-01-01-missing.md`
+  agent text: 88 docs, 375 refs checked
+
+Command: bash tests/test-runtime-manifest-parity.sh <clone: money-gate dropped from devin-hooks.json>
+Exit: 1
+Output:
+  claude: 12 guards (9 PreToolUse, 3 Stop)
+  codex: 12 guards
+  agy: 12 guards
+  devin: 11 guards
+  hooks/devin-hooks.json: missing PreToolUse money-gate
+
+Command: bash tests/test-count-claims.sh <clone: 99 commands added to README.md>
+Exit: 1
+Output:
+  on disk: 39 commands, 14 skills, 26 hooks, 32 agents
+  README.md:88: claims 99 commands, disk has 39 (fix it, date the sentence, or spell out a number that is not an inventory)
+
+Command: bash tests/test-desc-parity.sh <clone: description removed from agents/advisor.md>
+Exit: 1
+Output:
+  agents/advisor.md: missing or empty description
+  95 descriptions read, 10 adapters compared
+
+Command: bash tests/test-listing-budget.sh <clone: one 3,000-byte description added>
+Exit: 1
+Output:
+  commands: 40 entries, 13211 B
+  skills: 14 entries, 5788 B
+  agents: 32 entries, 9994 B
+  listing: 28993 B of 26500 B
+  listing budget exceeded by 2493 B
+
+Command: bash tests/test-settings-parity.sh <clone: citation-guard removed from settings.json>
+Exit: 1
+Output:
+  hooks/hooks.json: 28 hooks, settings.json: 27 hooks
+  only in hooks/hooks.json: Stop - command KIT/hooks/anchor-root.sh KIT/hooks/citation-guard.sh timeout=5 async=false
 ```
 
 Verdict: RED, as expected, six of six. Each suite also runs its own negative control on every pass and checks the reason, not only the exit code.
