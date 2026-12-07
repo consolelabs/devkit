@@ -1,0 +1,15 @@
+# Pre-existing test fixtures, synthetic examples, and historical records in devkit
+# that legitimately contain placeholder emails (t@t.dev, dev@acme.dev, team@d.foundation)
+# or synthetic home paths (/home/dev/, /home/u/, /home/me/).
+CHANGELOG.md
+CODE_OF_CONDUCT.md
+defaults/kit.toml
+docs/specs/SPEC-382-ship-gate-vendor-fork.md
+^docs/verification/gauntlet/
+hooks/ship-gate.sh
+^integrations/.*/tests/
+^lib/bench/tests/
+lib/config/kit_data.py
+lib/gate/ship-rules.sh
+lib/money-gate/docs/proof-of-done.md
+^tests/

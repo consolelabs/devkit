@@ -26,6 +26,9 @@ runner_labels = ["ubuntu-latest"]
 # The bash suites test every stack, lib/stats/pyproject.toml included; test.yml runs this on every PR (CI-03).
 test_commands = ["bash tests/run-all.sh"]
 
+# Synthetic fake-token fixture exercised by tests/test-harvest-sweep.sh.
+secret_scan_exclude = ["tests/fixtures/harvest-sweep/credential-evidence.txt"]
+
 [[repo.waiver]]
 id = "BLD-05"
 reason = ".agents/skills/ is the kit's shipped skill set: install.sh links each SKILL.md into every user's home, so a repokit ship-pr there would ship to all users beside /kit:ship, which this repo ships through; .claude/skills/ is gitignored."

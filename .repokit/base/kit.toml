@@ -1,0 +1,56 @@
+# Unified kit settings for this repo (repokit owns [repo]; other tables belong to other tools).
+# Reference: docs/manual/reference.md in the Repokit repo.
+
+[repo]
+# team-private (the default): a private repo, self-hosted runners only. public-app:
+# a public repo that takes outside PRs, GitHub-hosted runners and maintainer review.
+profile = "public-app"
+
+# Where the CI controls (BLD-06, CI-01, CI-03 to CI-05) look. "github": a workflow on
+# your runners checks every PR. "local": a repo with no runner (a solo repo with
+# GitHub Actions off) counts scripts/check.sh, run by .githooks/pre-push, instead.
+# The trade: no independent runner checks the PR, and a clone can skip the hook.
+# CI-04 is not checked under "local".
+# ci = "github"
+
+# Paths where a change is hard to undo. Keep them in step with the door table in AGENTS.md.
+# pr-merge.sh refuses a PR that touches one of these without a second person's yes (MRG-04).
+door_paths = []
+
+# GitHub logins of the people who may say the second yes. Exactly one login, a sole
+# maintainer: a door PR (MRG-04) then needs no second yes, because that person's own merge
+# is the yes. A harness PR still needs the head sha (MRG-06). Two or more keep the
+# second-yes rule. Empty: no solo rule.
+# maintainers = ["your-github-login"]
+
+# Paths of product code, for example ["src/", "app/"]. A PR that changes one of them
+# adds a tagged line under ## [Unreleased] in CHANGELOG.md (REL-01). Empty: no check.
+product_paths = []
+
+# Labels of this repo's own runners, as written in runs-on. A public repo runs its PR
+# checks on GitHub-hosted runners and keeps owned runners away from fork PRs (CI-09).
+runner_labels = []
+
+# Repo paths secret-scan.sh skips, for files that hold fake secrets on purpose
+# (BLD-06). A change to this file is a harness change, read at merge (MRG-06).
+# secret_scan_exclude = ["tests/fixtures/"]
+
+# CI habits Repokit checks in your workflows. Each is off, warn (a warn: line, no
+# failure) or require (fails the control). The values shown are the defaults.
+# Keep this table below the keys above: every key after [repo.ci] belongs to it.
+# TOML cannot hold ci = "local" and a [repo.ci] table together: put the mode inside
+# the table as mode = "local" when you set levels.
+#
+# [repo.ci]
+# cancel_superseded = "warn"  # CI-06: a push or pull_request workflow cancels the run a newer push replaces
+# affected_only = "warn"      # CI-07: a pull_request workflow runs only what the change touches
+# nightly_cold = "off"        # CI-08: some workflow runs on a schedule, from a cold start
+
+# An exception to one control. It needs a reason of 10 or more characters and
+# the last day it holds (YYYY-MM-DD). repokit check shows it until it expires,
+# then the control fails again.
+#
+# [[repo.waiver]]
+# id = "CI-05"
+# reason = "the owners table follows in the next PR"
+# expires = "2026-12-31"

@@ -1,0 +1,109 @@
+version = "v0.2.0"
+
+[[file]]
+  path = ".claude/memory/MEMORY.md"
+  status = "written"
+
+[[file]]
+  path = ".claude/settings.json"
+  status = "written"
+
+[[file]]
+  path = ".cursor/rules/repokit.mdc"
+  status = "written"
+
+[[file]]
+  path = ".githooks/pre-commit"
+  status = "written"
+
+[[file]]
+  path = ".githooks/pre-push"
+  status = "written"
+
+[[file]]
+  path = ".github/ISSUE_TEMPLATE/task.yml"
+  status = "written"
+
+[[file]]
+  path = ".github/pull_request_template.md"
+  status = "written"
+
+[[file]]
+  path = ".github/workflows/repokit.yml"
+  status = "written"
+
+[[file]]
+  path = "AGENTS.md"
+  status = "written"
+
+[[file]]
+  path = "docs/SYSTEM-DESIGN.md"
+  status = "written"
+
+[[file]]
+  path = "docs/team/OWNERS.md"
+  status = "written"
+
+[[file]]
+  path = "docs/team/release.md"
+  status = "written"
+
+[[file]]
+  path = "docs/team/TEAM-WORKFLOW.md"
+  status = "written"
+
+[[file]]
+  path = "docs/verification/README.md"
+  status = "written"
+
+[[file]]
+  path = "kit.toml"
+  status = "written"
+
+[[file]]
+  path = "scripts/agent-guard.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/agent-lessons.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/check-features-sync.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/check-no-tenant-leak.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/check-owners.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/check.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/doctor.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/negctl.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/pr-merge.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/pr-shape.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/release-notes.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/secret-scan.sh"
+  status = "written"

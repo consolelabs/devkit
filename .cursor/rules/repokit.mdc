@@ -3,7 +3,7 @@ description: Team rules for this repo, rendered from AGENTS.md
 alwaysApply: true
 ---
 
-<!-- Rendered by Repokit from AGENTS.md (sha256 e35257da7030). Edit AGENTS.md, then run repokit init: it renders this file again. -->
+<!-- Rendered by Repokit from AGENTS.md (sha256 2b866bbff31b). Edit AGENTS.md, then run repokit init: it renders this file again. -->
 
 # AGENTS.md: the operating layer
 
@@ -28,27 +28,27 @@ Layering: `docs/reference/architecture.md` ("Hook fallback layer"), `docs/refere
 
 Smallest verifiable increment, verified locally, committed. Routing: design -> `/kit:think` -> `/kit:design`; bugs -> `/kit:debug`.
 
-0. **Take work.** Handed task or `bash "$K/lib/board/backlog.sh" next`. New board rows require operator ask or blocker (`board-row-ok: <reason>`).
-1. **Classify & gate.** Run `bash "$K/lib/classify/task-type-classify.sh" classify "<task>"`; run `/kit:grill` (tiny exempt) and log `bash "$K/lib/gate/gate-ledger.sh" record <rid> grill ran|skipped "<reason>"`. Define `Done =` via `bash "$K/lib/gate/proof-gate.sh" contract "<task>"`.
+0. **Take work.** Handed task or `"$K/lib/board/backlog.sh" next`. New rows need operator ask or blocker (`board-row-ok: <reason>`).
+1. **Classify & gate.** `"$K/lib/classify/task-type-classify.sh" classify "<task>"`; `/kit:grill` (tiny exempt), log `"$K/lib/gate/gate-ledger.sh" record <rid> grill ran|skipped "<reason>"`; `Done =` via `"$K/lib/gate/proof-gate.sh" contract "<task>"`.
 2. **Read spec**, implement minimal diff, verify locally (`## Verification`), never claim unrun checks.
-3. **Commit:** conventional commit, <=72 chars, no spec/ticket IDs in subject (`commit-format`; `ship-gate` + `push-to-main` guard push).
+3. **Commit:** conventional, <=72 chars, no spec/ticket IDs in subject (`commit-format`; `ship-gate`, `push-to-main`).
 
-- **One rid:** `bash "$K/lib/gate/gate-ledger.sh" rid` (branch slug; refuses main/master/detached).
-- **Show the road, then your position on it:** `gate-ledger.sh plan|progress|record|descent|outcome` (`HOOK-ENFORCED` at ship); `review-team` on `lib/`/`hooks/`; `battery-gate.sh`; `spec-next.sh reserve`; `proof-table-gen.sh` (`docs/WORKFLOW.md`, `docs/verification/README.md`).
+- **One rid:** `"$K/lib/gate/gate-ledger.sh" rid` (branch slug; refuses default/detached).
+- **Road & position:** `gate-ledger.sh plan|progress|record|descent|outcome` (`HOOK-ENFORCED` at ship); `review-team` (`lib/`, `hooks/`); `battery-gate.sh`; `spec-next.sh reserve`; `proof-table-gen.sh` (`docs/WORKFLOW.md`, `docs/verification/README.md`).
 
 ## 3. Done means
 
 AC met, verifier ran check against `Done =`, review recorded, proof captured (`Output:` or image; `ship-gate` refuses words alone).
 
-- **Fast tests:** iterate on `tests/test-<name>.sh`; regressions via `bash tests/run-all.sh --changed --time`; never `--all` locally (`docs/reference/operations.md`).
+- **Fast tests:** `tests/test-<name>.sh`; regressions via `tests/run-all.sh --changed --time`; never `--all` locally (`docs/reference/operations.md`).
 - **Deployable-done:** `stateful` diffs (`proof-ledger.sh classify`) owe `deploy-proof` + `UAT` (`proof-ledger.sh check`); inert/library/refactor/docs unchanged.
 - **Understanding axis (ADR-0031):** advisory only; never blocks builds.
 
 ## 4. Pause if (ask a human)
 
-Stop and name the blocker before:
+Stop before:
 - **Architecture direction** (new component, interface/data-model shape).
-- **Source-of-truth hierarchy** (two canonical files disagree).
+- **Source-of-truth hierarchy** (canonical files disagree).
 - **Validation removal** (weakening/deleting a test, hook, or guardrail).
 - **Risk-classification change** (lighter lane or dropped phase).
 - **Privacy / security** (secrets, credentials, access scope, outbound data).
@@ -57,11 +57,11 @@ Stop and name the blocker before:
 
 `/kit:` commands and dispatched agents open once with `[kit:<name>] <one-line purpose>` (`docs/MANUAL.md`).
 
-## Kit composition & boundaries
+## Kit boundaries
 
-- `lib/<subsystem>/` modules, standalone `<subsystem> <verb>`, `stats` read plane, `install.sh --with` (`docs/WORKFLOW.md`, `docs/reference/install.md`).
+- `lib/<subsystem>/` modules, `<subsystem> <verb>`, `stats` read plane, `install.sh --with` (`docs/WORKFLOW.md`, `docs/reference/install.md`).
 - `dwarves-kit` (process), `learning-kit` (learning), `context-kit` (knowledge tree; ADR-0036).
-- `/goal` projection (`commands/assign.md`): Context-to-read = Zone 1, Constraints = CLAUDE.md/AGENTS.md, Operating rules = Zone 2, Validation loop = Spec `## Verification`, Done-when = Zone 3 + `## After state`, Pause-if = Zone 4.
+- `/goal` (`commands/assign.md`): Context = Zone 1, Constraints = CLAUDE.md/AGENTS.md, Rules = Zone 2, Validation = Spec `## Verification`, Done-when = Zone 3 + `## After state`, Pause-if = Zone 4.
 
 ## Contributor harness
 

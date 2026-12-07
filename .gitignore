@@ -21,6 +21,10 @@ node_modules/
 /.claude/*
 !/.claude/memory/
 !/.claude/settings.json
+!/.repokit/base/.claude/
+/.repokit/base/.claude/*
+!/.repokit/base/.claude/memory/
+!/.repokit/base/.claude/settings.json
 
 # Legacy / retired artifacts the kit no longer writes: review output now lives in
 # the spec's `## Review` section, and the spec location unified onto docs/specs/

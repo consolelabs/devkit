@@ -61,6 +61,8 @@ step() { # step <label> <command...>
 
 if [ -f scripts/check-owners.sh ]; then step "owners (CI-05)" bash scripts/check-owners.sh; fi
 if [ -f scripts/secret-scan.sh ]; then step "secret scan (BLD-06)" bash scripts/secret-scan.sh; fi
+if [ -f scripts/check-no-tenant-leak.sh ]; then step "tenant leak (BLD-06)" bash scripts/check-no-tenant-leak.sh; fi
+if [ -f scripts/check-features-sync.sh ] && [ -f docs/FEATURES.md ]; then step "features sync" bash scripts/check-features-sync.sh; fi
 if [ -f scripts/pr-shape.sh ]; then
     if [ "$BASE_SHA" = "$HEAD_SHA" ]; then
         echo "note  PR shape: empty diff (HEAD equals $base_ref); skipped"
