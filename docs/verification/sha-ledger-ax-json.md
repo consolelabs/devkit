@@ -75,10 +75,11 @@ Output:
 master: stale-override check exit=0
 branch: stale-override check exit=1
 Result: RED as expected on master (the old override waives the new behavioral commit), GREEN on the branch
+Verdict: RED, as expected: every control fails on master and passes on the branch
 ```
 
-## Known red outside this change
+## Known red left for integration
 
-- `tests/test-meta-docs-registry.sh`: `docs/reference/FEATURES.md is fresh` fails because the new test file shifts two generated test counts. Regenerate with `bash lib/registry/feature-registry.sh generate` after Wave 5 integration.
+- `tests/test-meta-docs-registry.sh`: `docs/reference/FEATURES.md is fresh` fails because this change's new test file shifts two generated test counts. The file is generated and outside this builder's files; regenerate it once after the Wave 5 merge with `bash lib/registry/feature-registry.sh generate`.
 
 Verdict: PASS
