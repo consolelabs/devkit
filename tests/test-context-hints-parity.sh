@@ -10,6 +10,7 @@ FIX="$KIT_DIR/tests/fixtures/context-hints-parity"
 HOOK="$KIT_DIR/hooks/context-hints.sh"
 # shellcheck source=lib/hook-parity.sh
 source "$KIT_DIR/tests/lib/hook-parity.sh"
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMPROOT"' EXIT; export TMPDIR="$TMPROOT"
 
 out=$(hp_check "$FIX/cases.jsonl" "$FIX/expected.jsonl" bash "$HOOK")
 rc=$?
@@ -50,7 +51,6 @@ fi
 
 # An unset HOME (launchd, cron) falls back to the password database, as Python's expanduser does,
 # and never stops the hook under `set -u`.
-H="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 err=$(printf '{"prompt":"hi","session_id":"homeless"}' | env -i PATH="$PATH" CONTEXT_HINTS_TEMPORAL=0 bash "$HOOK" 2>&1 >/dev/null); rc=$?
 if [ "$rc" = 0 ] && [ -z "$err" ]; then
   echo "  PASS unset HOME: exit 0, no error"

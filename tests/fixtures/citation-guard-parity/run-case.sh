@@ -47,5 +47,6 @@ stray=$( { comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | sed '
          } | grep -v '^$' | LC_ALL=C sort | paste -sd, - )
 # absolute fixture paths vary by checkout: fold them back to ROOT/HERE
 err=${err//$ROOT/ROOT}; logn=${logn//$ROOT/ROOT}
+rm -rf "$TMP"
 jq -c -n --arg name "$name" --argjson rc "$rc" --arg stdout "$out" --arg stderr "$err" --arg log "$logn" --arg stray "$stray" \
   '{name:$name, rc:$rc, stdout:$stdout, stderr:$stderr, log:$log, stray:$stray}'

@@ -9,6 +9,7 @@ KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FIX="$KIT_DIR/tests/fixtures/money-gate-parity"
 HOOK="$KIT_DIR/hooks/money-gate.sh"
 pass=0; fail=0
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMPROOT"' EXIT; export TMPDIR="$TMPROOT"
 while IFS= read -r c; do
   name=$(jq -r .name <<<"$c")
   exp=$(grep -F "\"name\":\"$name\"" "$FIX/expected.jsonl")

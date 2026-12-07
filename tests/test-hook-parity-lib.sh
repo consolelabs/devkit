@@ -7,6 +7,7 @@ set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/hook-parity.sh
 source "$KIT_DIR/tests/lib/hook-parity.sh"
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMPROOT"' EXIT; export TMPDIR="$TMPROOT"
 
 FAKE="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 cat > "$FAKE/fake-hook.sh" <<'EOS'
@@ -217,6 +218,15 @@ start=$SECONDS
 got=$(HP_CASE_TIMEOUT=2 hp_run_case "$c" bash "$FAKE/hang-hook.sh")
 [ "$(jq -r '.rc' <<<"$got")" != 0 ] && [ $((SECONDS - start)) -lt 15 ] && ok=1 || ok=0
 check "a hanging hook is killed at the per-case alarm and reports a non-zero rc" "$ok"
+
+# --- no temp dirs left behind: hp_run_case and hp_gen_expected remove their own scaffolding ---
+ISO="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+c=$(jq -n '{name:"leak-case", payload:"hi"}')
+TMPDIR="$ISO" hp_run_case "$c" bash "$FAKE/fake-hook.sh" >/dev/null
+TMPDIR="$ISO" HP_KIT_ROOT="$GITROOT" hp_gen_expected "$REV" fake "$FAKE/gen-cases.jsonl" "$ISO/gen-leak.jsonl"
+left=$(find "$ISO" -mindepth 1 -maxdepth 1 -name 'kit.*' | wc -l | tr -d ' ')
+[ "$left" = 0 ] && ok=1 || ok=0
+check "hp_run_case and hp_gen_expected leave no kit.* dir in TMPDIR (found $left)" "$ok"
 
 echo "hook-parity-lib self-test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
