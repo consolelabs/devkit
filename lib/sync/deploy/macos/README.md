@@ -130,9 +130,9 @@ lines (start/end/rc) for a log-mtime-freshness check, and the consumer
 bridge hook above for a real success-keyed heartbeat -- the same seam
 kit-weekly exposes via its own bridge. Per the job-monitoring-onboarding
 convention (a scheduled job isn't "done" until it's monitored), actually
-WIRING that up (an ops-toolkit `vps-mon` probe or bridge script for
+WIRING that up (an ops-side monitoring probe or bridge script for
 `board-sync-<slug>`) is a separate follow-up in
-the vps-mon repo (`dwarvesf/vps-mon`), not part of this kit repo.
+the monitor repo (`example-org/infra-mon`), not part of this kit repo.
 
 ## Uninstall
 

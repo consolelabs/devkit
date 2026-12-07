@@ -3,7 +3,7 @@
 # that still have open work, for kit:start's Pick up block. The counterpart
 # to lib/goal/goal-drafts.sh (single-goal drafts) and lib/session/handoffs.sh
 # (session handoff notes): this one reads the multi-sub-goal roadmap shape
-# (see docs/patterns or a real one, e.g. tieubao/ops-toolkit
+# (see docs/patterns or a real one, e.g. example-org/monorepo
 # _meta/megagoals/<slug>/ROADMAP.md, for the sample this was built against).
 #
 # A mega-goal folder is any directory holding a ROADMAP.md under one of the
@@ -84,7 +84,7 @@ find_roadmaps() { # <repo>
 # unfinished boxes are parked is still listed, marked "(parked)", so it is not forgotten.
 count_subgoals() { # <roadmap-file>
   local dre ore pre
-  dre="$(box_re done)"; ore="$(box_re open)"; pre="$(box_re parked)"
+  dre="$(box_re 'done')"; ore="$(box_re 'open')"; pre="$(box_re 'parked')"
   DRE="$dre" ORE="$ore" PRE="$pre" awk '
     BEGIN { dre = ENVIRON["DRE"]; ore = ENVIRON["ORE"]; pre = ENVIRON["PRE"] }
     /^## Sub-goals/ { insec=1; next }

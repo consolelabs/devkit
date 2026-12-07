@@ -4,7 +4,8 @@
 #   bash scripts/secret-scan.sh
 #
 # A grep scanner, no download and no network: bash, git and grep. It reads every
-# tracked text file of the current checkout (not the git history) for:
+# tracked file of the current checkout (not the git history), whatever its
+# extension or .gitattributes say, for:
 #   - a private key block
 #   - a cloud, source host, chat, payment or model API token with a known prefix
 #   - a quoted value of 16+ characters assigned to a name like password, secret,
@@ -38,9 +39,15 @@ report() { # report <what> <file:line>...
 
 # scan <what> <extra git grep flag or ""> <regex>: report file:line for each hit.
 scan() {
-    local what="$1" flag="$2" re="$3" hits
+    local what="$1" flag="$2" re="$3" hits rc=0
+    # -a reads every file as text, so neither a binary attribute nor a .png name hides a key.
+    # LC_ALL=C keeps grep and cut from stopping at a stray byte.
     # shellcheck disable=SC2086
-    hits="$(git grep -InE $flag -e "$re" -- . "${EXCLUDE_FIXTURES[@]}" 2>/dev/null | cut -d: -f1,2)"
+    hits="$(LC_ALL=C git grep -anE $flag -e "$re" -- . "${EXCLUDE_FIXTURES[@]}" 2>/dev/null | LC_ALL=C cut -d: -f1,2)" || rc=$?
+    if [ "$rc" -gt 1 ]; then
+        echo "FAIL  secret-scan (BLD-06): git grep failed (exit $rc) looking for $what"
+        fails=$((fails + 1))
+    fi
     [ -z "$hits" ] || {
         # shellcheck disable=SC2086
         report "$what" $hits

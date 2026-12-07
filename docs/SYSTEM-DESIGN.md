@@ -371,7 +371,7 @@ title: The planes side by side
 level: L2
 caption: "Borrowed ERD: each box is one plane, each row an attribute and its value, read across boxes like table columns. There are no links: the boxes stand side by side."
 review:
-  - "The queue ran 10 rows ever, all on the Air, none in the last month. Keep it as a plane beside the orchestrator, or retire it and note the live-login auth as the one thing lost?"
+  - "The queue ran 10 rows ever, all on one laptop, none in the last month. Keep it as a plane beside the orchestrator, or retire it and note the live-login auth as the one thing lost?"
 tables:
   - name: board
     at: [0, 0]
@@ -1283,7 +1283,7 @@ No open risks; accepted trade-offs below carry their reopen triggers.
 - Plugin hooks register for every module: one bash start per skipped hook is cheap.
 - Stat-keyed caches: the 2-second window is short and a recheck is cheap.
 - Advisory and unwired parts: advisory by design, and the `bin/` forwarders arrive with the workset fold.
-- Unsandboxed workers on shared state. The queue and the serial orchestrator run `--dangerously-skip-permissions` in the real checkout, and protected-path writes are detected only after the run, with sanitize on (implied by `--from-boards`, and passed by the watcher). Mitigation: sanitize, the XPIA fence, `#queue{}` allow-listing, wave worktrees, the `flip.lock`. The queue ran 10 rows ever, all on the Air, none in the last month, and no `.orchestrate/events.log` exists on the Mini or the Air. Reopen when the queue or the serial path runs regularly again.
+- Unsandboxed workers on shared state. The queue and the serial orchestrator run `--dangerously-skip-permissions` in the real checkout, and protected-path writes are detected only after the run, with sanitize on (implied by `--from-boards`, and passed by the watcher). Mitigation: sanitize, the XPIA fence, `#queue{}` allow-listing, wave worktrees, the `flip.lock`. The queue ran 10 rows ever, all on one workstation, none in the last month, and no `.orchestrate/events.log` exists on either of its two hosts. Reopen when the queue or the serial path runs regularly again.
 - Self-reported completion on the serial path. A serial sub-goal counts done on its box alone: a bare local `[x]` passes, and only the remote reconcile needs `PR #n` (`orchestrate.sh:2795-2830`). The queue already needs a git delta or a new PR for `done`, and a `gate` sub-goal needs `gh pr view` to find its PR. Reopen on the first serial orchestrator run.
 - `attempt-state.sh` has no lock: one lead calls it in sequence. Reopen when two callers can hit the store at once.
 - Degrade path, vendor harnesses: they run with no turn cap, watchdog or token capture, and no goal file in the estate declares `**Harness:**`. Reopen on the first one that does.

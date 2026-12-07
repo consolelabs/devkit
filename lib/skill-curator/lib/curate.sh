@@ -66,7 +66,7 @@ curate_run() {
   local apply=0; [ "${1:-}" = "--apply" ] && apply=1
   local inv; inv="$(curate_inventory)"
   mkdir -p "$SKILL_CURATOR_STATE_DIR" 2>/dev/null || true
-  # Heartbeat for vps-mon liveness (scheduled job). Must come AFTER the state dir exists.
+  # Heartbeat for infra-mon liveness (scheduled job). Must come AFTER the state dir exists.
   printf '%s' "$(date '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || echo now)" > "$SKILL_CURATOR_STATE_DIR/curator.heartbeat" 2>/dev/null || true
   if [ "$inv" = "[]" ]; then echo "curate: no skills under $SKILL_CURATOR_SKILLS_DIR , nothing to consolidate"; return 0; fi
 

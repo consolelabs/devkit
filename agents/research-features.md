@@ -18,7 +18,7 @@ when a port/migration target is named, what a port of it must reproduce).
 ## Input
 
 You receive: the module name, one or more tagged locations (short id -> repo path,
-e.g. `fortress-api: ~/repos/fortress-api`, `foundation-workers: ~/repos/foundation-workers`),
+e.g. `fortress-api: ~/repos/fortress-api`, `example-worker: ~/repos/example-worker`),
 zero or more named surfaces (an external system the module is exposed through but
 that has no readable source -- a Discord channel/bot, a Notion automation/database,
 a webhook a third party calls), the output path, and whether this is a plain
@@ -28,7 +28,7 @@ module is being ported to).
 A module is not always contained in one repo. Read ALL given locations for this
 module; a behavior can start in one and finish in another (a Discord command in
 `fortress-discord` posting to a webhook in `fortress-api`, which now calls a Worker
-in `foundation-workers`). Trace the chain across every location you were given
+in `example-worker`). Trace the chain across every location you were given
 rather than stopping at the first repo's boundary.
 
 ## What to find

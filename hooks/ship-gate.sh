@@ -10,7 +10,7 @@
 # cannot account for a push in an adopted repo (unparsable, several branches, a heredoc to a
 # shell), and when a spec exists with no Lane header in an adopted repo. It fails OPEN when there
 # is no repo, no spec, no resolvable remote default, or no kit lib at all, so a bug here cannot
-# block unrelated work. Force-push stays safety-gate.sh's job. One safety rule lives here because only this hook
+# block unrelated work. Refusing a force push everywhere stays safety-gate.sh's job; here a force push skips no check. One safety rule lives here because only this hook
 # resolves the destination ref: a git push that lands on a default branch is refused in any repo
 # (_default_block). A second rule that reads the spec: a DO NOT SHIP review verdict, or a spec verdict that
 # differs from the last one the run ledger recorded, refuses the push (ship_rule_review_verdict,
@@ -22,18 +22,28 @@ set -uo pipefail
 # removes the crash.
 export OS_ACTIVITY_MODE=disable
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
-. "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
+[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
 # Preserve fail-open even on the pathological case (HOME unset under set -u): the lib
 # fallback below uses $HOME, so default it to empty rather than error-exit.
 HOME="${HOME:-}"
-INPUT=$(cat)
+# One jq call reads both fields, split on the first \x1f. A cwd that holds a \x1f only adds text
+# in front of the command, so it cannot hide one.
+PAYLOAD=$(jq -j '(.cwd // ""), "\u001f", (.tool_input.command // "")' 2>/dev/null || true)
+CMD="${PAYLOAD#*$'\x1f'}"
+[ "$CMD" != "$PAYLOAD" ] && [ -n "$CMD" ] || exit 0
+# Fast path, no forks: every engage regex below (GIT_RE, GH_RE, _LOOSE_RE) needs these literal words
+# in this order, and the views they read only delete text or put a space in. The one edit that can
+# join two halves of a word is a backslash-newline, so a command that holds one takes the full path.
+# Widen this list in the same change as any engage regex.
+case "$CMD" in
+  *\\$'\n'*|*git*push*|*gh*pr*create*|*gh*pr*new*) ;;
+  *) exit 0 ;;
+esac
 # The tool's real cwd: the payload .cwd, else the cwd anchor-root.sh saved before it cd'd
 # to the repo root, else $PWD (a direct invocation). A relative `cd` resolves against this.
-REAL_CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
+REAL_CWD="${PAYLOAD%%$'\x1f'*}"
 [ -n "$REAL_CWD" ] || REAL_CWD="${DWARVES_KIT_INVOCATION_CWD:-}"
 [ -n "$REAL_CWD" ] || REAL_CWD="$PWD"
-CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null || true)
-[ -z "$CMD" ] && exit 0
 CMD_RAW="$CMD"   # the heredoc stripper reads this one: a quoted body keeps its trailing backslashes
 # Join backslash-newline continuations: the shell reads them as one command line.
 CMD=$(printf '%s\n' "$CMD" | awk '{ while ($0 ~ /\\$/) { sub(/\\$/, ""); if ((getline nxt) > 0) $0 = $0 nxt; else break } print }')
@@ -391,7 +401,9 @@ if ! source "$SHIP_RULES" 2>/dev/null; then
   fi
   exit 0
 fi
+# shellcheck disable=SC2034  # both are read by the sourced ship-rules.sh
 SHIP_RULES_LOG=1
+# shellcheck disable=SC2034
 SHIP_RULES_LOG_DIR="$(kit_hook_log_dir)"
 _resolve_base() { ship_rules_resolve_base "$ROOT"; }
 
@@ -403,8 +415,9 @@ POLICY="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/gate-policy.sh
 # Which refs does this command push? lib/gate/push-refs.sh answers, and fails closed: a command it
 # cannot fully account for (--all, --mirror, --tags, an unresolvable source, a variable, a wrapper,
 # more than one directory) is BLOCKED, not guessed at. A push that only deletes plain-named
-# non-default branches (@@DELETE, no commit sent) passes. A force push is safety-gate's business and
-# is left alone. A git push that lands on a default branch is refused in EVERY repo, adopted or
+# non-default branches (@@DELETE, no commit sent) passes. The parser names no ref for a plain force
+# push (@@FORCE), so an adopted repo refuses it and any other repo runs every check on HEAD. A PR whose
+# head is a default branch (@@DEFAULT) runs every check on HEAD too. A git push that lands on a default branch is refused in EVERY repo, adopted or
 # not (_default_block below). A native git pre-push hook, which receives the exact refs on stdin,
 # is the structural fix; this parser is best-effort.
 PREFS="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/push-refs.sh"
@@ -416,7 +429,7 @@ PREFS="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/push-refs.sh"
 # which a human sets when launching the session. A `KIT_ALLOW_DEFAULT_PUSH=1 git push` prefix on
 # the command is agent-writable and does not count.
 _default_block() {
-  local LOG_DIR="$(kit_hook_log_dir)"
+  local LOG_DIR; LOG_DIR="$(kit_hook_log_dir)"
   mkdir -p "$LOG_DIR" 2>/dev/null || true
   if [ "${KIT_ALLOW_DEFAULT_PUSH:-0}" = 1 ]; then
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | ALLOWED | default-push | $1 ($2) KIT_ALLOW_DEFAULT_PUSH=1" >> "$LOG_DIR/ship-gate.log" 2>/dev/null || true
@@ -434,7 +447,7 @@ _default_block() {
   exit 2
 }
 _refs_block() {   # _refs_block <reason>
-  local LOG_DIR="$(kit_hook_log_dir)"
+  local LOG_DIR; LOG_DIR="$(kit_hook_log_dir)"
   mkdir -p "$LOG_DIR" 2>/dev/null || true
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED | ship-gate | (unaccounted push)" >> "$LOG_DIR/ship-gate.log" 2>/dev/null || true
   {
@@ -466,11 +479,12 @@ if [ -f "$PREFS" ]; then
   # REF or BLOCK line, so `feat/DEFAULT-x` cannot pass for the DEFAULT marker.
   # The marker scan is pure bash (no forked grep): a dead grep child used to read as "no marker" and
   # let a push to the default branch through.
-  _DPUSH=""; _HAS_FORCE=0; _HAS_BLOCK=0; _BLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEENREFS=$'\n'; _NDEL=0
+  _DPUSH=""; _HAS_DEFHEAD=0; _HAS_BLOCK=0; _BLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEENREFS=$'\n'; _NDEL=0
   while IFS= read -r _pl; do
     case "$_pl" in
       '@@DEFAULT-PUSH '*) [ -n "$_DPUSH" ] || _DPUSH="$_pl" ;;
-      '@@FORCE'|'@@DEFAULT') _HAS_FORCE=1 ;;
+      '@@FORCE') _HAS_BLOCK=1; _BLOCKMSG="a plain force push (use --force-with-lease, which the gate can read)" ;;
+      '@@DEFAULT') _HAS_DEFHEAD=1 ;;
       '@@BLOCK '*) [ "$_HAS_BLOCK" = 1 ] || _BLOCKMSG="${_pl#@@BLOCK }"; _HAS_BLOCK=1 ;;
       '@@DELETE '*) _NDEL=$((_NDEL + 1)) ;;
       '@@REF '*)
@@ -481,7 +495,6 @@ if [ -f "$PREFS" ]; then
     esac
   done <<< "$PUSH_OUT"
   if [ -n "$_DPUSH" ]; then read -r _ _DBR _DREM <<< "$_DPUSH"; _default_block "$_DBR" "$_DREM"; fi
-  if [ "$_HAS_FORCE" = 1 ]; then exit 0; fi
   if [ "$_HAS_BLOCK" = 1 ]; then
     _fc_applies && _refs_block "$_BLOCKMSG"
   elif [ -z "$PUSH_OUT" ]; then
@@ -491,6 +504,7 @@ if [ -f "$PREFS" ]; then
       _fc_applies && _refs_block "it pushes more than one branch"
     elif [ "$_NREF" = 1 ]; then
       read -r _ PHEAD BRANCH <<< "$_FIRSTREF"
+    elif [ "$_HAS_DEFHEAD" = 1 ]; then :   # gh pr create from a default branch: every check below reads HEAD
     elif [ "$_NDEL" -gt 0 ] && [ "$CAP_FAIL" = 0 ]; then
       exit 0   # the push only deletes plain-named non-default branches: no commit is sent
     else
@@ -520,7 +534,7 @@ ship_rule_identities "$ROOT" "$MBASE" "$PHEAD" || exit 2
 PROOF="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/gate/proof-ledger.sh"
 _gate_on() {  # $1 = [gate] key, $2 = log label, $3 = optional rev to read the switch at
   ship_rules_switch_on "$1" "$ROOT" "${3:-}" && return 0
-  local LOG_DIR="$(kit_hook_log_dir)"
+  local LOG_DIR; LOG_DIR="$(kit_hook_log_dir)"
   mkdir -p "$LOG_DIR" 2>/dev/null || true
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | OFF-BY-CONFIG | $2 | $SLUG" >> "$LOG_DIR/ship-gate.log" 2>/dev/null || true
   return 1
@@ -562,7 +576,7 @@ if [ -f "$PROOF" ] && [ -f "$ROOT/docs/verification/README.md" ] && _gate_on pro
   BASE="$MBASE"
   HEADSHA="$PHEAD"
   if [ -n "$BASE" ] && [ "$BASE" != "$HEADSHA" ]; then
-    if ! PMSG=$(bash "$PROOF" check "$ROOT" "$BASE" "$SLUG" 2>&1); then
+    if ! PMSG=$(bash "$PROOF" check "$ROOT" "$BASE" "$SLUG" "$PHEAD" 2>&1); then
       LOG_DIR="$(kit_hook_log_dir)"
       mkdir -p "$LOG_DIR" 2>/dev/null || true
       echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED | proof-gate | $SLUG" >> "$LOG_DIR/ship-gate.log" 2>/dev/null || true
@@ -576,7 +590,7 @@ if [ -f "$PROOF" ] && [ -f "$ROOT/docs/verification/README.md" ] && _gate_on pro
   # false positives (a docs sub-goal is proof-heavy by design; a 1-line fix can be load-bearing),
   # so it is a NUDGE, never a gate: fires only on THIN-WARN/NOTICE, silent on OK.
   if [ -n "${BASE:-}" ] && [ "${BASE:-}" != "${HEADSHA:-}" ]; then
-    DR=$(bash "$PROOF" delivery-ratio "$ROOT" "$BASE" 2>/dev/null || true)
+    DR=$(bash "$PROOF" delivery-ratio "$ROOT" "$BASE" "$PHEAD" 2>/dev/null || true)
     case "$DR" in *THIN-WARN*|*NOTICE*) echo "[advisory] delivery-ratio: $DR" >&2 ;; esac
   fi
 fi
@@ -674,12 +688,12 @@ GATE_PIN="$GATE_INSTALL/lib/codex/repin.sh"
 if [ -f "$ROOT/lib/codex/repin.sh" ] && [ -f "$ROOT/hooks/codex-hooks.json" ] && [ -f "$GATE_PIN" ] \
    && [ "${DWARVES_KIT_SKIP_CODEX_PIN:-0}" != "1" ] && [ -n "${MBASE:-}" ] && [ -n "${PHEAD:-}" ] \
    && grep -qE '^hooks/[A-Za-z0-9._-]+\.(sh|json)$' < <(git -C "$ROOT" diff --name-only "$MBASE" "$PHEAD" 2>/dev/null); then
+  PINTMP=""; trap '[ -z "$PINTMP" ] || rm -rf "$PINTMP"' EXIT   # a killed hook leaves no temp dir
   PINTMP=$(mktemp -d "${TMPDIR:-/tmp}/kit-pin.XXXXXX" 2>/dev/null || true)
   PINRC=2; PINMSG=""
   if [ -n "$PINTMP" ] && git -C "$ROOT" archive "$PHEAD" hooks 2>/dev/null | tar -x -C "$PINTMP" 2>/dev/null; then
     PINMSG=$(bash "$GATE_PIN" check "$PINTMP" 2>&1) && PINRC=0 || PINRC=$?
   fi
-  [ -n "$PINTMP" ] && rm -rf "$PINTMP"
   if [ "$PINRC" = 1 ] && grep -q 'stale pin:' <<<"$PINMSG"; then
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED | codex-pin | $SLUG" >> "$(kit_hook_log_dir)/ship-gate.log" 2>/dev/null || true
     {
@@ -704,6 +718,7 @@ fi
 SPEC=""
 SACTIVE="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/spec/spec-active.sh"
 SFIND="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/dwarves-kit}/lib/spec/spec-find.sh"
+# shellcheck disable=SC1090  # install paths, known only at run time
 if [ -r "$SACTIVE" ] && source "$SACTIVE" 2>/dev/null; then
   SPEC=$(spec_active --slug "$SLUG" "$ROOT" 2>/dev/null | awk 'index($0, "name\t") == 1 { print substr($0, 6); exit }')
   # an answer emptier than master's is never taken: spec_for_slug, when defined, is the same pick as before
@@ -837,7 +852,7 @@ bash "$LEDGER" outcome "$SLUG" ship start >/dev/null 2>&1 || true
 
 # Full-lane implementation-notes rule. A subagent-run full lane never sees the
 # notes instruction, so the push checks for the file: <slug>.md or the spec's own basename,
-# committed in HEAD, with at least one non-blank line that is not a "# " title (a one-line
+# committed in the pushed commit, with at least one non-blank line that is not a "# " title (a one-line
 # "No deviations; matches the spec verbatim" counts). A logged `override <slug> impl-notes`
 # clears it. Blocks only in an adopted repo (proof marker); elsewhere it is an advisory.
 NOTES_GAP=""
@@ -847,11 +862,11 @@ if [ "$LANE" = "full" ] \
   NOTES_B="docs/implementation-notes/$(basename "$SPEC")"
   NOTES_OK=0
   for NP in "$NOTES_A" "$NOTES_B"; do
-    grep -q '[^[:space:]]' < <(git -C "$ROOT" show "HEAD:$NP" 2>/dev/null | grep -v '^# ') && { NOTES_OK=1; break; }
+    grep -q '[^[:space:]]' < <(git -C "$ROOT" show "${PHEAD}:${NP}" 2>/dev/null | grep -v '^# ') && { NOTES_OK=1; break; }
   done
   if [ "$NOTES_OK" = 0 ]; then
     if [ -f "$ROOT/docs/verification/README.md" ]; then
-      NOTES_GAP="MISSING-NOTES: $NOTES_A or $NOTES_B (required for lane 'full'; none committed in HEAD with an entry)"
+      NOTES_GAP="MISSING-NOTES: $NOTES_A or $NOTES_B (required for lane 'full'; none committed in the pushed commit with an entry)"
     else
       echo "[advisory] full-lane spec '$SLUG' ships no implementation-notes file ($NOTES_A); record deviations, or one line: No deviations; matches the spec verbatim" >&2
     fi

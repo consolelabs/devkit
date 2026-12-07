@@ -12,7 +12,7 @@
 #      public repo, so a personal path is both a leak and a broken instruction for
 #      every other reader.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 PASS=0; FAIL=0
 ok() { PASS=$((PASS + 1)); echo "ok - $1"; }
 no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; }
@@ -67,6 +67,96 @@ if [ -z "$LEAKS" ]; then
 else
   no "operator path/hostname still present:"
   echo "$LEAKS" | head -20
+fi
+
+# --------------------------------------------------------------- 3. TENANT NAMES
+# The kit is public: internal repo/system names must not ship. Strict patterns
+# are zero-tolerance in every tracked file except this script and the foldin
+# guard (both quote the patterns as data) and CHANGELOG.md, an append-only dated
+# record whose old entries cannot be rewritten. Bare `vps-mon` (the monitor's
+# product name) also stays legal inside dated records -- specs, decisions,
+# research, verification, proof-of-done -- where it documents the system the
+# work actually integrated with at write time. Literals are ''-split so a plain
+# tree grep does not match this list itself; SELF is excluded anyway.
+
+TENANT_STRICT=(
+  'family-''office'
+  'dwarvesf/vps-''mon'
+  'dwarvesf/whet''stone'
+  'tieu''bao/ops-''toolkit'
+  'tieu''bao/''til'
+  'df-''memo'
+  'foundation-''workers'
+  'foundation-''apps'
+  'foundation-''ops'
+  '@tieu''bao'
+  'on the ''Air'
+)
+
+# Dated-record paths where bare `vps-mon` is a recorded fact, not a live leak.
+TENANT_DATED_RE='^docs/(specs|decisions|research|verification|history)/|/docs/(specs|implementation-notes)/|/proof-of-done\.md:|^CHANGELOG\.md:'
+
+# tenant_strict_scan <dir> / tenant_vps_scan <dir>: print tracked-file hits as
+# <path>:<line>:<text> relative to <dir>. Both run on the live tree and on the
+# temp-repo negative control below. stdin is /dev/null so a zero-file listing
+# cannot make grep block on the terminal.
+tenant_strict_scan() {
+  local _pat; local -a _args=()
+  for _pat in "${TENANT_STRICT[@]}"; do _args+=(-e "$_pat"); done
+  (cd "$1" && git ls-files -z --cached --others --exclude-standard \
+    | xargs -0 grep -IHn -F "${_args[@]}" 2>/dev/null) </dev/null \
+    | grep -v -e "^$SELF:" -e "^$GUARD:" -e '^CHANGELOG\.md:'
+}
+tenant_vps_scan() {
+  (cd "$1" && git ls-files -z --cached --others --exclude-standard \
+    | xargs -0 grep -IHn -F -e 'vps-''mon' 2>/dev/null) </dev/null \
+    | grep -v -e "^$SELF:" -e "^$GUARD:" \
+    | grep -vE "$TENANT_DATED_RE"
+}
+
+TENANT_HITS="$(tenant_strict_scan .)"
+if [ -z "$TENANT_HITS" ]; then
+  ok "no internal/tenant names anywhere in the tree"
+else
+  no "internal/tenant name still present:"
+  echo "$TENANT_HITS" | head -20
+fi
+
+TENANT_VPS="$(tenant_vps_scan .)"
+if [ -z "$TENANT_VPS" ]; then
+  ok "no bare monitor-system name outside dated records"
+else
+  no "monitor-system name still present outside dated records:"
+  echo "$TENANT_VPS" | head -20
+fi
+
+# Negative control: the same scans MUST fire in a throwaway repo planting a
+# strict token and the bare monitor name, and MUST stay silent on the bare name
+# under a dated-record path. Without this half, an emptied pattern list would
+# read green forever.
+NC="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+git -C "$NC" init -q
+mkdir -p "$NC/docs/specs"
+printf 'the family-''office rollout notes\n' > "$NC/notes.md"
+printf 'df-''memo sync notes\n' > "$NC/middle.md"
+printf 'on the ''Air laptop steps\n' > "$NC/last.md"
+printf 'feed the vps-''mon ingest\n' > "$NC/README.md"
+printf 'historic vps-''mon grounding\n' > "$NC/docs/specs/SPEC-000-sample.md"
+
+NC_STRICT="$(tenant_strict_scan "$NC")"
+NC_VPS="$(tenant_vps_scan "$NC")"
+if printf '%s\n' "$NC_STRICT" | grep -q '^notes.md:' \
+  && printf '%s\n' "$NC_STRICT" | grep -q '^middle.md:' \
+  && printf '%s\n' "$NC_STRICT" | grep -q '^last.md:'; then
+  ok "negative control: strict scan flags planted tenant names (first, middle and last pattern)"
+else
+  no "negative control: strict scan missed a planted tenant name"
+fi
+if printf '%s\n' "$NC_VPS" | grep -q '^README.md:' \
+  && ! printf '%s\n' "$NC_VPS" | grep -q 'SPEC-000-sample'; then
+  ok "negative control: monitor name flags in live docs, exempt in dated records"
+else
+  no "negative control: monitor-name scan misfired (hits: $NC_VPS)"
 fi
 
 echo ""

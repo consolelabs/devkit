@@ -30,7 +30,7 @@ session-observe burn --since 60          # live per-session token burn, ranked (
 session-observe entry-fee --days 14 --trend   # the fixed preamble every turn re-reads (not part of report)
 session-observe entry-fee --detail            # + per-file instructions and per-hook hook_success sub-rows
 session-observe prompts --days 30 --top 20    # what I type most: short prompts + typed slash commands (not part of report)
-session-observe report --days 7 --json   # machine-readable, for vps-mon ingest
+session-observe report --days 7 --json   # machine-readable, for infra-mon ingest
 ```
 
 **`session-semantic`** (sibling script) , LLM-derived signals that a deterministic parser cannot produce, as **proposals only** (writes nothing durable):
@@ -66,7 +66,7 @@ Each transcript entry already carries `hookInfos: [{command, durationMs}]` (Stop
   - Signal used. In the transcripts checked, a typed command and a model load are different record types. A typed command is a string user entry carrying the `<command-name>` tag. A model load is a Skill `tool_use` plus an `isMeta` entry (list content, `sourceToolUseID` set, no tag) that expands the skill body. So the tag count is not inflated by model loads there; what inflates a command's number is reading the Skill `tool_use` count (the `skills` view) as if it were typed, for example `/kit:wrap` counted from every "wrap up" the model answers by loading the skill. This view keeps the two apart. `sourceToolUseID` is also a guard: a tag-bearing entry that carries it is a load, never typed, and counts once per id with its `tool_use`. No tag entry in the transcripts checked carried it, so that branch is covered by a synthetic fixture only.
   - Where `typed` and `model` differ a lot, the skill is mostly loaded by the model, and a key bound to the command saves little. A high `sdk` share means the command is submitted by an SDK client (a GUI action or a script starting a session with it), so a macro pad key saves less there than the `typed` number suggests.
   - Caveats. `origin.kind` is NOT the split: only a prompt submitted from the cli or the desktop client carries it, so a terminal-typed `/model` has no origin at all and the field would drop it. A command that a script sends through the SDK looks the same as one typed in an SDK client. Headless `claude -p` runs are included, so a smoke-test prompt like `reply ok` can show up. `--top` caps each table and defaults to 20 for this view. `--days` is the same coarse file-mtime window as the other views.
-  - Output is your own words. Not part of `report` (so `report --json`, which feeds vps-mon, never carries it); do not paste a real run into a public place.
+  - Output is your own words. Not part of `report` (so `report --json`, which feeds infra-mon, never carries it); do not paste a real run into a public place.
 
 - **entry-fee**: the fixed preamble every turn re-reads before any work (skill listing, CLAUDE.md stack, repo memory index, agent roster, output style, tool schemas). The per-session TOTAL is **measured**: the first main-chain assistant turn's input + cache-creation + cache-read, which is exactly what the model read before it acted. The per-component SPLIT is **estimated**: each preamble `attachment` entry is sized from its `rendered` text at 4 characters per token and keyed by `attachment.type`, because the API reports one usage block per turn and no per-component count exists in the data. The remainder against the measured total is one `(unattributed)` row (system prompt + built-in tool schemas, which reach the model but never the transcript). The split is reported for ONE real session rather than as a per-component median, since medians of separate components would not add up to the measured total; that session is the median of the sessions whose transcript records a rendered preamble. Four characters per token overshoots on dense markdown, so a session whose sized blocks exceed its measured fee prints an `(estimate over measured)` row with the magnitude rather than a negative token count, and its component shares read above 100%. The measured total also covers the first user prompt, so it is the preamble plus turn one; the `(unattributed)` row absorbs that too. Per-repo rows carry the median measured fee (the memory index and CLAUDE.md stack differ per checkout) and fold a repo's `--claude-worktrees-` slugs into one row, since a one-session worktree ranking above its own many-session checkout reads as a comparison when it is one codebase twice. `--trend` adds ISO-week medians newest-first so a cleanup shows as a drop. A subagent's own transcript has no main-chain turn and is excluded. Not part of `report`.
   `--detail` breaks the `instructions` and `hook_success` rows down further: `instructions` into per-file sub-rows (which CLAUDE.md or MEMORY.md costs what, proportional to file content length), `hook_success` into per-SessionStart-hook sub-rows (which hook injects what), flagging `SPILLED` on a hook whose stdout exceeded the harness's inline cap and was persisted to a file with only a preview reaching the model (silently dropped content otherwise). Sub-rows always sum to their parent row. `--json` always carries the sub-rows under `split_components[].files` / `.hooks`, `--detail` gates only the text table.
@@ -92,21 +92,21 @@ Each transcript entry already carries `hookInfos: [{command, durationMs}]` (Stop
 - `--days` is a coarse file-mtime window.
 - Read-only by contract: session-observe never writes anything.
 
-## session-report: weekly bridge to vps-mon + `/status`
+## session-report: weekly bridge to infra-mon + `/status`
 
-`bin/session-report` pings the weekly-digest heartbeat (the default action; the heartbeat token keeps its historical `session-intel-weekly` identity in vps-mon). The
+`bin/session-report` pings the weekly-digest heartbeat (the default action; the heartbeat token keeps its historical `session-intel-weekly` identity in infra-mon). The
 heartbeat surfaces digest liveness on the public `/status` page: if no digest lands for
 >8 days (interval 7d + grace 1d) the item flips to 🔴 and a `heartbeat-silent` alert
 fires, so a stopped digest is never silently green.
 
 It can ALSO distill `session-observe report --json` into a handful of headline metrics
 (subagent per100 + top type, tool/skill/hook error counts, friction/cost when present),
-HMAC-sign a schema-v1 snapshot the same way the vps-mon host agent does, and POST it to
+HMAC-sign a schema-v1 snapshot the same way the infra-mon host agent does, and POST it to
 the `mon-ingest` Worker's `/v1/snapshot`, but only behind the opt-in `--snapshot` flag
-(default OFF). The snapshot registers a vps-mon `hosts` row subject to the prober's
+(default OFF). The snapshot registers a infra-mon `hosts` row subject to the prober's
 hardcoded 600s `agent-silent` rule, which false-fires for a weekly pusher (incident
 2026-06-15); the heartbeat is the correct weekly liveness signal and does not touch that
-table. Only opt in to `--snapshot` once vps-mon exempts low-frequency hosts.
+table. Only opt in to `--snapshot` once infra-mon exempts low-frequency hosts.
 
 ```bash
 bash tests/test-vps-report.sh            # deterministic signer + distiller test (no network)
@@ -114,15 +114,15 @@ bin/session-report --days 7 --dry-run     # see the signed envelope, no POST
 # default = heartbeat-only (the weekly path; no hosts-row, no agent-silent risk):
 SESSION_REPORT_HB_TOKEN=$(op read op://Toolkit/session-report/hb_token) \
   bin/session-report                       # -> heartbeat: 204
-# opt-in snapshot (only once vps-mon exempts low-frequency hosts):
+# opt-in snapshot (only once infra-mon exempts low-frequency hosts):
 SESSION_REPORT_HMAC_KEY=$(op read op://Toolkit/session-report/credential) \
 SESSION_REPORT_HB_TOKEN=$(op read op://Toolkit/session-report/hb_token) \
   bin/session-report --snapshot --days 7  # -> snapshot: 202 / heartbeat: 204
 ```
 
-Read-only producer: session-observe/session-report never store state; only vps-mon does. The
+Read-only producer: session-observe/session-report never store state; only infra-mon does. The
 signing scheme is the secret string's UTF-8 bytes (not base64-decode) per
-`vps-mon/worker/src/hmac.ts`; see `history/2026-12-01:lib/session/observe/docs/implementation-notes/01-observability.md`. The
+`infra-mon/worker/src/hmac.ts`; see `history/2026-12-01:lib/session/observe/docs/implementation-notes/01-observability.md`. The
 weekly scheduler (`deploy/macos/kit-weekly`, ADR-0034 decision 9; consumer bridge at
 `~/.config/kit-weekly/bridge`) calls this after writing the weekly digest (best-effort,
 non-fatal).

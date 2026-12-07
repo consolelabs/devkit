@@ -32,7 +32,7 @@ Three views, all derived from the JSONL transcripts under ~/.claude/projects/:
               and lowercased) and the slash commands I submitted (with how many came
               through an SDK client), beside the count of the same commands the model
               loaded through the Skill tool; not part of
-              `report` (it carries my own words, and `report --json` feeds vps-mon)
+              `report` (it carries my own words, and `report --json` feeds infra-mon)
   report    - all of the above, the weekly self-observability digest
 
 The subagents view answers "is my subagent mix drifting?" that a raw tool count
@@ -1605,7 +1605,7 @@ def prompts_session(path):
 def run_prompts(args):
     """The `prompts` view: what I type most (short prompts, typed slash commands).
     Own I/O path like timing; not part of `report` (it carries the operator's own words,
-    which must never ride the vps-mon snapshot `report --json` feeds)."""
+    which must never ride the infra-mon snapshot `report --json` feeds)."""
     files = prompts_total = 0
     short, typed, sdk, loaded = Counter(), Counter(), Counter(), Counter()
     for path in iter_files(args):
@@ -1767,7 +1767,7 @@ def main(argv=None):
     p.add_argument("--since", type=int, default=60, help="(burn only) window in minutes (default 60)")
     p.add_argument("--trend", action="store_true", help="(entry-fee) add a weekly median table, newest week first")
     p.add_argument("--detail", action="store_true", help="(entry-fee) add per-file instructions and per-hook hook_success sub-rows to the text table (--json always carries them)")
-    p.add_argument("--json", action="store_true", help="machine-readable output (for vps-mon ingest)")
+    p.add_argument("--json", action="store_true", help="machine-readable output (for infra-mon ingest)")
     args = p.parse_args(argv)
 
     if args.errors and args.cmd != "tools":

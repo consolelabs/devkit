@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-ship-gate-impl-notes.sh -- the ship-gate's full-lane implementation-notes rule.
 # A full-lane push in an adopted repo needs docs/implementation-notes/<slug>.md or
-# <spec-basename>.md committed in HEAD, with at least one non-title line. Drives
+# <spec-basename>.md in the pushed commit, with at least one non-title line. Drives
 # hooks/ship-gate.sh with crafted stdin (same harness as test-ship-gate-coverage-map.sh).
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -122,7 +122,7 @@ case_push "14 cd <repo> && git push is judged in the target repo" "$R" 2 'only c
 # (git show, cat, grep) is still writing, takes SIGPIPE, and pipefail reports the whole
 # pipeline failed. Each input below is far past the pipe buffer with its match on line 1.
 bigfill() { # $1=file $2=line -> ~300KB of repeated lines appended
-  local i; for i in $(seq 1 4000); do printf '%s\n' "$2"; done >> "$1"
+  for _ in $(seq 1 4000); do printf '%s\n' "$2"; done >> "$1"
 }
 # 15 a large notes file with an entry on its first line -> pass
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" n15 full; gates n15 full

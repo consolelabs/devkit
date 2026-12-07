@@ -899,8 +899,8 @@ fi
 # retroactively un-wires a hook a prior run (or a hand-edited settings.json) wired:
 #   (a) kit.toml's prior [modules] (this consumer's own record)
 #   (b) hooks ALREADY present in settings.json that map to a known module (covers
-#       a consumer who ran the OLD all-hooks installer, e.g. ops-toolkit/
-#       console-labs/family-office, before this manifest existed)
+#       a consumer who ran the OLD all-hooks installer, e.g.
+#       example-org/finance-ops, before this manifest existed)
 #   (c) this run's --with request
 #   (d) the table's `core` modules, on a FRESH install only. Fresh = no install record and no
 #       module hook in settings.json. An existing install keeps what it has: a change to the

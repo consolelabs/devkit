@@ -13,7 +13,7 @@
 # The network is touched at most once per 24h; between fetches the cached latest is compared.
 # The module toggle `update_check` is enforced by hooks/anchor-root.sh, like every non-spine hook.
 
-DEFAULT_URL="https://raw.githubusercontent.com/dwarvesf/dwarves-kit/master/VERSION"
+DEFAULT_URL="https://raw.githubusercontent.com/consolelabs/devkit/master/VERSION"
 INTERVAL=86400
 
 # is_semver <v>: strict major.minor.patch, digits only.

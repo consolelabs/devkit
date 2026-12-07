@@ -34,9 +34,9 @@ make_fixture() {
     echo '- Output (tail): `thing: all 3 passed`'
     echo '- Verdict: PASS'
   } > "$proof"
-  git -C "$d" add -A
+  git -C "$d" add -A; git -C "$d" commit -qm change   # only a committed proof counts
 }
-base(){ git -C "$1" rev-parse HEAD; }
+base(){ git -C "$1" rev-parse HEAD~1; }
 
 check_accepts() {  # $1 = label, $2 = proof path relative to repo root
   local d=${TMPDIR:-/tmp}/vf-exp-path-gate

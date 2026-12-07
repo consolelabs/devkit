@@ -47,8 +47,8 @@ Spec words never pick `full`: a hard-gate match is only a `LANE-SUGGEST` line, a
   escalation only ever adds rigor, it never removes it, and a lighter re-classification
   is refused.
 
-Advisory + recorded, not a hard block (per PHILOSOPHY): `escalate` always exits
-0, and a missed or skipped re-check does not stop `/kit:execute`. An unescalated
+Advisory + recorded, not a hard block (per PHILOSOPHY): `escalate` exits
+0 for any known lane (64 for a name that is no lane), and a missed or skipped re-check does not stop `/kit:execute`. An unescalated
 under-sized lane still surfaces later, the same place every other lane gap does
 (`hooks/ship-gate.sh` at push, `lib/telemetry/lane-telemetry.sh misfires` at `/kit:retro`).
 

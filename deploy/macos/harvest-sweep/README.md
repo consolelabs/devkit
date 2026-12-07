@@ -31,7 +31,7 @@ other host keeps the session-end hook and wrap's inline distill. The marker is
 never synced and never written by a dry run.
 
 The Mini installs `--label mini.harvest-sweep`, a prefix already registered in
-vps-mon's `OWNED_PREFIXES`.
+infra-mon's `OWNED_PREFIXES`.
 
 ## Why a second LaunchAgent beside kit-weekly
 

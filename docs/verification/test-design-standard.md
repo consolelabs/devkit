@@ -146,7 +146,7 @@ release is the canonical example).
 When the SUT reads an external SaaS API (Notion, Airwallex, any third-party service with
 real-world state), a single mock-or-live choice is wrong either way: an all-mock suite drifts
 from the real API's actual semantics, and an all-live suite is slow, flaky, and racks up a
-cleanup debt no one owns. Pattern proven in foundation-workers (SPEC-006, first consumer):
+cleanup debt no one owns. Pattern proven in the first consumer repo (its SPEC-006):
 split the fixture source into two tiers behind one shared **scenario-builder module**, so
 both tiers stay in sync and no test hand-writes a payload.
 

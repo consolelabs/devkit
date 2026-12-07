@@ -42,9 +42,9 @@ EOF
 - Note: NEGATIVE CONTROL -- reverting the change turns this RED
 EOF
   fi
-  git -C "$d" add -A   # staged but uncommitted: the gate counts --cached + working tree
+  git -C "$d" add -A; git -C "$d" commit -qm change   # only a committed proof counts
 }
-base() { git -C "$1" rev-parse HEAD; }
+base() { git -C "$1" rev-parse HEAD~1; }
 
 # 1. GREEN: green + negative control split across two runs/ files, current lib -> PASS
 F=${TMPDIR:-/tmp}/vf-gate-split; make_fixture "$F" 1

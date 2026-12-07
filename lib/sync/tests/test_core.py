@@ -885,7 +885,7 @@ def test_renumbered_row_relinks_instead_of_minting_a_duplicate():
     The map is keyed by board id, so a renumber (collision fix, manual edit)
     leaves the entry under a dead id. The row then reads as unlinked and the
     next tick mints a SECOND card for the same work. Reproduced live on the
-    personal board: an incident card filed by vps-mon was adopted as ID-629,
+    personal board: an incident card filed by infra-mon was adopted as ID-629,
     the row was renumbered to ID-634 in git, and the following sync created a
     duplicate `ID-634 · ...` card. The two idempotency namespaces cannot
     collide, so spoke-side idempotency can never catch it.
@@ -898,7 +898,7 @@ def test_renumbered_row_relinks_instead_of_minting_a_duplicate():
     dead = {"map": {"ID-99": {"rid": "r1", "title": "Fix the frobnicator",
                               "notes": rows["ID-10"].notes,
                               "status": rows["ID-10"].status_kw}}}
-    it = item("r1", "[vps-mon] CRIT heartbeat-silent on air.upgrade-check")
+    it = item("r1", "[infra-mon] CRIT heartbeat-silent on laptop.upgrade-check")
     p = plan_sync(rows, [it], dead)
     assert "ID-10" not in creates(p), "renumbered row minted a duplicate card"
     assert p.tombstone == [], "renumbered row must not stop mirroring either"
@@ -914,7 +914,7 @@ def test_renumber_relink_needs_an_unambiguous_match():
     dead = {"map": {"ID-99": {"rid": "r1", "title": "Fix the frobnicator",
                               "notes": rows["ID-10"].notes,
                               "status": rows["ID-10"].status_kw}}}
-    it = item("r1", "[vps-mon] CRIT heartbeat-silent on air.upgrade-check")
+    it = item("r1", "[infra-mon] CRIT heartbeat-silent on laptop.upgrade-check")
     p = plan_sync(rows, [it], dead)
     assert "ID-10" in creates(p) and "ID-11" in creates(p)
 

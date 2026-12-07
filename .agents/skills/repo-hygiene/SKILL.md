@@ -51,7 +51,7 @@ the ask is "my disk is full", it is the wrong loop.
 
 Detector 2 runs detector 1's reference grep before it flags anything. A staging entry a
 tracked file names is somebody's deliberate home, not a drop awaiting triage, and age alone
-never distinguished the two. The first family-office sweep ran three of five false positive on
+never distinguished the two. The first consumer sweep ran three of five false positive on
 exactly this: a note a tracked doc names as the home for third-party phone numbers it keeps OUT
 of the tracked tree, a rename map cited as evidence in an ingest record, and a bot's landing
 zone whose nightly drain job is documented. Acting on the first would have stripped a

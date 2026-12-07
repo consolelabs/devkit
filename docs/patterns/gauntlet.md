@@ -206,4 +206,4 @@ Engine shape: the kit's bounded-revise pattern (worked sibling
 practice; the kit's deltas here are the two-tier cost routing, the
 severity-aware convergence, the frozen-seed + persisted-run-record contract, and
 the floor-then-loop run design. First worked instance (the onboarding preset):
-foundation-workers SPEC-018. Generalization design record: SPEC-235.
+the first consumer's SPEC-018. Generalization design record: SPEC-235.

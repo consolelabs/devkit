@@ -9,7 +9,7 @@
 # "user_service.ts" in code. Document this, don't pretend it catches everything.
 
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
-. "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
+[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
 INPUT=$(cat)
 FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')
 [ -z "$FILE" ] && exit 0
@@ -33,8 +33,7 @@ esac
 # the union (not a single spec) avoids a false-positive storm while more than one spec is open.
 # Without lib/ no spec is resolved.
 SPEC_SRCS=""
-SPEC_ACTIVE_SH="${BASH_SOURCE[0]%/*}/../lib/spec/spec-active.sh"
-if [ -r "$SPEC_ACTIVE_SH" ] && . "$SPEC_ACTIVE_SH" 2>/dev/null; then
+if [ -r "${BASH_SOURCE[0]%/*}/../lib/spec/spec-active.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/spec/spec-active.sh" 2>/dev/null; then
   SPEC_SRCS=$(spec_active --set "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" 2>/dev/null | awk -F'\t' '{ printf "%s%s", sep, $2; sep = " " }' || true)
   SPEC_SRCS="${SPEC_SRCS//"$(pwd -P)"\//}"
 fi

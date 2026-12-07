@@ -8,6 +8,8 @@ done=True reads as a `shipped` proposal). Identity: `ID-NNN` title prefix,
 plus the per-spoke rid recorded in the snapshot.
 """
 
+from __future__ import annotations
+
 import contextlib
 import fcntl
 import hashlib

@@ -741,7 +741,7 @@ d = json.load(sys.stdin)["prompts"]
 assert [r["prompt"] for r in d["short"]] == ["proceed"] and [r["command"] for r in d["commands"]] == ["/demo-skill"], d
 ' && grep -q '^# prompts' <<<"$ptext" && grep -q '^# slash commands' <<<"$ptext"; then ok "--top 1 keeps proceed and /demo-skill; text view has both tables"; else no "prompts --top/text wrong: $ptop / $ptext"; fi
 
-echo "[117] prompts stays OUT of report (the operator's own words must not ride report --json to vps-mon)"
+echo "[117] prompts stays OUT of report (the operator's own words must not ride report --json to infra-mon)"
 rtext="$("$CC" report --file "$PFIX/proj/main.jsonl")"
 if ! grep -q '^# prompts' <<<"$rtext" && "$CC" report --file "$PFIX/proj/main.jsonl" --json | python3 -c '
 import json, sys

@@ -398,8 +398,8 @@ not adopted: <workspace>/memo.d.foundation
    unmerged paths: CLAUDE.md
    local chore/kit-adopt: no
    origin chore/kit-adopt ls-remote exit=2 (2 = absent)
-== <workspace>/foundation-workers
-not adopted: <workspace>/foundation-workers
+== <workspace>/example-app
+not adopted: <workspace>/example-app
    check exit=1
    collide:
    unmerged paths:

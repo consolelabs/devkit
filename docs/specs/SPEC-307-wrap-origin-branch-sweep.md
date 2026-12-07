@@ -10,8 +10,8 @@ Lane: normal
 `--delete-branch`, because a worktree may still hold the local branch.
 `wrap apply` then deletes the LOCAL branch and worktree only. Nothing deletes
 the branch on origin, and `delete_branch_on_merge` is off on the operator's
-repos. Measured: dwarvesf/foundation-workers holds 173 origin branches whose
-PR already merged, foundation-ops 109, foundation-apps 25.
+repos. Measured: one internal monorepo holds 173 origin branches whose
+PR already merged, a second 109, a third 25.
 
 ## Contract
 
@@ -20,7 +20,7 @@ PR already merged, foundation-ops 109, foundation-apps 25.
   missing prints one `SKIP origin sweep:` line.
 - Origin tips come from `git ls-remote --heads origin`, never from
   `refs/remotes/origin/`: a checkout whose fetch refspec names only the
-  default branch tracks a handful of origin's branches (foundation-workers
+  default branch tracks a handful of origin's branches (that monorepo
   tracks 13 of 178).
 - Two reads: `gh pr list --state merged --json headRefName,headRefOid,isCrossRepository`
   and `gh pr list --state open --json headRefName,baseRefName`, each capped at

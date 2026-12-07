@@ -4,7 +4,7 @@
 
 Generated: 2026-08-31
 Status: DRAFT
-References: ops-toolkit `_meta/megagoals/cluster-notify-wiring/` (the hand-run this lane automates: roadmap.md + dispatch-G*.md + fixture, produced 2026-08-31 across 4 repos; imitate its file shapes verbatim); ops-toolkit `docs/specs/SPEC-128-*` + dfoundation `SPEC-107` + event-bridge `SPEC-018` + foundation-workers `SPEC-238` (what "pack-ready" specs look like after the cold-start audit closed their gaps).
+References: ops-toolkit `_meta/megagoals/cluster-notify-wiring/` (the hand-run this lane automates: roadmap.md + dispatch-G*.md + fixture, produced 2026-08-31 across 4 repos; imitate its file shapes verbatim); ops-toolkit `docs/specs/SPEC-128-*` + dfoundation `SPEC-107` + event-bridge `SPEC-018` + a third consumer repo's `SPEC-238` (what "pack-ready" specs look like after the cold-start audit closed their gaps).
 
 ## Problem
 

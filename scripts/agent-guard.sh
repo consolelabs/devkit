@@ -5,18 +5,18 @@
 #   1. a bare `gh pr merge`            -> merge with: bash scripts/pr-merge.sh <number>
 #   2. `git push` that targets main    -> push a branch and open a PR
 #      (also --all, --mirror, --branches or a prefix of one, the : refspec,
-#      and a * refspec that can match main)
+#      a * refspec that can match main, and a push with no refspec from a
+#      branch whose upstream is main)
 #   3. `git commit` while on main      -> create a branch first
 # (main means main or master; rule BLD-03 in AGENTS.md)
 #
 # Wired in .claude/settings.json. Claude Code sends the hook JSON on stdin
 # (tool_input.command, cwd) and treats exit 2 as "block", with stderr shown to
-# the agent. Exit 0 allows. Any other failure also allows, so a broken guard
-# never traps a session.
+# the agent. Exit 0 allows.
 #
-# JSON is read with jq when present, else python3, else the command is allowed
-# with a one-line note on stderr. Nothing else is needed: no network, and no git
-# call unless the command contains `git commit` or `git push`.
+# JSON is read with jq. Without jq, or with a payload jq cannot read, the guard
+# cannot judge the command, so it blocks (exit 2). Nothing else is needed: no
+# network, and no git call unless the command contains `git commit` or `git push`.
 #
 # Limits: a text match, not a parser. CI (`pr-shape`) and branch protection
 # are the wall.
@@ -25,24 +25,15 @@ set -o pipefail
 input="$(cat)"
 
 cmd="" cwd=""
-parsed=""
-if command -v jq >/dev/null 2>&1; then
-    parsed="$(printf '%s' "$input" | jq -r '(.cwd // ""), (.tool_input.command // "")' 2>/dev/null)" || {
-        echo "agent-guard: could not read the hook input, allowing" >&2
-        exit 0
-    }
-elif command -v python3 >/dev/null 2>&1; then
-    parsed="$(printf '%s' "$input" | python3 -c 'import json,sys
-d = json.load(sys.stdin)
-print(d.get("cwd") or "")
-print((d.get("tool_input") or {}).get("command") or "")' 2>/dev/null)" || {
-        echo "agent-guard: could not read the hook input, allowing" >&2
-        exit 0
-    }
-else
-    echo "agent-guard: neither jq nor python3 is installed, so the guard is off" >&2
-    exit 0
-fi
+command -v jq >/dev/null 2>&1 || {
+    echo "agent-guard: jq is not installed, so the command cannot be checked. Fix: install jq from your own terminal" >&2
+    exit 2
+}
+# -s so an empty payload is an error too, not zero documents read without one.
+parsed="$(printf '%s' "$input" | jq -rs 'if length == 1 and (.[0] | type) == "object" then .[0] | (.cwd // ""), (.tool_input.command // "") else error("not one object") end' 2>/dev/null)" || {
+    echo "agent-guard: could not read the hook input, so the command cannot be checked. Fix: check the PreToolUse hook wiring in .claude/settings.json" >&2
+    exit 2
+}
 case "$parsed" in
 *"
 "*)
@@ -240,7 +231,16 @@ check_git() { # check_git <words...>, the words after `git`
                 "git push -u origin <type>/<slug>   (name the one branch), then gh pr create"
         fi
         if [ "${#refs[@]}" -eq 0 ]; then
-            if [ "$tags" -eq 0 ] && is_main "$b"; then block "$msg" "$fix"; fi
+            [ "$tags" -eq 0 ] || return 0
+            if is_main "$b"; then block "$msg" "$fix"; fi
+            # Read from config, not @{u}, which needs a fetched tracking ref. push.default can
+            # send this push elsewhere, but naming both sides is cheap and always safe.
+            local up=""
+            [ -z "$b" ] || up="$(git -C "$dir" config --get "branch.$b.merge" 2>/dev/null || true)"
+            if is_main "${up#refs/heads/}"; then
+                block "$b tracks ${up#refs/heads/}, so a push with no branch name can land there; $msg" \
+                    "git push -u origin $b:refs/heads/$b   (name both sides), then gh pr create"
+            fi
             return 0
         fi
         local r dst
@@ -265,6 +265,18 @@ check_git() { # check_git <words...>, the words after `git`
             esac
             dst="${dst#refs/heads/}"
             if is_main "$dst"; then block "$msg" "$fix"; fi
+            # With push.default = upstream, git sends a branch named without a : to its upstream.
+            case "$r:$(git -C "$dir" config --get push.default 2>/dev/null || true)" in
+            *:*:*) ;;
+            *:upstream | *:tracking)
+                local to
+                to="$(git -C "$dir" config --get "branch.$dst.merge" 2>/dev/null || true)"
+                if is_main "${to#refs/heads/}"; then
+                    block "push.default sends $dst to its upstream, ${to#refs/heads/}; $msg" \
+                        "git push -u origin $dst:refs/heads/$dst   (name both sides), then gh pr create"
+                fi
+                ;;
+            esac
             if [ "$dst" = "HEAD" ] && is_main "$b"; then block "$msg" "$fix"; fi
         done
         ;;

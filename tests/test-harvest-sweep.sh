@@ -2077,7 +2077,7 @@ def mkgit(path, origin=None, extra_files=None):
 # ---- fixture repos: two same-basename repos, one with origin, one without ----
 repoO = os.path.join(repos, "o", "app")
 repoP = os.path.join(repos, "p", "app")
-mkgit(repoO, origin="git@github.com:dwarvesf/app.git", extra_files={
+mkgit(repoO, origin="git@github.com:example-org/app.git", extra_files={
     "_meta/learned-ledger.md": LEDGER_HEAD + lrow("known-repo-row"),
     "_meta/learned-ledger.archive.md": LEDGER_HEAD + lrow("archived-repo-row"),
     "learning/x/GLOSSARY.md": "# gloss\n\n## gloss-row\n\nbody text\n"})
@@ -2086,7 +2086,7 @@ mkgit(repoP, extra_files={
     "_meta/learned-ledger.md.lock": ""})
 # git's --path-format=absolute resolves symlinks (/var -> /private/var on macOS),
 # so the hash slug is over the REAL path, matching the code under test.
-slugO = "dwarvesf__app"
+slugO = "example-org__app"
 slugP = "app-" + hashlib.sha256(os.path.realpath(repoP).encode()).hexdigest()[:12]
 
 # ---- fixture repo with a deleted .claude/worktrees worktree ----
@@ -2244,7 +2244,7 @@ assert_eq "AC26: a nonexistent cwd slugs _no-repo" "_no-repo" "$(t9 slug_norepo)
 assert_eq "AC1: the deleted worktree path slugs to its main repo" "acme__mainr" "$(t9 slug_wt)"
 assert_eq "AC1: a path under the deleted worktree slugs to its main repo" "acme__mainr" "$(t9 slug_deep_in_wt_parent)"
 assert_eq "AC26: a no-origin repo slugs <basename>-<12 hex of its path hash>" "True" "$(t9 slugP_shape)"
-assert_eq "AC26: an origin repo slugs <owner>__<name>" "dwarvesf__app" "$(t9 slugO_shape)"
+assert_eq "AC26: an origin repo slugs <owner>__<name>" "example-org__app" "$(t9 slugO_shape)"
 
 # ============================================================
 echo "=== T10 pattern aggregation ==="
@@ -4073,7 +4073,7 @@ assert_eq "AC13: the written plist lints" "OK" \
 assert_eq "AC13: the written plist's ProgramArguments[0] is the launcher" \
   "$KIT_DIR/deploy/macos/harvest-sweep/harvest-sweep" \
   "$(plist_get "$T17_HOME/Library/LaunchAgents/mini.harvest-sweep.plist" ProgramArguments:0)"
-assert_eq "AC13: --apply writes the plist world-readable for vps-mon discovery" "644" \
+assert_eq "AC13: --apply writes the plist world-readable for infra-mon discovery" "644" \
   "$(python3 -c 'import os,sys; print(format(os.stat(sys.argv[1]).st_mode & 0o777, "o"))' "$T17_HOME/Library/LaunchAgents/mini.harvest-sweep.plist")"
 assert_eq "AC13: --apply bootstraps the label" "yes" \
   "$(t17_lc | grep -q "bootstrap gui/[0-9]* .*mini.harvest-sweep.plist" && echo yes || echo no)"

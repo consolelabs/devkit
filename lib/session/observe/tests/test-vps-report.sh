@@ -5,7 +5,7 @@
 # the live endpoint, so we prove the exact bytes offline before any POST.
 #
 # Test [1] computes the expected signature with an INDEPENDENT reimplementation
-# of worker/src/hmac.ts::computeSignature (vps-mon repo) (msg =
+# of worker/src/hmac.ts::computeSignature (infra-mon repo) (msg =
 # `${ts}\n${host}\n${sha256hex(body)}`, key = secret string's UTF-8 bytes,
 # output "sha256="+hex) and asserts session-report's own sign_request produces
 # the identical value. Two independent code paths agreeing == the scheme is
@@ -142,7 +142,7 @@ sr() { # sr <env assignments as one string> -- run session-report with a pinned,
 echo "[7] no URL anywhere: one-line message, exit 2, no crash"
 out="$(OPDIR="$T/none" sr "$BIN" 2>&1 </dev/null)" && rc=0 || rc=$?
 [[ $rc -eq 2 ]] && ok "exit 2 without a URL" || no "rc=$rc out=$out"
-grep -q 'no vps-mon URL' <<<"$out" && ok "message names the key" || no "message: $out"
+grep -q 'no infra-mon URL' <<<"$out" && ok "message names the key" || no "message: $out"
 [[ "$(wc -l <<<"$out" | tr -d ' ')" == "1" ]] && ok "message is one line" || no "multi-line: $out"
 
 echo "[8] URL from the operator config passes the gate; missing token degrades to a message"

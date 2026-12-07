@@ -32,7 +32,14 @@ behavioral() {
   { echo "# Verification"; echo "## NEGATIVE CONTROL"; echo "reverting the change turns this RED."; cat; } > "$d/docs/verification/vf.md"
   printf '%s\n' "$d"
 }
-gate(){ bash "$LIB" check "$1" "$(git -C "$1" rev-parse HEAD)" vf 2>&1; }
+# gate <repo>: commit the fixture's work, check it, then undo the commit so a case can go on editing. Only
+# a committed proof counts.
+gate(){
+  local b rc; b="$(git -C "$1" rev-parse HEAD)"
+  git -C "$1" add -A; git -C "$1" commit -qm ship || { echo "fixture commit failed"; echo "FIXTURE: commit refused in $1" >&2; exit 3; }
+  bash "$LIB" check "$1" "$b" vf 2>&1; rc=$?
+  git -C "$1" reset -q "$b"; return "$rc"
+}
 accepts(){ if gate "$2" >/dev/null; then pass "$1"; else fail "$1 (BLOCKED, want ACCEPT)"; fi; }
 blocks(){ if gate "$2" >/dev/null; then fail "$1 (ACCEPTED, want BLOCK)"; else pass "$1"; fi; }
 

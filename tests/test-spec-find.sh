@@ -13,6 +13,7 @@
 #
 # Run: bash tests/test-spec-find.sh     Exit 0 = all pass.
 set -uo pipefail
+# shellcheck disable=SC2046  # unset takes a word-split list of var names on purpose
 unset $(git rev-parse --local-env-vars)
 SF_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; HOME="$SF_HOME"; export HOME
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -123,14 +124,14 @@ CSPEC="$CS/tools/x/docs/specs/SPEC-147-cs.md"
 RS="$TMP/rs"; mkrepo "$RS"; commit "$RS" init
 git -C "$RS" switch -qc feat/rs; spec "$RS/docs/specs/SPEC-001-rs.md" 'Lane: full'; commit "$RS" "add spec"
 # NC: negative-control fixture. Base holds a co-located Lane: full spec for slug nc; the
-# working change is a small behavioral edit with a green-run-only proof.
+# last commit is a small behavioral edit with a green-run-only proof.
 nc_fixture() {  # $1 dir, $2 spec path (rel) or ""
   mkrepo "$1"; mkdir -p "$1/lib"; echo base > "$1/lib/thing.sh"
   [ -z "$2" ] || spec "$1/$2" 'Lane: full'
   commit "$1" base
   echo changed >> "$1/lib/thing.sh"
   printf '## green run\nCommand: `bash test.sh`\nExit: 0\nOutput: test: all 1 passed\nVerdict: PASS\n' > "$1/docs/verification/nc.md"
-  git -C "$1" add -A
+  commit "$1" change   # only a committed proof counts
 }
 NC_CO="$TMP/nc-co";     nc_fixture "$NC_CO" tools/x/docs/specs/SPEC-147-nc.md
 NC_ROOT="$TMP/nc-root"; nc_fixture "$NC_ROOT" docs/specs/SPEC-001-nc.md
@@ -142,8 +143,8 @@ cp "$KIT_DIR/tests/fixtures/gates-on/kit.toml" "$NCO/kit.toml"; printf '\n[gate]
 sn()    { ( cd "$1" && env DWARVES_KIT_LOG_DIR="$(fresh)" SPEC_RESERVE_FILE="$(fresh)/res.log" bash "$K/lib/spec/spec-next.sh" "${@:2}" 2>/dev/null ); }
 vr()    { ( cd "$1" && env DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/gate/gate-ledger.sh" validate-round open "$2" "$3" 2>&1 ); }
 gate()  { ( cd "$1" && printf '{"tool_input":{"command":"git push -u origin HEAD"}}' \
-            | CLAUDE_PLUGIN_ROOT="$K" DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/hooks/ship-gate.sh" 2>&1 >/dev/null ); }
-negctl(){ ( cd "$1" && env KIT_CONFIG_OPERATOR="$NCO" DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/gate/proof-ledger.sh" check "$1" "$(git -C "$1" rev-parse HEAD)" nc >/dev/null 2>&1 ); }
+            | CLAUDE_PLUGIN_ROOT="$K" DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/hooks/ship-gate.sh" >/dev/null ) 2>&1; }
+negctl(){ ( cd "$1" && env KIT_CONFIG_OPERATOR="$NCO" DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/gate/proof-ledger.sh" check "$1" "$(git -C "$1" rev-parse HEAD~1)" nc >/dev/null 2>&1 ); }
 pitch() { ( cd "$1" && env DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/pitch.sh" ask "$2" 2>/dev/null ); }
 
 K="$KIT_DIR"

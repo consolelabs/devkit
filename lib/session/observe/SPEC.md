@@ -37,7 +37,7 @@ cc-observe <skills|tools|hooks|subagents|friction|sessions|cost|burn|entry-fee|t
 | `--root DIR` | `~/.claude/projects` | transcripts root (all projects) |
 | `--days N` | 0 (all) | only files modified within N days (coarse mtime window) |
 | `--top N` | 0 (all; `prompts`: 0 = 20) | limit to top N rows |
-| `--json` | false | machine-readable output (for vps-mon ingest) |
+| `--json` | false | machine-readable output (for infra-mon ingest) |
 
 **Exit codes**: 0 success; 1 `--file` not found; 2 usage error (argparse).
 
@@ -67,8 +67,8 @@ The intended recurring use is `cc-observe report --days 7 --json` (the weekly di
 - **No cost-per-merged-PR.** It was in SG-03's outcome but has no clean data path: transcripts span all repos while merges are per-repo, and ops-toolkit squash-merges (so `git log --merges` finds ~0). Deferred to NOTES proposed-additions; needs PR data (gh), not transcript data.
 - The `entry-fee` view's component split is an **estimate** (4 chars per token over the rendered preamble text). The API reports one usage block per turn, so a per-component token count does not exist in the data. Only the per-session total is measured.
 - Neither `burn` nor `entry-fee` is part of `report`. `report` is the weekly digest of behaviour; `burn` is a live check and `entry-fee` is a standing cost measurement.
-- `prompts` is not part of `report` either: it prints the operator's own typed words, and `report --json` feeds vps-mon. A typed command that a script sends through an SDK client cannot be told from one typed there; headless `claude -p` prompts are included.
-- No live dashboard. `--json` feeds vps-mon; rendering lives there.
+- `prompts` is not part of `report` either: it prints the operator's own typed words, and `report --json` feeds infra-mon. A typed command that a script sends through an SDK client cannot be told from one typed there; headless `claude -p` prompts are included.
+- No live dashboard. `--json` feeds infra-mon; rendering lives there.
 - No writes anywhere. This tool only reads.
 
 ## Verification (acceptance criteria)

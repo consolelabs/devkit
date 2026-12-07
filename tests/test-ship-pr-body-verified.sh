@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-ship-pr-body-verified.sh -- static pins on the PR-body verification rule.
 #
-# dwarvesf/foundation-apps' PR evidence check (a reusable workflow at
+# A private app's PR evidence check (a reusable workflow at
 # tieubao/pr-evidence-check) converts a PR to draft when its "## How I verified it"
 # section has no fenced code block, `$` line, or known tool name. PRs #153, #164, #169
 # and #175 all failed it on 2026-09-26: wrong heading ("## Verify", "## Test plan"),

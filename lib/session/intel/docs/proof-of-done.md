@@ -61,7 +61,7 @@ $ python3 bin/cc-intel synthesis --ledger <fixture> --glossaries <fixture>
 
 ## Deploy verification (not autonomously run)
 
-Loading the weekly LaunchAgent (`launchctl bootstrap` + `kickstart`) schedules a real recurring job on the Air, an infra change left to deploy time (runbook). The on-demand `cc-intel run` is fully tested here. Not loaded autonomously per minimum-infra (do not schedule a recurring job without the operator).
+Loading the weekly LaunchAgent (`launchctl bootstrap` + `kickstart`) schedules a real recurring job on the operator's laptop, an infra change left to deploy time (runbook). The on-demand `cc-intel run` is fully tested here. Not loaded autonomously per minimum-infra (do not schedule a recurring job without the operator).
 
 ## Reproduce
 

@@ -35,9 +35,9 @@ def test_read_normalizes_states():
 
 def test_repo_flag_threaded_through():
     fake = FakeGh(["[]"])
-    GitHubSource(repo="dwarvesf/whetstone", runner=fake).read()
+    GitHubSource(repo="example-org/sample-repo", runner=fake).read()
     i = fake.calls[0].index("-R")
-    assert fake.calls[0][i + 1] == "dwarvesf/whetstone"
+    assert fake.calls[0][i + 1] == "example-org/sample-repo"
 
 
 def test_apply_creates_with_marker_and_returns_rid():

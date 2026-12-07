@@ -19,7 +19,7 @@ How contributors and coding agents ship changes to `consolelabs/devkit` while st
 3. **Branch from `master`:** `git switch -c <type>/<short-slug> origin/master`. Never commit or push directly to `master`.
 4. **Implement and verify locally:** run `bash tests/run-all.sh` for diff-scoped test suites, add a proof file at `docs/verification/<slug>.md` with a negative control (`bash scripts/negctl.sh "<test>" "<mutation>"`) for any behavior change, then run `bash scripts/check.sh`.
 5. **Open the PR:** use `.github/pull_request_template.md`, a conventional title (`<type>(<scope>): <subject>`, 72 chars max), and `Closes #<n>` (or `no-board-row: <reason, 10+ chars>`).
-6. **Merge safely:** maintainers merge via `bash scripts/pr-merge.sh --wait <number>`. Harness edits (`scripts/`, `.github/`, `.githooks/`, or `.claude/`) need a second maintainer's approval of the head commit, and changes matching `door_paths` in `repokit.toml` require a second maintainer's approval.
+6. **Merge safely:** maintainers merge via `bash scripts/pr-merge.sh --wait <number>`. Harness edits (`scripts/`, `.github/`, `.githooks/`, `.claude/`, `.repokit/`, `kit.toml`, `repokit.toml`, `_meta/next-id`, or `.gitattributes`) need a second maintainer's approval of the head commit, and changes matching `door_paths` in `repokit.toml` require the named second maintainer's approval of the head commit. With `maintainers` set in the base branch's `repokit.toml`, a sole maintainer's own door PR needs no second yes, and their harness PR needs a `Second yes: <head sha>` comment from them (`bash scripts/pr-merge.sh --help`).
 
 ## Why each rule exists
 
@@ -42,4 +42,4 @@ How contributors and coding agents ship changes to `consolelabs/devkit` while st
 
 ## One-way doors
 
-Reversible work merges once checks are green. Changes to hard-to-undo paths (listed in the door table in `AGENTS.md` and `door_paths` in `repokit.toml`) require a second maintainer's recorded approval (`One-way door: <door>. Second yes: #<github-login>`) before `scripts/pr-merge.sh` allows the merge.
+Reversible work merges once checks are green. Changes to hard-to-undo paths (listed in the door table in `AGENTS.md` and `door_paths` in `repokit.toml`) require a second maintainer's recorded approval of the head commit (`One-way door: <door>. Second yes: #<github-login>`) before `scripts/pr-merge.sh` allows the merge.

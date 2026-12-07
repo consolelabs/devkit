@@ -35,9 +35,9 @@ make_fixture() {
     esac
   } > "$proof"
   [ "$ev" = "image-real" ] && printf 'GIF89a' > "$d/docs/verification/vf-vis-demo.gif"
-  git -C "$d" add -A
+  git -C "$d" add -A; git -C "$d" commit -qm change   # only a committed proof counts
 }
-base(){ git -C "$1" rev-parse HEAD; }
+base(){ git -C "$1" rev-parse HEAD~1; }
 gate(){ bash "$LIB" check "$1" "$(base "$1")" vf-vis >/dev/null 2>&1; }   # 0 = ACCEPT, non-0 = BLOCK
 
 F=${TMPDIR:-/tmp}/vf-vis-gate

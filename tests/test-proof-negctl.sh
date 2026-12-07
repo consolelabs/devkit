@@ -8,7 +8,7 @@
 #
 # Run: bash tests/test-proof-negctl.sh   Pass: "test-proof-negctl: all N passed", exit 0.
 set -uo pipefail
-export KIT_CONFIG_OPERATOR="$(cd "$(dirname "$0")/.." && pwd)/tests/fixtures/gates-on"   # quality gates are opt-in; this suite exercises them ON
+KIT_CONFIG_OPERATOR="$(cd "$(dirname "$0")/.." && pwd)/tests/fixtures/gates-on"; export KIT_CONFIG_OPERATOR   # quality gates are opt-in; this suite exercises them ON
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 NC="$DIR/lib/gate/negctl.sh"
 PL="$DIR/lib/gate/proof-ledger.sh"
@@ -481,9 +481,9 @@ nc_fixture() {  # $1 = dir, $2 = changed path; a behavioral diff plus a green-ru
   git -C "$1" add -A; git -C "$1" commit -qm base
   echo changed >> "$1/$2"
   printf '## green run\nCommand: `bash test.sh`\nExit: 0\nOutput: test: all 1 passed\nVerdict: PASS\n' > "$1/docs/verification/p.md"
-  git -C "$1" add -A
+  git -C "$1" add -A; git -C "$1" commit -qm change   # only a committed proof counts
 }
-nc_check() { ( cd "$1" && KIT_CONFIG_OPERATOR="$2" bash "$PL" check "$1" "$(git -C "$1" rev-parse HEAD)" p >/dev/null 2>&1 ); echo $?; }
+nc_check() { ( cd "$1" && KIT_CONFIG_OPERATOR="$2" bash "$PL" check "$1" "$(git -C "$1" rev-parse HEAD~1)" p >/dev/null 2>&1 ); echo $?; }
 NCR="$TMP/nc-repo"
 nc_fixture "$NCR" lib/thing.sh
 A="$(nc_check "$NCR" "$NCO")"; B="$(nc_check "$NCR" "$DIR/tests/fixtures/gates-on")"
@@ -506,7 +506,7 @@ M1="sed -i.bak 's/+/-/' lib.sh && rm -f lib.sh.bak"
 M2="sed -i.bak 's/\\*/+/' 'sub dir/lib file.sh' && rm -f 'sub dir/lib file.sh.bak'"
 M3="echo 'add() { echo 0; }' > lib.sh"
 PTMP="$TMP/par-tmp"; mkdir -p "$PTMP"
-copies_left() { ls "$PTMP" | grep -c '^negctl-par\.'; }
+copies_left() { local g; g=( "$PTMP"/negctl-par.* ); if [ -e "${g[0]}" ]; then echo "${#g[@]}"; else echo 0; fi; }
 
 echo "[39] --parallel 3 prints what three serial controls print, in control order, tree clean"
 SER="$(for m in "$M1" "$M2" "$M3"; do bash "$NC" "$PREPO" "bash test.sh" "$m" 2>&1; done)"
@@ -522,7 +522,8 @@ RDV="$TMP/rdv"; REC="$TMP/rec"; mkdir -p "$RDV" "$REC"
 OUT="$(TMPDIR="$PTMP" RDV="$RDV" REC="$REC" bash "$NC" --parallel 3 --slot-env SLOT_PORT=100:10 --slot-env OTHER=07:0 "$PREPO" "bash slow.sh" "$M1" "$M2" "$M3" 2>&1)"; RC=$?
 PORTS="$(sort -u "$REC/ports" | tr '\n' ';')"
 SEEN="$(cat "$RDV"/seen.* 2>/dev/null | sort -u | tr '\n' ';')"
-if [ "$RC" -eq 0 ] && [ "$PORTS" = "100 7;110 7;120 7;" ] && [ "$SEEN" = "3;" ] && [ "$(ls "$RDV" | grep -c '^seen')" -eq 3 ]; then
+SEEN_N=0; for f_seen in "$RDV"/seen.*; do [ -e "$f_seen" ] && SEEN_N=$((SEEN_N+1)); done
+if [ "$RC" -eq 0 ] && [ "$PORTS" = "100 7;110 7;120 7;" ] && [ "$SEEN" = "3;" ] && [ "$SEEN_N" -eq 3 ]; then
   ok "slots 100/110/120 (step applied, OTHER=7 base 10), all three met at the rendezvous"
 else no "rc=$RC ports=[$PORTS] seen=[$SEEN] out=$OUT"; fi
 

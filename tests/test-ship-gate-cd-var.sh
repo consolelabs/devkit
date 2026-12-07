@@ -5,6 +5,7 @@
 # then a feature push, run from a session cwd on main, was judged against main and blocked.
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
+export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"   # quality gates are opt-in; this suite exercises them ON
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 PASS=0; FAIL=0
 ok() { PASS=$((PASS + 1)); echo "ok - $1"; }
@@ -55,14 +56,16 @@ LIVE="$(lines "S=$S" "W=$W" 'cd $W && git status --short | head; git branch --sh
   'git add $C/catalog.md && git commit -q -m "docs(x): extend the catalog" && git push -q 2>&1 | tail -2; git log --oneline -1')"
 want_cd "live sample: the cd target resolves to the worktree" "$W" "$(cddir "$M" "$LIVE")"
 expect "live sample: W=<feature worktree>, cd \$W, push from a main cwd -> allowed" 0 "$(gate "$M" "$LIVE")"
-# The incident repo is adopted (a docs/verification marker): the live shape must not be read as a
-# default push, nor refused as a push it cannot account for.
+# The incident repo is adopted (a docs/verification marker): the live shape's push rides beside
+# `cd`, `&&` steps and a trailing `; git log`, so under the one-command rule the gate fails it
+# closed as unaccountable -- and must still not misread it as a default push onto main.
 AM="$(newdir)"; mkrepo "$AM" main; mkdir -p "$AM/docs/verification"; echo marker > "$AM/docs/verification/README.md"
 git -C "$AM" add -A; git -C "$AM" commit -qm "chore: adopt"
 AW="$AM/.claude/worktrees/thing"; git -C "$AM" worktree add -q -b fix/thing "$AW" 2>/dev/null
 gate "$AM" "${LIVE//$W/$AW}" >/dev/null
-if grep -qF -e "lands on 'main'" -e "cannot account for" "$ERR"; then no "adopted live sample: not a default push, not unaccounted ($(head -c 300 "$ERR"))"
-else ok "adopted live sample: not a default push, not unaccounted"; fi
+if grep -qF "lands on 'main'" "$ERR"; then no "adopted live sample: misjudged as a default push ($(head -c 300 "$ERR"))"
+elif grep -qF "cannot account for" "$ERR"; then ok "adopted live sample: compound push fails closed as unaccountable, never as a default push"
+else no "adopted live sample: expected a fail-closed unaccounted verdict ($(head -c 300 "$ERR"))"; fi
 expect "reverse: W=<repo on main>, cd \$W && git push -q from a feature cwd -> blocked" 2 \
   "$(gate "$F" "$(lines "W=$N" 'cd $W && git push -q')")" "lands on 'main'"
 want_cd "cd \${W} resolves" "$W" "$(cddir "$M" "$(lines "W=$W" 'cd ${W} && git push -q')")"

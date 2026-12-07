@@ -146,15 +146,15 @@ Negative control: see Grounding.
 (none; a /goal loop appends here if it hits a decision this spec does not cover, then stops)
 
 ## Grounding
-Live samples, 2026-10-09, read-only, repo `dwarvesf/foundation-workers`, default branch `main`.
+Live samples, 2026-10-09, read-only, repo `example-org/app-repo`, default branch `main`.
 
-`gh run view 37923037389 -R dwarvesf/foundation-workers --json status,conclusion,headSha`:
+`gh run view 37923037389 -R example-org/app-repo --json status,conclusion,headSha`:
 ```
 {"conclusion":"success","headSha":"22ae8a6ceb8d69bcf942b70d7eedd67336d990a9","status":"completed"}
 ```
 Keys are exactly `status`, `conclusion`, `headSha`; `headSha` is the full 40-hex sha, so a 7-hex given sha needs a prefix compare. A `queued` or `in_progress` run's `conclusion` is not sampled here (no live run was available); the code treats null and the empty string alike as "not completed", and the first test case pins both.
 
-`gh run list -R dwarvesf/foundation-workers --workflow deploy.yml --commit 22ae8a6ceb8d69bcf942b70d7eedd67336d990a9 --limit 1 --json databaseId,status,conclusion,headSha`:
+`gh run list -R example-org/app-repo --workflow deploy.yml --commit 22ae8a6ceb8d69bcf942b70d7eedd67336d990a9 --limit 1 --json databaseId,status,conclusion,headSha`:
 ```
 [{"conclusion":"success","databaseId":37923037389,"headSha":"22ae8a6ceb8d69bcf942b70d7eedd67336d990a9","status":"completed"}]
 ```

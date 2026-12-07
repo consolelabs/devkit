@@ -29,12 +29,18 @@
 # bug must never block unrelated work. Exit 1 from `check` = block.
 #
 # Subcommands:
-#   classify <root> <base>            print inert|behavioral|stateful for the branch diff
-#   check    <root> <base> [slug]     exit 0 if the proof requirement is met (or overridden
-#                                     or inert); else exit 1 + what is missing
+#   classify <root> <base> [head]     print inert|behavioral|stateful for the branch diff; with
+#                                     <head> only the commits base..head count, else HEAD plus
+#                                     the working tree
+#   check    <root> <base> [slug] [head]
+#                                     exit 0 if the proof requirement is met (or overridden
+#                                     or inert); else exit 1 + what is missing. A proof counts only
+#                                     as committed at <head> (default HEAD): its name, its text and
+#                                     its images are read from that commit, never from the tree.
+#                                     A <head> that is not a commit exits 1
 #   override <slug> <reason>          log a human override for this branch (leaves a trace)
 #   is-overridden <slug>              exit 0 if an override is logged
-#   proof-files <root> <base>         the proof files the branch added or changed, one per line
+#   proof-files <root> <base> [head]  the proof files base..head (default HEAD) committed, one per line
 #   captured-output <proof-file>      the real lines under the file's Output: slots
 #   images <proof-file> <root>        "link<TAB>repo path" per embedded image that exists
 #   negctl   <root> <test-cmd> <mutate-cmd>
@@ -81,11 +87,16 @@ OVERRIDE_STREAM="proof-overrides.log"
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 slugify() { printf '%s' "$1" | tr '/ ' '--' | tr -cd '[:alnum:]._-'; }
 
-# changed files on the branch (base..HEAD), plus working-tree changes so a not-yet-
-# committed proof still counts during an interactive build. --no-renames lists both sides of
-# a rename: a `git mv db/migrations/x.sql tests/` must still show the migrations path.
+# changed files on the branch. With <head>, the commits base..head alone: that is what ships. With
+# no <head>, base..HEAD plus working-tree changes, so an interactive classify sees the work in
+# progress. --no-renames lists both sides of a rename: a `git mv db/migrations/x.sql tests/` must
+# still show the migrations path.
 _changed() {
-  local root="$1" base="$2"
+  local root="$1" base="$2" head="${3:-}"
+  if [ -n "$head" ]; then
+    git -C "$root" diff --name-only --no-renames "$base..$head" 2>/dev/null | sort -u | sed '/^$/d'
+    return
+  fi
   { git -C "$root" diff --name-only --no-renames "$base"..HEAD 2>/dev/null
     git -C "$root" diff --name-only --no-renames HEAD 2>/dev/null
     git -C "$root" diff --name-only --no-renames --cached 2>/dev/null
@@ -93,7 +104,7 @@ _changed() {
   } | sort -u | sed '/^$/d'
 }
 
-_subjects() { git -C "$1" log "$2"..HEAD --format='%s' 2>/dev/null || true; }
+_subjects() { git -C "$1" log "$2..${3:-HEAD}" --format='%s' 2>/dev/null || true; }
 
 # _nondoc_paths: stdin paths minus the docs. A doc is *.md, *.txt, *.markdown, a .kit.toml, or a file in a docs/
 # tree with a documentation or asset extension (html, htm, svg only under the repo-root docs/). A secret-shaped
@@ -108,10 +119,10 @@ _nondoc_paths() {
 }
 
 classify() {
-  local root="${1:-}" base="${2:-}"
-  [ -n "$root" ] && [ -n "$base" ] || { echo "usage: classify <root> <base>" >&2; return 64; }
+  local root="${1:-}" base="${2:-}" head="${3:-}"
+  [ -n "$root" ] && [ -n "$base" ] || { echo "usage: classify <root> <base> [head]" >&2; return 64; }
   local changed subjects blob
-  changed="$(_changed "$root" "$base")"
+  changed="$(_changed "$root" "$base" "$head")"
   [ -n "$changed" ] || { pc_emit inert; return 0; }   # empty diff: nothing to gate
 
   # board-only: begin
@@ -121,7 +132,7 @@ classify() {
   # behavioral push. An empty or unreadable diff (bad base, git error) skips this rule and falls
   # through to the path rules below. Capture the non-board paths, never `grep -q` (pipefail SIGPIPE).
   local committed notboard
-  committed="$(git -C "$root" diff --name-only --no-renames "$base"..HEAD 2>/dev/null)" || committed=""
+  committed="$(git -C "$root" diff --name-only --no-renames "$base..${head:-HEAD}" 2>/dev/null)" || committed=""
   if [ -n "$committed" ]; then
     notboard="$(printf '%s\n' "$committed" | awk '$0 !~ /^(_meta\/BACKLOG\.md|BACKLOG\.md|_meta\/archive\/BACKLOG[^\/]*\.md)$/')"
     [ -n "$notboard" ] || { pc_emit inert; return 0; }
@@ -153,7 +164,7 @@ classify() {
   subjects=""
   if [ -n "$(printf '%s\n' "$changed" | _nondoc_paths \
        | grep -vE "^(tests?|__tests__)/|(^|/)__tests__/|(^|/)test_[^/]*\.${code_ext}\$|[._]test\.${code_ext}\$")" ]; then
-    subjects="$(_subjects "$root" "$base")"
+    subjects="$(_subjects "$root" "$base" "$head")"
   fi
   blob="$(printf '%s\n%s' "$changed" "$subjects" | tr 'A-Z' 'a-z')"
   # stateful: deploy / migration / data / persistent-state signals (only reached when the diff
@@ -191,8 +202,8 @@ deployable() {
 KIT_DELIVERY_RATIO_WARN="${KIT_DELIVERY_RATIO_WARN:-$(kit_config_get ledger.delivery_ratio_warn 3)}"    # proof >= N*real ...
 KIT_DELIVERY_REAL_FLOOR="${KIT_DELIVERY_REAL_FLOOR:-$(kit_config_get ledger.delivery_real_floor 40)}"   # ... AND real < FLOOR => THIN-WARN
 delivery_ratio() {
-  local root="${1:-}" base="${2:-}"
-  [ -n "$root" ] && [ -n "$base" ] || { echo "usage: delivery-ratio <root> <base>" >&2; return 64; }
+  local root="${1:-}" base="${2:-}" head="${3:-HEAD}"
+  [ -n "$root" ] && [ -n "$base" ] || { echo "usage: delivery-ratio <root> <base> [head]" >&2; return 64; }
   git -C "$root" rev-parse --verify -q "$base" >/dev/null 2>&1 \
     || { echo "real=0 proof=0 | SKIP: base '$base' is not a commit"; return 0; }
   local real=0 proof=0 add path
@@ -207,7 +218,7 @@ delivery_ratio() {
       *)
         real=$((real+add)) ;;
     esac
-  done < <(git -C "$root" diff --numstat "$base"..HEAD 2>/dev/null)
+  done < <(git -C "$root" diff --numstat "$base..$head" 2>/dev/null)
 
   local verdict
   if [ "$real" -eq 0 ]; then
@@ -224,7 +235,8 @@ delivery_ratio() {
   echo "real=$real proof=$proof | $verdict"
 }
 
-# the verification-log files this branch added/modified (excludes the convention README).
+# the verification-log files the commits base..head added/modified (excludes the convention
+# README). Commits only: an untracked or unstaged proof never reaches the remote, so it proves nothing.
 # Two accepted shapes, both location-agnostic: any `docs/verification/<slug>.md` (at the
 # repo root or nested under whatever owns it) and any path ending `/proof-of-done.md`. The
 # content check in check() validates both the same way; location is just where the proof
@@ -238,19 +250,24 @@ delivery_ratio() {
 # home needs another alternative, and the failure is silent. Matching `docs/verification/` at
 # any depth is both smaller and closed over future owners, and it grants nothing the
 # already-anywhere `/proof-of-done.md` rule did not.
-_fresh_proof_files() {
-  local root="$1" base="$2"
-  { git -C "$root" diff --name-only --no-renames "$base"..HEAD 2>/dev/null
-    git -C "$root" diff --name-only --no-renames HEAD 2>/dev/null
-    git -C "$root" diff --name-only --no-renames --cached 2>/dev/null
-    git -C "$root" ls-files --others --exclude-standard 2>/dev/null
-  } | sort -u | grep -E '(^|/)docs/verification/.+\.md$|(^|/)proof-of-done\.md$' | grep -v '/README\.md$' || true
+_proof_paths() { grep -E '(^|/)docs/verification/.+\.md$|(^|/)proof-of-done\.md$' | grep -v '/README\.md$' || true; }
+_fresh_proof_files() { _changed "$1" "$2" "${3:-HEAD}" | _proof_paths; }
+
+# _snapshot <root> <head> <dir>: stdin = repo paths; writes each one's blob at <head> under <dir>. A
+# path the commit does not hold is left out.
+_snapshot() {
+  local f
+  while IFS= read -r f; do
+    [ -n "$f" ] && [ "$(git -C "$1" cat-file -t "$2:$f" 2>/dev/null)" = blob ] || continue
+    mkdir -p "$3/$(dirname "$f")" && git -C "$1" show "$2:$f" > "$3/$f" 2>/dev/null
+  done
+  return 0
 }
 
 # Repo identity for override scoping. The override log is machine-local and now
 # keys each entry by repo+slug, so a `backlog-reconcile` override logged in one repo cannot
-# short-circuit the ship-gate for the SAME slug in an unrelated repo (the family-office ->
-# console-labs collision that hid a real proof). Repo id = the git COMMON dir's parent (the
+# short-circuit the ship-gate for the SAME slug in an unrelated repo (the collision between two
+# unrelated repos that hid a real proof). Repo id = the git COMMON dir's parent (the
 # shared repo root), absolute, so ALL worktrees of one repo share a key -- keying on
 # --show-toplevel would give every `.claude/worktrees/<name>` checkout a different id under
 # the kit's own always-worktree policy, silently blocking a push from a sibling worktree.
@@ -318,15 +335,21 @@ override() {
 # then the repo root). Closes the fabrication hole: a bare `![x](missing.gif)` string must not
 # count as "it ran", the picture has to really be there. A committed proof image satisfies this
 # at push time; a dangling or typo'd reference prints nothing.
+# With <git-root> <head>, <root> is a _snapshot dir and the image must be in that commit instead.
 _committed_images() {
-  local pf="$1" root="$2" link path rel
+  local pf="$1" root="$2" groot="${3:-}" head="${4:-}" link path rel hit
   [ -f "$pf" ] || return 0
   rel="$(dirname "${pf#"$root"/}")"
   while IFS= read -r link; do
     [ -n "$link" ] || continue
     path="${link%%[#?]*}"          # strip #anchor / ?query
     path="${path#./}"
-    if [ -f "$(dirname "$pf")/$path" ]; then
+    if [ -n "$head" ]; then
+      # ls-tree folds `..` in the path and fails on one that leaves the repo
+      hit="$(git --literal-pathspecs -C "$groot" ls-tree --name-only "$head" -- "$rel/$path" 2>/dev/null)"
+      [ -n "$hit" ] || hit="$(git --literal-pathspecs -C "$groot" ls-tree --name-only "$head" -- "$path" 2>/dev/null)"
+      [ -z "$hit" ] || printf '%s\t%s\n' "$link" "$hit"
+    elif [ -f "$(dirname "$pf")/$path" ]; then
       [ "$rel" = . ] || path="$rel/$path"
       printf '%s\t%s\n' "$link" "$path"
     elif [ -f "$root/$path" ]; then
@@ -335,7 +358,7 @@ _committed_images() {
   done < <(grep -oiE '!\[[^]]*\]\([^)]*\.(png|gif|jpe?g|svg|webp)\)' "$pf" 2>/dev/null \
             | sed -E 's/^.*\(([^)]*)\)$/\1/')
 }
-_has_committed_image() { [ -n "$(_committed_images "$1" "$2")" ]; }
+_has_committed_image() { [ -n "$(_committed_images "$@")" ]; }
 
 # _captured_output: stdin is proof text; prints the REAL lines held by its `Output` slots.
 # A slot is a line `Output:` or `Output (<anything>):` (any case; a list bullet or bold is
@@ -404,13 +427,13 @@ _green_marks() {
   ! grep -qE '\|[[:space:]]*(FAIL|INCONCLUSIVE)[[:space:]]*(\||$)' <<<"$t"
 }
 
-# _negctl_required <root> <base> <slug>: prints yes|no, whether a behavioral proof must carry a
+# _negctl_required <root> <base> <slug> <head>: prints yes|no, whether a behavioral proof must carry a
 # NEGATIVE CONTROL. [gate] negative_control = always (default, every behavioral change) | full
 # (only a hard-path diff per lane-classify, or a spec whose Lane: is full). A project-level
 # `full` weakens the gate, so like gate-policy.sh it counts only when .kit.toml is tracked and
 # clean; the operator and kit-root layers apply as-is. Anything unreadable or unknown means yes.
 _negctl_required() {
-  local root="$1" base="$2" slug="$3" mode pv pfile="" hit spec lane changed
+  local root="$1" base="$2" slug="$3" head="${4:-}" mode pv pfile="" hit spec lane changed
   mode="$(KIT_PROJECT_ROOT=/nonexistent kit_config_get gate.negative_control always 2>/dev/null)" || mode=always
   hit="$(_kit_project_get_with_file "$root" gate negative_control)"
   if [ -n "$hit" ]; then
@@ -431,8 +454,8 @@ _negctl_required() {
   fi
   local LC="$LIB_ROOT/classify/lane-classify.sh"
   [ -f "$LC" ] || { echo yes; return 0; }
-  [ -z "$(KIT_FLOOR_SQLI_CARVEOUT=0 KIT_PROJECT_ROOT="$root" bash "$LC" floor "$root" "$base" 2>/dev/null)" ] || { echo yes; return 0; }
-  changed="$(_changed "$root" "$base" | tr '\n' ' ')"
+  [ -z "$(KIT_FLOOR_SQLI_CARVEOUT=0 KIT_PROJECT_ROOT="$root" bash "$LC" floor "$root" "$base" "${head:-HEAD}" 2>/dev/null)" ] || { echo yes; return 0; }
+  changed="$(_changed "$root" "$base" "$head" | tr '\n' ' ')"
   grep -qx 'flags: hard-path' < <(KIT_PROJECT_ROOT="$root" bash "$LC" explain --files "$changed" "negative control check" 2>/dev/null) \
     && { echo yes; return 0; }
   echo no
@@ -445,7 +468,7 @@ _negctl_required() {
 #     under <base>/<owner>/<repo>/ (base from the owner routing, ROOT-ONLY so a project
 #     file can never redirect it), whose exact ![..](url) embed appears in a proof file the
 #     branch changed, and whose fetched bytes hash to the entry's sha256.
-#   R3b committed -- an image link in a changed proof file whose target git ls-files lists.
+#   R3b committed -- an image link in a changed proof file whose target the shipped commit holds.
 #   R3c local    -- a `status: local` entry whose cached file exists under
 #     .kit/proof-assets/<slug>/, allowed only when a TRACKED, CLEAN project .kit.toml sets
 #     assets = "local" (an uncommitted edit or an operator-level value is not opt-in).
@@ -489,28 +512,29 @@ _proofs_link_url() {
   return 1
 }
 
-# _visual_proof <root> <base>: exit 0 when one qualifying image exists; else print the R4
-# block message (naming the case) on stderr and exit 1.
+# _visual_proof <root> <base> <head> <snap>: exit 0 when one qualifying image exists; else print the
+# R4 block message (naming the case) on stderr and exit 1. Proof files and manifests are read from
+# <snap>, their text at <head>.
 _visual_proof() {
-  local root="$1" base="$2"
+  local root="$1" base="$2" head="$3" snap="$4"
   local proofs manifests changed
-  proofs="$(_fresh_proof_files "$root" "$base")"
-  changed="$(_changed "$root" "$base")"
+  proofs="$(_fresh_proof_files "$root" "$base" "$head")"
+  changed="$(_changed "$root" "$base" "$head")"
   manifests="$(printf '%s\n' "$changed" | grep -E '(^|/)docs/verification/[^/]+/assets\.json$' || true)"
+  printf '%s\n' "$manifests" | _snapshot "$root" "$head" "$snap"
 
   # R3b first (cheapest): a tracked image linked from a changed proof file, AND one the
   # branch itself changed. _committed_images resolves the link to a repo-relative
-  # existing path; git ls-files decides tracked (a gitignored or untracked file, the
-  # .kit/proof-assets/ cache, never counts), and membership in the branch's changed
+  # path the commit holds (a gitignored or untracked file, the .kit/proof-assets/ cache,
+  # never counts), and membership in the branch's changed
   # files stops an old tracked public/logo.png from excusing a new UI diff forever.
   local pf ipath
   while IFS= read -r pf; do
     [ -n "$pf" ] || continue
     while IFS=$'\t' read -r _ ipath; do
       [ -n "$ipath" ] || continue
-      git -C "$root" ls-files --error-unmatch "$ipath" >/dev/null 2>&1 \
-        && grep -qxF "$ipath" < <(printf '%s\n' "$changed") && return 0
-    done < <(_committed_images "$root/$pf" "$root")
+      grep -qxF -- "$ipath" < <(printf '%s\n' "$changed") && return 0
+    done < <(_committed_images "$snap/$pf" "$snap" "$root" "$head")
   done <<< "$proofs"
 
   local owner_repo="" baseurl="" bkey
@@ -536,7 +560,7 @@ _visual_proof() {
   local reasons="" pending=0 fetches=0 m mfile mslug st url sha f by got
   while IFS= read -r m; do
     [ -n "$m" ] || continue
-    mfile="$root/$m"; [ -f "$mfile" ] || continue
+    mfile="$snap/$m"; [ -f "$mfile" ] || continue
     if ! command -v jq >/dev/null 2>&1 || ! jq -e . "$mfile" >/dev/null 2>&1; then
       reasons="${reasons}manifest unreadable (jq missing or invalid json): $m"$'\n'; continue
     fi
@@ -575,7 +599,7 @@ _visual_proof() {
       if [ "${by:-0}" -gt 3000000 ] 2>/dev/null; then
         reasons="${reasons}declared size over the 3000000-byte cap: $url"$'\n'; continue
       fi
-      if ! _proofs_link_url "$root" "$proofs" "$url"; then
+      if ! _proofs_link_url "$snap" "$proofs" "$url"; then
         reasons="${reasons}image link not in a changed proof file: $url"$'\n'; continue
       fi
       # A check verifies at most 5 entries against the network: a long manifest can
@@ -608,15 +632,31 @@ _visual_proof() {
 }
 
 check() {
-  local root="${1:-}" base="${2:-}" slug="${3:-}"
-  [ -n "$root" ] && [ -n "$base" ] || { echo "usage: check <root> <base> [slug]" >&2; return 64; }
+  local snap rc
+  snap="$(mktemp -d "${TMPDIR:-/tmp}/kit-proof.XXXXXX")" || { echo "proof-of-done: no temp dir, the committed proof cannot be read" >&2; return 1; }
+  trap 'rm -rf "$snap"' EXIT
+  _check "$snap" "$@"; rc=$?
+  rm -rf "$snap"; trap - EXIT
+  return "$rc"
+}
+
+# _check <snap> <root> <base> [slug] [head]: the body of check(). <only> is the caller's explicit head
+# (empty when standalone): it narrows the CLASS to base..head. <head> is the commit the proof is read at.
+_check() {
+  local snap="$1"; shift
+  local root="${1:-}" base="${2:-}" slug="${3:-}" only="${4:-}" head
+  [ -n "$root" ] && [ -n "$base" ] || { echo "usage: check <root> <base> [slug] [head]" >&2; return 64; }
   # fail open: base must resolve to a real commit.
   git -C "$root" rev-parse --verify -q "$base" >/dev/null 2>&1 || return 0
+  # fail closed: a named head that is no commit would read as an empty, inert diff.
+  head="$(git -C "$root" rev-parse --verify -q "${only:-HEAD}^{commit}" 2>/dev/null)" \
+    || { echo "BLOCKED: proof of done. '${only:-HEAD}' is not a commit, so the proof cannot be read." >&2; return 1; }
+  [ -z "$only" ] || only="$head"
 
-  local class last_v; class="$(classify "$root" "$base")"
+  local class last_v; class="$(classify "$root" "$base" "$only")"
   [ "$class" = "inert" ] && return 0          # docs/cosmetic: no ritual.
   local negctl_req=yes
-  [ "$class" = "behavioral" ] && negctl_req="$(_negctl_required "$root" "$base" "$slug")"
+  [ "$class" = "behavioral" ] && negctl_req="$(_negctl_required "$root" "$base" "$slug" "$only")"
 
   # The image rule (R1/R2): a separate yes/no, never folded into classify()'s output.
   # visual=yes needs all three: proof.visual resolves true, the class is behavioral,
@@ -627,7 +667,7 @@ check() {
   # nor disarm an operator's own opt-in. Otherwise only operator/kit-root files count.
   local visual=no
   if [ "$class" = "behavioral" ] \
-     && [ -n "$(_changed "$root" "$base" | grep -E '\.(tsx|jsx|vue|svelte|css|scss|html)$')" ]; then
+     && [ -n "$(_changed "$root" "$base" "$only" | grep -E '\.(tsx|jsx|vue|svelte|css|scss|html)$')" ]; then
     local vhit vfile vval
     vhit="$(_kit_project_get_with_file "$root" proof visual)"
     if [ -n "$vhit" ]; then
@@ -656,14 +696,15 @@ check() {
   # proves "it actually ran" with a picture, not only a text run-table). The semantic marker
   # (NEGATIVE CONTROL / rollback) is still required, and the image must actually EXIST , see
   # _has_committed_image, so a dangling `![x](missing.gif)` reference does not count.
-  files="$(_fresh_proof_files "$root" "$base")"
+  files="$(_fresh_proof_files "$root" "$base" "$head")"
+  printf '%s\n' "$files" | _snapshot "$root" "$head" "$snap"
   # per-file (back-compat): a flat docs/verification/<slug>.md or a co-located
   # proof-of-done.md carries both markers in one file.
   if [ -n "$files" ]; then
     while IFS= read -r f; do
       [ -n "$f" ] || continue
-      local p="$root/$f"; [ -f "$p" ] || continue
-      has_out=1; { _has_captured_output < "$p" || _has_committed_image "$p" "$root"; } && has_out=0
+      local p="$snap/$f"; [ -f "$p" ] || continue
+      has_out=1; { _has_captured_output < "$p" || _has_committed_image "$p" "$snap" "$root" "$head"; } && has_out=0
       [ "$has_out" -eq 0 ] || no_output="${no_output}${f}"$'\n'
       if [ "$class" = "behavioral" ]; then
         # An INCONCLUSIVE verdict never satisfies the gate, even with Exit: 0.
@@ -671,7 +712,7 @@ check() {
         # noisy run, so only the most recent Verdict: line in the file decides.
         last_v="$(grep -iE '^[[:space:]]*Verdict:' "$p" | tail -1)"
         has_negctl=1; { [ "$negctl_req" = no ] || grep -qi 'NEGATIVE CONTROL' "$p"; } && has_negctl=0
-        has_green=1; [ "$has_out" -eq 0 ] && { _green_marks < "$p" || _has_committed_image "$p" "$root"; } && has_green=0
+        has_green=1; [ "$has_out" -eq 0 ] && { _green_marks < "$p" || _has_committed_image "$p" "$snap" "$root" "$head"; } && has_green=0
         last_ok=1; ! printf '%s' "$last_v" | grep -qiE 'Verdict:[[:space:]]*(INCONCLUSIVE|FAIL)' && last_ok=0
         if [ "$has_negctl" -eq 0 ] && [ "$has_green" -eq 0 ] && [ "$last_ok" -eq 0 ]; then
           ok=0; break
@@ -682,7 +723,7 @@ check() {
       else # stateful
         # [UNAVAILABLE: reason] says no run was possible, so it owes no output.
         grep -qiE 'rollback|\[UNAVAILABLE' "$p" && { [ "$has_out" -eq 0 ] || grep -qi '\[UNAVAILABLE' "$p"; } \
-          && { grep -qE 'Command:|Exit:' "$p" || _has_committed_image "$p" "$root"; } && ok=0 && break
+          && { grep -qE 'Command:|Exit:' "$p" || _has_committed_image "$p" "$snap" "$root" "$head"; } && ok=0 && break
       fi
     done <<< "$files"
   fi
@@ -697,7 +738,7 @@ check() {
       content=""; grp_img=1     # grp_img=0 iff some file in the group embeds a REAL image
       while IFS= read -r f; do
         case "$f" in
-          "$g"*) [ -f "$root/$f" ] && { content+="$(cat "$root/$f")"$'\n'; _has_committed_image "$root/$f" "$root" && grp_img=0; } ;;
+          "$g"*) [ -f "$snap/$f" ] && { content+="$(cat "$snap/$f")"$'\n'; _has_committed_image "$snap/$f" "$snap" "$root" "$head" && grp_img=0; } ;;
         esac
       done <<< "$(printf '%s\n' "$files" | sort)"
       has_out=1; { printf '%s' "$content" | _has_captured_output || [ "$grp_img" -eq 0 ]; } && has_out=0
@@ -735,7 +776,7 @@ check() {
   # (visual=no) this check is inert; the return line keeps its exact form because
   # test-proof-override-order.sh builds its pre-fix lib by deleting it.
   local visual_block=0
-  if [ "$ok" -eq 0 ] && [ "$visual" = yes ] && ! _visual_proof "$root" "$base"; then
+  if [ "$ok" -eq 0 ] && [ "$visual" = yes ] && ! _visual_proof "$root" "$base" "$head" "$snap"; then
     visual_block=1; ok=1
   fi
   [ "$ok" -eq 0 ] && return 0
@@ -760,7 +801,7 @@ check() {
     # lib/goal/handoff-gen); deploy scripts at a SANCTIONED location (repo-root deploy/
     # or a per-tool tools/<name>/deploy/) are exempt -- but a `deploy` dir nested
     # anywhere else (src/deploy/, lib/deploy/) is NOT, or it would reopen the hole.
-    local src_remainder="" f
+    local src_remainder="" f magic
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       case "$f" in deploy/*|tools/*/deploy/*) continue ;; esac   # sanctioned deploy: override-able
@@ -770,9 +811,11 @@ check() {
       # extensionless file (no dot in basename): treat as source if it is a shebang script.
       case "$(basename "$f")" in
         *.*) : ;;
-        *) [ -f "$root/$f" ] && [ "$(head -c2 "$root/$f" 2>/dev/null)" = '#!' ] && src_remainder="${src_remainder}${f}"$'\n' ;;
+        *) if [ -n "$only" ]; then magic="$(git -C "$root" show "$head:$f" 2>/dev/null | head -c2 | tr -d '\0')"
+           else magic="$(head -c2 "$root/$f" 2>/dev/null | tr -d '\0')"; fi
+           [ "$magic" = '#!' ] && src_remainder="${src_remainder}${f}"$'\n' ;;
       esac
-    done < <(_changed "$root" "$base")
+    done < <(_changed "$root" "$base" "$only")
     if [ -n "$src_remainder" ]; then
       echo "proof-of-done: override for '$slug' REJECTED -- the branch changes source files with no proof of done:" >&2
       printf '%s' "$src_remainder" | sed 's/^/    - /' >&2
@@ -814,6 +857,11 @@ check() {
       echo "  Need: a docs/verification/<slug>.md added by this branch with a recorded run AND a rollback note, or [UNAVAILABLE: reason] if no such flow exists here."
       echo "        ('recorded run' = Command:/Exit:/Output: text with the run's real output under Output:, OR a committed screenshot/GIF embed for visual/demo work.)"
     fi
+    # A proof sitting in the working tree is the common miss: say that it has to be committed.
+    local un_f
+    while IFS= read -r un_f; do
+      [ -n "$un_f" ] && echo "  Hint: $un_f has changes that are not committed. Only a committed proof counts: git add it and commit."
+    done < <({ git -C "$root" diff --name-only HEAD; git -C "$root" ls-files --others --exclude-standard; } 2>/dev/null | sort -u | _proof_paths)
     # A proof file that IS found but shows nothing the run printed: name the slot to add.
     if [ -n "$no_output" ]; then
       local no_f
@@ -843,7 +891,7 @@ case "$cmd" in
   check)         check "$@" ;;
   override)      override "$@" ;;
   is-overridden) is_overridden "$@" ;;
-  proof-files)   [ $# -ge 2 ] || { echo "usage: proof-files <root> <base>" >&2; exit 64; }; _fresh_proof_files "$@" ;;
+  proof-files)   [ $# -ge 2 ] || { echo "usage: proof-files <root> <base> [head]" >&2; exit 64; }; _fresh_proof_files "$@" ;;
   captured-output) [ -f "${1:-}" ] || { echo "usage: captured-output <proof-file>" >&2; exit 64; }; _captured_output < "$1" ;;
   images)        [ $# -ge 2 ] || { echo "usage: images <proof-file> <root>" >&2; exit 64; }; _committed_images "$@" ;;
   deployable)    deployable "$@" ;;

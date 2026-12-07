@@ -275,7 +275,18 @@ if [ "$MODE" = "--changed" ]; then
     echo "run-all: bin/test-affected --list failed; running everything"
     sed 's/^/  /' "$listing"
   elif grep -q '^test-affected: no changes' "$listing"; then
-    echo "run-all: --changed found no diff against $(git rev-parse --short "$base"); running everything"
+    if [ -z "${CI:-}" ] && [ "${KIT_RUN_ALL:-}" != "1" ]; then
+      # A clean checkout used to fall through to the full glob here, which ran
+      # every suite locally, the exact run the --all refusal above exists to
+      # stop. Locally the empty diff picks only the always-on lints; CI and the
+      # nightly job keep the everything fallback.
+      echo "run-all: --changed found no diff against $(git rev-parse --short "$base"); running only the always-on lints (KIT_RUN_ALL=1 for the full run)"
+      PICKED="$OUTDIR/picked"
+      suite_list | xargs grep -l '^# always:' >"$PICKED" 2>/dev/null
+      [ -s "$PICKED" ] || exit 0
+    else
+      echo "run-all: --changed found no diff against $(git rev-parse --short "$base"); running everything"
+    fi
   else
     PICKED="$OUTDIR/picked"
     # A picked path is a suite when it has a suite's shape: tests/test-*.sh or a module suite.

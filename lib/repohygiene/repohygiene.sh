@@ -237,7 +237,7 @@ detect_stale_inbox() {
       # A staging entry a tracked file names is somebody's deliberate home, not a drop
       # awaiting triage. Detector 1 proves nothing references a tracked file before it
       # flags one; this is that same proof for staging, which detector 2 skipped. Three of
-      # five findings in the first family-office sweep turned on it: a note a tracked doc
+      # five findings in the first consumer sweep turned on it: a note a tracked doc
       # names as the home for phone numbers it keeps OUT of the tracked tree, a rename map
       # cited as evidence in an ingest record, and a bot's landing zone whose drain job is
       # documented. Acting on the first would have stripped a deliberate privacy split.
@@ -283,7 +283,7 @@ detect_stale_inbox() {
 # The owner comes from the CONVENTIONAL-COMMIT SCOPE of the commits that touched the file,
 # resolved against a live tools/<scope>/ or experiments/<scope>/ dir. Content heuristics were
 # tried first and are too noisy: a research note names every tool it surveyed, so a file whose
-# owner is vps-mon mentions four other tools too. What a file's own history says about who
+# owner is infra-mon mentions four other tools too. What a file's own history says about who
 # wrote it does not have that problem.
 
 # The owner of a path, by the conventional-commit scope of the commits that touched it. Prints
@@ -457,7 +457,7 @@ detect_misplaced_record() {
 
         unchecked=$(mg_boxes "$slug" "$(box_chars open parked)")
         n_un=$(printf '%s' "$unchecked" | grep -c .)
-        n_ok=$(mg_boxes "$slug" "$(box_chars done)" | grep -c .)
+        n_ok=$(mg_boxes "$slug" "$(box_chars 'done')" | grep -c .)
         first_un=$(printf '%s\n' "$unchecked" | head -1)
 
         if [ "$n_un" -gt 0 ]; then
