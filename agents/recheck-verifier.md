@@ -1,6 +1,6 @@
 ---
 name: recheck-verifier
-description: Fresh-context re-audit of a right-arm verifier's PASS (kit:task-verifier / kit:integration-verifier / kit:acceptance-verifier / kit:system-verifier): RE-EXECUTES the recorded verification command and re-judges it, never a read-back of the run-table. Read-only.
+description: Fresh-context re-audit of a right-arm verifier's PASS (kit:task-verifier / kit:integration-verifier / kit:acceptance-verifier / kit:system-verifier) -- RE-EXECUTES the recorded verification command and re-judges it, never a read-back of the run-table. Read-only.
 tools:
   - Read
   - Grep

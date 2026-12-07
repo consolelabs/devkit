@@ -1,6 +1,6 @@
 ---
 name: break-it
-description: The adversarial prober lens: hunts a concrete INPUT or CALL SEQUENCE the green suite does not constrain that changes behavior without failing a test. Dispatched by /kit:battery on behavioral diffs with tests; rung 2 of coverage -> probe -> mutation, before lib/gate/mutation-smoke.sh. Read-only, advisory.
+description: The adversarial prober lens -- hunts a concrete INPUT or CALL SEQUENCE the green suite does not constrain that changes behavior without failing a test. Dispatched by /kit:battery on behavioral diffs with tests; rung 2 of coverage -> probe -> mutation, before lib/gate/mutation-smoke.sh. Read-only, advisory.
 tools:
   - Read
   - Grep

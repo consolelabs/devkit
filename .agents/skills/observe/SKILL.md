@@ -1,6 +1,6 @@
 ---
 name: observe
-description: Query and render the kit's control plane (fleet runs, spend, debt; backed by lib/bench) from an agent session. Use for fleet runs, gate verdicts, conformance, spend/tokens/cache economics, cognitive-debt score, run replay, or the observability dashboard: "dashboard", "control plane", "how much did we spend", "token usage", "cognitive debt", "fleet stats", "how did the last kit job run go". NOT for your own Claude Code usage stats (`session observe`, lib/session/observe).
+description: Query and render the kit's control plane (fleet runs, spend, debt; backed by lib/bench) from an agent session. Use for fleet runs, gate verdicts, conformance, spend/tokens/cache economics, cognitive-debt score, run replay, or the observability dashboard -- "dashboard", "control plane", "how much did we spend", "token usage", "cognitive debt", "fleet stats", "how did the last kit job run go". NOT for your own Claude Code usage stats (`session observe`, lib/session/observe).
 ---
 
 # observe , the control plane from an agent session
