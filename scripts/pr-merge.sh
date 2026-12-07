@@ -11,13 +11,26 @@
 # pending and GitHub has computed mergeability, then judges as usual; --timeout <seconds>
 # (default 900) bounds the wait: on a timeout it exits 1 and names the checks still
 # pending. PR_MERGE_POLL_SECS sets the poll interval (default 15).
-# It also refuses (MRG-06) a PR that changes scripts/, .github/, .githooks/ or
-# .claude/ unless another maintainer (not the PR author) has submitted a latest
-# APPROVED review on the exact PR head commit.
+# It also refuses (MRG-06) a PR that changes scripts/, .github/, .githooks/,
+# .claude/, .repokit/, kit.toml, repokit.toml, _meta/next-id or .gitattributes
+# unless another maintainer (not the PR author) has submitted a latest APPROVED
+# review on the exact PR head commit.
 # And it refuses (MRG-04) a PR that changes a path in door_paths of repokit.toml
 # (read from the PR's base branch, so the PR cannot edit its own door) unless
 # the body has a line `One-way door: <door>. Second yes: #<login>` and <login>,
-# who is not the author, approved the PR (latest review is an approval).
+# who is not the author, approved the exact PR head commit (latest review). A
+# repokit.toml this script cannot read with certainty is a refusal.
+#
+# Two optional keys in that same base-branch file change who can say yes:
+#   maintainers = ["<login>", ...]   only these logins' approvals count. With
+#       exactly one, a door PR that login wrote needs no second yes (MRG-04).
+#   agent_author = "<login>"         the account the agents open PRs from.
+# An owner comment is a PR comment with the line `Second yes: <full head sha>`
+# from a login in maintainers. On a PR by the sole maintainer or by agent_author
+# it stands in for the approving review, for MRG-06 and MRG-04. With two or more
+# maintainers the PR author's own comment never counts, and an edited comment
+# never counts. The comment records who
+# read which commit; it cannot tell a person from an agent on the same account.
 # The merge is pinned to the head that was judged, so a push after the check
 # makes GitHub refuse it.
 # Needs gh and jq. Exit 0 merged (or dry run clean), 1 refused, 2 bad usage.
@@ -33,7 +46,7 @@ while [ $# -gt 0 ]; do
     shift
     case "$arg" in
     -h | --help)
-        sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'
         exit 0
         ;;
     --dry-run) dry=1 ;;
@@ -78,14 +91,69 @@ fi
 
 view() { gh pr view "$number" --json "$1" --jq "$2"; }
 
-# toml_list <key> reads a TOML file on stdin and prints the strings of
-# `key = ["a", "b"]`, one per line, across lines until the closing bracket.
-toml_list() {
-    awk -v key="$1" '
-        $0 ~ "^[ \t]*" key "[ \t]*=" { on = 1 }
-        on { sub(/[ \t]#.*$/, ""); print }
-        on && /\]/ { exit }' | { grep -o '"[^"]*"' || true; } | tr -d '"'
+# read_settings: repokit.toml on stdin -> one "<key><TAB><value>" line per string
+# of door_paths, maintainers and agent_author. Exit 1, print nothing, when the
+# file holds anything it cannot read with certainty: a dotted or quoted key, an
+# inline table, a multi-line string, a repeated key, an escape or an empty string
+# in one of the three, or one of the three inside a table. A door list that reads
+# as empty by mistake would open the door, so doubt is a refusal.
+read_settings() {
+    LC_ALL=C awk -v q="'" '
+    function bad() { failed = 1; exit 1 }
+    function blank() { sub(/^[ \t]+/, "", l) }
+    function done_line() { blank(); if (l != "" && l !~ /^#/) bad() }
+    # take one quoted string off the front of l into str
+    function string(   c, i) {
+        c = substr(l, 1, 1)
+        if (substr(l, 1, 3) == c c c) bad()
+        for (i = 2; i <= length(l); i++) {
+            if (c == "\"" && substr(l, i, 1) == "\\") { if (want) bad(); i++; continue }
+            if (substr(l, i, 1) == c) break
+        }
+        if (i > length(l)) bad()
+        str = substr(l, 2, i - 2); l = substr(l, i + 1)
+        if (want) { if (str == "" || str ~ /[\t]/) bad(); out = out key "\t" str "\n" }
+    }
+    # read array elements until the closing bracket or the end of the line
+    function array() {
+        while (1) {
+            blank()
+            if (l == "" || l ~ /^#/) return
+            if (l ~ /^\]/) { l = substr(l, 2); open = 0; done_line(); return }
+            if (l ~ /^,/) { if (!comma) bad(); comma = 0; l = substr(l, 2); continue }
+            if (comma || (substr(l, 1, 1) != "\"" && substr(l, 1, 1) != q)) bad()
+            string(); comma = 1
+        }
+    }
+    { l = $0; sub(/\r$/, "", l) }
+    open { array(); next }
+    {
+        blank()
+        if (l == "" || l ~ /^#/) next
+        if (l ~ /^\[/) {
+            if (l !~ /^(\[[A-Za-z0-9_.-]+\]|\[\[[A-Za-z0-9_.-]+\]\])[ \t]*(#.*)?$/) bad()
+            if (l ~ /^\[+(door_paths|maintainers|agent_author)[].]/) bad()
+            table++; next
+        }
+        if (!match(l, /^[A-Za-z0-9_-]+[ \t]*=/)) bad()
+        key = substr(l, 1, RLENGTH - 1); sub(/[ \t]+$/, "", key); l = substr(l, RLENGTH + 1)
+        want = (key == "door_paths" || key == "maintainers" || key == "agent_author")
+        if (want && table) bad()
+        if ((table, key) in seen) bad()
+        seen[table, key] = 1
+        blank()
+        if (l ~ /^\[/) {
+            if (key == "agent_author") bad()
+            l = substr(l, 2); open = 1; comma = 0; array(); next
+        }
+        if (want && key != "agent_author") bad()
+        if (substr(l, 1, 1) == "\"" || substr(l, 1, 1) == q) { string(); done_line(); next }
+        if (want || l !~ /^[A-Za-z0-9+:._-]+[ \t]*(#.*)?$/) bad()
+    }
+    END { if (failed || open) exit 1; printf "%s", out }'
 }
+setting() { printf '%s\n' "$settings" | sed -n "s/^$1$(printf '\t')//p"; }
+lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 
 # A check run that has not concluded, or a status that is pending, is pending.
 # An empty rollup is pending too: right after a PR opens no check has registered
@@ -137,7 +205,7 @@ if changed="$(gh api "repos/{owner}/{repo}/pulls/$number/files" --paginate --jq 
         door_candidates="${door_candidates}${path}
 "
         case "$path" in
-        scripts/* | .github/* | .githooks/* | .claude/*) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
+        scripts/* | .github/* | .githooks/* | .claude/* | .repokit/* | kit.toml | repokit.toml | _meta/next-id | .gitattributes) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
         esac
     done <<EOF
 $changed
@@ -154,20 +222,33 @@ fi
 # is not there means no doors; any other read failure fails closed.
 door_hits=""
 door_unreadable=""
+door_unreadable_fix="gh auth status, then run again"
+settings=""
 base="$(view baseRefName '.baseRefName // empty')"
 ref=""
 [ -z "$base" ] || ref="?ref=$base"
 if toml="$(gh api "repos/{owner}/{repo}/contents/repokit.toml$ref" -H 'Accept: application/vnd.github.raw' 2>&1)"; then
-    door_paths="$(printf '%s\n' "$toml" | toml_list door_paths)"
+    if ! settings="$(printf '%s\n' "$toml" | read_settings)"; then
+        settings=""
+        door_unreadable=1
+        toml="it is not written in the plain TOML this guard reads"
+        door_unreadable_fix="on the base branch, write door_paths and maintainers as top-level key = [\"a\", \"b\"] lists, then run again"
+    fi
 else
     case "$toml" in
-    *404* | *"Not Found"*) door_paths="" ;;
-    *)
-        door_paths=""
-        door_unreadable=1
-        ;;
+    *404* | *"Not Found"*) ;;
+    *) door_unreadable=1 ;;
     esac
 fi
+door_paths="$(setting door_paths)"
+maintainers="$(lower "$(setting maintainers)")"
+agent_author="$(lower "$(setting agent_author)")"
+solo=""
+case "$maintainers" in
+"" | *"
+"*) ;;
+*) solo="$maintainers" ;;
+esac
 if [ -n "$door_paths" ]; then
     while IFS= read -r path; do
         [ -n "$path" ] || continue
@@ -199,35 +280,68 @@ CONFLICTING) refuse "the PR has a merge conflict. Fix: gh pr update-branch $numb
 *) refuse "GitHub has not computed mergeability yet ($mergeable). Fix: wait a minute and run again, or run with --wait" ;;
 esac
 
-# MRG-06: harness edits require a recorded latest APPROVED review on the exact
-# head commit from a second maintainer (not the PR author).
-if [ -n "$harness_hits" ]; then
-    author="$(view author '.author.login')"
+# Who said yes to the exact head commit. head_approvers: logins, not the author,
+# whose latest review is an approval of $head (a listed maintainer when the list
+# exists). owner_yes: 1 when an owner comment for $head counts on this PR.
+owner_fix=""
+head_approvers=""
+reviews_error=""
+owner_yes=0
+author=""
+if [ -n "$harness_hits" ] || [ -n "$door_hits" ]; then
+    author="$(lower "$(view author '.author.login')")"
+    listed_json="$(printf '%s' "$maintainers" | jq -Rs 'split("\n") | map(select(. != ""))')"
     if reviews_raw="$(gh api "repos/{owner}/{repo}/pulls/$number/reviews" --paginate 2>&1)"; then
+        # The latest decision of each reviewer counts; a comment does not change it.
         # shellcheck disable=SC2016
-        head_approvers="$(printf '%s\n' "$reviews_raw" | jq -rs --arg head "$head" --arg author "$author" '
+        head_approvers="$(printf '%s\n' "$reviews_raw" | jq -rs --arg head "$head" --arg author "$author" --argjson listed "$listed_json" '
             [ (add // [])[]
               | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")
             ]
             | group_by(.user.login | ascii_downcase)
             | map(sort_by(.submitted_at) | last)
-            | map(select(.state == "APPROVED" and .commit_id == $head and ((.user.login | ascii_downcase) != ($author | ascii_downcase))))
-            | map(.user.login)
+            | map(select(.state == "APPROVED" and .commit_id == $head) | .user.login | ascii_downcase)
+            | map(select(. != $author and (($listed | length) == 0 or (. as $who | $listed | index($who) != null))))
             | join(" ")
         ')"
-        if [ -z "$head_approvers" ]; then
-            refuse "MRG-06 the PR changes the harness ($harness_hits) and has no approving review on head commit $head from a second maintainer. Fix: ask another maintainer to review and approve commit $head, then run again"
-        fi
     else
-        refuse "MRG-06 could not read PR reviews from the GitHub API ($reviews_raw). Fix: gh auth status, then run again"
+        reviews_error="$reviews_raw"
+    fi
+    if [ -n "$maintainers" ] && [ -n "$author" ] && { [ "$author" = "$solo" ] || [ "$author" = "$agent_author" ]; }; then
+        owner_fix=", or a maintainer reads the diff (gh pr diff $number) and comments on the PR: Second yes: $head"
+        # A comment list that cannot be read is no yes, and neither is an edited comment:
+        # anyone with write access can edit another person's comment.
+        if comments_raw="$(gh api "repos/{owner}/{repo}/issues/$number/comments" --paginate 2>/dev/null)"; then
+            # shellcheck disable=SC2016
+            owner_yes="$(printf '%s\n' "$comments_raw" | jq -rs --arg head "$head" --arg author "$author" --arg solo "$solo" --argjson listed "$listed_json" '
+                [ (add // [])[]
+                  | (.user.login | ascii_downcase) as $who
+                  | select(($listed | index($who) != null) and ($who != $author or $who == $solo))
+                  | select(.created_at != null and .updated_at == .created_at)
+                  | select((.body // "") | split("\n") | map(sub("[ \t\r]+$"; "")) | index("Second yes: " + $head) != null)
+                ] | if length > 0 then 1 else 0 end
+            ')"
+        fi
+    fi
+fi
+
+# MRG-06: harness edits require a yes to the exact head commit.
+if [ -n "$harness_hits" ] && [ -z "$head_approvers" ] && [ "$owner_yes" != 1 ]; then
+    if [ -n "$reviews_error" ]; then
+        refuse "MRG-06 could not read PR reviews from the GitHub API ($reviews_error). Fix: gh auth status, then run again"
+    else
+        refuse "MRG-06 the PR changes the harness ($harness_hits) and has no approving review on head commit $head from a second maintainer. Fix: ask another maintainer to review and approve commit $head$owner_fix, then run again"
     fi
 fi
 
 if [ -n "$door_unreadable" ]; then
-    refuse "MRG-04 repokit.toml could not be read from the base branch, so the door paths are unknown: $toml. Fix: gh auth status, then run again"
+    refuse "MRG-04 repokit.toml could not be read from the base branch, so the door paths are unknown: $toml. Fix: $door_unreadable_fix"
+elif [ -n "$door_hits" ] && [ -n "$solo" ] && [ "$author" = "$solo" ]; then
+    echo "pr-merge: #$solo is the sole maintainer (maintainers in repokit.toml) and wrote this PR, so the door change ($door_hits) needs no second yes (MRG-04)"
+elif [ -n "$door_hits" ] && [ "$owner_yes" = 1 ]; then
+    echo "pr-merge: a maintainer commented Second yes: $head on this agent PR, so the door change ($door_hits) has its second yes (MRG-04)"
 elif [ -n "$door_hits" ]; then
     body="$(view body '.body // ""')"
-    author="$(view author '.author.login')"
     second=""
     while IFS= read -r line; do
         line="${line%$'\r'}"
@@ -238,22 +352,18 @@ elif [ -n "$door_hits" ]; then
     done <<EOF
 $body
 EOF
-    # The latest decision of each reviewer counts; a comment does not change it.
-    # shellcheck disable=SC2016
-    approvers="$(view reviews '[(.reviews // []) | map(select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")) | group_by(.author.login)[] | sort_by(.submittedAt) | last | select(.state == "APPROVED") | .author.login] | join(" ")')"
-    lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
-    door_fix="add one body line: One-way door: <door>. Second yes: #<github-login>, and ask that person to approve the PR"
+    door_fix="add one body line: One-way door: <door>. Second yes: #<github-login>, and ask that person to approve commit $head$owner_fix"
     if [ -z "$second" ]; then
         refuse "MRG-04 the PR changes a one-way door ($door_hits) and the body has no line \"One-way door: <door>. Second yes: #<login>\". Fix: $door_fix"
-    elif [ "$(lower "$second")" = "$(lower "$author")" ]; then
+    elif [ "$(lower "$second")" = "$author" ]; then
         refuse "MRG-04 the second yes (#$second) is the author of the PR. Fix: a different person says yes: $door_fix"
     else
         found=0
-        for who in $approvers; do
-            [ "$(lower "$who")" = "$(lower "$second")" ] && found=1
+        for who in $head_approvers; do
+            [ "$who" = "$(lower "$second")" ] && found=1
         done
         if [ "$found" -eq 0 ]; then
-            refuse "MRG-04 #$second has not approved the PR (door paths changed: $door_hits). Fix: ask #$second to approve it (their latest review must be an approval), then run again"
+            refuse "MRG-04 #$second has not approved head commit $head (door paths changed: $door_hits${reviews_error:+; reviews unreadable: $reviews_error}). Fix: ask #$second to approve that commit (an approval of an older commit does not count)$owner_fix, then run again"
         fi
     fi
 fi

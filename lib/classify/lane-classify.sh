@@ -24,10 +24,11 @@
 # `explain` prints which flags fired so a classification (and any override) is auditable, not a
 # black box. This SUGGESTS a lane; it never blocks ("Detect, don't dictate").
 #
-# Precedence (first match wins): backfill > tiny > hard path in --files > bug > soft-count >
-# default lane; hard-gate flags only add the suggestion. tiny stays above them so "a typo about
-# auth" is still a typo; backfill stays first so a keyword inside a doc task (e.g. "write its
-# AGENTS.md") does not escalate.
+# Precedence (first match wins): hard path in --files > backfill > tiny > bug > soft-count >
+# default lane; hard-gate flags only add the suggestion. The hard path is first because a touched
+# file is a fact and the description is prose ("rename column typo" on a migration is full). tiny
+# stays above the hard-gate words so "a typo about auth" is still a typo; backfill stays above the
+# words so a keyword inside a doc task (e.g. "write its AGENTS.md") does not escalate.
 #
 # The `check` subcommand adds the floor guard: given the lane actually CHOSEN
 # plus the task text, it warns (advisory, exit 0) when the choice is lighter than the
@@ -37,6 +38,7 @@
 #   lane-classify.sh classify [--files "<paths>"] [--rid <rid>] "<desc>"  -> prints the lane, exit 0
 #   lane-classify.sh explain  [--files ...] [--rid <rid>] "<desc>"   -> lane + reason + fired flags (+ suggest:)
 #   lane-classify.sh check [--files ...] [--rid <rid>] <chosen-lane> "<desc>"  -> warn+log if chosen < floor, exit 0
+#                                                           (an unknown lane exits 64, here and in escalate and deescalate)
 #   lane-classify.sh risk [--files ...] [--rid <rid>] "<desc>"  -> `full` when the lane is full OR a full
 #                                                            suggestion fired, else the lane: the answer for
 #                                                            callers that use "full" as a risk signal
@@ -44,6 +46,8 @@
 #                                                            (ESCALATE <cur> -> <heavier> | HOLD <cur>), exit 0
 #   lane-classify.sh floor <root> [<base>]              -> `full <kind>: <path>` for the first hard-path hit
 #                                                            in the base..HEAD diff, else nothing, exit 0.
+#                                                           A diff git cannot read prints `full diff-unreadable: <range>`
+#                                                           and exits 1, so no caller reads it as "no hard path".
 #                                                            A new workflow file whose whole text matches the closed
 #                                                            line grammar of _floor_workflow_additive is sized down
 #                                                            too; every sized path writes one `floor-sized` line on
@@ -262,6 +266,15 @@ classify_core() {
   LANE=""; REASON=""; FIRED=""; SUGGEST=""
   def="$(lane_default)"
 
+  # 0. A hard PATH in --files (migration, auth, secret, CI, kit config, extra) is a file fact, so it
+  #    outranks every word rule below. It is the one route to `full` from classify.
+  if [ "$FILES_SET" = 1 ]; then
+    local hit; hit="$(_files_hard_hit || true)"
+    if [ -n "$hit" ]; then
+      LANE=full; REASON="hard path in --files (${hit})"; FIRED="hard-path"; return 0
+    fi
+  fi
+
   # 1. backfill: brownfield operating-layer documentation (first, so an in-doc keyword like
   #    "write its AGENTS.md" does not pull the task into the kit-machinery hard-gate).
   if printf '%s' "$lc" | grep -qE 'backfill|operating[ -]layer|brownfield|document the existing|writes?\b.{0,12}(agents|claude)\.md'; then
@@ -286,15 +299,7 @@ classify_core() {
   # 3. hard-gate flags -> a full SUGGESTION (never the lane). kit-machinery is a proxy for
   #    "touches the enforcement surface", a FILE fact: with --files the touched paths decide,
   #    not a description that merely names a basename; without --files a mention counts.
-  #    A hard PATH in --files (migration, auth, secret, CI, kit config, extra) is a file fact
-  #    too, and it is the one route to `full` from classify.
   local i hard=""
-  if [ "$FILES_SET" = 1 ]; then
-    local hit; hit="$(_files_hard_hit || true)"
-    if [ -n "$hit" ]; then
-      LANE=full; REASON="hard path in --files (${hit})"; FIRED="hard-path"; return 0
-    fi
-  fi
   for i in "${!_hard_re[@]}"; do
     if [ "${_hard_name[$i]}" = kit-machinery ] && [ "$FILES_SET" = 1 ]; then
       _files_touch_machinery && hard="${hard:+$hard,}kit-machinery"
@@ -341,8 +346,8 @@ lane_rank() {
 
 # Advisory floor check: compare the lane a human/LLM CHOSE against the deterministic
 # suggestion for the same text. Warn (stderr) + log (completeness.log) ONLY when the
-# chosen lane is lighter than the floor. Never blocks; always exits 0 ("Detect, don't
-# dictate"). This is the guard the classify-then-route audit found missing: classify
+# chosen lane is lighter than the floor. Never blocks: exit 0 for any known lane, 64 for a
+# name that is no lane ("Detect, don't dictate"). This is the guard the classify-then-route audit found missing: classify
 # suggests, but nothing caught an under-sized choice.
 lane_check() {
   local chosen desc suggested cr sr log_dir desc_trunc
@@ -353,7 +358,7 @@ lane_check() {
   cr="$(lane_rank "$chosen")"
   if [ "$cr" -lt 0 ]; then
     echo "LANE-UNKNOWN: '$chosen' is not a lane (tiny|normal|full|bug|backfill); not checked" >&2
-    return 0
+    return 64
   fi
 
   classify_core "$desc"
@@ -385,7 +390,7 @@ lane_check() {
 # description never carried) is concrete. Up-only: a heavier spec-implied lane
 # escalates; a same-or-lighter one HOLDS (the downgrade guard -- reuses lane_rank,
 # same as lane_check, so a lighter re-class can never win). Advisory: prints the
-# decision and exits 0 always ("Detect, don't dictate"; mid-flight never
+# decision and exits 0 for any known lane ("Detect, don't dictate"; mid-flight never
 # hard-blocks). It does NOT mutate the gate-ledger or the spec file itself -- the
 # caller (commands/execute.md Prerequisites) does the recording on ESCALATE.
 escalate() {
@@ -398,7 +403,7 @@ escalate() {
   cr="$(lane_rank "$current")"
   if [ "$cr" -lt 0 ]; then
     echo "LANE-UNKNOWN: '$current' is not a lane (tiny|normal|full|bug|backfill); not checked" >&2
-    return 0
+    return 64
   fi
 
   classify_core "$(cat "$spec_file")"
@@ -495,6 +500,11 @@ deescalate() {
     esac
   done
 
+  if [ "$(lane_rank "$chosen")" -lt 0 ]; then
+    echo "LANE-UNKNOWN: '$chosen' is not a lane (tiny|normal|full|bug|backfill); not checked" >&2
+    return 64
+  fi
+
   # Lane guard: only normal/full can ever be found oversized for a small diff.
   case "$chosen" in normal|full) ;; *) return 0 ;; esac
 
@@ -535,7 +545,7 @@ _floor_tools_ok() {
   return 0
 }
 floor() {
-  local root="${1:-}" base="${2:-}" head="${3:-HEAD}" tmp
+  local root="${1:-}" base="${2:-}" head="${3:-HEAD}" tmp rc=0 opts=$-
   [ -n "$root" ] || { echo "usage: lane-classify.sh floor <root> [<base> [<head>]]" >&2; return 64; }
   _floor_tools_ok || return 0   # prints `full tools-missing: <name>` itself
   export KIT_PROJECT_ROOT="$root"
@@ -543,9 +553,16 @@ floor() {
   [ -n "$base" ] || base="$(_deesc_resolve_base "$root")"
   [ -n "$base" ] || return 0
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || { printf 'full tools-missing: tmpdir\n'; return 0; }
-  _floor_scan "$root" "$base" "$head" "$tmp"
+  # A subshell keeps errexit on inside the scan; `_floor_scan || rc=$?` would switch it off there.
+  set +e; ( set -e; _floor_scan "$root" "$base" "$head" "$tmp" ); rc=$?
+  case "$opts" in *e*) set -e ;; esac   # this file is sourced too: leave the caller as it was
   rm -rf "$tmp"   # the scratch dir this call made; no RETURN trap, which would outlive the function
-  return 0
+  [ "$rc" -ne 0 ] || return 0
+  # The stdout line makes a caller that reads only the output (ship-rules.sh, battery-gate.sh) treat an
+  # unread diff as a hard path; the exit code tells the rest.
+  echo "floor: the diff $base..$head could not be read (git diff failed); the full lane's gates apply" >&2
+  printf 'full diff-unreadable: %s..%s\n' "$base" "$head"
+  return 1
 }
 # Every git call in the scan is pinned against config and attributes an attacker controls: no
 # color codes, no external diff or textconv, `--text` so a committed `-diff` attribute cannot make
@@ -1057,7 +1074,7 @@ _floor_sqli() {
 }
 _floor_scan() {
   local root="$1" base="$2" head="$3" tmp="$4"
-  _floor_git "$root" diff -z --raw --no-renames --no-ext-diff --no-textconv --text "$base" "$head" > "$tmp/raw" 2>/dev/null || true
+  _floor_git "$root" diff -z --raw --no-renames --no-ext-diff --no-textconv --text "$base" "$head" > "$tmp/raw" 2>/dev/null || return 1
   # One pass over the -z stream: records are ":<modes> ... <status>" then the path. A gitlink has
   # mode 160000. A newline inside a path shows up as a line that is not a record start; it is
   # folded into the path as "?".
@@ -1131,7 +1148,7 @@ _floor_scan() {
     hdr && /^--- / { next }
     /^@@ / { hdr = 0; next }
     !hdr && /^\+/ { if (cur != "" && !skip) { print cur "\t" substr($0, 2); print length(cur) > pf } }
-  ' > "$tmp/added"
+  ' > "$tmp/added" || return 1
   [ -s "$tmp/added" ] || return 0
   [ "${KIT_FLOOR_SQLI_CARVEOUT:-0}" != 1 ] || _floor_sqli "$root" "$head" "$tmp"
   local T=$'\t' rec=""

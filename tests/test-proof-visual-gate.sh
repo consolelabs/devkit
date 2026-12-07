@@ -57,7 +57,7 @@ new_repo() {
   git -C "$d" add -A; git -C "$d" commit -qm base
   printf '%s\n' "$d"
 }
-# ui_diff <repo> -- a changed UI file (untracked counts: _changed reads the worktree too)
+# ui_diff <repo> -- a changed UI file (gate commits it)
 ui_diff() { mkdir -p "$1/app"; echo "export default function P() {}" > "$1/app/page.tsx"; }
 # proof_ok <repo> -- a passing behavioral proof (green run + captured output + NEGATIVE
 # CONTROL, final verdict PASS); extra lines on stdin are appended (image embeds go there)
@@ -85,7 +85,14 @@ EOF
 visual_on() { printf '[proof]\nvisual = true\n' > "$1/.kit.toml"; git -C "$1" add .kit.toml; git -C "$1" commit -qm "config: visual on"; }
 local_on()  { printf '[proof]\nvisual = true\nassets = "local"\n' > "$1/.kit.toml"; }
 
-gate(){ bash "$LIB" check "$1" "$(git -C "$1" rev-parse HEAD)" vf 2>&1; }
+# gate <repo>: commit the fixture's work, check it, then undo the commit so a case can go on editing. Only
+# a committed proof counts. The asset cache and a raw .kit.toml stay uncommitted, as their cases need.
+gate(){
+  local b rc; b="$(git -C "$1" rev-parse HEAD)"
+  git -C "$1" add -A -- . ':!.kit' ':!.kit.toml'; git -C "$1" commit -qm ship || { echo "fixture commit failed"; echo "FIXTURE: commit refused in $1" >&2; exit 3; }
+  bash "$LIB" check "$1" "$b" vf 2>&1; rc=$?
+  git -C "$1" reset -q "$b"; return "$rc"
+}
 accepts(){ if gate "$2" >/dev/null 2>&1; then pass "$1"; else fail "$1 (BLOCKED, want ACCEPT)"; fi; }
 blocks(){ if gate "$2" >/dev/null 2>&1; then fail "$1 (ACCEPTED, want BLOCK)"; else pass "$1"; fi; }
 msg_has(){ local out; out="$(gate "$2")"; case "$out" in *"$3"*) pass "$1" ;; *) fail "$1 (missing '$3' in: $out)" ;; esac; }
@@ -109,16 +116,16 @@ msg_has "case 2: the block says 'no image'" "$D" "no image"
 echo "=== case 3: R3a entry, fetch returns matching bytes, link in proof -> passes ==="
 D="$(new_repo c3)"; visual_on "$D"; ui_diff "$D"
 IMG="$TMPD/c3.webp"; printf 'webp-bytes-c3' > "$IMG"
-SHA="$(shasum -a 256 "$IMG" | awk '{print $1}')"
+HEX="$(shasum -a 256 "$IMG" | awk '{print $1}')"
+# The fixtures record sha256:<hex>, the shape bin/proof-asset writes: gate commits them, and a
+# secret-scanning git hook may refuse a bare 64-hex string.
+SHA="sha256:$HEX"
 manifest "$D" uploaded "$URL" "$SHA"
 printf '![shot](%s)\n' "$URL" | proof_ok "$D"
 if fetch_ok "$D" "$IMG" c3; then pass "case 3: verified uploaded asset passes"; else fail "case 3 (BLOCKED, want ACCEPT): $(gate "$D")"; fi
 
-echo "=== case 3b: the same entry with the digest recorded as sha256:<hex> -> passes; case 3 above is the old bare shape ==="
-D="$(new_repo c3b)"; visual_on "$D"; ui_diff "$D"
-manifest "$D" uploaded "$URL" "sha256:$SHA"
-printf '![shot](%s)\n' "$URL" | proof_ok "$D"
-if fetch_ok "$D" "$IMG" c3b; then pass "case 3b: sha256:<hex> digest verifies"; else fail "case 3b (BLOCKED, want ACCEPT): $(gate "$D")"; fi
+echo "=== case 3b: the older bare digest reads the same; different bytes are blocked ==="
+if [ "$(. "$KIT/lib/proof/digest.sh"; proof_digest_hex "$HEX")" = "$HEX" ]; then pass "case 3b: a bare hex digest reads as itself"; else fail "case 3b: a bare hex digest does not read as itself"; fi
 printf '#!/bin/sh\nprintf "different-bytes"\n' > "$TMPD/fetch-bad3b"; chmod +x "$TMPD/fetch-bad3b"
 if PROOF_ASSET_FETCH="$TMPD/fetch-bad3b" gate "$D" >/dev/null 2>&1; then fail "case 3b: sha256:<hex> with different bytes ACCEPTED"; else pass "case 3b: sha256:<hex> with different bytes blocked"; fi
 

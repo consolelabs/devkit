@@ -88,7 +88,7 @@ EOF
 make_fixture "$F"
 BASE="$(base "$F")"
 near_miss_block > "$F/docs/verification/case1.md"
-git -C "$F" add -A
+git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case1 2>&1 1>/dev/null)"; rc=$?
 if [ "$rc" -eq 1 ]; then pass "case1: still BLOCKED (exit 1)"; else fail "case1: expected exit 1, got $rc"; fi
 if printf '%s' "$out" | grep -qF "docs/verification/case1.md" && printf '%s' "$out" | grep -qF "$HINT_PROSE" && printf '%s' "$out" | grep -qF "$HINT_FIX"; then
@@ -114,7 +114,7 @@ Exit: 1
 Verdict: FAIL as expected
 Note: NEGATIVE CONTROL -- reverting the change turns this RED
 EOF
-git -C "$F" add -A
+git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case2a 2>&1 1>/dev/null)"; rc=$?
 if [ "$rc" -eq 1 ]; then pass "case2a: still BLOCKED (exit 1)"; else fail "case2a: expected exit 1, got $rc"; fi
 hints="$(printf '%s' "$out" | grep -c 'Hint:')"
@@ -130,7 +130,7 @@ BASE="$(base "$F")"
 mkdir -p "$F/docs/verification/case2b"
 near_miss_block > "$F/docs/verification/case2b/run.md"          # qualifies standalone
 echo "nothing to see here" > "$F/docs/verification/case2b/notes.md"  # unrelated sibling
-git -C "$F" add -A
+git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case2b 2>&1 1>/dev/null)"; rc=$?
 if [ "$rc" -eq 1 ]; then pass "case2b: still BLOCKED (exit 1)"; else fail "case2b: expected exit 1, got $rc"; fi
 hints="$(printf '%s' "$out" | grep -c 'Hint:')"
@@ -144,7 +144,7 @@ fi
 make_fixture "$F"
 BASE="$(base "$F")"
 pass_block > "$F/docs/verification/case3.md"
-git -C "$F" add -A
+git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case3 2>&1 1>/dev/null)"; rc=$?
 if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
   pass "case3: genuinely passing file still PASSes, no message"
@@ -166,7 +166,7 @@ fi
 make_fixture "$F"
 BASE="$(base "$F")"
 unrelated_fail_block > "$F/docs/verification/case5.md"
-git -C "$F" add -A
+git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case5 2>&1 1>/dev/null)"; rc=$?
 if [ "$rc" -eq 1 ] && ! printf '%s' "$out" | grep -q 'Hint:'; then
   pass "case5: a plain FAIL with no control never gets a Hint"
@@ -179,7 +179,7 @@ make_fixture "$F"
 BASE="$(base "$F")"
 near_miss_block > "$F/docs/verification/near-miss-slug.md"
 unrelated_fail_block > "$F/docs/verification/unrelated-slug.md"
-git -C "$F" add -A
+git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case6 2>&1 1>/dev/null)"; rc=$?
 hints="$(printf '%s' "$out" | grep -c 'Hint:')"
 if [ "$rc" -eq 1 ] && [ "$hints" -eq 1 ] && printf '%s' "$out" | grep -qF "near-miss-slug.md" && ! printf '%s' "$out" | grep -qF "unrelated-slug.md"; then

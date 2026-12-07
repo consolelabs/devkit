@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-ship-gate-impl-notes.sh -- the ship-gate's full-lane implementation-notes rule.
 # A full-lane push in an adopted repo needs docs/implementation-notes/<slug>.md or
-# <spec-basename>.md committed in HEAD, with at least one non-title line. Drives
+# <spec-basename>.md in the pushed commit, with at least one non-title line. Drives
 # hooks/ship-gate.sh with crafted stdin (same harness as test-ship-gate-coverage-map.sh).
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"

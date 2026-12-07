@@ -261,6 +261,8 @@ work came through `/kit:execute` or a freeform `/goal` loop. Properties:
 
 - **Opt-in per repo.** Engages only where this `docs/verification/README.md` exists.
 - **Fresh proof only.** The proof must be one the branch itself added/modified.
+- **Committed proof only.** The gate reads the proof, and any image it embeds, from the pushed commit.
+  An untracked, staged or unstaged proof does not count: commit it, then run `check`.
 - **Set-wise for the directory layout.** A `<slug>/` work item is satisfied when, ACROSS its
   files, there is both a green run AND a negative control , the two may live in different
   `runs/` files. Same rule for a tool's own `tools/<name>/docs/verification/<slug>/` group. A

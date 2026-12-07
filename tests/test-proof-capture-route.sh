@@ -172,11 +172,12 @@ EMBED="$(cd "$D" && PROOF_ASSET_CONVERT="$STUBS/convert" bash "$KIT/bin/proof-as
 { echo "# Verification"; echo "## NEGATIVE CONTROL"; echo "reverting the change turns this RED."
   echo "Command: \`bash lib/thing.sh\`"; echo "Exit: 0"; echo "Output:"; echo "test-thing: all 3 passed"; echo "Verdict: PASS"
   printf '%s\n' "$EMBED"; } >"$D/docs/verification/vf.md"
-GATE_OUT="$(bash "$KIT/lib/gate/proof-ledger.sh" check "$D" "$(git -C "$D" rev-parse HEAD)" vf 2>&1)"; rc=$?
+git -C "$D" add -A -- . ':!.kit' ':!shot.png'; git -C "$D" commit -qm ship   # only a committed proof counts
+GATE_OUT="$(bash "$KIT/lib/gate/proof-ledger.sh" check "$D" "$(git -C "$D" rev-parse HEAD~1)" vf 2>&1)"; rc=$?
 [ "$rc" = 0 ] && pass "R5: the gate accepts the proof with the captured image" || fail "R5: the gate blocked: $GATE_OUT"
 # the control: the image is gone, the same proof is blocked with the visual message
 mkdir "$D/.kit/image-gone"; mv "$D"/.kit/proof-assets/ui/*.png "$D/.kit/image-gone/"
-GATE_OUT="$(bash "$KIT/lib/gate/proof-ledger.sh" check "$D" "$(git -C "$D" rev-parse HEAD)" vf 2>&1)"; rc=$?
+GATE_OUT="$(bash "$KIT/lib/gate/proof-ledger.sh" check "$D" "$(git -C "$D" rev-parse HEAD~1)" vf 2>&1)"; rc=$?
 if [ "$rc" != 0 ] && printf '%s' "$GATE_OUT" | grep -q 'visual proof of done'; then pass "R5: without the image the gate blocks with the visual message"; else fail "R5: the gate did not block (rc=$rc): $GATE_OUT"; fi
 
 # ---- R6: the contract's capture lines run -------------------------------------------------------------
