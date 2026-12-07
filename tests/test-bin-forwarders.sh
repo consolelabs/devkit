@@ -49,7 +49,7 @@ fi
 
 echo "== census NC: every retired entry stays gone =="
 for retired in add-backlog session-intel session-observe session-recall session-report session-semantic; do
-  assert_true "bin/$retired absent" "$([ ! -e "$KIT_DIR/bin/$retired" ]; echo $?)"
+  v=0; [ -e "$KIT_DIR/bin/$retired" ] && v=1; assert_true "bin/$retired absent" "$v"
 done
 
 echo "== activate + release: the two non-forwarder CLIs in bin/ answer with their own contract =="
@@ -71,7 +71,7 @@ out="$(DWARVES_KIT_LOG_DIR="$TMPLOG" "$KIT_DIR/bin/reflect" debt collect --all-r
 assert_true "reflect debt collect exits 0 through bin/reflect" "$rc"
 assert_true "reflect debt collect emits the digest header" "$(grep -q 'Weekend batch: debt paydown' <<<"$out"; echo $?)"
 out="$(DWARVES_KIT_LOG_DIR="$TMPLOG" "$KIT_DIR/bin/reflect" debt mark-paid no-such-rid 2>&1)"; rc=$?
-assert_true "reflect debt mark-paid reaches the engine (engine's own no-ledger error, nonzero)" "$([ $rc -ne 0 ] && grep -q 'mark-paid: no ledger file' <<<"$out"; echo $?)"
+v=0; { [ $rc -ne 0 ] && grep -q 'mark-paid: no ledger file' <<<"$out"; } || v=1; assert_true "reflect debt mark-paid reaches the engine (engine's own no-ledger error, nonzero)" "$v"
 
 echo "== reflect: propose dispatches to the SPEC-195 distiller (deep behavior: test-reflect-propose.sh) =="
 out="$("$KIT_DIR/bin/reflect" propose --help 2>&1)"; rc=$?
@@ -84,7 +84,7 @@ out="$(BACKLOG_STAGE_STAGING="$TMPSTAGE" "$KIT_DIR/bin/reflect" drain 2>&1)"; rc
 assert_true "reflect drain exits 0 through bin/reflect (no staging file)" "$rc"
 assert_true "reflect drain reports nothing staged (honest-empty)" "$(grep -q 'nothing staged' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/reflect" bogus-verb 2>&1)"; rc=$?
-assert_true "reflect rejects an unknown verb (exit 1)" "$([ $rc -eq 1 ]; echo $?)"
+v=0; [ $rc -eq 1 ] || v=1; assert_true "reflect rejects an unknown verb (exit 1)" "$v"
 
 echo "== session: all five verbs route through the one dispatcher =="
 out="$("$KIT_DIR/bin/session" observe --help 2>&1)"
@@ -98,7 +98,7 @@ assert_true "session report reaches its tool" "$(grep -q 'usage: session-report'
 out="$("$KIT_DIR/bin/session" semantic --help 2>&1)"
 assert_true "session semantic reaches its tool" "$(grep -q 'usage: session-semantic' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/session" bogus-verb 2>&1)"; rc=$?
-assert_true "session rejects an unknown verb (exit 1)" "$([ $rc -eq 1 ]; echo $?)"
+v=0; [ $rc -eq 1 ] || v=1; assert_true "session rejects an unknown verb (exit 1)" "$v"
 
 echo "== board: promote folds the human gate (ex add-backlog) =="
 EMPTY="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
@@ -124,14 +124,14 @@ EMPTY_PRECEDENT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 out="$(cd "$EMPTY_PRECEDENT" && "$KIT_DIR/bin/precedent" find "spec drift" --surface records 2>&1)"; rc=$?
 assert_true "precedent find --surface records dispatches end to end (empty repo, no hits)" "$rc"
 out="$("$KIT_DIR/bin/precedent" find x --surface bogus 2>&1)"; rc=$?
-assert_true "precedent find rejects an unknown surface (exit 64)" "$([ $rc -eq 64 ]; echo $?)"
+v=0; [ $rc -eq 64 ] || v=1; assert_true "precedent find rejects an unknown surface (exit 64)" "$v"
 
 echo "== intake: forwarder reaches intake.sh (deep behavior: test-intake.sh) =="
 out="$("$KIT_DIR/bin/intake" --help 2>&1)"; rc=$?
 assert_true "intake forwarder exits 0 (--help)" "$rc"
 assert_true "intake --help prints intake.sh's own usage" "$(grep -q 'intake.sh gate' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/intake" nosuchverb 2>&1)"; rc=$?
-assert_true "intake rejects an unknown verb (exit 64)" "$([ $rc -eq 64 ]; echo $?)"
+v=0; [ $rc -eq 64 ] || v=1; assert_true "intake rejects an unknown verb (exit 64)" "$v"
 
 echo "== wrap: forwarder reaches wrap.sh (deep behavior: test-wrap.sh) =="
 out="$("$KIT_DIR/bin/wrap" --help 2>&1)"; rc=$?
@@ -142,12 +142,12 @@ out="$("$KIT_DIR/bin/wrap" scan "$WRAP_EMPTY" 2>&1)"; rc=$?
 assert_true "wrap scan dispatches end to end (non-repo argument, exit 0)" "$rc"
 assert_true "wrap scan prints the not-a-repo skip line" "$(grep -q 'not a git repo, skipped' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/wrap" bogus-verb 2>&1)"; rc=$?
-assert_true "wrap rejects an unknown verb (exit 64)" "$([ $rc -eq 64 ]; echo $?)"
+v=0; [ $rc -eq 64 ] || v=1; assert_true "wrap rejects an unknown verb (exit 64)" "$v"
 
 echo "== proof-capture: the shim reaches the module entry (deep behavior: lib/proof-capture/tests) =="
 if [ -x "$KIT_DIR/lib/proof-capture/bin/proof-capture" ]; then
   out="$("$KIT_DIR/bin/proof-capture" 2>&1)"; rc=$?
-  assert_true "proof-capture with no arguments exits 64 (the module's usage)" "$([ $rc -eq 64 ]; echo $?)"
+  v=0; [ $rc -eq 64 ] || v=1; assert_true "proof-capture with no arguments exits 64 (the module's usage)" "$v"
   assert_true "proof-capture prints the module's own usage" "$(grep -q 'usage: proof-capture run page' <<<"$out"; echo $?)"
 else
   skip "proof-capture dispatch (lib/proof-capture is absent; the shim then exits 69, checked by tests/test-proof-capture-route.sh)"

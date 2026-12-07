@@ -1,4 +1,5 @@
 # wrap-common.sh -- helpers and run-state shared by every wrap verb; sourced by lib/wrap/wrap.sh.
+# shellcheck shell=bash
 
 # The merged-check helpers (branch_merged, _absorbed, _squash_*, _origin_url, _gh_state, _gh_note) live in one file
 # that wt.sh and the hooks can source without the wrap library.
@@ -194,6 +195,7 @@ _merge_pr() {
       kit_merge_exec "$mrepo" "$mcmd" "$n" "$head_oid" "$mdef" "$url"
       return $? ;;
     *)
+      # shellcheck disable=SC2034  # read by the sourcing dispatcher
       WRAP_MERGE_PROJECT=1
       echo "merge #${n}: cannot read the project merge command; refusing to fall back to the plain merge. Nothing merged." >&2
       return 2 ;;
@@ -277,18 +279,28 @@ _open_own_prs() {
 # --------------------------------------------------------------------------- apply
 
 APPLY=0
+# shellcheck disable=SC2034  # the run-state defaults below are written by wrap.sh's arg parse and read by the verb files
 WORKTREES=0
+# shellcheck disable=SC2034
 ARCHIVE_UNMERGED=0
+# shellcheck disable=SC2034
 ARCHIVE_WORKTREES=0
 PULL_ONLY=0
+# shellcheck disable=SC2034
 NO_PULL=0
 MODE="DRY-RUN"
 FAILURES=0
+# shellcheck disable=SC2034
 TIPS_FILE=""
+# shellcheck disable=SC2034
 TIPS_OVERRIDE=""
+# shellcheck disable=SC2034
 OWN_SET=""   # newline-separated canonical paths from --own; empty = no scope
+# shellcheck disable=SC2034
 OWN_SEEN=""  # canonical paths matched against the worktree list this run
+# shellcheck disable=SC2034
 OWN_BRANCHES="" # newline-separated branches the named --own worktrees held, read before removal
+# shellcheck disable=SC2034
 OWN_N=0      # count of --own flags; OWN_PATHS[1..OWN_N] holds the raw args
 
 # _write_guard <repo> -- 0 when the checkout is free to write, 1 when another writer holds
@@ -333,6 +345,7 @@ run() {
   _RUN_LAST_RC=$rc
   if [ "$rc" -ne 0 ]; then
     echo "     FAILED ${verdict}: exit ${rc}"
+    # shellcheck disable=SC2034  # the caller's summary reads it
     FAILURES=1
   fi
   return 0

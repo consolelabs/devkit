@@ -1,4 +1,5 @@
 # wrap-scan.sh -- the scan verb and its helpers; sourced by lib/wrap/wrap.sh.
+# shellcheck shell=bash
 
 
 # --------------------------------------------------------------------------- scan
@@ -163,8 +164,8 @@ _expand_bare_under() {
   fi
   for r in $roots; do
     case "$r" in
-      "~") r="$HOME" ;;
-      "~/"*) r="$HOME/${r#\~/}" ;;
+      \~) r="$HOME" ;;
+      \~/*) r="$HOME/${r#\~/}" ;;
     esac
     nu=$(( nu + 1 )); unders[nu]="$r"
   done
