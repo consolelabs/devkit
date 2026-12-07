@@ -1,18 +1,21 @@
 ---
-rev: E
+rev: F
 decided:
   - "Hermes stays reached by two bridges, kept as separate jobs: the cockpit mirror is the estate read-mirror over bridge=on boards, and the per-board sync spoke is the two-way sync for one board."
   - "Hooks of an off module are skipped in anchor-root.sh, so a plugin install honors [modules]."
   - "Adopted repos seed lane_gates and proof_of_done on; raw installs stay lenient."
   - "Lowering a run's lane needs --lower --reason; the verdict in the spec must match the run ledger."
   - "The UML design review sits between design and spec, runs through the kit's system-design skill, and stays advisory (no gate)."
+  - "Every mutating wrap verb holds one shared re-entrant per-repo flock; WRAP_LOCK_WAIT_SECS bounds the wait."
+  - "ship-gate pins every check to $PHEAD and proof-ledger reads committed files only; there is no --force bypass."
+  - "lane-classify evaluates --files before prose and floor fails closed on a bad diff; install.sh owns only what INSTALL-STAMP records."
 ---
 
 # dwarves-kit
 
 The kit is six clusters of bash, Python and prose commands that meet at a few shared stores. The spine (lane commands and their agents) moves one unit of work from intake to land. Gates and ledgers record and enforce what the spine did. Execution planes run many sessions at once. The board and signal path carries work items and proposals. Session and knowledge reads transcripts and distills them. Hooks wire all of it to Claude Code events and run the audit loops.
 
-This model is a backfill. It maps the kit as the code stands on master, from a read-only pass with `path:line` evidence, spot-checked against the code. Amber marks planned work: the workset module. Cluster colors hold on every sheet: spine blue, gates rose, planes violet, board green, hooks gray, session plain. Boxes marked «external» belong to another cluster or sit outside the kit.
+This model is a backfill. It maps the kit as the code stands on master, from a read-only pass with `path:line` evidence, spot-checked against the code. Rev F records the Wave 1-3 hardening that closed the Phase-0 audit holes and adds four contract state machines (`sm-wrap-worktree`, `sm-gate-ledger`, `sm-classify`, `sm-install`) at L4. Amber marks planned work: the workset module. Cluster colors hold on every sheet: spine blue, gates rose, planes violet, board green, hooks gray, session plain. Boxes marked «external» belong to another cluster or sit outside the kit.
 
 ## Use cases
 
@@ -257,7 +260,7 @@ edges:
 
 ## Gates and ledgers
 
-Two hooks do most of the stopping: safety-gate (always on) and ship-gate (per `[gate]` key). Other policy hooks block too; `docs/reference/hard-rules.tsv` lists every rule code blocks on. Ship-gate composes push-refs, ship-rules, the config readers and two ledgers. Every writer appends through one substrate, `lib/ledger/ledger.sh`, which resolves the ledger root; the read plane recomputes from those files and persists nothing.
+Two hooks do most of the stopping: safety-gate (always on) and ship-gate (per `[gate]` key). Other policy hooks block too; `docs/reference/hard-rules.tsv` lists every rule code blocks on. Ship-gate composes push-refs, ship-rules, the config readers and two ledgers; since Wave 2 every check pins to `$PHEAD` (the commit about to be pushed, never ambient `HEAD`) and `proof-ledger` reads committed files in `$base..$PHEAD` only. Every writer appends through one substrate, `lib/ledger/ledger.sh`, which resolves the ledger root; the read plane recomputes from those files and persists nothing.
 
 ```uml
 id: c-gates
@@ -494,7 +497,7 @@ edges:
 
 ## Hooks runtime
 
-Every wired hook runs through one entry, `hooks/anchor-root.sh` (`secrets-guard` is unanchored on Claude Code), which skips any hook whose module is off. Codex, agy, and Devin invoke the same entry with `--runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` and normalize stdin payloads through `hooks/entry-normalize.jq` from `hooks/codex-hooks.json`, `hooks/agy-hooks.json`, and `hooks/devin-hooks.json`. Owner setup is required per non-Claude runtime: agy and Devin manifests must be registered by the owner in their runtime config, and Codex requires a re-trust in `/hooks` after updates. The gate hooks live in the gates cluster and the capture hooks in session; this sheet holds the wiring, config, consumer install and the context hooks.
+Every wired hook runs through one entry, `hooks/anchor-root.sh` (`secrets-guard` is unanchored on Claude Code), which skips any hook whose module is off. Codex, agy, and Devin invoke the same entry with `--runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` and normalize stdin payloads through `hooks/entry-normalize.jq` from `hooks/codex-hooks.json`, `hooks/agy-hooks.json`, and `hooks/devin-hooks.json`. Owner setup is required per non-Claude runtime: agy and Devin manifests must be registered by the owner in their runtime config, and Codex requires a re-trust in `/hooks` after updates. Wave 1 added the command surface for those runtimes: `lib/registry/agent-skills.sh` renders 10 thin `kit-*` adapters from `integrations/agent-skills/` and links them into `~/.agents/skills/`, so the same lifecycle commands resolve in every runtime. The gate hooks live in the gates cluster and the capture hooks in session; this sheet holds the wiring, config, consumer install and the context hooks.
 
 ```uml
 id: c-hooks
@@ -523,6 +526,7 @@ nodes:
   - {id: hookmodule, name: hook-module.sh, note: "off when [modules] says false", tone: gray, at: [1, 1]}
   - {id: modtable, name: modules.tsv, note: "module table: hooks, CLIs, default", kind: store, at: [1, 2]}
   - {id: consumer, name: consumer repo, note: "AGENTS.md, .claude/settings.json", kind: store, at: [2, 7]}
+  - {id: adapters, name: agent-skills adapters, note: "~/.agents/skills/kit-* links", kind: store, at: [3, 7]}
 edges:
   - {from: runtime, to: anchor, label: fires}
   - {from: runtime, to: manifests, label: reads wiring}
@@ -543,6 +547,7 @@ edges:
   - {from: adopt, to: kitconfig, label: module toggles}
   - {from: adopt, to: consumer, label: writes contract}
   - {from: adopt, to: kittoml, label: seeds .kit.toml}
+  - {from: adopt, to: adapters, label: "agent-skills link, check"}
 ```
 
 ## Audit loops
@@ -771,7 +776,7 @@ rels:
 
 ## Push gate
 
-A `git push` or `gh pr create` from the agent passes two hooks in order. The safety-gate refuses destructive commands and default-branch pushes; the ship-gate then runs its checks in a fixed order and stops at the first gap. In the kit's own repo it also refuses doc-projection drift and a stale feature registry, right after the proof check. A pass still writes an OUTCOME pair, so the ledger shows the gate ran.
+A `git push` or `gh pr create` from the agent passes two hooks in order. The safety-gate refuses destructive commands and default-branch pushes; the ship-gate then runs its checks in a fixed order and stops at the first gap. A `case` fast-path skips ref parsing for commands that cannot push, there is no `--force` bypass, and every check (identities, proof, impl-notes, floor, review-verdict, required gates) inspects `$PHEAD`, the commit being pushed. In the kit's own repo it also refuses doc-projection drift and a stale feature registry, right after the proof check. A pass still writes an OUTCOME pair, so the ledger shows the gate ran.
 
 ```uml
 id: seq-push-gate
@@ -1259,13 +1264,367 @@ transitions:
   - {from: disconnected, to: superseded, event: "sibling won, or abandon", tone: violet}
 ```
 
+## Waves 1-3 hardening
+
+A Phase-0 audit graded the kit's runtime contracts against three tracks (code reality, state-machine gaps, product parity); Waves 1-3 of the v2.4.0 program close every hole it found.
+
+- Wave 1 (cross-agent surface, wrap hygiene): `integrations/agent-skills/kit-*` ships 10 thin generated adapters rendered and linked by `lib/registry/agent-skills.sh` into `~/.agents/skills/`, so `agy`, Codex and Devin resolve the same lifecycle commands as Claude. Every mutating `wrap` verb holds the shared re-entrant per-repo `flock`; trailing-value flag parsing is bounded (`--pr` with no value exits 64 in under a second); writer mark keys hash the canonical repo path.
+- Wave 2 (gate and guard hardening): `proof-ledger` inspects only committed files in `$base..$PHEAD`; ship-gate checks `$PHEAD` instead of ambient `HEAD`, drops the `--force` bypass, and gains a `case` fast-path; `lane-classify` evaluates `--files` before `tiny` and `floor` fails closed on a bad diff; `scripts/` gains `repokit#52` (agent-guard blocks pushes to main), `#30` (head-pinned one-way-door approvals) and `#1279` (one TOML parser); the `no-tenant-leak` gate keeps operator paths and internal names out of this public repo.
+- Wave 3 (unified config, install): shipped defaults move to `defaults/kit.toml`; a consumer repo's root `kit.toml` holds `[repo]` (Repokit) beside `[dev.*]` (kit) so `repokit check` passes natively; `install.sh` writes `settings.json` atomically and `--uninstall` removes exactly the set `INSTALL-STAMP` records.
+
+Four audited subsystems had no explicit state machine. The four sheets below are the post-fix contracts, each with its state sheet, the ASCII diagram, the transition table and the invariants its negative controls pin down.
+
+## Wrap worktree lifecycle
+
+One `wrap start` worktree from create to retire, as `lib/wrap/wrap-common.sh` and the verbs see it. `wrap land` pushes through ship-gate, opens (or drafts) the PR and merge-pins it to `headRefOid`; `apply --worktrees` retires a clean merged worktree under the 3-way `branch_merged` proof; `apply --archive-worktrees` snapshots a stale dirty one to `refs/archive/<slug>-<date>` before deleting. `MERGED_UNTIDY` is the only state that exits nonzero on success (`3`): the merge landed, the tidy did not. Rendered: [`figures/sm-wrap-worktree.png`](figures/sm-wrap-worktree.png).
+
+```text
+                        wrap start <repo> <branch>
+ [ABSENT] ----------------------------------------------------+
+    ^                                                         |
+    |                                                         v
+    | wrap apply --worktrees / _land_tidy              [ACTIVE_CLEAN]
+    | (guard: merged_proof && clean && !busy)            |       ^
+    |                                         local edit |       | git commit /
+    |                                                    v       | stash / reset
+    |                                              [ACTIVE_DIRTY]
+    |                                                    |
+    |                                    wrap start      | (idle >= 72h,
+    |                                    --carry / ship  |  apply --archive-worktrees)
+    |                                                    v
+    |                                              [ARCHIVED_REMOTE]
+    |                                           (refs/archive/<slug>-<date>)
+    |                                                    |
+    |                             remote read-back OK +  |
+    |                             leased ref delete      |
+    +----------------------------------------------------+
+    |
+    |  (from ACTIVE_CLEAN: wrap land -> push -> PR -> merge)
+    |
+ [ACTIVE_CLEAN] --(ship-gate OK + push)--> [PUSHED]
+                                              |
+                        gh pr create --draft  |  gh pr create
+                       +----------------------+----------------------+
+                       v                                             v
+                  [PR_DRAFT] ----(gh pr ready / merge --pr)----> [PR_OPEN]
+                                                                   |   ^
+                                     CONFLICTING (re-merge/rebase) |   | resolved
+                                                                   v   |
+                                                             [PR_RECOVERING]
+                                                                   |
+                                           checks green +          |
+                                           _merge_pr (match-head)  v
+                                                               [MERGED_REMOTE]
+                                                                   |
+                                             _land_tidy OK         |   _land_tidy fail
+                                       +---------------------------+------------------+
+                                       v                                              v
+                                   [ABSENT]                                   [MERGED_UNTIDY]
+                                   (exit 0)                                     (exit 3)
+```
+
+```uml
+id: sm-wrap-worktree
+type: state
+title: Wrap worktree and branch lifecycle
+level: L4
+review:
+  - MERGED_UNTIDY exits 3 on an otherwise successful land; only `wrap apply --own` retires it. Should a re-run of `wrap land` retry the tidy itself?
+  - Archive recovery verifies remote SHA == local tip on retry. Should the archive push also record a proof-ledger line so a deleted worktree is auditable?
+states:
+  - {name: absent, initial: true, at: [0, 0]}
+  - {name: active_clean, at: [1, 0]}
+  - {name: active_dirty, at: [2, 0]}
+  - {name: archived_remote, at: [3, 0]}
+  - {name: pushed, at: [1, 1]}
+  - {name: pr_draft, at: [0, 2]}
+  - {name: pr_open, at: [1, 2]}
+  - {name: pr_recovering, at: [2, 2]}
+  - {name: merged_remote, at: [1, 3]}
+  - {name: merged_untidy, at: [2, 3]}
+transitions:
+  - {from: absent, to: active_clean, event: "wrap start (repo lock, slug free, fetch OK)"}
+  - {from: active_clean, to: active_dirty, event: local edit}
+  - {from: active_dirty, to: active_clean, event: "commit, stash or reset"}
+  - {from: active_dirty, to: archived_remote, event: "apply --archive-worktrees (idle 72h, !busy)", tone: gray}
+  - {from: archived_remote, to: absent, event: "read-back OK + leased ref delete", via: [[3, -0.6], [0, -0.6]]}
+  - {from: active_clean, to: pushed, event: "wrap land: ship-gate OK + push"}
+  - {from: pushed, to: pr_draft, event: "gh pr create --draft"}
+  - {from: pushed, to: pr_open, event: gh pr create}
+  - {from: pr_draft, to: pr_open, event: "gh pr ready / merge --pr"}
+  - {from: pr_open, to: pr_recovering, event: "CONFLICTING (re-merge/rebase)", tone: rose}
+  - {from: pr_recovering, to: pr_open, event: resolved}
+  - {from: pr_open, to: merged_remote, event: "checks green + _merge_pr match-head"}
+  - {from: merged_remote, to: absent, event: "_land_tidy OK"}
+  - {from: merged_remote, to: merged_untidy, event: "_land_tidy fail (exit 3)", tone: rose}
+  - {from: merged_untidy, to: absent, event: "apply --own (branch_merged proof)"}
+  - {from: active_clean, to: absent, event: "apply --worktrees (merged_proof, clean, !busy)", via: [[1, -0.6], [0, -0.6]]}
+```
+
+| State | Event / verb | Guard | Next | Exit |
+|---|---|---|---|---|
+| `ABSENT` | `wrap start <repo> <branch>` | Repo lock held; slug path free; fetch OK | `ACTIVE_CLEAN` | `0` (`2` if `--pick`/`--carry` fails, wt stays) |
+| `ACTIVE_CLEAN` | `wrap land --draft` | Clean, ahead of default, ignored-guard OK, ship-gate OK | `PR_DRAFT` | `0` |
+| `ACTIVE_CLEAN` | `wrap land` | Same + checks green + `_merge_pr` + `_tree_verify` | `MERGED_REMOTE` -> `ABSENT` | `0` (`3` -> `MERGED_UNTIDY`) |
+| `PR_OPEN` | `wrap merge --apply --pr N` | Own PR, checks green, mergeable, ship-gate OK | `MERGED_REMOTE` | `0` (`4` skipped, `2` fail) |
+| `ACTIVE_CLEAN` / `MERGED_REMOTE` | `wrap apply --worktrees` | Lock, `_wt_remove_guard`, `!_wt_busy`, 3-way `branch_merged` proof | `ABSENT` | `0` (`2` partial) |
+| `ACTIVE_DIRTY` (stale) | `wrap apply --archive-worktrees` | Idle >= `archive_worktree_min_age_hours`, `!_wt_busy`, no secret paths | `ARCHIVED_REMOTE` -> `ABSENT` | `0` (`2` partial) |
+| `MERGED_UNTIDY` | `wrap apply --own` | Lock, `branch_merged` proof, `_wt_remove_guard` | `ABSENT` | `0` |
+
+Invariants:
+
+- I-W1 (single repo lock): every mutating `wrap` verb (`start`, `apply`, `sweep`, `land`, `merge`, `ship`, `adopt`, `rebase`) acquires the same per-repo `flock` (`$XDG_STATE_HOME/wrap/locks/<sha1>.gate`) before touching worktrees or refs.
+- I-W2 (lossless archive recovery): if the push to `refs/archive/<slug>-<date>` succeeded and local delete failed, a retry verifies remote SHA == local tip and completes the local delete instead of failing on "already exists".
+- I-W3 (canonical slug and mark key): worktree slug and gate-ledger `rid` share one function; writer mark filenames hash the canonical repo path (`sha1`), never `tr '/' '-'`.
+- I-W4 (bounded argument parsing): every flag that takes a value checks `[ $# -ge 2 ]` before `shift 2` and rejects `-*` values; unknown flags exit `64` on all verbs.
+
+Negative controls: `wrap merge --pr` with no value exits `64` in under a second; `wrap apply --own --apply <repo>` exits `64`; concurrent `sweep --apply --worktrees` and `start` on one repo serialize under the lock with no worktree collision; two similar repo paths produce two distinct mark files; an archive retry after a simulated local `update-ref -d` failure succeeds when the remote ref already holds the local tip.
+
+## Gate and ledger lifecycle
+
+One run through `gate-ledger` and `ship-gate`, from `start` to the push verdict. The ledger is append-only text: `START`, `GATE`, `OUTCOME`, `TOKENS`, `DEBT`, `ROUND` lines (see `erd-ledgers`). The push evaluation is not a ledger state; ship-gate derives it fresh from the files each time, pinned to `$PHEAD`. Rendered: [`figures/sm-gate-ledger.png`](figures/sm-gate-ledger.png).
+
+```text
+                                 gate-ledger start <rid> <lane> ...
+  [NO_LEDGER] ---------------------------------------------------------> [STARTED(lane)]
+                                                                           |    |    ^
+                                            record <phase> ran/skipped     |    |    | start --amend
+                                                                           v    |    | (up: free;
+                                                                   [PHASE_LOGGED]    |  down: --lower --reason)
+                                                                           |         |
+                                       +-----------------------------------+---------+
+                                       |  (at git push / wrap land / pr-merge)
+                                       v
+                                [PUSH_EVALUATING]
+                                       |
+          +----------------------------+----------------------------+
+          |                            |                            |
+          v (default branch push       v (identities/proof/         v (all gates ran|override
+          |  or unaccounted refs       |  review-verdict/           |  at $PHEAD + floor OK)
+          |  or force-push)            |  missing gate/floor gap)   |
+          |                            |                            |
+          v                            v                            v
+   [BLOCKED_HARD]               [BLOCKED_GATE]                  [ALLOWED]
+     (exit 2)                     (exit 2)                      (exit 0)
+                                       |
+                         +-------------+-------------+
+                         |                           |
+               run missing gate &           override <rid> <phase> <reason>
+               commit proof in PHEAD        (docs/inert only for proof-ledger)
+                         |                           |
+                         +------------->-------------+
+                                       |
+                                       v
+                               [PUSH_EVALUATING]
+```
+
+```uml
+id: sm-gate-ledger
+type: state
+title: Gate and ledger enforcement
+level: L4
+review:
+  - BLOCKED_GATE returns to PUSH_EVALUATING only after a real record or a named override; nothing pins the override to the pushed SHA until Wave 5. Acceptable gap?
+  - proof-ledger overrides apply to docs and inert classes only. Should a stateful override also need the ledger class stamped on the GATE line?
+states:
+  - {name: no_ledger, initial: true, at: [0, 1]}
+  - {name: started, at: [1, 1]}
+  - {name: phase_logged, at: [1, 2]}
+  - {name: push_evaluating, at: [1, 3]}
+  - {name: blocked_hard, tone: rose, at: [0, 4]}
+  - {name: blocked_gate, tone: rose, at: [1, 4]}
+  - {name: allowed, tone: green, at: [2, 4]}
+transitions:
+  - {from: no_ledger, to: started, event: "start rid lane (lane in lane_declared)"}
+  - {from: started, to: started, event: "start --amend (down needs --lower --reason)"}
+  - {from: started, to: phase_logged, event: "record <phase> ran|skipped"}
+  - {from: phase_logged, to: phase_logged, event: "record, override (reason not reused)"}
+  - {from: phase_logged, to: push_evaluating, event: "git push / wrap land / pr-merge"}
+  - {from: push_evaluating, to: blocked_hard, event: "default-branch push, unaccounted refs, force push", tone: rose}
+  - {from: push_evaluating, to: blocked_gate, event: "identities/proof/review-verdict/missing gate/floor gap", tone: rose}
+  - {from: push_evaluating, to: allowed, event: "all gates ran|override at $PHEAD + floor OK", tone: green}
+  - {from: blocked_gate, to: push_evaluating, event: "run missing gate + commit proof, or override"}
+```
+
+| State | Event / verb | Guard | Next | Exit |
+|---|---|---|---|---|
+| `NO_LEDGER` | `gate ledger start <rid> <lane>` | `lane` in `lane_declared` | `STARTED` | `0` (`64` bad lane/args) |
+| `STARTED(L1)` | `start --amend <rid> <L2>` | `L2` in `LANE_NAMES`; rank down needs `--lower --reason` | `STARTED(L2)` | `0` (`65` unreasoned lower) |
+| `STARTED` | `record <rid> <phase> <state>` | `state` in `ran|skipped|rejected`; `grill+skipped` needs closed `reason=` enum | `PHASE_LOGGED` | `0` (`64` bad enum) |
+| `STARTED` | `override <rid> <phase> <reason>` | Non-empty reason, not reused on another phase in the run | `PHASE_LOGGED` | `0` (`65` reuse) |
+| `PUSH_EVALUATING` | `hooks/ship-gate.sh` | `push-refs` resolves one non-default `$PHEAD`; identities clean; committed `$base..$PHEAD` proof; verdict != `DO NOT SHIP`; gate check + floor pass | `ALLOWED` / `BLOCKED_*` | `0` / `2` |
+| `PR_OPEN` | `scripts/pr-merge.sh <N>` | Not draft, checks green, `MERGEABLE`, head-pinned MRG-06/MRG-04 approval | `MERGED` / `REFUSED` | `0` / `1` (`64` usage) |
+
+Invariants:
+
+- I-G1 (committed-tree-only proof): `proof-ledger.sh` inspects only committed files in `$base..$PHEAD`, never untracked or unstaged worktree files.
+- I-G2 (PHEAD consistency): every `ship-gate.sh` check (identities, proof-ledger, impl-notes, floor, review-verdict) inspects `$PHEAD`, never ambient `HEAD`.
+- I-G3 (SHA-pinned approvals and overrides): MRG-06 and MRG-04 in `scripts/pr-merge.sh` pin approvals to `headRefOid`; `proof-overrides.log` and `gate-ledger` records bind to a commit SHA or base+head range so a stale approval cannot carry across new commits.
+- I-G4 (single TOML parser): `scripts/pr-merge.sh` reads config through the `_kit_toml_shape`-backed fail-closed parser (`repokit#1279`), not a private `toml_list`.
+- I-G5 (force-push still gated): `ship-gate.sh` never exits `0` early on `@@FORCE`; `--force-with-lease` on a feature branch runs every check.
+
+Negative controls: an untracked `docs/verification/<slug>.md` plus a behavioral commit in `$PHEAD` blocks (exit 1 / ship-gate exit 2); pushing `HEAD~1` when only `HEAD` carries impl-notes blocks; a one-way-door PR approved at commit A refuses after commit B lands (stale head pin); `agent-guard.sh` blocks a bare `git push` whose upstream is `origin/main`; `secret-scan.sh` fails a `.gitattributes`-`binary` file containing an `AKIA...` key.
+
+## Lane classification machine
+
+One `classify` call, from input to lane, plus the three post-intake moves (`check`, `escalate`, `floor`). The `--files` pass runs before any prose keyword so file facts outrank descriptions; `floor` runs again at ship time against the real diff and fails closed when the diff cannot be read. Rendered: [`figures/sm-classify.png`](figures/sm-classify.png).
+
+```text
+  [INPUT(desc, --files, --rid)]
+               |
+               v
+     (1) --files hard-path hit? --(yes)--> [LANE: full] (reason: hard-path)
+               | (no)
+               v
+     (2) backfill phrase? --------(yes)--> hard keyword? --(yes)--> [LANE: default + SUGGEST: full]
+               | (no)                           | (no)
+               |                                +-----------------> [LANE: backfill]
+               v
+     (3) tiny cosmetic? ----------(yes)--> [LANE: tiny]
+               | (no)
+               v
+     (4) hard-gate text flags ---> sets SUGGEST (never sets LANE=full)
+               |
+               v
+     (5) doc-bootstrap & !SUGGEST -(yes)-> [LANE: tiny]
+               | (no)
+               v
+     (6) bug keywords? -----------(yes)--> [LANE: bug (+ SUGGEST)]
+               | (no)
+               v
+     (7) soft flags >= 4 ---------(yes)--> [LANE: default + SUGGEST: full]
+               | (no)
+               v
+     (8) soft flags 2..3 ---------(yes)--> [LANE: normal]
+               | (no)
+               v
+         [LANE: default]
+
+  Post-intake transitions (monotonic):
+    [STARTED(L)] --(escalate <L> <spec>, rank(spec) > rank(L))--> [ESCALATE L -> L']
+    [STARTED(L)] --(floor <root> <base>, hard-path hit)---------> [FLOOR_FULL] (enforced at ship)
+    [SHIPPED(L)] --(deescalate <L>, diff < N lines)-------------> [NUDGE_ONLY] (advisory)
+```
+
+```uml
+id: sm-classify
+type: state
+title: Lane classification
+level: L4
+review:
+  - "SUGGEST is advisory: a hard-flagged task still lands `default` unless the operator picks full. Should ship-gate refuse a `default` lane whose SUGGEST said full?"
+  - "`check` only logs a downgrade to completeness.log. Should a repeated downgrade on one rid block the run, not just warn?"
+states:
+  - {name: unclassified, initial: true, at: [0, 1]}
+  - {name: evaluating, at: [1, 1]}
+  - {name: lane_tiny, at: [2, 0]}
+  - {name: lane_normal, at: [2, 1]}
+  - {name: lane_full, tone: rose, at: [2, 2]}
+  - {name: lane_bug, at: [3, 0]}
+  - {name: lane_backfill, at: [3, 2]}
+  - {name: floor_full, tone: rose, at: [0, 3]}
+  - {name: escalate, at: [1, 3]}
+  - {name: downgrade_warn, tone: gray, at: [2, 3]}
+transitions:
+  - {from: unclassified, to: evaluating, event: "classify [--files F] \"desc\""}
+  - {from: evaluating, to: lane_full, event: "--files hard-path hit (before tiny)", tone: rose}
+  - {from: evaluating, to: lane_backfill, event: "backfill phrase, no hard keyword"}
+  - {from: evaluating, to: lane_tiny, event: "tiny cosmetic, or doc-bootstrap without SUGGEST"}
+  - {from: evaluating, to: lane_bug, event: bug keywords}
+  - {from: evaluating, to: lane_normal, event: "soft flags 2..3 (>=4 adds SUGGEST full)"}
+  - {from: lane_normal, to: downgrade_warn, event: "check: chosen < suggested", tone: gray}
+  - {from: lane_normal, to: escalate, event: "escalate: rank(spec) > rank(L)"}
+  - {from: lane_normal, to: floor_full, event: "floor at ship: hard-path hit (fail closed)", tone: rose, via: [[1, 3.6], [0, 3.6]]}
+```
+
+| State | Event / verb | Guard | Next | Exit |
+|---|---|---|---|---|
+| `UNCLASSIFIED` | `classify lane classify [--files F] "<desc>"` | `--files` hard-path evaluated before `tiny` | `LANE` (`tiny|normal|full|bug|backfill`) | `0` (`64` bad args) |
+| `CHOSEN(L)` | `check <L> "<desc>"` | `L` in `LANE_NAMES` | `OK` / `DOWNGRADE_WARN` | `0` (`64` unknown lane) |
+| `SPEC_READY(L)` | `escalate <L> <spec>` | `L` in `LANE_NAMES`, spec exists, up-only | `ESCALATE` / `HOLD` | `0` (`64` unknown) |
+| `PUSHING` | `floor <root> [<base>]` | `git diff` exits `0` (fail closed on error) | `FLOOR_FULL` / `CLEAR` | `0` (`1` on git error) |
+
+Invariants:
+
+- I-C1 (file facts beat prose): `--files` hard-path hits always outrank `tiny` and `backfill` prose keywords.
+- I-C2 (fail-closed floor): `floor` never swallows `git diff` errors with `|| true`; an unreadable base or diff exits nonzero so `ship-rules.sh` blocks rather than opening the floor.
+- I-C3 (strict lane domain): unknown lane names in `check`, `escalate` and `deescalate` exit `64`, never `0`.
+
+Negative controls: `classify --files "db/migrations/002.sql" "typo in comment"` outputs `full`; `check bogus-lane "add feature"` exits `64`; `floor <repo> nonexistent-ref` exits nonzero.
+
+## Install lifecycle
+
+`install.sh` as a machine: fresh bash install, plugin-compat mode when a plugin is already present, and the dual-conflict state where hooks would fire twice. The plugin path is the compat path by default; `--force-both` is the only deliberate way into `DUAL_CONFLICT`. Rendered: [`figures/sm-install.png`](figures/sm-install.png).
+
+```text
+                        bash install.sh (no plugin)
+  [UNINSTALLED] -------------------------------------------------> [FULL_BASH_INSTALLED]
+       |  ^                                                           |    ^         |
+       |  |                                    re-run (--with /       |    |         | plugin installed
+       |  |                                    --prune --with)        +----+         | later
+       |  |                                                                          v
+       |  | bash install.sh --uninstall                                        [DUAL_CONFLICT]
+       |  +---------------------------------------------------------------+    (hooks fire 2x!)
+       |                                                                  |         |
+       |  bash install.sh (plugin detected)                               |         | --uninstall then
+       +-------------------------------------> [PLUGIN_COMPAT] <----------+---------+ install.sh
+                                                  |      ^
+                                                  |      | re-run (idempotent)
+                                                  +------+
+                                                  |
+                                                  | --force-both (explicit opt-in)
+                                                  v
+                                               [DUAL_CONFLICT]
+```
+
+```uml
+id: sm-install
+type: state
+title: install.sh lifecycle
+level: L4
+review:
+  - DUAL_CONFLICT is reachable by installing the plugin after a bash install, with no warning at plugin install time. Should SessionStart warn when both payloads are live?
+  - PLUGIN_COMPAT retires bare commands/agents, but a stale `~/.agents/skills/kit-*` link survives a payload update until `agent-skills check` runs. Wire the check into the install?
+states:
+  - {name: uninstalled, initial: true, at: [0, 1]}
+  - {name: full_bash_installed, at: [2, 0]}
+  - {name: plugin_compat, at: [1, 2]}
+  - {name: dual_conflict, tone: rose, at: [2, 2]}
+transitions:
+  - {from: uninstalled, to: full_bash_installed, event: "install.sh [--with M] (jq+git, plugin absent)"}
+  - {from: uninstalled, to: plugin_compat, event: "install.sh (plugin detected, no --force-both)"}
+  - {from: full_bash_installed, to: full_bash_installed, event: "re-run, --with, --prune --with"}
+  - {from: plugin_compat, to: plugin_compat, event: "re-run (idempotent)"}
+  - {from: full_bash_installed, to: dual_conflict, event: "plugin installed later", tone: rose}
+  - {from: plugin_compat, to: dual_conflict, event: "--force-both (explicit opt-in)", tone: rose}
+  - {from: dual_conflict, to: plugin_compat, event: "--uninstall then install.sh"}
+  - {from: full_bash_installed, to: uninstalled, event: "--uninstall (owned entries only)", via: [[2, -0.6], [0, -0.6]]}
+  - {from: plugin_compat, to: uninstalled, event: "--uninstall", via: [[1, 3], [0, 3]]}
+```
+
+| State | Event / flags | Guard | Next | Exit |
+|---|---|---|---|---|
+| `UNINSTALLED` | `install.sh [--with M]` | `jq` + `git` present, plugin absent, valid modules | `FULL_BASH_INSTALLED` | `0` (`1` merge fail, `64` bad flag) |
+| `UNINSTALLED` / `PLUGIN_ONLY` | `install.sh` | Plugin detected, no `--force-both`, no `--with` | `PLUGIN_COMPAT` | `0` (`64` if `--with` without `--force-both`) |
+| `FULL_BASH_INSTALLED` | `install.sh --prune --with M` | Valid module list | `FULL_BASH_INSTALLED` | `0` |
+| `ANY` | `install.sh --uninstall` | No unknown flags; ownership via `INSTALL-STAMP` / `readlink` | `UNINSTALLED` | `0` (`64` extra flags) |
+
+Invariants:
+
+- I-I1 (atomic settings writes): every mutation of `settings.json` writes to `mktemp` in the same directory, validates with `jq -e .`, and atomically `mv`s into place; a merge failure exits `1`, never `0`.
+- I-I2 (zero CWD side effects): `install.sh` never writes to relative `.claude/rules/` in `$PWD`; project-level rules belong to `lib/adopt.sh` only.
+- I-I3 (symmetric owned uninstall): everything `install.sh` creates (`~/.local/bin` shims, `statusLine`, the `VERSION` symlink, owned links) is recorded in `INSTALL-STAMP` and removed by `--uninstall`; unowned user symlinks and files in `commands/` and `agents/` are never deleted.
+- I-I4 (refusal is nonzero): `--with` in plugin-compat mode, or unknown flags after `--uninstall`, exits `64`, never `0`.
+
+Negative controls: a run from a clean temp `$PWD` creates no `$PWD/.claude/rules`; install then `--uninstall` removes the `~/.local/bin` shims, `statusLine` and `VERSION` symlink while a user-authored `~/.claude/agents/custom.md` and a non-kit command symlink survive; a corrupt `settings.json` makes the run exit nonzero with the original preserved via backup, never truncated.
+
 ## Cross-cutting concepts
 
-- Layered config. One TOML reader, `lib/config/kit-config.sh`, resolves a key from the project `.kit.toml`, then the operator `~/.config/dwarves-kit/kit.toml`, then the kit-root `kit.toml`. The project layer counts only when it is tracked and clean, or when read at a revision with `--at`. Two readers sit on top: `gate-policy.sh` for `[gate]` keys (any reader error means ON) and `lane-data.sh` for `[lane.*]` phases. Vendor enablement, `runner_host`, `probe_key_ref` and `[decide]` are root-only on purpose. `[modules]` decides which hooks run: `lib/config/modules.tsv` maps each hook to its module, and `anchor-root.sh` skips a hook whose module is off (the spine never is).
+- Layered config. One TOML reader, `lib/config/kit-config.sh`, resolves a key from the project `.kit.toml`, then the operator `~/.config/dwarves-kit/kit.toml`, then the kit-root `kit.toml`. Wave 3 moves the kit's shipped defaults into `defaults/kit.toml` and unifies a consumer repo's config into one root `kit.toml` holding `[repo]` (Repokit settings) beside `[dev.*]` (kit settings), so `repokit check` passes natively on an adopted repo. The project layer counts only when it is tracked and clean, or when read at a revision with `--at`. Two readers sit on top: `gate-policy.sh` for `[gate]` keys (any reader error means ON) and `lane-data.sh` for `[lane.*]` phases. Vendor enablement, `runner_host`, `probe_key_ref` and `[decide]` are root-only on purpose. `[modules]` decides which hooks run: `lib/config/modules.tsv` maps each hook to its module, and `anchor-root.sh` skips a hook whose module is off (the spine never is).
 - The ledger root resolver. `kit-log-dir.sh` picks `$KIT_LEDGER_DIR`, else `$DWARVES_KIT_LOG_DIR`, else `[ledger].location`, else `${XDG_STATE_HOME:-~/.local/state}/dwarves-kit/logs`. A set-but-empty `KIT_LEDGER_DIR` is fatal. Every append goes through `lib/ledger/ledger.sh`, which collapses newlines so one event is one physical line. Hook audit logs use the same root through `hook-log-dir.sh`, in a `hooks/` subdirectory.
 - Fail-open versus fail-closed, per gate. safety-gate: always on, documented accepted holes. ship-gate: closed on an unloadable ship-rules, an unparsable push in an adopted repo, a missing Lane; open when no kit `lib/` exists. proof-ledger `check`: open on no base, a bad ref or a missing lib. gate-policy: an unreadable reader means ON. Advisory measures (coverage-delta, mutation-smoke, check-edit, load-warn, money-gate without STRICT): always exit 0. Shared multi-runtime entry (`hooks/anchor-root.sh --runtime`): closed on blocking guards, open with a log entry on note-only guards; Codex still treats an engine failure or timeout as non-blocking.
 - Egress points. `claude -p --model haiku` from harvest and backlog-stage (transcript tails); `claude -p` sonnet from reflect propose, session-audit and the skill-curator reviewer; `claude -p` workers from the orchestrator and the queue; Jev or Clef HTTPS from flick (candidate slugs, gated by `decide.points`, `deny_words`, `word_gate`); webcheck HTTP to consumer-declared sites (http(s) only, same-host redirects); `hermes kanban` from the mirror and the sync spoke; `gh` from mega-merge, writeback, wrap and ci-drift; `bin/activate` to the forge API (`FORGE_API`, default `forge-api.infras.workers.dev`) through curl; `lib/bench/dashboard.py --push` to the URL passed or `[observe] push_url`, with `FORGE_ADMIN_TOKEN` as the bearer. Every LLM egress fails open and exits 0.
-- Worktree isolation and merge at the lead. Wave sessions, dispatch workers and `wrap start` each get a worktree under `<repo>/.claude/worktrees/`. Workers never merge: the orchestrator converges one PR at a time under `flip.lock`, `/kit:dispatch` hands READY branches to the lead's `/kit:ship`, and tier-4 close HOLDs for a human. The serial orchestrator path and the queue still run in the real checkout.
+- Worktree isolation and merge at the lead. Wave sessions, dispatch workers and `wrap start` each get a worktree under `<repo>/.claude/worktrees/`. Workers never merge: the orchestrator converges one PR at a time under `flip.lock`, `/kit:dispatch` hands READY branches to the lead's `/kit:ship`, and tier-4 close HOLDs for a human. The serial orchestrator path and the queue still run in the real checkout. Since Wave 1 every mutating `wrap` verb also holds the shared re-entrant per-repo `flock` (`$XDG_STATE_HOME/wrap/locks/<sha1>.gate`, `WRAP_LOCK_WAIT_SECS` default 120), so two parallel workers on one repo serialize their mutations (see `sm-wrap-worktree`).
 - Staging as the human gate. Proposers (stats anomalies, reflect propose, session-audit triage, session-intel, the stage hooks, `wrap stage`) append `[staged]` blocks through one grammar (`staging-format.py`, with a `.jq` twin for bash). `board promote` is the gate that mints a row, and every row write goes through `backlog.sh add`, under the board lock. Staging writes go through one lock, `staging_lock`.
 - One rid per run. The rid is the branch slug with `type/` stripped, derived after the branch exists. The same key joins assign-time records, ship-gate's push check, mega-merge and telemetry.
 
