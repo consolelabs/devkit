@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2319 # checks capture the exit status of [ ] tests via $?
 # test-meta-plugin-hooks.sh -- plugin-hooks structural integrity tests, split from tests/test-meta.sh.
 # Run: bash tests/test-meta-plugin-hooks.sh   (standalone, or via the tests/test-meta.sh runner)
 # Harness (counters, colors, assert_eq/assert_true): tests/lib/meta-stub.sh
