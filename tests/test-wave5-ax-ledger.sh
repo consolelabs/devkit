@@ -51,7 +51,7 @@ export XDG_STATE_HOME="$1"
 _WRAP_LOCK_GATE="$1/wrap/locks/k.gate"; mkdir -p "$1/wrap/locks"
 _wrap_repo_lock_acquire_once k "$$" >/dev/null 2>&1; kill -TERM "$$"
 EOF
-( bash "$TD/bare.sh" "$ST" ) >/dev/null 2>&1
+( bash "$TD/bare.sh" "$ST"; : ) >/dev/null 2>&1
 chk "negative control: a TERM after the bare mkdir leaks the lock dir" "$([ "$(lock_dirs "$ST")" -eq 1 ]; echo $?)"
 # The caller's traps survive both a timed-out acquire and an acquire/release round-trip. A
 # separate process, not a subshell: the arm saves traps only in the process that owns them.
@@ -78,6 +78,51 @@ has "acquire then release works" "$out" "acquired"
 has "release restores the caller's EXIT trap" "$out" "echo caller-exit"
 has "release restores the caller's TERM trap" "$out" "echo caller-term"
 chk "release removes the lock dir" "$([ "$(lock_dirs "$ST")" -eq 0 ]; echo $?)"
+
+echo "=== gate-ledger: sha= provenance on GATE rows ==="
+GL="$KIT_DIR/lib/gate/gate-ledger.sh"
+LOGD="$TD/logs"; mkdir -p "$LOGD/runs"
+gl() { (cd "${GLCWD:-$REPO}" && DWARVES_KIT_LOG_DIR="$LOGD" bash "$GL" "$@"); }
+# glc <log dir> <args...>: gate-ledger from a non-git cwd against its own log dir.
+glc() { local d="$1"; shift; (cd "$NOGIT" && DWARVES_KIT_LOG_DIR="$d" bash "$GL" "$@"); }
+HEAD_SHA="$(git -C "$REPO" rev-parse HEAD)"
+gl record shab review ran "SHIP findings=0" >/dev/null 2>&1
+row="$(grep '| GATE | review |' "$LOGD/runs/shab.log")"
+has "record inside a git repo ends the row in sha=<HEAD>" "$row" "| SHIP findings=0 | sha=$HEAD_SHA"
+chk "review-verdict still reads SHIP past the sha tag" "$([ "$(gl review-verdict shab)" = SHIP ]; echo $?)"
+gl record shab spec ran "forged | sha=deadbeef" >/dev/null 2>&1
+row="$(grep '| GATE | spec |' "$LOGD/runs/shab.log")"
+has "a typed sha tag in the reason is replaced by the real HEAD" "$row" "| forged | sha=$HEAD_SHA"
+chk "a typed sha tag never survives" "$(printf '%s' "$row" | grep -q deadbeef && echo 1 || echo 0)"
+NOGIT="$TD/nogit"; mkdir -p "$NOGIT"
+GLCWD="$NOGIT" gl record shan review ran "SHIP" >/dev/null 2>&1
+row="$(grep '| GATE | review |' "$LOGD/runs/shan.log")"
+chk "outside a git repo the row keeps the old shape (no sha tag)" "$(printf '%s' "$row" | grep -q 'sha=' && echo 1 || echo 0)"
+for ph in $(gl required normal); do gl record shac "$ph" ran "ok" >/dev/null 2>&1; done
+chk "check passes the normal lane on rows that carry sha tags" "$(gl check normal shac >/dev/null 2>&1; echo $?)"
+chk "every one of those rows carries the sha tag" "$(grep '| GATE |' "$LOGD/runs/shac.log" | grep -vq "| sha=$HEAD_SHA\$" && echo 1 || echo 0)"
+
+echo "=== gate-ledger: .gate-check.cache write ==="
+CLOG="$TD/clogs"; mkdir -p "$CLOG/runs"
+startrow() { printf '2026-01-01T00:00:00Z | START | lane=tiny classified=tiny type=t ctype=t repo=r\n' > "$CLOG/runs/$1.log"; }
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do startrow "c$i"; done
+sleep 2.2   # the put refuses a ledger whose ctime is under 2 s old, and ctime cannot be set
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do glc "$CLOG" check tiny "c$i" >/dev/null 2>&1 & done
+wait
+n="$(tail -n +2 "$CLOG/.gate-check.cache" 2>/dev/null | grep -c .)"
+chk "12 concurrent checks keep all 12 cache entries (got $n)" "$([ "$n" -eq 12 ]; echo $?)"
+left=0; for f in "$CLOG"/.gate-check.cache.*; do [ -e "$f" ] && left=1; done
+chk "no lock or temp file is left beside the cache" "$left"
+startrow tr; sleep 2.2
+out="$(cd "$NOGIT" && DWARVES_KIT_LOG_DIR="$CLOG" bash -c 'trap "echo CALLER-EXIT" EXIT; source "$1" check tiny tr; echo "rc=$?"' _ "$GL" 2>/dev/null)"
+has "a sourced check that writes the cache returns 0" "$out" "rc=0"
+has "a sourced check that writes the cache keeps the caller's EXIT trap" "$out" "CALLER-EXIT"
+has "the sourced check did write its entry" "$(cat "$CLOG/.gate-check.cache")" "	tr	"
+mkdir "$CLOG/.gate-check.cache.lock"; printf '999999\n' > "$CLOG/.gate-check.cache.lock/pid"
+startrow st; sleep 2.2
+glc "$CLOG" check tiny st >/dev/null 2>&1
+has "a lock left by a dead writer is reclaimed" "$(cat "$CLOG/.gate-check.cache")" "	st	"
+chk "the reclaimed lock is gone afterwards" "$([ ! -e "$CLOG/.gate-check.cache.lock" ]; echo $?)"
 
 echo
 echo "wave5-ax-ledger: $PASS passed, $FAIL failed"

@@ -302,6 +302,8 @@ record() {
   case "$state" in ran|skipped|rejected) ;; *) echo "state must be ran|skipped|rejected" >&2; return 64;; esac
   local phase; phase="$(normalize_phase "$raw")"
   local reason; reason="$(oneline "$@")"
+  # A typed trailing sha tag would read as provenance: drop it, the verb stamps the real HEAD.
+  reason="$(printf '%s' "$reason" | sed -E 's/ [|] sha=[0-9a-f]+$//')"
   # Grill unknown-density conditioning: a grill SKIP must carry a reason= token from
   # the closed enum below, as the FIRST word of its reason text, so the kit's least-used,
   # highest-leverage gate (82% skipped over a 63-run probe) is auditable, not free text. The
@@ -325,8 +327,12 @@ record() {
         ;;
     esac
   fi
+  # Provenance: inside a git repo the row ends in ` | sha=<HEAD>`, the commit the gate ran
+  # against, so a record from an earlier commit can be told apart from one at the pushed head.
+  # A reader that joins fields 5..NF strips it the same way it strips an override's via= tag.
+  local sha; sha="$(git rev-parse --verify -q HEAD 2>/dev/null || true)"
   mkdir -p "$RUNS_DIR"
-  append_run_line "$rid" "$(printf '%s | GATE | %s | %s | %s' "$(now)" "$phase" "$state" "$reason")"
+  append_run_line "$rid" "$(printf '%s | GATE | %s | %s | %s%s' "$(now)" "$phase" "$state" "$reason" "${sha:+ | sha=$sha}")"
 }
 
 action() {
@@ -662,20 +668,38 @@ _check_cache_get() {  # <prefix> <fp>: prints the cached result, or nothing on a
 }
 
 _check_cache_put() {  # <prefix> <fp> <ctime> <result>
-  local prefix="$1" fp="$2" ctime="$3" result="$4" nl=$'\n' file="$LOG_DIR/.gate-check.cache" keep=""
+  local prefix="$1" fp="$2" ctime="$3" result="$4" file="$LOG_DIR/.gate-check.cache"
   [ -d "$LOG_DIR" ] || return 0
   [ "$(( $(now_epoch) - ctime ))" -ge 2 ] 2>/dev/null || return 0
-  if [ -r "$file" ] && [ "$(head -n 1 "$file" 2>/dev/null || true)" = "#fp=$fp" ]; then
-    # keep the newest 400 other entries; a fresh result replaces any earlier one for its key
-    keep="$(tail -n +2 "$file" 2>/dev/null | grep -vF -- "$prefix" | tail -n 400 || true)"
-  fi
-  _cc_tmp="$(mktemp "$file.XXXXXX" 2>/dev/null)" || { _cc_tmp=""; return 0; }
-  trap 'command rm -f "$_cc_tmp"' EXIT
-  trap 'command rm -f "$_cc_tmp"; exit 143' TERM
-  trap 'command rm -f "$_cc_tmp"; exit 130' INT
-  { printf '#fp=%s\n' "$fp"; [ -z "$keep" ] || printf '%s\n' "$keep"; printf '%s%s\n' "$prefix" "$result"; } > "$_cc_tmp" 2>/dev/null \
-    && mv -f "$_cc_tmp" "$file" 2>/dev/null || command rm -f "$_cc_tmp" 2>/dev/null || true
-  trap - EXIT TERM INT
+  # The whole read-modify-write runs in a subshell under a mkdir lock ($file.lock): concurrent
+  # checks wait their turn instead of dropping each other's entries, and the subshell's own traps
+  # clean the temp file and the lock without touching the caller's traps. A lock whose writer is
+  # gone is reclaimed; a lock still busy after about 1 s skips the write (the cache is an optimisation).
+  ( lock="$file.lock" tmp="" keep="" n=0 holder=""
+    me="$(exec sh -c 'echo $PPID')"
+    until mkdir "$lock" 2>/dev/null; do
+      holder="$(cat "$lock/pid" 2>/dev/null || true)"
+      # stale: the holder's pid is dead, or no pid landed and the lock is over a minute old
+      if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
+         || { [ -z "$holder" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then
+        mv "$lock" "$lock.stale.$me" 2>/dev/null && rm -rf "$lock.stale.$me"
+        continue
+      fi
+      n=$((n + 1)); [ "$n" -le 20 ] || exit 0
+      sleep 0.05
+    done
+    trap 'rm -f "$tmp"; rm -rf "$lock"' EXIT
+    trap 'exit 143' TERM
+    trap 'exit 130' INT
+    printf '%s\n' "$me" > "$lock/pid"
+    if [ -r "$file" ] && [ "$(head -n 1 "$file" 2>/dev/null || true)" = "#fp=$fp" ]; then
+      # keep the newest 400 other entries; a fresh result replaces any earlier one for its key
+      keep="$(tail -n +2 "$file" 2>/dev/null | grep -vF -- "$prefix" | tail -n 400 || true)"
+    fi
+    tmp="$(mktemp "$file.XXXXXX")" || exit 0
+    { printf '#fp=%s\n' "$fp"; [ -z "$keep" ] || printf '%s\n' "$keep"; printf '%s%s\n' "$prefix" "$result"; } > "$tmp" \
+      && mv -f "$tmp" "$file"
+  ) 2>/dev/null || true
   return 0
 }
 
@@ -809,6 +833,7 @@ _pr_dry_run() {
   # Both roots move together: ledger_append resolves KIT_LEDGER_DIR per call, while
   # override()'s duplicate-reason guard reads RUNS_DIR through ledger_file().
   # The subshell inherits the EXIT trap; it must not delete the scratch the parent still compares.
+  # shellcheck disable=SC2034  # KIT_LEDGER_DIR is read by ledger_append (lib/ledger/ledger.sh)
   ( trap - EXIT; RUNS_DIR="$scratch/runs"; KIT_LEDGER_DIR="$scratch"; _plan_record_apply ) || rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "$who: refused; nothing was written to the ledger for '$rid'" >&2
@@ -970,7 +995,7 @@ record_batch() {
   done
   [ "${#items[@]}" -gt 0 ] || { echo "record-batch: no <phase>=<state>:<evidence> items given" >&2; echo "$usage" >&2; return 64; }
 
-  _pr_rid="$rid"; _pr_via=batch; _pr_n=0; _pr_kind=(); _pr_phase=(); _pr_reason=()
+  _pr_rid="$rid"; _pr_via="batch"; _pr_n=0; _pr_kind=(); _pr_phase=(); _pr_reason=()
   local seen=" "
   for item in "${items[@]}"; do
     case "$item" in
@@ -1466,12 +1491,13 @@ _vr_load() {
 }
 
 # Normalize a ledger line for plan comparison: drop the field-1 timestamp and
-# mask the volatile at=/dur_s= fields, so only the semantic content compares.
+# mask the volatile at=/dur_s= fields and drop the trailing sha= provenance tag, so only
+# the semantic content compares.
 # A GATE line written before the hyphen spelling reads `NEEDS REVISION:`, and one written
 # before the rejected state reads `skipped`; fold both so a half-written round from an
 # older kit still resumes.
 _vr_norm() {
-  printf '%s' "$1" | sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z \| //; s/at=[0-9]+/at=E/g; s/dur_s=[0-9]+/dur_s=D/g; s/\| NEEDS REVISION: /| NEEDS-REVISION: /; s/\| validate \| skipped \| NEEDS-REVISION: /| validate | rejected | NEEDS-REVISION: /'
+  printf '%s' "$1" | sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+Z \| //; s/ \| sha=[0-9a-f]+$//; s/at=[0-9]+/at=E/g; s/dur_s=[0-9]+/dur_s=D/g; s/\| NEEDS REVISION: /| NEEDS-REVISION: /; s/\| validate \| skipped \| NEEDS-REVISION: /| validate | rejected | NEEDS-REVISION: /'
 }
 
 # Print one foreign ledger line to stderr with a `  foreign: ` prefix, control
@@ -1527,7 +1553,7 @@ _vr_open() {
   # CDPATH= keeps a set CDPATH from echoing the resolved dir into the value; `--`
   # keeps a dash-leading directory out of option parsing.
   local spec_dir spec_abs
-  spec_dir="$(CDPATH= cd -- "$sdir" && pwd -P)"
+  spec_dir="$(CDPATH='' cd -- "$sdir" && pwd -P)"
   spec_abs="$spec_dir/$sbase"
   # Re-check the charset: a spaced/`=` ancestor can enter through canonicalization.
   case "$spec_abs" in
@@ -1862,6 +1888,7 @@ _vr_dispatch() {
   # Strip every repo-local git env var once for the verb (an inherited
   # GIT_DIR/GIT_COMMON_DIR would override `git -C` discovery); the list is
   # git's own so new vars are covered.
+  # shellcheck disable=SC2046  # one var name per word is the point
   unset $(git rev-parse --local-env-vars)
   "_vr_$sub" "$@"
 }
