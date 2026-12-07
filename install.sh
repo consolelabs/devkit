@@ -124,6 +124,7 @@ kit_owns_command_link() {
   [ -L "$1" ] || return 1
   target="$(readlink "$1")"
   case "$target" in "$KIT_DIR"/*|"$CLAUDE_DIR/dwarves-kit"/*) return 0 ;; esac
+  [ "$1" -ef "$KIT_DIR/commands/${1##*/}" ] && return 0   # the same file through another spelling of the path
   root="${target%/commands/*}"
   [ "$root" != "$target" ] && [ -f "$root/install.sh" ] \
     && [ "$(jq -r '.name // empty' "$root/.claude-plugin/plugin.json" 2>/dev/null)" = "kit" ]
