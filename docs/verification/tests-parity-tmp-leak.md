@@ -19,24 +19,38 @@ Two separate leaks, both outside the `TMPS` helper that #1288 fixed.
 
 ## Green run
 
-Command per suite: `TMPDIR=<fresh empty dir> bash tests/<suite>` from this branch, then count entries.
+Each suite ran as `TMPDIR=<fresh empty dir> bash tests/<suite>` from this branch; the count is the `kit.*` entries (and all entries) left in that dir.
 
-| Suite | Exit | `kit.*` left, master | `kit.*` left, this branch |
-|---|---|---|---|
-| test-backlog-stage-parity.sh | 0 | 207 | 0 |
-| test-harvest-parity.sh | 0 | 173 | 0 |
-| test-intake-sweep-parity.sh | 0 | 160 | 0 |
-| test-context-hints-parity.sh | 0 | 142 | 0 |
-| test-hook-parity-lib.sh | 0 | 28 | 0 |
-| test-money-gate-parity.sh | 0 | 61 | 0 |
-| test-citation-guard-parity.sh | 0 | 62 | 0 |
-| Total | | 833 | 0 |
-
-Total entries of any name left in the private TMPDIR, this branch: 0 for every suite (master also left `staging-*.lock` files from the backlog-stage hook, 100+ per run; they now sit inside the root and go with it).
-
-Other checks, exit 0: `bash tests/test-mktemp-cleanup.sh` (78 files, 89 sites, all guarded), `bash tests/test-mktemp-template-guard.sh` (11 passed), `bash tests/test-tmp-registry-subshell.sh` (3 passed), `shellcheck -S warning` on every changed script (0 warnings; master had 1).
-
+```
+Command: for each suite below: TMPDIR=<fresh empty dir> perl -e 'alarm shift; exec @ARGV' 500 bash tests/<suite>; then find <dir> -maxdepth 1 -name 'kit.*' | wc -l
+Exit: 0 for every suite
+Output:
+test-backlog-stage-parity.sh rc=0 kit_top=0 all_entries=0
+test-harvest-parity.sh rc=0 kit_top=0 all_entries=0
+test-intake-sweep-parity.sh rc=0 kit_top=0 all_entries=0
+test-context-hints-parity.sh rc=0 kit_top=0 all_entries=0
+test-hook-parity-lib.sh rc=0 kit_top=0 all_entries=0
+test-money-gate-parity.sh rc=0 kit_top=0 all_entries=0
+test-citation-guard-parity.sh rc=0 kit_top=0 all_entries=0
 Verdict: PASS
+```
+
+Same command from master 3322506, before any edit (the before counts, the leak itself):
+
+| Suite | `kit.*` left, master | this branch |
+|---|---|---|
+| test-backlog-stage-parity.sh | 207 | 0 |
+| test-harvest-parity.sh | 173 | 0 |
+| test-intake-sweep-parity.sh | 160 | 0 |
+| test-context-hints-parity.sh | 142 | 0 |
+| test-hook-parity-lib.sh | 28 | 0 |
+| test-money-gate-parity.sh | 61 | 0 |
+| test-citation-guard-parity.sh | 62 | 0 |
+| Total | 833 | 0 |
+
+Master also left 100+ `staging-*.lock` files per run from the backlog-stage hook; they now sit inside the root and go with it.
+
+Lints, exit 0: `tests/test-mktemp-cleanup.sh` (78 files, 89 sites, all guarded), `tests/test-mktemp-template-guard.sh` (11 passed), `tests/test-tmp-registry-subshell.sh` (3 passed); `shellcheck -S warning` on every changed script reports 0 warnings (master: 1).
 
 ## Negative control
 
@@ -51,9 +65,9 @@ Output:
 Verdict: RED, as expected (the old lib leaks)
 ```
 
-With the fixed lib the same command exits 0, 23 passed, 0 failed. The master column in the table above is the same seven suites run from master 3322506 before any edit.
+With the fixed lib the same command exits 0 (23 passed, 0 failed).
 
-## Not verified
+## Not proven
 
 - About 90 other files and `lib/*/tests` scripts carry a `kit.XXXXXX` mktemp with no trap or rm in the same file (static count, not run). Only the seven suites that match the leak shapes seen on the host were run and fixed. Other shapes in the host TMPDIR (`r`, `logs`, `hook-out`, `err`, `.git/.github/.kit.toml/hooks`) were not mapped to a suite in this pass.
 - Non-test callers (`lib/`, `hooks/`, `bin/`) that mktemp `kit.*` were not audited.
