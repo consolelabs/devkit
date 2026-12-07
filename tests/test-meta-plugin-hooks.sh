@@ -76,7 +76,7 @@ MP_PLUGIN_NAME=$(jq -r '.plugins[0].name' "$KIT_DIR/.claude-plugin/marketplace.j
 assert_eq "marketplace.json plugins[0].name == plugin.json name" "$PLUGIN_NAME" "$MP_PLUGIN_NAME"
 
 MP_NAME=$(jq -r '.name' "$KIT_DIR/.claude-plugin/marketplace.json")
-assert_eq "marketplace.json name == 'dwarves-marketplace'" "dwarves-marketplace" "$MP_NAME"
+assert_eq "marketplace.json name == 'devkit'" "devkit" "$MP_NAME"
 
 # ============================================================
 echo ""

@@ -26,8 +26,8 @@ RESPONSE=$(echo "$INPUT" | jq -r '.assistant_response // empty')
 # Off by config? `[gate] understanding_gate = false` in the project's gate config (or the
 # operator overlay), resolved by lib/gate/gate-policy.sh; this hook reads no config itself.
 # Only exit 1 from the reader means off; a broken reader means on.
-KIT_HOME="$HOME/.claude/devkit"; [ -d "$KIT_HOME/lib" ] || KIT_HOME="$HOME/.claude/dwarves-kit"   # the old root until install.sh fills devkit
-POLICY="${CLAUDE_PLUGIN_ROOT:-$KIT_HOME}/lib/gate/gate-policy.sh"
+kit_home="$HOME/.claude/devkit"; [ -d "$kit_home/lib" ] || kit_home="$HOME/.claude/dwarves-kit"   # the old root until install.sh fills devkit
+POLICY="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-policy.sh"
 if [ -f "$POLICY" ]; then
   PRC=0; bash "$POLICY" enabled understanding_gate "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || PRC=$?
   if [ "$PRC" -eq 1 ]; then

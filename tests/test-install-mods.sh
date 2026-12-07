@@ -26,7 +26,7 @@ append_dir() { # append_dir <home> <dir>: add an entry to the fixture list the w
 }
 env_key() { jq -r --arg k "$2" '.env[$k] // "<unset>"' "$1/.claude/settings.json"; }
 MODS="board-pane secrets-veil memory-lens loop-detective context-inspector"
-mod_path() { printf '%s/.claude/dwarves-kit/integrations/claude-code/%s' "$1" "${2:-board-pane}"; }
+mod_path() { printf '%s/.claude/devkit/integrations/claude-code/%s' "$1" "${2:-board-pane}"; }
 count_of() { printf '%s' "$2" | tr ':' '\n' | grep -cFx "$1"; }
 join_colon() { local out="" p; for p in "$@"; do out="${out:+$out:}$p"; done; printf '%s' "$out"; }
 copy_paths() { local m; local -a a=(); for m in $MODS; do a+=("$(mod_path "$1" "$m")"); done; join_colon "${a[@]}"; }

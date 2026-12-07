@@ -11,7 +11,8 @@
 #      and prefer the new ones once they exist
 #   5. negative controls: an unknown user file, or a data file that differs between the two roots,
 #      stops the install before it moves anything
-#   6. --uninstall drops the root link and keeps logs/ and state/
+#   6. --uninstall keeps logs/ and state/, and keeps the root link while they are there; a root left
+#      empty loses its link
 set -euo pipefail
 KIT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 # Each case runs in its own throwaway HOME; the operator layer is pinned there too.
@@ -91,12 +92,17 @@ no_loops "$C2" compat
 H3="$T/full"; C3="$H3/.claude"; mkdir -p "$H3"
 run_install "$H3" > "$T/full.0.log" 2>&1 || bad "full: seed install"
 rm "$C3/dwarves-kit" && mv "$C3/devkit" "$C3/dwarves-kit"
+# The old install registered its mod copies under the old root name.
+sed 's|/\.claude/devkit/|/.claude/dwarves-kit/|g' "$C3/settings.json" > "$T/full.settings" && cat "$T/full.settings" > "$C3/settings.json"
+chk "full: seed settings name the old root for mods" "jq -r '.env.CLAUDE_CODE_PLUGIN_DIRS // empty' '$C3/settings.json' | grep -q '/dwarves-kit/integrations/'"
 seed_data "$C3/dwarves-kit"
 if run_install "$H3" > "$T/full.1.log" 2>&1; then ok "full: upgrade exits 0"; else bad "full: upgrade exits 0"; sed -n '1,40p' "$T/full.1.log"; fi
 chk "full: copied lib moved to devkit" "[ -d '$C3/devkit/lib' ] && [ ! -L '$C3/devkit/lib' ]"
 chk "full: stamp rewritten in devkit" "[ -f '$C3/devkit/INSTALL-STAMP' ]"
 chk "full: dwarves-kit is the link" "[ \"\$(readlink '$C3/dwarves-kit')\" = devkit ]"
 same_data "$C3/dwarves-kit" "full (dwarves-kit)"
+chk "full: no mod is registered under the old root name" "! jq -r '.env.CLAUDE_CODE_PLUGIN_DIRS // empty' '$C3/settings.json' | grep -q '/dwarves-kit/integrations/'"
+chk "full: each mod is registered once" "[ -z \"\$(jq -r '.env.CLAUDE_CODE_PLUGIN_DIRS // empty' '$C3/settings.json' | tr ':' '\n' | sed 's|.*/||' | sort | uniq -d)\" ]"
 if run_install "$H3" > "$T/full.2.log" 2>&1; then ok "full: second run exits 0"; else bad "full: second run exits 0"; fi
 no_loops "$C3" full
 
@@ -145,9 +151,15 @@ chk "data conflict: the newer devkit file is not clobbered" "[ \"\$(cat '$C6/dev
 same_data "$C6/dwarves-kit" "data conflict (old root)"
 chk "data conflict: old root still a real dir" "[ -d '$C6/dwarves-kit' ] && [ ! -L '$C6/dwarves-kit' ]"
 
-# --- 6. uninstall keeps the data, drops the link ------------------------------------------------
+# --- 6. uninstall keeps the data and the old path to it -----------------------------------------
 if run_install "$H2" --uninstall > "$T/uninstall.log" 2>&1; then ok "uninstall: exits 0"; else bad "uninstall: exits 0"; sed -n '1,30p' "$T/uninstall.log"; fi
-chk "uninstall: compat link removed" "[ ! -e '$C2/dwarves-kit' ] && [ ! -L '$C2/dwarves-kit' ]"
+chk "uninstall: kit links in the root removed" "[ ! -e '$C2/devkit/lib' ] && [ ! -L '$C2/devkit/lib' ]"
 same_data "$C2/devkit" "uninstall (devkit)"
+same_data "$C2/dwarves-kit" "uninstall (old name still reaches the data)"
+# A root with nothing left behind loses its link on the next uninstall.
+mv "$C2/devkit/logs" "$C2/devkit/state" "$T/"
+find "$C2/devkit" -mindepth 1 -depth -type d -empty -delete
+if run_install "$H2" --uninstall > "$T/uninstall.2.log" 2>&1; then ok "uninstall of an empty root: exits 0"; else bad "uninstall of an empty root: exits 0"; fi
+chk "uninstall of an empty root: compat link removed" "[ ! -e '$C2/dwarves-kit' ] && [ ! -L '$C2/dwarves-kit' ]"
 
 [ "$fail" -eq 0 ] && echo "PASS test-devkit-rename-compat" || { echo "FAIL test-devkit-rename-compat"; exit 1; }

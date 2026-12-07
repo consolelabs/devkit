@@ -214,17 +214,18 @@ kit_drop_mod_dirs() {
 # line, drop the kit's own entries for <name> so it never loads twice, and return 0. Else return 1.
 kit_mod_skip_dup() {
   local name="$1" own_copy="$KIT_HOME/$KIT_MOD_BASE/$1" own_checkout="$KIT_DIR/$KIT_MOD_BASE/$1" entry resolved found
+  local own_old="$KIT_LEGACY_HOME/$KIT_MOD_BASE/$1"   # the copy as an install under the old root name registered it
   [ -f "$SETTINGS_FILE" ] || return 1
   while IFS= read -r entry; do
     [ -n "$entry" ] || continue
-    if [ "$entry" = "$own_copy" ] || [ "$entry" = "$own_checkout" ]; then continue; fi
+    if [ "$entry" = "$own_copy" ] || [ "$entry" = "$own_checkout" ] || [ "$entry" = "$own_old" ]; then continue; fi
     case "$entry" in \~|\~/*) resolved="$HOME${entry#\~}" ;; *) resolved="$entry" ;; esac
     resolved="${resolved%/}"
     found=$(jq -r '.name // empty' "$resolved/.claude-plugin/plugin.json" 2>/dev/null || true)
     [ -n "$found" ] || found="${resolved##*/}"
     if [ "$found" = "$name" ]; then
       echo "[skip] $name already loaded from $entry"
-      kit_drop_mod_dirs "$own_copy" "$own_checkout"
+      kit_drop_mod_dirs "$own_copy" "$own_checkout" "$own_old"
       return 0
     fi
   done < <(jq -r '(.env.CLAUDE_CODE_PLUGIN_DIRS // "") | split(":")[]' "$SETTINGS_FILE" 2>/dev/null)
@@ -321,7 +322,7 @@ kit_migrate_legacy_root() {
     return 0
   fi
   [ -d "$old" ] || return 0
-  if [ -e "$old/.git" ] && [ -f "$old/install.sh" ]; then
+  if [ "$KIT_DIR" -ef "$old" ] || { [ -e "$old/.git" ] && [ -f "$old/install.sh" ]; }; then
     if [ ! -e "$new" ] && [ ! -L "$new" ]; then
       ln -s dwarves-kit "$new" && echo "[ok] $old is a checkout; $new now links to it"
       return 0
@@ -399,9 +400,14 @@ kit_ensure_root_link() {
   echo "[ok] compat link $KIT_LEGACY_HOME -> devkit"
 }
 
-# kit_drop_root_link <path> <target> -- remove <path> only when it is the installer's link to <target>.
+# kit_drop_root_link <path> <target> -- remove <path> when it is the installer's link to <target> and
+# <target> holds nothing. While logs/, state/ or a user's file stay behind, the old name keeps reaching them.
 kit_drop_root_link() {
   [ -L "$1" ] && [ "$(readlink "$1")" = "$2" ] || return 0
+  if [ -n "$(ls -A "$1/" 2>/dev/null)" ]; then
+    echo "[keep] $1 links to $2, which still holds files (logs, state); the old path keeps reaching them"
+    return 0
+  fi
   rm "$1" && echo "[ok] Removed root link: $1"
 }
 
@@ -626,7 +632,7 @@ EOF
   # An in-place install (the clone IS ~/.claude/devkit) keeps its files: they are the repo's own.
   _mod_paths=()
   for _m in $KIT_MODS; do
-    _mod_paths+=("$KIT_HOME/$KIT_MOD_BASE/$_m" "$KIT_DIR/$KIT_MOD_BASE/$_m")
+    _mod_paths+=("$KIT_HOME/$KIT_MOD_BASE/$_m" "$KIT_LEGACY_HOME/$KIT_MOD_BASE/$_m" "$KIT_DIR/$KIT_MOD_BASE/$_m")
   done
   if [ -f "$SETTINGS_FILE" ]; then
     kit_drop_mod_dirs "${_mod_paths[@]}"
@@ -650,7 +656,7 @@ EOF
   unset _m _mod_paths
   rm -f "$KIT_MANIFEST"
 
-  # The link between the two root names is the installer's own; the data behind it (logs/, state/) stays.
+  # The link between the two root names is the installer's own; it goes once nothing is left behind it.
   kit_drop_root_link "$KIT_LEGACY_HOME" devkit
   kit_drop_root_link "$CLAUDE_DIR/devkit" dwarves-kit
 
@@ -909,13 +915,15 @@ kit_symlink_hardened() {
 
 # kit_register_mod_dir <path> [<drop-path>] -- append <path> to env.CLAUDE_CODE_PLUGIN_DIRS
 # (':' joined, never duplicated, every other entry kept). <drop-path>, the same mod's other
-# location, leaves the list so one plugin dir never loads the mod twice. Both the full install
+# location, leaves the list so one plugin dir never loads the mod twice; so does the copy's path
+# under the old root name, which an install before the devkit rename registered. Both the full install
 # (a pinned copy) and the plugin-compat install (the live checkout) call this one function.
 kit_register_mod_dir() {
-  local path="$1" drop="${2:-}"
+  local path="$1" drop="${2:-}" old="$KIT_LEGACY_HOME/$KIT_MOD_BASE/${1##*/}"
   [ "$drop" = "$path" ] && drop=""
-  kit_settings_update --arg p "$path" --arg d "$drop" '
-    ((.env.CLAUDE_CODE_PLUGIN_DIRS // "") | split(":") | map(select(length > 0 and . != $d))) as $dirs
+  [ "$old" = "$path" ] && old=""
+  kit_settings_update --arg p "$path" --arg d "$drop" --arg o "$old" '
+    ((.env.CLAUDE_CODE_PLUGIN_DIRS // "") | split(":") | map(select(length > 0 and . != $d and . != $o))) as $dirs
     | .env = ((.env // {}) + {CLAUDE_CODE_PLUGIN_DIRS: ((if ($dirs | index($p)) then $dirs else $dirs + [$p] end) | join(":"))})
   '
   echo "[ok] Mod ${path##*/} registered in settings.json env.CLAUDE_CODE_PLUGIN_DIRS: $path (opt out: --no-mods)"
