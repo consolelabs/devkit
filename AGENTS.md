@@ -27,7 +27,7 @@ Smallest verifiable increment, verified locally, committed. Routing: design -> `
 3. **Commit:** conventional, <=72 chars, no spec/ticket IDs in subject (`commit-format`; `ship-gate`, `push-to-main`).
 
 - **One rid:** `"$K/lib/gate/gate-ledger.sh" rid` (branch slug; refuses default/detached).
-- **Road & position:** `gate-ledger.sh plan|progress|record|descent|outcome` (`HOOK-ENFORCED` at ship); `review-team` (`lib/`, `hooks/`); `battery-gate.sh`; `spec-next.sh reserve`; `proof-table-gen.sh` (`docs/WORKFLOW.md`, `docs/verification/README.md`).
+- **Show the road, then your position on it:** `gate-ledger.sh plan|progress|record|descent|outcome` (`HOOK-ENFORCED` at ship); `review-team` (`lib/`, `hooks/`); `battery-gate.sh`; `spec-next.sh reserve`; `proof-table-gen.sh` (`docs/WORKFLOW.md`, `docs/verification/README.md`).
 
 ## 3. Done means
 
