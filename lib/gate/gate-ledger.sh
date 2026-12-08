@@ -673,51 +673,64 @@ _check_cache_put() {  # <prefix> <fp> <ctime> <result>
   local prefix="$1" fp="$2" ctime="$3" result="$4" file="$LOG_DIR/.gate-check.cache"
   [ -d "$LOG_DIR" ] || return 0
   [ "$(( $(now_epoch) - ctime ))" -ge 2 ] 2>/dev/null || return 0
-  # The whole read-modify-write runs in a subshell under a mkdir lock ($file.lock): concurrent
-  # checks wait their turn instead of dropping each other's entries, and the subshell's own traps
-  # clean the temp file and the lock without touching the caller's traps. Stale-lock reclaim is
-  # serialized through $lock.reclaim and re-verifies the dead holder after acquiring it, so a
-  # waiter observing a normal writer exit can never steal the next live writer's lock.
-  ( lock="$file.lock" reclaim="$file.lock.reclaim" tmp="" keep="" first="" deadline=$((SECONDS + 4))
-    holder="" cur="" lock_held=0 reclaim_held=0
+  # The whole read-modify-write runs in a subshell under a noclobber lock ($file.lock, kernel
+  # O_CREAT|O_EXCL via `set -C`): avoids external mkdir binaries (uutils mkdir 0.10.0 on Ubuntu
+  # 26.04 is non-atomic under concurrent races) and leaves the caller's traps untouched. Stale-lock
+  # reclaim is serialized through $file.lock.reclaim (also O_CREAT|O_EXCL) and re-verifies the dead
+  # holder before moving $lock aside, supporting both file locks and legacy directory locks ($lock/pid).
+  # Wait is bounded to 4 s per unchanged holder (wedged lock) and 12 s total under live turnover.
+  ( lock="$file.lock" reclaim="$file.lock.reclaim" tmp="" keep="" first=""
+    stall_dl=$((SECONDS + 4)) max_dl=$((SECONDS + 12))
+    holder="" last_holder="" cur="" lock_held=0 reclaim_held=0
     me="${BASHPID:-}"
     [ -n "$me" ] || me="$(exec sh -c 'echo $PPID')"
     trap '
       [ -n "$tmp" ] && rm -f "$tmp"
       if [ "$lock_held" = 1 ]; then
-        cur=""; [ -r "$lock/pid" ] && { IFS= read -r cur < "$lock/pid" 2>/dev/null || true; }
-        if [ -z "$cur" ] || [ "$cur" = "$me" ]; then rm -rf "$lock"; fi
+        cur=""; [ -f "$lock" ] && { IFS= read -r cur < "$lock" 2>/dev/null || true; }
+        if [ -z "$cur" ] || [ "$cur" = "$me" ]; then rm -f "$lock"; fi
       fi
-      [ "$reclaim_held" = 1 ] && rmdir "$reclaim" 2>/dev/null || true
+      [ "$reclaim_held" = 1 ] && rm -f "$reclaim" 2>/dev/null || true
     ' EXIT
     trap 'exit 143' TERM
     trap 'exit 130' INT
-    until mkdir "$lock" 2>/dev/null; do
-      [ "$SECONDS" -lt "$deadline" ] || exit 0
-      holder=""; [ -r "$lock/pid" ] && { IFS= read -r holder < "$lock/pid" 2>/dev/null || true; }
+    set -C
+    until printf '%s\n' "$me" > "$lock" 2>/dev/null; do
+      [ "$SECONDS" -lt "$stall_dl" ] && [ "$SECONDS" -lt "$max_dl" ] || exit 0
+      holder=""
+      if [ -f "$lock" ]; then IFS= read -r holder < "$lock" 2>/dev/null || true
+      elif [ -d "$lock" ] && [ -r "$lock/pid" ]; then IFS= read -r holder < "$lock/pid" 2>/dev/null || true
+      fi
+      if [ -n "$holder" ] && [ "$holder" != "$last_holder" ]; then
+        last_holder="$holder"
+        stall_dl=$((SECONDS + 4))
+      fi
       # stale: the holder's pid is dead, or no pid landed and the lock is over a minute old
       if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
          || { [ -z "$holder" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then
-        if mkdir "$reclaim" 2>/dev/null; then
+        if printf '%s\n' "$me" > "$reclaim" 2>/dev/null; then
           reclaim_held=1
           # Re-verify inside the reclaim gate: a normal holder removes $lock before exiting,
           # so $cur only equals a dead $holder when that holder actually died holding $lock.
-          cur=""; [ -r "$lock/pid" ] && { IFS= read -r cur < "$lock/pid" 2>/dev/null || true; }
+          cur=""
+          if [ -f "$lock" ]; then IFS= read -r cur < "$lock" 2>/dev/null || true
+          elif [ -d "$lock" ] && [ -r "$lock/pid" ]; then IFS= read -r cur < "$lock/pid" 2>/dev/null || true
+          fi
           if { [ -n "$holder" ] && [ "$cur" = "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
-             || { [ -z "$holder" ] && [ -d "$lock" ] && [ -z "$cur" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then
+             || { [ -z "$holder" ] && [ -e "$lock" ] && [ -z "$cur" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then
             mv "$lock" "$lock.stale.$me" 2>/dev/null && rm -rf "$lock.stale.$me"
           fi
-          rmdir "$reclaim" 2>/dev/null || true
+          rm -f "$reclaim" 2>/dev/null || true
           reclaim_held=0
           continue
         elif [ -n "$(find "$reclaim" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-          rmdir "$reclaim" 2>/dev/null || true
+          rm -f "$reclaim" 2>/dev/null || true
         fi
       fi
       sleep 0.05
     done
+    set +C
     lock_held=1
-    printf '%s\n' "$me" > "$lock/pid"
     if [ -r "$file" ] && { IFS= read -r first < "$file" 2>/dev/null || true; } && [ "$first" = "#fp=$fp" ]; then
       # keep the newest 400 other entries; a fresh result replaces any earlier one for its key
       keep="$(tail -n +2 "$file" 2>/dev/null | grep -vF -- "$prefix" | tail -n 400 || true)"
