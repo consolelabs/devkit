@@ -57,6 +57,8 @@ libraries and infra are exempt by that same test)
 - Does the described architecture match current code structure?
 - Are there new modules, services, or integrations not reflected?
 
+**External public docs** (only when the repo declares `[[dev.docs.external_targets]]` in `kit.toml`; with none, skip this block). Run `bash lib/docdrift/external.sh check --repo .` (`--run-sync` runs each target's `sync_cmd`; schema and rules: `lib/docdrift/README.md`). Each `DRIFT` or `WARN` row names the target, the token the diff added and the files to update. Then read each target's `paths` yourself for what the checker cannot see (prose changes, removed flags, renamed commands). A target is a sibling checkout: edit it there and commit it in its own repo, never from this one. A missing optional checkout is reported, not fixed.
+
 ### Step 3: Present findings
 
 Before making changes, show the user a summary:
@@ -75,6 +77,9 @@ Before making changes, show the user a summary:
 
 ### Missing (consider creating)
 - CONTRIBUTING.md: project has no contributor guide
+
+### External targets
+- runnerpool-web: DRIFT, '--shiny-new' missing from content/docs/*.md
 ```
 
 Ask: "Update all, or pick specific files?"

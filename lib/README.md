@@ -23,7 +23,7 @@ Every `lib/` directory has one row.
 | [`config/`](config/README.md) | The config layer: `kit-config.sh` resolver (project > operator > kit-root), `modules.tsv` (the one module table), `module-registry.md` (module to stage map). |
 | [`cosmetic/`](cosmetic/README.md) | The `cosmetic` module's docs: six session-comfort hooks that sit outside the loop. The hook scripts live in `hooks/`. |
 | [`decide/`](decide/README.md) | `flick.sh`, the decide engine: answer a pick-one-of-N question through a decision API, shadow-only and fail-open. Entry: `bin/flick`. |
-| [`docdrift/`](docdrift/README.md) | `refcheck.sh`, Tier 1 of the `kit:doc-drift` audit: dead in-repo path references in living docs. |
+| [`docdrift/`](docdrift/README.md) | `refcheck.sh`, Tier 1 of the `kit:doc-drift` audit: dead in-repo path references in living docs. `external.sh`: diff cross-check against declared external public docs, run by `/kit:docs` and `/kit:ship`. |
 | [`gate/`](gate/README.md) | The Check stage's engine: gate and proof ledgers, ship rules, dispatch gate, quiz gate, coverage-delta, mutation-smoke, battery and doc-projection checks. Entry: `bin/gate`; see `gate/README.md`. |
 | [`gauntlet/`](gauntlet/README.md) | `stats.sh`, a read-only projection over the gauntlet run-record corpus. |
 | [`goal/`](goal/README.md) | Goal drafts and the running-goal registry, attempt state, mega-goal merge helpers, the handoff generator. Entry: `bin/goal`. |
