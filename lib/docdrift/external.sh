@@ -24,10 +24,10 @@
 #   sync_cmd  one simple command (no ; & | < > backtick $( ), split on spaces and run directly, no
 #             shell), run with --run-sync from THIS repo's root with KIT_DOCS_TARGET_DIR and
 #             KIT_DOCS_TARGET_NAME exported. Non-zero is drift. It has no timeout.
-#             Trust: the command is code from the repo's own config, and a PR can edit that config.
-#             So it runs only when the declaring kit.toml is committed and byte-identical to the
-#             merge base of --base, which a PR cannot have changed. A config the PR added or edited
-#             skips it (a DRIFT when required): review the command, then pass --trust-config.
+#             Trust: --run-sync runs code from THIS checkout (the command and the script it names),
+#             with the same trust as the test suite /kit:ship already runs. Use it only on a branch
+#             you wrote or reviewed. As a guard against a local edit, it runs only when the declaring
+#             kit.toml is a tracked, unmodified, non-symlink file, so what runs is what the PR shows.
 #   required  true or false (default false). A missing checkout, missing paths, a failed
 #             sync_cmd or a token the target lacks is DRIFT (exit 1) when true, WARN (exit 0) when
 #             false, so an offline clone without the sibling still passes.
@@ -43,11 +43,9 @@
 # Prose-only changes carry no token; kit-docs judges those against the target list.
 #
 # Usage:
-#   external.sh check [--repo DIR] [--base REF] [--run-sync] [--trust-config] [--strict]
+#   external.sh check [--repo DIR] [--base REF] [--run-sync] [--strict]
 #     --base          default: origin/HEAD, else origin/main, origin/master, main, master
-#     --run-sync      run each target's sync_cmd (only from a config the base already holds)
-#     --trust-config  run sync_cmd from a config this branch added or changed; the operator
-#                     has read the command. Never pass it for a branch you did not write.
+#     --run-sync      run each target's sync_cmd (see Trust above)
 #     --strict        count WARN as blocking too
 #
 # Output: TSV `<status>\t<target>\t<kind>\t<detail>` with status OK, WARN, DRIFT or CONFIG, then
@@ -61,8 +59,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/config/kit-config.sh
 source "$SELF_DIR/../config/kit-config.sh"
 
-REPO="."; BASE=""; RUN_SYNC=0; TRUST_CONFIG=0; STRICT=0
-MERGE_BASE=""
+REPO="."; BASE=""; RUN_SYNC=0; STRICT=0
 MAX_TOKEN_FINDINGS=20
 
 usage() { sed -n '2,/^# Exit/p' "$0" | sed 's/^# \{0,1\}//'; }
@@ -79,7 +76,6 @@ while [ $# -gt 0 ]; do
     --repo) [ $# -ge 2 ] || die "--repo needs a directory"; REPO="$2"; shift 2 ;;
     --base) [ $# -ge 2 ] || die "--base needs a ref"; BASE="$2"; shift 2 ;;
     --run-sync) RUN_SYNC=1; shift ;;
-    --trust-config) TRUST_CONFIG=1; shift ;;
     --strict) STRICT=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown flag '$1'" ;;
@@ -201,7 +197,6 @@ compute_tokens() {
     TOK_NOTE="no base ref (pass --base): diff tokens not checked"; return 0
   fi
   mb="$(git -C "$ROOT" merge-base "$base" HEAD 2>/dev/null)" || { TOK_NOTE="no merge base with $base: diff tokens not checked"; return 0; }
-  MERGE_BASE="$mb"
   added="$(git -C "$ROOT" diff --unified=0 --no-color --no-ext-diff "$mb" HEAD -- 2>/dev/null | classify_added)" || true
   [ -n "$added" ] || return 0
   body() { printf '%s\n' "$added" | awk -F'\t' -v c="$1" '$1 == c { sub(/^[a-z]+\t/, ""); print }'; }
@@ -229,13 +224,8 @@ finding() {  # finding <required 0|1> <target> <kind> <detail>: DRIFT when requi
   if [ "$1" = 1 ]; then emit DRIFT "$2" "$3" "$4"; else emit WARN "$2" "$3" "$4"; fi
 }
 
-# sync_trusted <config file>: 0 when a PR could not have set the command in it
-sync_trusted() {
-  [ "$TRUST_CONFIG" = 1 ] && return 0
-  [ -n "$MERGE_BASE" ] || return 1
-  kit_config_tracked_clean "$1" || return 1
-  git -C "$ROOT" diff --quiet "$MERGE_BASE" HEAD -- "${1#"$ROOT"/}" 2>/dev/null
-}
+# sync_trusted <config file>: 0 when the file holding the command is what the PR shows
+sync_trusted() { [ ! -L "$1" ] && kit_config_tracked_clean "$1"; }
 
 # glob_match <rel> <pattern>: `*` crosses `/`, as in a shell case pattern
 # shellcheck disable=SC2254 # the pattern is meant to glob
@@ -325,7 +315,7 @@ EOF
     if [ "$RUN_SYNC" != 1 ]; then
       emit WARN "$name" sync "sync_cmd not run (pass --run-sync): $sync"
     elif ! sync_trusted "$src"; then
-      finding "$required" "$name" sync "sync_cmd skipped: ${src#"$ROOT"/} is uncommitted or differs from the base, so this branch could have set the command. Read it ($sync), then re-run with --trust-config, or run it by hand"
+      finding "$required" "$name" sync "sync_cmd skipped: ${src#"$ROOT"/} is symlinked, uncommitted or edited, so the command is not what the PR shows. Commit it, then re-run"
     else
       out="$TMPROOT/sync.$N_TARGETS"
       read -r -a argv <<< "$sync"
