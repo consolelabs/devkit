@@ -1,17 +1,29 @@
 # Verification: wrap-sweep-detached-worktrees
 
-Enhances `wrap apply --worktrees` and `wrap sweep --apply --worktrees` to remove clean, unlocked, idle detached-HEAD worktrees whose HEAD commit is an ancestor of `refs/remotes/origin/<default>` or matches a merged PR head into `<default>`, invoking the `wrap.workspace_rm` cleanup hook on removal. Dirty, locked, busy, fresh (idle < 60m in unscoped sweeps), sequencer/bisect, and unmerged detached-HEAD worktrees are preserved.
+Enhances `wrap apply --worktrees` and `wrap sweep --apply --worktrees` to remove clean, unlocked, idle detached-HEAD worktrees whose HEAD and reflog commits are reachable from `refs/remotes/origin/<default>`, a local/remote/tag ref, or a merged PR head into `<default>`, invoking the `wrap.workspace_rm` cleanup hook on removal. Dirty, locked, busy, fresh (idle < 60m in unscoped sweeps), sequencer/bisect, unmerged, and unmerged-reflog detached-HEAD worktrees are preserved.
 
 ## Green run
 
 ```text
 Command: bash tests/test-wrap-detached-sweep.sh
 Exit: 0
-Output: test-wrap-detached-sweep: all 40 passed
+Output: test-wrap-detached-sweep: all 47 passed
 
-Command: bash tests/test-shared-lookups.sh
+Command: bash tests/test-pipefail-sigpipe-lint.sh && bash tests/test-mktemp-cleanup.sh && bash tests/test-operator-pin.sh
 Exit: 0
-Output: test-shared-lookups: all 15 passed
+Output:
+pipefail-sigpipe: 236 files scanned (164 with pipefail), 24 baseline, 0 new
+test-pipefail-sigpipe-lint.sh: 5 passed, 0 failed
+PASS: 265 shell files scanned, 246 mktemp sites, 32 baselined, 0 new unguarded
+operator-pin: 4 passed, 0 failed
+
+Command: bash tests/test-shared-lookups.sh && bash tests/test-suppression-creep.sh && bash tests/test-meta.sh
+Exit: 0
+Output:
+test-shared-lookups: all 15 passed
+test-suppression-creep.sh: 5 passed, 0 failed
+Passed: 971 / 971
+All meta tests passed.
 
 Command: bash tests/test-bash32-parse.sh
 Exit: 0

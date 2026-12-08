@@ -57,13 +57,16 @@ old_git -C "$R1" worktree add -q --detach "$WT_ANC" origin/main >/dev/null 2>&1
 age_wt "$WT_ANC"
 ANC_SHA="$(git -C "$WT_ANC" rev-parse HEAD)"
 
-out="$("$WRAP" apply --worktrees "$R1" 2>&1)"; rc=$?
+printf '[wrap]\nworkspace_rm = "%s"\n' "$SEAM_SCRIPT" > "$OP_CFG/kit.toml"
+: > "$SEAM_LOG"
+out="$(KIT_CONFIG_ROOT="$OP_CFG" "$WRAP" apply --worktrees "$R1" 2>&1)"; rc=$?
 chk "ancestor dry-run exits 0" "$rc"
 chk_has "ancestor dry-run prints WOULD remove" "$out" \
   "WOULD remove worktree $WT_ANC [detached, unlocked] (ancestor of origin/main)"
 chk "ancestor dry-run preserves worktree" "$([ -d "$WT_ANC" ]; echo $?)"
+chk "ancestor dry-run does not invoke wrap.workspace_rm hook" \
+  "$([ "$(wc -l < "$SEAM_LOG" | tr -d ' ')" -eq 0 ]; echo $?)"
 
-printf '[wrap]\nworkspace_rm = "%s"\n' "$SEAM_SCRIPT" > "$OP_CFG/kit.toml"
 : > "$SEAM_LOG"
 out="$(KIT_CONFIG_ROOT="$OP_CFG" "$WRAP" apply --apply --worktrees "$R1" 2>&1)"; rc=$?
 chk "ancestor apply exits 0" "$rc"
@@ -230,6 +233,46 @@ fi
 out="$("$WRAP" apply --apply --own "$WT_FRESH" "$R3" 2>&1)"; rc=$?
 chk "--own apply on fresh detached worktree exits 0" "$rc"
 chk "--own apply removes named fresh detached worktree" "$([ ! -e "$WT_FRESH" ]; echo $?)"
+
+# ===========================================================================
+echo "=== 05 reflog-only unmerged commit kept; reflog commit reachable from branch swept ==="
+# ===========================================================================
+R4="$(mk_det_repo reflog)"
+
+# 5a. Detached worktree makes commit X, then detaches back to origin/main: X lives only in
+# logs/HEAD reflog, so removal MUST SKIP and preserve X.
+WT_RF_KEEP="$TMPD_P/wt-det-reflog-unmerged"
+old_git -C "$R4" worktree add -q --detach "$WT_RF_KEEP" origin/main >/dev/null 2>&1
+echo "orphan-risk" > "$WT_RF_KEEP/orphan.txt"
+git -C "$WT_RF_KEEP" add orphan.txt
+old_git -C "$WT_RF_KEEP" commit -q -m "wip: detached commit X"
+ORPHAN_SHA="$(git -C "$WT_RF_KEEP" rev-parse HEAD)"
+old_git -C "$WT_RF_KEEP" checkout -q --detach origin/main >/dev/null 2>&1
+age_wt "$WT_RF_KEEP"
+
+# 5b. Detached worktree makes commit Y that IS saved on a local branch, then detaches back
+# to origin/main: Y is reachable from refs/heads/saved-y, so worktree IS safely swept.
+WT_RF_OK="$TMPD_P/wt-det-reflog-saved"
+old_git -C "$R4" worktree add -q --detach "$WT_RF_OK" origin/main >/dev/null 2>&1
+echo "saved-y" > "$WT_RF_OK/saved.txt"
+git -C "$WT_RF_OK" add saved.txt
+old_git -C "$WT_RF_OK" commit -q -m "feat: saved commit Y"
+SAVED_SHA="$(git -C "$WT_RF_OK" rev-parse HEAD)"
+git -C "$R4" branch saved-y "$SAVED_SHA"
+old_git -C "$WT_RF_OK" checkout -q --detach origin/main >/dev/null 2>&1
+age_wt "$WT_RF_OK"
+
+out="$("$WRAP" apply --apply --worktrees "$R4" 2>&1)"; rc=$?
+chk "reflog guard apply exits 0" "$rc"
+chk_has "reflog-only unmerged commit X is skipped with reflog reason" "$out" \
+  "SKIP $WT_RF_KEEP: detached HEAD (reflog holds unmerged commit ${ORPHAN_SHA:0:7})"
+chk "reflog-only unmerged detached worktree preserved" "$([ -d "$WT_RF_KEEP" ]; echo $?)"
+chk "commit X remains reachable in preserved worktree reflog" \
+  "$(git -C "$WT_RF_KEEP" rev-parse --verify --quiet "${ORPHAN_SHA}^{commit}" >/dev/null 2>&1; echo $?)"
+chk "detached worktree whose reflog commit Y is saved on a branch is removed" \
+  "$([ ! -e "$WT_RF_OK" ]; echo $?)"
+chk_has "reflog-saved detached worktree logs removal" "$out" \
+  "[APPLY] remove worktree $WT_RF_OK [detached, unlocked] (ancestor of origin/main)"
 
 echo
 if [ "$FAIL" -gt 0 ]; then

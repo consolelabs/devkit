@@ -378,13 +378,53 @@ _emit_sweep_row() {
 # Worktree safety guard helpers (_wt_status_raw, _wt_hidden_edits, _wt_init_submodule,
 # _wt_ignored_guard) live in lib/wrap/wt-guard.sh (sourced via wrap-common.sh / above).
 
+# _detached_reflog_has_unmerged <repo> <def> <ghs> <wt>
+# Returns 0 (unsafe) and sets _DET_UNMERGED_SHA when any commit-creating entry in <wt>'s
+# HEAD reflog points to a commit not reachable from origin/<def>, any local/remote/tag ref,
+# or a merged PR head into <def>. Fail-closed: an unreadable reflog returns 0.
+_DET_UNMERGED_SHA=""
+_detached_reflog_has_unmerged() {
+  local repo="$1" def="$2" ghs="$3" wt="$4"
+  local entries line sha msg seen nl=$'\n' rc_code refs_hit
+  _DET_UNMERGED_SHA=""
+  if ! entries="$(git -C "$wt" log -g --format='%H%x09%gs' HEAD 2>/dev/null)"; then
+    _DET_UNMERGED_SHA="unreadable"
+    return 0
+  fi
+  [ -n "$entries" ] || return 1
+  seen="$nl"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    sha="${line%%	*}"
+    msg="${line#*	}"
+    case "$msg" in
+      commit|commit:*|"commit ("*|cherry-pick*|rebase*|merge*|pull*|revert*|am*) ;;
+      *) continue ;;
+    esac
+    case "$sha" in
+      ''|*[!0-9a-fA-F]*) continue ;;
+    esac
+    case "$seen" in
+      *"${nl}${sha}${nl}"*) continue ;;
+    esac
+    seen="${seen}${sha}${nl}"
+    read -r rc_code _ _ <<< "$(_apply_commit_merged "$repo" "$def" "$ghs" "$sha")"
+    [ "$rc_code" = SAFE ] && continue
+    refs_hit="$(git -C "$repo" for-each-ref --count=1 --contains "$sha" refs/heads/ refs/tags/ refs/remotes/ 2>/dev/null)"
+    [ -n "$refs_hit" ] && continue
+    _DET_UNMERGED_SHA="$sha"
+    return 0
+  done <<< "$entries"
+  return 1
+}
+
 # _apply_detached_worktree <repo> <def> <wt> <main_wt> <fetch_succeeded> <ghs>
 # Evaluates and (when APPLY=1) removes a clean, unlocked, idle detached-HEAD worktree whose
-# HEAD commit is reachable from origin/<def> or matches a merged PR head into <def>.
+# HEAD and reflog commits are reachable from origin/<def> or match a merged PR head into <def>.
 _apply_detached_worktree() {
   local repo="$1" def="$2" wt="$3" main_wt="$4" fetch_succeeded="$5" ghs="$6"
   local whead gd_det lcode lreason proof hpid lpid idle_d="" fresh_msg verdict wrm_res
-  local pr_n="null" pr_st="null" raw1 raw2 rm_rc
+  local pr_n="null" pr_st="null" raw1 raw2 rm_rc reflog_n_before=""
 
   if [ "$fetch_succeeded" != 1 ]; then
     echo "     SKIP ${wt}: detached HEAD (fetch failed, stale merge proof)"
@@ -450,6 +490,19 @@ _apply_detached_worktree() {
     if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
       hpid="$(_sweep_wt_holder "$wt")"
       _emit_sweep_row worktree "$wt" "" keep "detached HEAD (removal could orphan the commit)" null null false "$hpid" null null
+    fi
+    return 0
+  fi
+
+  reflog_n_before="$(git -C "$wt" rev-list -g --count HEAD 2>/dev/null)" || reflog_n_before=""
+  if _detached_reflog_has_unmerged "$repo" "$def" "$ghs" "$wt"; then
+    local rf_msg
+    rf_msg="detached HEAD (reflog holds unmerged commit $(_short "$_DET_UNMERGED_SHA"))"
+    [ "$_DET_UNMERGED_SHA" = "unreadable" ] && rf_msg="detached HEAD (reflog unreadable, removal could orphan commits)"
+    echo "     SKIP ${wt}: ${rf_msg}"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      hpid="$(_sweep_wt_holder "$wt")"
+      _emit_sweep_row worktree "$wt" "" keep "$rf_msg" null null false "$hpid" null null
     fi
     return 0
   fi
@@ -532,7 +585,8 @@ _apply_detached_worktree() {
   elif ! _wt_status_raw "$wt" "$raw2"; then WT_IGN_MSG="git status failed"
   elif ! cmp -s "$raw1" "$raw2"; then WT_IGN_MSG="status changed before removal"
   elif [ -n "$(git -C "$wt" branch --show-current 2>/dev/null)" ] \
-      || [ "$(git -C "$wt" rev-parse --verify --quiet "HEAD^{commit}" 2>/dev/null)" != "$whead" ]; then
+      || [ "$(git -C "$wt" rev-parse --verify --quiet "HEAD^{commit}" 2>/dev/null)" != "$whead" ] \
+      || [ "$(git -C "$wt" rev-list -g --count HEAD 2>/dev/null)" != "$reflog_n_before" ]; then
     WT_IGN_MSG="detached HEAD moved before removal"
   fi
   if [ -n "$WT_IGN_MSG" ]; then
@@ -543,7 +597,7 @@ _apply_detached_worktree() {
   fi
 
   echo "     [${MODE}] ${verdict}"
-  rm_rc=0; git -C "$repo" worktree remove --force "$wt" || rm_rc=$?
+  rm_rc=0; git -C "$repo" worktree remove "$wt" || rm_rc=$?
   rm -f "$raw1" "$raw2"
   [ "$rm_rc" -ne 0 ] && { echo "     FAILED ${verdict}: exit ${rm_rc}"; FAILURES=1; }
   if _wt_cleared "$repo" "$wt"; then
