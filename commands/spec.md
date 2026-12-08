@@ -115,6 +115,8 @@ Lane: [tiny | normal | full | bug | backfill , from lib/classify/lane-classify.s
 plain `Lane: <lane>` form on its own line; `hooks/ship-gate.sh` reads this header to pick the
 required gate set.]
 Depth: [standard (<why nothing deeper is needed>) | research (repo: <the unknown>) | research (outside: <the unknown>) | blind-spot (failure: <the failure mode>), joined with " + ". On its own line right under `Lane:`, in the header before the first `## `; see Step 1.]
+Model: [optional , `<id>` of a `[prove.<id>]` model this change touches (its file or a `binds` path);
+`/kit:verify` Step 6c runs it. Omit the whole line when no model is declared.]
 References: [optional , one or more pointers to source code or docs that already implement the
 wanted semantics, each with one line on what to imitate (the specific behavior, interface
 shape, or algorithm , not "do it like this project" in general). Source beats a from-scratch

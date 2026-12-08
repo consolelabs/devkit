@@ -170,6 +170,12 @@ assets         = "r2"           # [impl] r2 = upload to the proof bucket via bin
 asset_bucket   = "kit-proof-assets"  # [impl] the R2 bucket name; the account id comes from the
                                 #        operator file's proof.account_<owner> routing.
 
+[prove]                         # opt-in formal model checks; inert until a repo declares a model.
+                                #        A repo sets enabled = true and one [prove.<id>] table per
+                                #        model in its .kit.toml. No hook or gate reads this block.
+enabled        = false          # [impl] lib/prove/run.sh; off = every verb but detect refuses
+budget_seconds = "120"          # [impl] per check; a timeout is a FAIL on an opted-in model, never a SKIP
+
 # ---- lanes as data ----------------------------------------------------------
 # One source for which phases each lane runs. `lib/gate/lane-data.sh` reads these blocks; the
 # lane x phase table in docs/WORKFLOW.md is the human view, pinned equal by
