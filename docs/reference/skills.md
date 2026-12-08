@@ -14,6 +14,7 @@ Skills have no slash command. Claude loads one when your intent matches its desc
 | get-api-docs | Fetches curated API docs via Context Hub before coding |
 | loop-engineering | Designs a new bounded loop for the kit's orchestration: the gate (should this be a loop), then the anatomy (artifact / scanner / reviser / stop condition) on the generic bounded-revise engine |
 | memory-tidy | Audits a repo's `.claude/memory` store: evidence-gated verdicts, PR-gated merges/deletions, index rebuild (judgment half of `stats memory-sweep`) |
+| no-prose | Audits agent-facing markdown by bytes, replaces mechanically enforceable prose with checks and negative controls, and runs optional blinded A/B/C ablation |
 | observe | Queries/renders the control plane (runs, gate verdicts, conformance, spend/cache economics, replay, dashboard) via the lib/bench CLIs |
 | skill-review | Reviews + promotes skill drafts staged by skill-curator |
 | stats | Queries/renders the ledger read plane (kept out of the stats library dir so it actually installs) |
