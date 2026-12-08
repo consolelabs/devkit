@@ -47,3 +47,18 @@ reason = "lib/session/ is session transcript tooling, not authentication"
 [dev.merge]
 # Kit-driven merges run the repo's merge guard instead of a bare squash merge.
 command = "bash scripts/pr-merge.sh"
+
+# Opt-in formal model checks (lib/prove/run.sh), advisory: no hook or gate reads them.
+# The pilot models the same-slug claim in lib/goal/goal-registry.sh. Quint is installed by the
+# operator, never by the kit; without a JVM, quint verify cannot run, so the pilot simulates.
+[dev.prove]
+enabled = true
+
+[dev.prove.goal-claim]
+tool       = "quint"
+file       = "models/goal-claim.qnt"
+binds      = "lib/goal/goal-registry.sh"
+invariants = "NoTakeover,AtMostOneHolder"
+witnesses  = "ClaimHeldByA,ClaimHeldByB"
+mode       = "simulate"
+max_steps  = "12"

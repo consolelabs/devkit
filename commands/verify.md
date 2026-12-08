@@ -68,6 +68,16 @@ downgrades the PASS/FAIL verdict and NEVER blocks. A `SKIP` (no runner, no mutab
 red baseline) is normal and not a finding. It restores the working tree byte-for-byte after the run.
 This is off the push blocker; treat a flag as a prompt to strengthen the suite, not a gate.
 
+### Step 6c: Advisory model check (only when the diff touches a declared model)
+
+Run it only when `[prove] enabled = true` and the branch diff touches a `[prove.<id>]` table's `file` or one of its `binds` paths (or the spec header names `Model: <id>`). Otherwise skip silently.
+
+```
+bash lib/prove/run.sh record <id>      # negctl per invariant, witness per witness, then check
+```
+
+`record` writes `docs/verification/<id>/runs/<ts>-model.md` in the model grammar (`Model-verdict:`), never the code-proof tokens, so it never stands in for the code proof the change still owes. A missing tool, a timeout or a parse error is a FAIL, never a skip. Report the verdict as an advisory note; today it does not change the PASS/FAIL verdict and no gate reads it. Say `simulate` when the mode was simulate: sampled, not proven.
+
 ### Step 7: Report (do NOT fix)
 
 **Restate the claim first (cursor verify-this pattern):** before

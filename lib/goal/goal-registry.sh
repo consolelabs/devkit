@@ -194,6 +194,16 @@ reg_claim() {
 
   goal_lock "$dir/.claim.lock" || return $?
 
+  # One writer per record: a live <slug>.goal claimed from another worktree is not ours to
+  # overwrite. Without this, a second worktree's same-slug claim skipped itself in the scan
+  # and its mv -f silently took the first session's claim. Re-claim from the same worktree stays allowed.
+  local owner
+  owner="$(reg_get "$dir/$slug.goal" worktree)" || return 1
+  if [ -n "$owner" ] && [ "$owner" != "$worktree" ]; then
+    echo "REFUSED: goal '$slug' is already claimed from worktree '$owner'. Release it there (or 'release $slug' if that session is dead), then re-run." >&2
+    return 1
+  fi
+
   # Gate this goal's declared globs against every active registered goal.
   _REG_VERIFIED=$'\n'
   _reg_scan_collision "$slug" "$dir" "$self_unprovable" "${self_norm[@]+"${self_norm[@]}"}" || return $?
