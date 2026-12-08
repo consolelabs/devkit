@@ -36,14 +36,14 @@ The token comparison removed from `external.sh` (`lib/gate/negctl.sh`): 7 assert
 ```
 Command: bash tests/test-docdrift-external.sh
 Mutation: the line `grep -qF -e "$token" "$content" ... && continue` replaced by `continue`
-Exit: 1 (under mutation, RED expected)
+Exit: 1
 Output:
-  FAIL a changelog flag, route and env name are tokens
+    FAIL a changelog flag, route and env name are tokens
   Results: 42 passed, 7 failed, 49 total
-Restore: git checkout HEAD -- lib/docdrift/external.sh
-Exit: 0 (green after restore)
-Verdict: PASS
+Verdict: RED, as expected
 ```
+
+Green again after the restore (exit 0, 49 passed).
 
 The wiring check carries its own planted control: a copy of `commands/ship.md` with the call renamed fails the same grep.
 
