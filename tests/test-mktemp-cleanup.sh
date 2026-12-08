@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# always: every `VAR="$(mktemp ...)"` in hooks/, lib/gate/ and lib/wrap/ must reach
+# always: every `VAR="$(mktemp ...)"` in hooks/, lib/ and bin/ must reach
 # cleanup -- an rm/mv on the var, a trap that names it, or the var handed to a
 # cleaned alias. A temp path the caller is meant to keep needs an inline
-# `# mktemp-keep: <reason>` marker on the mktemp line.
-# test-mktemp-cleanup.sh -- deterministic lint plus a planted negative control.
+# `# mktemp-keep: <reason>` marker on the mktemp line. Pre-existing unguarded
+# sites are capped per file in `tests/baselines/mktemp-cleanup.tsv`.
+# test-mktemp-cleanup.sh -- deterministic ratchet lint plus planted negative controls.
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$KIT_DIR" || exit 1
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
+BASELINE_FILE="$KIT_DIR/tests/baselines/mktemp-cleanup.tsv"
 
 # _mc_vars_in_line -- reads one line on stdin, prints each variable assigned from
 # `$(mktemp` on it (a line may carry two: `out=...; err=...`).
@@ -55,9 +57,37 @@ EOF_MC_LINES
   return "$bad"
 }
 
-checked=0; sites=0; failed_items=""
+# _mc_baseline_cap <baseline_file> <file> -- prints the baselined unguarded count
+# for <file> (0 if absent).
+_mc_baseline_cap() {
+  local basefile="$1" target="$2"
+  [ -f "$basefile" ] || { printf '0\n'; return 0; }
+  awk -F'\t' -v t="$target" '
+    $0 == "" || $0 ~ /^#/ { next }
+    $1 == t { print $2 + 0; found = 1; exit }
+    END { if (!found) print 0 }
+  ' "$basefile"
+}
+
+# _mc_check_ratchet <baseline_file> <file> -- prints offending lines and returns 1
+# only when <file> has more unguarded mktemp sites than its baseline cap.
+_mc_check_ratchet() {
+  local basefile="$1" file="$2"
+  local out cnt cap
+  out="$(_mc_check_file "$file")"
+  [ -n "$out" ] || return 0
+  cnt="$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
+  cap="$(_mc_baseline_cap "$basefile" "$file")"
+  if [ "$cnt" -gt "$cap" ]; then
+    printf '%s\n' "$out"
+    return 1
+  fi
+  return 0
+}
+
+checked=0; sites=0; baselined=0; failed_items=""
 _scan_tree() {
-  local f
+  local f out cnt cap
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [ -f "$f" ] && [ ! -L "$f" ] || continue
@@ -74,8 +104,19 @@ _scan_tree() {
     esac
     checked=$(( checked + 1 ))
     sites=$(( sites + $(grep -cE '=[("]*\$\(mktemp' "$f") ))
-    failed_items="${failed_items}$(_mc_check_file "$f")"
-  done < <(git ls-files --cached -- hooks lib/gate lib/wrap | LC_ALL=C sort -u)
+    out="$(_mc_check_file "$f")"
+    if [ -n "$out" ]; then
+      cnt="$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
+      cap="$(_mc_baseline_cap "$BASELINE_FILE" "$f")"
+      if [ "$cnt" -gt "$cap" ]; then
+        failed_items="${failed_items}${out}
+"
+        baselined=$(( baselined + cap ))
+      else
+        baselined=$(( baselined + cnt ))
+      fi
+    fi
+  done < <(git ls-files --cached -- hooks lib bin | LC_ALL=C sort -u)
 }
 
 # ---------------------------------------------------------------- self-checks
@@ -110,13 +151,33 @@ if ! _mc_check_file "$tmp/good.sh" >/dev/null 2>&1; then
   exit 1
 fi
 
-# ------------------------------------------------------------------ real scan
-_scan_tree
-[ "$checked" -gt 0 ] || { echo "FAIL: no shell files found under hooks/, lib/gate/, lib/wrap/" >&2; exit 1; }
-[ "$sites" -ge 20 ] || { echo "FAIL: only $sites mktemp sites scanned; the lint cannot be blind" >&2; exit 1; }
-if [ -n "$failed_items" ]; then
-  printf '%s\n' "$failed_items"
-  echo "FAIL: $checked shell files scanned, $sites mktemp sites, unguarded sites above" >&2
+# Ratchet controls: count at or below baseline passes; exceeding baseline fails RED.
+printf '%s\t1\n' "$tmp/ratchet.sh" > "$tmp/baseline.tsv"
+cat > "$tmp/ratchet.sh" <<'EOF'
+#!/usr/bin/env bash
+x="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+printf '%s\n' "$x"
+EOF
+if ! _mc_check_ratchet "$tmp/baseline.tsv" "$tmp/ratchet.sh" >/dev/null 2>&1; then
+  echo "FAIL: ratchet positive control: count equal to baseline (1 <= 1) was flagged" >&2
   exit 1
 fi
-echo "PASS: $checked shell files scanned, $sites mktemp sites, all guarded or marked keep"
+cat >> "$tmp/ratchet.sh" <<'EOF'
+y="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+printf '%s\n' "$y"
+EOF
+if _mc_check_ratchet "$tmp/baseline.tsv" "$tmp/ratchet.sh" >/dev/null 2>&1; then
+  echo "FAIL: ratchet negative control: count above baseline (2 > 1) was not flagged" >&2
+  exit 1
+fi
+
+# ------------------------------------------------------------------ real scan
+_scan_tree
+[ "$checked" -gt 0 ] || { echo "FAIL: no shell files found under hooks/, lib/, bin/" >&2; exit 1; }
+[ "$sites" -ge 20 ] || { echo "FAIL: only $sites mktemp sites scanned; the lint cannot be blind" >&2; exit 1; }
+if [ -n "$failed_items" ]; then
+  printf '%s' "$failed_items"
+  echo "FAIL: $checked shell files scanned, $sites mktemp sites ($baselined baselined), new unguarded sites above" >&2
+  exit 1
+fi
+echo "PASS: $checked shell files scanned, $sites mktemp sites, $baselined baselined, 0 new unguarded"

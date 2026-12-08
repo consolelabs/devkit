@@ -1,0 +1,24 @@
+# Pre-existing pipefail pipe-to-quiet-grep baseline (file<TAB>count).
+# New sites must avoid piping unbounded producers into quiet grep under pipefail
+# (use a here-string, capture + case, or add `# pipefail-ok: <reason>`); lower counts as debt is paid down.
+hooks/batch-debt-warn.sh	1
+hooks/context-readiness.sh	1
+lib/adopt.sh	2
+lib/audit/audit.sh	1
+lib/board/backlog.sh	1
+lib/classify/lane-classify.sh	2
+lib/gate/coverage-delta.sh	1
+lib/gate/known-failures.sh	1
+lib/gate/proof-ledger.sh	1
+lib/queue/queue.sh	2
+lib/registry/feature-registry.sh	1
+lib/repohygiene/repohygiene.sh	1
+lib/session/intel/tests/smoke.sh	1
+lib/session/observe/tests/smoke.sh	1
+lib/session/tests/test-handoffs.sh	1
+lib/session/tests/test-parse-transcript.sh	1
+lib/skill-curator/tests/test-promote-digest.sh	1
+lib/skill-curator/tests/test-staging-gate.sh	1
+lib/spec/spec-status.sh	1
+scripts/check-owners.sh	1
+scripts/pr-shape.sh	1
