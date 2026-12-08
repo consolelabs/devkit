@@ -111,7 +111,7 @@ fresh() {
 }
 asc() { ATTEMPT_REGISTRY_DIR="$CS" bash "$AS" "$@" >/dev/null; }
 asl() { ATTEMPT_REGISTRY_DIR="$LS" bash "$AS" "$@" >/dev/null; }
-stores() { find "$CS" "$LS" -type f 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do printf '%s ' "$f"; cksum < "$f"; done; }
+stores() { find "$CS" "$LS" -type f 2>/dev/null | env LC_ALL=C sort | while IFS= read -r f; do printf '%s ' "$f"; cksum < "$f"; done; }
 snap() { cp "$RM" "$WK/rm.orig" 2>/dev/null; SNAP="$(stores)"; }
 tick() {
   OUT="$(cd "$WK/ledger" && GH_BIN="$GHS" GH_LOG="$WK/gh.log" bash "$MEGA" tick m1 "$@" \

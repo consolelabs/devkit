@@ -17,7 +17,7 @@ build_pr1261_repo() {
   cat > "$work/lib/registry/feature-registry.sh" <<'GEN'
 #!/usr/bin/env bash
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-ls "$root/specs" | LC_ALL=C sort > "$root/docs/reference/FEATURES.md"
+ls "$root/specs" | env LC_ALL=C sort > "$root/docs/reference/FEATURES.md"
 GEN
   chmod +x "$work/lib/registry/feature-registry.sh"
   echo a > "$work/specs/a.md"

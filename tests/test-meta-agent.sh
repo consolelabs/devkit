@@ -71,7 +71,7 @@ DA="$FIX/drafted-agent.md"
 [ "$(head -1 "$DA")" = "$MARKER" ]; chk "drafted-agent.md: DRAFT marker is line 1" $?
 lint_agent_frontmatter "drafted-agent" "$DA" 2   # frontmatter starts after the marker line
 EMDASH=$(printf '\xe2\x80\x94')   # U+2014 as raw UTF-8 bytes (portable: no grep -P)
-LC_ALL=C grep -qF "$EMDASH" "$DA" && bad "drafted-agent.md: no em-dash" || ok "drafted-agent.md: no em-dash"
+env LC_ALL=C grep -qF "$EMDASH" "$DA" && bad "drafted-agent.md: no em-dash" || ok "drafted-agent.md: no em-dash"
 
 # Simulate the DEFAULT install promotion of the golden draft (strip marker -> agents/<name>.md),
 # into a temp dir so the real repo + ~/.claude are untouched. Proves the install path yields a
@@ -79,7 +79,7 @@ LC_ALL=C grep -qF "$EMDASH" "$DA" && bad "drafted-agent.md: no em-dash" || ok "d
 TMPAG="$(mktemp -d "${TMPDIR:-/tmp}/meta-install.XXXXXX")" || exit 1
 tail -n +2 "$DA" > "$TMPAG/installed.md"   # drop the line-1 DRAFT marker
 [ "$(head -1 "$TMPAG/installed.md")" = "---" ]; chk "install: marker stripped, frontmatter is now line 1" $?
-LC_ALL=C grep -qF "$MARKER" "$TMPAG/installed.md" && bad "install: no DRAFT marker remains" || ok "install: no DRAFT marker remains"
+env LC_ALL=C grep -qF "$MARKER" "$TMPAG/installed.md" && bad "install: no DRAFT marker remains" || ok "install: no DRAFT marker remains"
 lint_agent_frontmatter "installed-agent" "$TMPAG/installed.md" 1   # passes the SAME lint as a live kit agent
 INAME=$(awk -F': *' '/^---$/{c++; if(c==2)exit} c==1 && /^name:/{print $2; exit}' "$TMPAG/installed.md" | tr -d '[:space:]')
 [ -n "$INAME" ] && cp "$TMPAG/installed.md" "$TMPAG/$INAME.md" && [ -f "$TMPAG/$INAME.md" ]; chk "install: lands as <name>.md in the agents dir (runtime-discoverable shape)" $?
@@ -106,7 +106,7 @@ grep -qF '**Done =**' "$DS"; chk "drafted-subgoal.md: has bold **Done =** boolea
 for SEC in '## Outcome' '## Quality bar' '## How to close the loop' '## Scope edges' '## PR body'; do
   grep -qF "$SEC" "$DS"; chk "drafted-subgoal.md: has '$SEC'" $?
 done
-LC_ALL=C grep -qF "$EMDASH" "$DS" && bad "drafted-subgoal.md: no em-dash" || ok "drafted-subgoal.md: no em-dash"
+env LC_ALL=C grep -qF "$EMDASH" "$DS" && bad "drafted-subgoal.md: no em-dash" || ok "drafted-subgoal.md: no em-dash"
 
 echo ""
 echo "=== $PASS/$TOTAL passed, $FAIL failed ==="

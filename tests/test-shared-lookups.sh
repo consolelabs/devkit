@@ -67,7 +67,7 @@ logical() {
       ! -path '*/tests/*' ! -path '*/__pycache__/*' ! -path '*/.venv/*' \
       ! -name '*.md' ! -name '*.html' ! -name '*.tsv' ! -name '*.json' ! -name '*.py' ! -name '*.pyc' ! -name '*.pyo' \
       ! -path lib/gate/branch-merged.sh ! -path lib/spec/spec-find.sh ! -path lib/spec/spec-active.sh \
-      -print0 2>/dev/null | LC_ALL=C sort -z | LC_ALL=C PAT="$2" MARK="$3" MODE="$4" xargs -0 awk '
+      -print0 2>/dev/null | env LC_ALL=C sort -z | env LC_ALL=C PAT="$2" MARK="$3" MODE="$4" xargs -0 awk '
     function flush(   hit, has) {
       if (cur == "") return
       if (cur !~ /^[ \t]*#/ && cur !~ /-path "[^"]*docs\/specs"/) {
@@ -133,7 +133,7 @@ spec-active-ok lib/spec/spec-next.sh 3"
 echo "=== the repository: no private copy, only the pinned markers ==="
 P="$(problems "$KIT_DIR")"
 eq "no unmarked hit, no marker without a reason, no dead marker" "$P" ""
-GOT="$(marked "$KIT_DIR" | LC_ALL=C sort | uniq -c | awk '{ print $2 " " $3 " " $1 }')"
+GOT="$(marked "$KIT_DIR" | env LC_ALL=C sort | uniq -c | awk '{ print $2 " " $3 " " $1 }')"
 eq "the marked hits are exactly the pinned list" "$GOT" "$PINNED"
 
 echo "=== each migrated caller names the shared function ==="

@@ -197,7 +197,7 @@ _adapters_scan() {
     esac
     [ -z "$bad" ] || break
     files+=("$dir/$name/adapter.tsv")
-  done < <(LC_ALL=C ls -1 "$dir" 2>/dev/null)
+  done < <(env LC_ALL=C ls -1 "$dir" 2>/dev/null)
   if [ ${#files[@]} -gt 0 ]; then
     prog="$(_adapters_awk_program)"
     out="$(awk -v core_verbs="$CORE_VERBS" -v core_engine="$ADAPTERS_ENGINE_FLAGS" -v core_sweep="$ADAPTERS_SWEEP_FLAGS" \

@@ -95,7 +95,7 @@ for a in "$@"; do
   if [ "$a" = "--surface" ]; then
     [ -f "$staging" ] || exit 0
     iconv -f UTF-8 -t UTF-8 "$staging" >/dev/null 2>&1 || exit 0   # the Python reads it as text and crashes on invalid UTF-8
-    n=$(LC_ALL=C tr '\r' '\n' < "$staging" 2>/dev/null | LC_ALL=C grep -c '^## \[staged\]')
+    n=$(env LC_ALL=C tr '\r' '\n' < "$staging" 2>/dev/null | env LC_ALL=C grep -c '^## \[staged\]')
     if [ "${n:-0}" -gt 0 ]; then
       s=s; [ "$n" = 1 ] && s=""
       printf '\xf0\x9f\x93\x8b %s backlog candidate%s staged in %s.\n' "$n" "$s" "$staging"

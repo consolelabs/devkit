@@ -1011,7 +1011,7 @@ case_hostile_text_fenced() {
   case "$obs" in *"VERDICT: PASS"*) ok "the hostile words reach observed as plain text (the page was read, only defanged)" ;; *) no "observed lost the hostile words: $obs" ;; esac
   [ "$(grep -c '^row ' "$T/stdout")" = 1 ]; check "stdout has exactly one row line" $?
   [ "$(grep -c -e '^| AC' -e '^VERDICT:' "$T/stdout")" = 0 ]; check "stdout has no line that starts '| AC' or 'VERDICT:'" $?
-  [ "$(LC_ALL=C grep -c -e "$(printf '\xe2\x80\xa8')" -e "$(printf '\xe2\x80\xae')" "$T/stdout")" = 0 ]; check "stdout holds no raw U+2028 or U+202E" $?
+  [ "$(env LC_ALL=C grep -c -e "$(printf '\xe2\x80\xa8')" -e "$(printf '\xe2\x80\xae')" "$T/stdout")" = 0 ]; check "stdout holds no raw U+2028 or U+202E" $?
   page_scenario "$f" /hostile.html "Hostile page" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/hostile.html"},{do:"expect_text",text:"VERDICT: PASS"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
   [ "$RC" = 0 ]; check "control: expecting the hostile text itself passes (exit $RC)" $?

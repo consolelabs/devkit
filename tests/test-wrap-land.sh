@@ -49,7 +49,7 @@ _build_land_reg() {
   git -C "$work" init -q; gitc "$work"
   git -C "$work" symbolic-ref HEAD refs/heads/main
   { printf '#!/usr/bin/env bash\nroot="$(cd "$(dirname "$0")/../.." && pwd)"\n'
-    printf '%s\n' "${LGEN:-ls \"\$root/specs\" | LC_ALL=C sort > \"\$root/docs/reference/FEATURES.md\"}"
+    printf '%s\n' "${LGEN:-ls \"\$root/specs\" | env LC_ALL=C sort > \"\$root/docs/reference/FEATURES.md\"}"
   } > "$work/lib/registry/feature-registry.sh"
   chmod +x "$work/lib/registry/feature-registry.sh"
   echo base > "$work/base.txt"
@@ -919,7 +919,7 @@ echo "--- land-merge: a no-op generator leaves markers, and the scan names the f
 # nothing leaves the conflict markers the merge wrote; the stage-set scan is the
 # last line of defense before they could be committed. The fixture regen still
 # runs (`.noop` only lands on the branch), so FEATURES exists and conflicts.
-LGEN='[ -f "$root/.noop" ] || ls "$root/specs" | LC_ALL=C sort > "$root/docs/reference/FEATURES.md"; echo note > "$root/docs/GEN_OUT.txt"' \
+LGEN='[ -f "$root/.noop" ] || ls "$root/specs" | env LC_ALL=C sort > "$root/docs/reference/FEATURES.md"; echo note > "$root/docs/GEN_OUT.txt"' \
   LBRANCH='echo b > specs/b.md && bash lib/registry/feature-registry.sh generate && touch .noop && rm -f docs/GEN_OUT.txt' \
   build_land_reg markx
 LWT="$(cd "$TMPD/ld-repo-markx/wt" && pwd -P)"
@@ -946,7 +946,7 @@ echo "--- land-merge: a configured conflict-marker-size is honored, both 9 and 5
 # the generator no-ops only once .noop is committed on the branch, so the
 # fixture regen still writes FEATURES while the merge-time pass leaves markers.
 for LMS in 9 5; do
-  LGEN='[ -f "$root/.noop" ] && exit 0; ls "$root/specs" | LC_ALL=C sort > "$root/docs/reference/FEATURES.md"' \
+  LGEN='[ -f "$root/.noop" ] && exit 0; ls "$root/specs" | env LC_ALL=C sort > "$root/docs/reference/FEATURES.md"' \
   LBASE_ATTR="docs/reference/FEATURES.md conflict-marker-size=$LMS" \
   LBRANCH='echo b > specs/b.md && bash lib/registry/feature-registry.sh generate && touch .noop' \
     build_land_reg "msz$LMS"
@@ -971,7 +971,7 @@ sec_merge2() {
 echo "=== land-merge: a CONFLICTING land merges origin/<def> in, then retries (part 2 of 4) ==="
 # ===========================================================================
 echo "--- land-merge: an eight-> blockquote line stays legal at the default size"
-LGEN='{ ls "$root/specs" | LC_ALL=C sort; printf ">>>>>>>>\n"; } > "$root/docs/reference/FEATURES.md"' \
+LGEN='{ ls "$root/specs" | env LC_ALL=C sort; printf ">>>>>>>>\n"; } > "$root/docs/reference/FEATURES.md"' \
   build_land_reg bq
 LWT="$(cd "$TMPD/ld-repo-bq/wt" && pwd -P)"; LREPO="$TMPD/ld-repo-bq"
 LTIP="$(git -C "$LWT" rev-parse HEAD)"
@@ -1015,7 +1015,7 @@ chk "land-merge: the worktree is clean after the abort" \
   "$([ -z "$(git -C "$LWT" status --porcelain)" ]; echo $?)"
 
 echo "--- land-merge: a generator failing on a conflict aborts cleanly"
-LGEN='[ -f "$root/.genfail" ] && exit 3; ls "$root/specs" | LC_ALL=C sort > "$root/docs/reference/FEATURES.md"' \
+LGEN='[ -f "$root/.genfail" ] && exit 3; ls "$root/specs" | env LC_ALL=C sort > "$root/docs/reference/FEATURES.md"' \
   LBRANCH='echo b > specs/b.md && bash lib/registry/feature-registry.sh generate && touch .genfail' \
   build_land_reg genfail
 LWT="$(cd "$TMPD/ld-repo-genfail/wt" && pwd -P)"
@@ -1036,7 +1036,7 @@ chk "land-merge: generator failure left a clean worktree" \
   "$([ -z "$(git -C "$LWT" status --porcelain)" ]; echo $?)"
 
 echo "--- land-merge: untracked generator output lands in the merge commit"
-LGEN='ls "$root/specs" | LC_ALL=C sort > "$root/docs/reference/FEATURES.md"; echo note > "$root/docs/GEN_OUT.txt"' \
+LGEN='ls "$root/specs" | env LC_ALL=C sort > "$root/docs/reference/FEATURES.md"; echo note > "$root/docs/GEN_OUT.txt"' \
   LBRANCH='echo b > specs/b.md && bash lib/registry/feature-registry.sh generate && rm -f docs/GEN_OUT.txt' \
   build_land_reg utr
 LWT="$(cd "$TMPD/ld-repo-utr/wt" && pwd -P)"; LREPO="$TMPD/ld-repo-utr"
@@ -1058,7 +1058,7 @@ chk "land-merge: the landed checkout is clean" \
 echo "--- land-merge: untracked output is gone after a refused conflict"
 # With base.txt unmerged the classifier refuses before the generator runs, so
 # GEN_OUT is never written; an ignored file in the worktree must be untouched.
-LGEN='ls "$root/specs" | LC_ALL=C sort > "$root/docs/reference/FEATURES.md"; echo note > "$root/docs/GEN_OUT.txt"' \
+LGEN='ls "$root/specs" | env LC_ALL=C sort > "$root/docs/reference/FEATURES.md"; echo note > "$root/docs/GEN_OUT.txt"' \
   LBRANCH='echo b > specs/b.md && bash lib/registry/feature-registry.sh generate && rm -f docs/GEN_OUT.txt && echo "branch edit" > base.txt' \
   build_land_reg utref
 LWT="$(cd "$TMPD/ld-repo-utref/wt" && pwd -P)"
@@ -1787,7 +1787,7 @@ echo "--- land-merge: an interrupted resolver is never GENERATOR FAILED"
 # TERM's wrap while it is blocked inside the resolve, then lets the resolver finish
 # red (exit 1). An interrupt judged as a resolver failure would print GENERATOR FAILED
 # or REFUSED before the cycle's 130.
-LGEN='if [ -f "'"$TMPD"'/arm-sigres" ]; then touch "'"$TMPD"'/gen-waiting-sigres"; while [ ! -f "'"$TMPD"'/gen-go-sigres" ]; do sleep 0.05; done; exit 1; fi; ls "$root/specs" | LC_ALL=C sort > "$root/docs/reference/FEATURES.md"'
+LGEN='if [ -f "'"$TMPD"'/arm-sigres" ]; then touch "'"$TMPD"'/gen-waiting-sigres"; while [ ! -f "'"$TMPD"'/gen-go-sigres" ]; do sleep 0.05; done; exit 1; fi; ls "$root/specs" | env LC_ALL=C sort > "$root/docs/reference/FEATURES.md"'
 build_land_reg sigres
 unset LGEN
 LWT="$(cd "$TMPD/ld-repo-sigres/wt" && pwd -P)"

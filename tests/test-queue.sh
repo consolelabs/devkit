@@ -362,11 +362,11 @@ run_case "T10 submit-bare-prompt: bare prompt exits after one Enter" case_T10
 case_T10c() {
   . "$QUEUE"
   printf '❯ \n' > "$QSTUB/s8c.transcript"
-  LC_ALL=C _mux_submit s8c
+  (export LC_ALL=C; _mux_submit s8c)
   [ "$(grep -c 'enter slug=s8c' "$QLOG")" -eq 1 ]
   # a box-drawing line (also starts with byte E2) is not a prompt either
   printf '\xe2\x94\x80\xe2\x94\x80\n' > "$QSTUB/s8d.transcript"
-  LC_ALL=C _mux_submit s8d
+  (export LC_ALL=C; _mux_submit s8d)
   [ "$(grep -c 'enter slug=s8d' "$QLOG")" -eq 1 ]
 }
 run_case "T10c submit-bare-prompt-c-locale: bare prompt exits after one Enter under LC_ALL=C" case_T10c

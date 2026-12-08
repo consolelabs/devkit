@@ -38,7 +38,7 @@ fi
 # Every render path routes through this: transcript text is probe-controlled,
 # so strip terminal control bytes (ANSI/OSC escapes) before it reaches the
 # operator's terminal. Newline and tab survive.
-sanitize() { LC_ALL=C tr -d '\000-\010\013\014\016-\037\177'; }
+sanitize() { env LC_ALL=C tr -d '\000-\010\013\014\016-\037\177'; }
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "watch.sh: jq not found, plain tail" >&2

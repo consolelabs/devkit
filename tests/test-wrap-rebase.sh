@@ -24,7 +24,7 @@ rb_build() { # rb_build <name> [--no-generator] -- sets RBO (origin), RBC (main 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 [ -n "${RB_GEN_FAIL:-}" ] && exit 3
 [ -n "${RB_GEN_NOOP:-}" ] && exit 0
-ls "$root/specs" | LC_ALL=C sort > "$root/docs/reference/FEATURES.md"
+ls "$root/specs" | env LC_ALL=C sort > "$root/docs/reference/FEATURES.md"
 [ -n "${RB_GEN_UTF8:-}" ] && echo changed > "$root/docs/café.md"
 [ -n "${RB_GEN_README:-}" ] && printf 'count: %s\n' "$(ls "$root/specs" | wc -l | tr -d ' ')" > "$root/README.md"
 exit 0

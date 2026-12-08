@@ -147,7 +147,7 @@ _wrap_strip_ai_coauthors() {
     printf '%s\n' "$1" | _wrap_strip_ai_coauthors
     return $?
   fi
-  LC_ALL=C awk '
+  env LC_ALL=C awk '
     {
       sub(/\r$/, "")
       low = tolower($0)

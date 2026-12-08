@@ -243,7 +243,7 @@ _list_one() {
 # lib/wrap/wrap-scan.sh (not sourced: that file needs wrap.sh's whole environment).
 _under_add() {
   local found r
-  found="$(for r in "${1%/}"/*/; do [ -e "${r}.git" ] && printf '%s\n' "${r%/}"; done | LC_ALL=C sort)"
+  found="$(for r in "${1%/}"/*/; do [ -e "${r}.git" ] && printf '%s\n' "${r%/}"; done | env LC_ALL=C sort)"
   if [ -z "$found" ]; then echo "handoffs list: ${1}: --under found no git repos" >&2; return 0; fi
   while IFS= read -r r; do under_repos+=("$r"); done <<< "$found"
 }

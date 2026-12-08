@@ -454,15 +454,15 @@ _tick_refuse() { local code="$1"; shift; printf 'mega tick: REFUSED %s\n' "$*" >
 # compare, because a line-based grep never sees an embedded newline.
 _tick_has_ctl() {
   local all clean
-  all="$(printf '%s' "$1" | LC_ALL=C wc -c | tr -d ' ')"
-  clean="$(printf '%s' "$1" | LC_ALL=C tr -d '\001-\037\177' | LC_ALL=C wc -c | tr -d ' ')"
+  all="$(printf '%s' "$1" | env LC_ALL=C wc -c | tr -d ' ')"
+  clean="$(printf '%s' "$1" | env LC_ALL=C tr -d '\001-\037\177' | env LC_ALL=C wc -c | tr -d ' ')"
   [ "$all" != "$clean" ]
 }
 
-_tick_bytes() { printf '%s' "$1" | LC_ALL=C wc -c | tr -d ' '; }
+_tick_bytes() { printf '%s' "$1" | env LC_ALL=C wc -c | tr -d ' '; }
 
 # _tick_clean <text> -- printable form of an untrusted string: control bytes stripped, 200 bytes max.
-_tick_clean() { printf '%s' "$1" | LC_ALL=C tr -d '\001-\037\177' | LC_ALL=C cut -c1-200; }
+_tick_clean() { printf '%s' "$1" | env LC_ALL=C tr -d '\001-\037\177' | env LC_ALL=C cut -c1-200; }
 
 # _tick_text_ok <label> <text> -- the note / override-reason rule: no control byte, at most 200 bytes.
 _tick_text_ok() {

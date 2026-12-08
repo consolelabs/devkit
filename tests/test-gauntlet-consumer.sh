@@ -204,7 +204,7 @@ if ! grep '^build ' "${LOG2A}" | grep -q 'dummy-probe-key-not-in-build'; then
 else
   bad "variant build receives no ANTHROPIC_API_KEY"
 fi
-CTX_FILES="$(find "${SNAP2A}/prereq-ctx" -maxdepth 1 -mindepth 1 -exec basename {} \; | LC_ALL=C sort | tr '\n' ',')"
+CTX_FILES="$(find "${SNAP2A}/prereq-ctx" -maxdepth 1 -mindepth 1 -exec basename {} \; | env LC_ALL=C sort | tr '\n' ',')"
 assert_eq "variant build context contains only Dockerfile and prereq.sh" "${CTX_FILES}" "Dockerfile,prereq.sh,"
 check "variant Dockerfile inherits FROM kit-gauntlet-room" grep -q '^FROM kit-gauntlet-room$' "${SNAP2A}/prereq-ctx/Dockerfile"
 check "variant Dockerfile cleans up /tmp/gauntlet-prereq.sh" grep -q 'rm -f /tmp/gauntlet-prereq.sh' "${SNAP2A}/prereq-ctx/Dockerfile"
@@ -374,7 +374,7 @@ run_and_normalize() { # <script> <out-prefix> <persona> [row]
   sed -E 's#-v [^ ]+/work:/work#-v <STAGE>/work:/work#g' "${log}" > "${prefix}.norm"
   sed -E 's#[^ ]+/work/CARD\.md#<STAGE>/work/CARD.md#g' "${out}" > "${prefix}.out.norm"
   if [ -d "${snap}/work" ]; then
-    (cd "${snap}/work" && find . -maxdepth 2 | LC_ALL=C sort) > "${prefix}.tree"
+    (cd "${snap}/work" && find . -maxdepth 2 | env LC_ALL=C sort) > "${prefix}.tree"
   else
     : > "${prefix}.tree"
   fi

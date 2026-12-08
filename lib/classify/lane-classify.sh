@@ -684,7 +684,7 @@ _floor_comment_only() {
   _floor_git "$root" diff --no-renames --no-ext-diff --no-textconv --text --no-color -U2 --src-prefix=a/ --dst-prefix=b/ "$base" "$head" -- ":(literal)$path" > "$tmp/cdiff" 2>/dev/null || return 1
   [ -s "$tmp/cdiff" ] || return 1
   # A NUL byte means binary: bash 3.2 drops NULs in a substitution and awk may too, so test the file itself.
-  LC_ALL=C tr -d '\0' < "$tmp/cdiff" | cmp -s - "$tmp/cdiff" || return 1
+  env LC_ALL=C tr -d '\0' < "$tmp/cdiff" | cmp -s - "$tmp/cdiff" || return 1
   # Every change group (a run of + and - lines) must start right after a comment line, the top of the file, or
   # a blank line that itself follows a comment, a blank line or the top. A `#` or blank line that follows a
   # code or data line may sit inside a quoted string, a continuation or a bracket, where it is not a comment.
@@ -938,10 +938,10 @@ _floor_wf_read() {
     # Byte rule, before the classifier reads anything: only 0x20 to 0x7E and LF, plus CR when it ends a line. A bare
     # CR, a tab, a NUL, NEL, LS, PS, a BOM or any byte from 0x80 up is a line break or a hidden character that a
     # YAML reader may honor and the line reader does not, so such a base file keeps the floor.
-    LC_ALL=C sed "s/$cr\$//" "$img" > "$tmp/wf.cr" 2>/dev/null || return 1   # chk:R10
-    LC_ALL=C tr -d '\040-\176\n' < "$tmp/wf.cr" > "$tmp/wf.bad" 2>/dev/null || return 1   # chk:R10
+    env LC_ALL=C sed "s/$cr\$//" "$img" > "$tmp/wf.cr" 2>/dev/null || return 1   # chk:R10
+    env LC_ALL=C tr -d '\040-\176\n' < "$tmp/wf.cr" > "$tmp/wf.bad" 2>/dev/null || return 1   # chk:R10
     [ ! -s "$tmp/wf.bad" ] || return 1   # chk:R10
-    LC_ALL=C awk "$_WF_BASECHECK" "$img" >> "$out" 2>/dev/null || return 1   # chk:F3 F4
+    env LC_ALL=C awk "$_WF_BASECHECK" "$img" >> "$out" 2>/dev/null || return 1   # chk:F3 F4
   done < "$list"
   return 0
 }
@@ -974,8 +974,8 @@ _floor_workflow_additive() {
   bytes="$(wc -c < "$img")"; bytes="${bytes// /}"
   case "$bytes" in ''|*[!0-9]*) return 1 ;; esac   # chk:R5
   [ "$bytes" -le 20000 ] || return 1   # chk:F5 R5
-  LC_ALL=C tr -d '\0' < "$img" | cmp -s - "$img" || return 1   # chk:F5
-  if ! LC_ALL=C awk "$_WF_GRAMMAR" "$img" > "$tmp/wf.names" 2>/dev/null; then return 1; fi   # chk:G
+  env LC_ALL=C tr -d '\0' < "$img" | cmp -s - "$img" || return 1   # chk:F5
+  if ! env LC_ALL=C awk "$_WF_GRAMMAR" "$img" > "$tmp/wf.names" 2>/dev/null; then return 1; fi   # chk:G
   def="$(_deesc_default_branch "$root")"
   case "$def" in origin/*) ;; *) return 1 ;; esac   # chk:F7
   _floor_git "$root" rev-parse --verify -q "$def^{commit}" >/dev/null 2>&1 || return 1   # chk:F7
@@ -984,7 +984,7 @@ _floor_workflow_additive() {
     [ -n "$rev" ] || continue
     _floor_wf_read "$root" "$rev" "$tmp/wf.pat" "$tmp" || return 1   # chk:F7
   done
-  rc=0; LC_ALL=C awk "$_WF_GLOBMATCH" "$tmp/wf.pat" "$tmp/wf.names" 2>/dev/null || rc=$?
+  rc=0; env LC_ALL=C awk "$_WF_GLOBMATCH" "$tmp/wf.pat" "$tmp/wf.names" 2>/dev/null || rc=$?
   [ "$rc" -eq 0 ] || return 1   # chk:F3 F4
   _floor_sized_note ci additive-workflow "plain read-only check workflow, closed line grammar" "$path"
   return 0
@@ -1140,7 +1140,7 @@ _floor_scan() {
   fi
   # Data loss: an ADDED line in a non-doc file. One diff, one awk pass emits "path<TAB>line"
   # records; a quoted header (`+++ "b/..."`, used for tabs, quotes, backslashes) is unquoted.
-  _floor_git "$root" diff --no-renames --no-ext-diff --no-textconv --text --no-color -U0 --src-prefix=a/ --dst-prefix=b/ "$base" "$head" 2>/dev/null | LC_ALL=C awk -v pf="$tmp/plen" '
+  _floor_git "$root" diff --no-renames --no-ext-diff --no-textconv --text --no-color -U0 --src-prefix=a/ --dst-prefix=b/ "$base" "$head" 2>/dev/null | env LC_ALL=C awk -v pf="$tmp/plen" '
     /^diff --git / { hdr = 1; cur = ""; skip = 1; next }
     hdr && /^\+\+\+ / { p = substr($0, 5); sub(/\t$/, "", p)
       if (p == "/dev/null") { cur = ""; skip = 1; next }

@@ -55,7 +55,7 @@ while IFS= read -r f; do
     echo "FAIL: $f"
     printf '%s\n' "$err" | sed 's/^/  /'
   fi
-done < <(git ls-files --cached --others --exclude-standard -- install.sh bin hooks lib scripts | LC_ALL=C sort -u)
+done < <(git ls-files --cached --others --exclude-standard -- install.sh bin hooks lib scripts | env LC_ALL=C sort -u)
 
 if [ "$checked" -eq 0 ]; then
   echo "FAIL: no shipped shell files found to check" >&2

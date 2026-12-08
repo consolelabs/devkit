@@ -21,7 +21,7 @@ lint() ( # <root>
 
   git ls-files '*.sh' \
     | awk '/^(lib|hooks|scripts|bin)\// { print }' \
-    | LC_ALL=C sort -u > "$files_list"
+    | env LC_ALL=C sort -u > "$files_list"
 
   awk -v basefile="$baseline" -v flist="$files_list" '
     function trim(s) {
