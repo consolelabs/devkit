@@ -1,7 +1,7 @@
 [tool]
 name = "docdrift"
 status = "stable"
-summary = "Tier 1 path check of the doc-drift audit: dead in-repo path references in living docs, one TSV row each"
+summary = "Doc-drift checks: dead in-repo path references in living docs (refcheck.sh), and a diff cross-check against declared external public docs (external.sh)"
 entry = "refcheck.sh"
 language = "bash"
 
