@@ -158,7 +158,7 @@ Output:
 test-prove-goal-claim-replay: 1 passed, 3 failed
 Restore: git checkout HEAD -- lib/goal/goal-registry.sh
 Exit: 0 (green after restore)
-Result: RED as expected
+Verdict: RED, as expected
 ```
 
 ## NEGATIVE CONTROL 2: a runner that trusts the exit code turns its suite RED
@@ -182,7 +182,7 @@ Output:
   test-prove: 33 passed, 6 failed
 Restore: git checkout HEAD -- lib/prove/run.sh
 Exit: 0 (green after restore)
-Result: RED as expected
+Verdict: RED, as expected
 ```
 
 ## Rollback
