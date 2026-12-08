@@ -141,6 +141,20 @@ Next: nothing to do
 Verdict: PASS
 ```
 
+### 5. Diff-scoped suites and the test-hooks fix
+
+`tests/run-all.sh --changed` ran 116 suites: 115 green, `test-hooks` red with `FAIL registry: list omits the refused goal-c (expected exit 1, got 0)`. Cause: the assertion grepped the whole `list` table for `goal-c`, and the BRANCH column held this branch's name (`...-goal-claim-...`). The refused claim was never written. The grep now matches the SLUG column only (`^goal-c[[:space:]]`); a listed `goal-c` row is still caught.
+
+```text
+Command: bash tests/run-all.sh --only test-hooks
+Exit: 0
+Output:
+run-all: 2 suites, 4 at a time, 0 serial
+test-hooks                                     ok
+run-all: all 2 suites passed, 0 skipped for missing tooling
+Verdict: PASS
+```
+
 ## NEGATIVE CONTROL 1: the replay goes RED on the pre-fix script
 
 ```text
