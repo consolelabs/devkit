@@ -164,10 +164,11 @@ paths = [\"content/docs/*.md\"]"
 OUT="$(run "$R")"; RC=$?
 assert "test files, markdown, --help and unquoted flags raise nothing" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)" "-- rc=$RC $OUT"
 
-echo "-- negative control 2b: a failing sync_cmd blocks --"
-mkd; R="$D"; mkrepo "$R"; git_in "$R" checkout -q -b feat/z
+echo "-- negative control 2b: a failing sync_cmd blocks; a branch cannot set the command it runs --"
+mkd; R="$D"; mkrepo "$R"
 mkdir -p "$TMPROOT/sib5" && W="$TMPROOT/sib5/web"; mkweb "$W"
 mkdir -p "$R/scripts"; printf '#!/bin/sh\necho "docs are stale: $KIT_DOCS_TARGET_NAME at $KIT_DOCS_TARGET_DIR"\nexit 3\n' > "$R/scripts/sync-docs.sh"
+# the declaration sits on master, so it is the trusted base; the branch only changes code
 conf "$R" "[[dev.docs.external_targets]]
 name = \"web\"
 path = \"$W\"
@@ -175,6 +176,7 @@ required = true
 sync_cmd = \"bash scripts/sync-docs.sh --check\"
 paths = [\"content/docs/*.md\"]"
 git_in "$R" add -A; git_in "$R" commit -qm "sync script"
+git_in "$R" checkout -q -b feat/z; printf 'x\n' > "$R/bin/other"; git_in "$R" add -A; git_in "$R" commit -qm "work"
 OUT="$(run "$R" --run-sync)"; RC=$?
 assert "failing sync_cmd: exit 1" "$([ "$RC" -eq 1 ] && echo 0 || echo 1)" "-- rc=$RC $OUT"
 assert "failing sync_cmd: DRIFT names the target, exit code and output" "$(has "$OUT" "DRIFT"$'\t'"web"$'\t'"sync" && has "$OUT" "exited 3" && has "$OUT" "docs are stale: web" && echo 0 || echo 1)" "-- $OUT"
@@ -186,7 +188,23 @@ OUT="$(run "$R")"; RC=$?
 assert "without --run-sync the command is not run" "$([ "$RC" -eq 0 ] && has "$OUT" "sync_cmd not run" && echo 0 || echo 1)" "-- rc=$RC $OUT"
 echo '# local edit' >> "$R/kit.toml"
 OUT="$(run "$R" --run-sync)"; RC=$?
-assert "an uncommitted kit.toml never runs its sync_cmd (fails closed when required)" "$([ "$RC" -eq 1 ] && has "$OUT" "not committed" && echo 0 || echo 1)" "-- rc=$RC $OUT"
+assert "an uncommitted kit.toml never runs its sync_cmd (fails closed when required)" "$([ "$RC" -eq 1 ] && has "$OUT" "uncommitted or differs" && echo 0 || echo 1)" "-- rc=$RC $OUT"
+git_in "$R" checkout -q -- kit.toml
+
+# a branch that adds or edits the command: it must not run, with a witness file to prove it
+MARK="$TMPROOT/ran.marker"
+printf '#!/bin/sh\ntouch "%s"\nexit 0\n' "$MARK" > "$R/scripts/sync-docs.sh"
+sed -i.bak 's#sync-docs.sh --check#sync-docs.sh --evil#' "$R/kit.toml"; rm -f "$R/kit.toml.bak"
+git_in "$R" add -A; git_in "$R" commit -qm "branch edits the sync command"
+OUT="$(run "$R" --run-sync)"; RC=$?
+assert "a branch-edited sync_cmd is not run" "$([ ! -e "$MARK" ] && echo 0 || echo 1)" "-- marker exists"
+assert "a branch-edited sync_cmd fails closed when required, naming the fix" "$([ "$RC" -eq 1 ] && has "$OUT" "DRIFT"$'\t'"web"$'\t'"sync" && has "$OUT" "--trust-config" && echo 0 || echo 1)" "-- rc=$RC $OUT"
+OUT="$(run "$R" --run-sync --trust-config)"; RC=$?
+assert "control: --trust-config runs the same command" "$([ -e "$MARK" ] && [ "$RC" -eq 0 ] && echo 0 || echo 1)" "-- rc=$RC $OUT"
+# a command is split into words and run directly, never through a shell
+printf '[[dev.docs.external_targets]]\nname = "web"\npath = "%s"\nrequired = true\nsync_cmd = "true $(touch %s.sub)"\npaths = ["public/setup.md"]\n' "$W" "$MARK" > "$R/kit.toml"
+OUT="$(run "$R" --run-sync --trust-config)"; RC=$?
+assert "a command substitution in sync_cmd is refused and never expanded" "$([ "$RC" -eq 1 ] && has "$OUT" "CONFIG" && [ ! -e "$MARK.sub" ] && echo 0 || echo 1)" "-- rc=$RC $OUT"
 
 echo "-- config errors fail closed --"
 mkd; R="$D"; mkrepo "$R"
