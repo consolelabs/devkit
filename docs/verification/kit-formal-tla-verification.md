@@ -36,11 +36,11 @@ Under `/bin/bash` 3.2 (macOS) the same 74 pass. Where `everystate` is not on PAT
 The same runner, pointed at that adopter's `specs/tla/` with its real Go conformance tests as the conform command. The runner reads the layout the adopter already used, so the adopter changed nothing.
 
 ```
-Command: bash lib/formal/tla.sh check --repo <adopter checkout> --budget 10 --conform-cmd 'go test -count=1 -run TLA ./internal/hub/... ./internal/linuxpool/... ./internal/capture/...'
+Command: bash lib/formal/tla.sh check --repo <adopter checkout> --budget 10 --conform-cmd 'go test -count=1 -run TLA <conform-packages>'
 Exit: 0
 Output (excerpt, per-config rows elided):
   # everystate: everystate 0.4.1 - a TLA+ model checker (TLC-compatible command line) (validated on 0.4.1); spec dir specs/tla
-  PASS	conform	go test -count=1 -run TLA ./internal/hub/... ./internal/linuxpool/... ./internal/capture/... (4.17s)
+  PASS	conform	go test -count=1 -run TLA <conform-packages> (4.17s)
   SUMMARY	9 clean	21 controls	0 blocking	0 warnings	4.77s	states=4713966 distinct=1057816
 Verdict: PASS
 ```
