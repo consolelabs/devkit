@@ -1596,30 +1596,72 @@ _apply_branch_merged() {
   branch_merged ${args[@]+"${args[@]}"} "$repo" "$def" "$ghs" "$b"
 }
 
+_detached_commit_merged() {
+  local prsjson="" repo def ghs sha json hit prnum
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --prs-json) prsjson="${2:-}"; shift 2 || return 64 ;;
+      --) shift; break ;;
+      -*) return 64 ;;
+      *) break ;;
+    esac
+  done
+  [ "$#" -eq 4 ] || return 64
+  repo="$1"; def="$2"; ghs="$3"; sha="$4"
+  case "$sha" in
+    ''|*[!0-9a-fA-F]*) printf 'LEAVE none invalid commit sha\n'; return 0 ;;
+  esac
+  if git -C "$repo" merge-base --is-ancestor "$sha" "refs/remotes/origin/${def}" 2>/dev/null; then # merged-ok: detached HEAD has no branch name for branch_merged, only a commit SHA
+    printf 'SAFE ancestor ancestor of origin/%s\n' "$def"
+    return 0
+  fi
+  if [ "$ghs" != "ok" ]; then
+    printf 'LEAVE nogh %s\n' "$(_gh_note "$ghs")"
+    return 0
+  fi
+  if [ -n "$prsjson" ] && [ -r "$prsjson" ]; then
+    json="$(cat "$prsjson" 2>/dev/null)" || json=""
+  else
+    json="$(gh pr list --repo "$(_origin_url "$repo")" --state merged --limit "$_ORIGIN_PR_LIMIT" --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository 2>/dev/null)" || json="" # merged-ok: detached HEAD has no branch name for branch_merged; matches exact merged PR headRefOid into default
+  fi
+  hit="$(printf '%s' "$json" | jq -r --arg tip "$sha" --arg def "$def" '[ .[] | select(.mergedAt != null and .baseRefName == $def and .headRefOid == $tip) ][0] | if . == null then "" elif (.number | type) == "number" then "HIT:" + (.number | tostring) else "HIT:" end' 2>/dev/null)" # merged-ok: jq filter over merged PR list for detached HEAD exact headRefOid match
+  case "$hit" in
+    HIT:*)
+      prnum="${hit#HIT:}"
+      if [ -n "$prnum" ]; then
+        printf 'SAFE squash squash-merged per gh (#%s)\n' "$prnum"
+      else
+        printf 'SAFE squash squash-merged per gh\n'
+      fi
+      return 0 ;;
+  esac
+  printf 'LEAVE none no merged PR found for this commit\n'
+}
+
 _apply_commit_merged() {
   local repo="$1" def="$2" ghs="$3" sha="$4" out="" url=""
   # Check ancestor first with zero gh calls.
-  out="$(commit_merged "$repo" "$def" unavailable "$sha")"
+  out="$(_detached_commit_merged "$repo" "$def" unavailable "$sha")"
   case "$out" in SAFE*) printf '%s\n' "$out"; return 0 ;; esac
   if [ "$ghs" != "ok" ]; then
-    commit_merged "$repo" "$def" "$ghs" "$sha"
+    _detached_commit_merged "$repo" "$def" "$ghs" "$sha"
     return 0
   fi
   if [ -n "$_APPLY_PRS_MERGED" ] && [ -s "$_APPLY_PRS_MERGED" ]; then
-    out="$(commit_merged --prs-json "$_APPLY_PRS_MERGED" "$repo" "$def" "$ghs" "$sha")"
+    out="$(_detached_commit_merged --prs-json "$_APPLY_PRS_MERGED" "$repo" "$def" "$ghs" "$sha")"
     case "$out" in SAFE*) printf '%s\n' "$out"; return 0 ;; esac
   fi
   if [ -z "$_APPLY_PRS_MERGED_ALL" ]; then
     _APPLY_PRS_MERGED_ALL="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || _APPLY_PRS_MERGED_ALL=""
     if [ -n "$_APPLY_PRS_MERGED_ALL" ]; then
       url="$(_origin_url "$repo")"
-      _commit_merged_prs_fetch "$url" "$_ORIGIN_PR_LIMIT" > "$_APPLY_PRS_MERGED_ALL" 2>/dev/null || : > "$_APPLY_PRS_MERGED_ALL"
+      gh pr list --repo "$url" --state merged --limit "$_ORIGIN_PR_LIMIT" --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository > "$_APPLY_PRS_MERGED_ALL" 2>/dev/null || : > "$_APPLY_PRS_MERGED_ALL" # merged-ok: cached repo-wide merged PR list for detached HEAD headRefOid lookup
     fi
   fi
   if [ -n "$_APPLY_PRS_MERGED_ALL" ] && [ -s "$_APPLY_PRS_MERGED_ALL" ]; then
-    commit_merged --prs-json "$_APPLY_PRS_MERGED_ALL" "$repo" "$def" "$ghs" "$sha"
+    _detached_commit_merged --prs-json "$_APPLY_PRS_MERGED_ALL" "$repo" "$def" "$ghs" "$sha"
   else
-    commit_merged "$repo" "$def" "$ghs" "$sha"
+    _detached_commit_merged "$repo" "$def" "$ghs" "$sha"
   fi
 }
 
