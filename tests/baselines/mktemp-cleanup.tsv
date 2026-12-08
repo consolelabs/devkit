@@ -1,0 +1,14 @@
+# Pre-existing unguarded mktemp baseline under hooks/, lib/, bin/ (file<TAB>unguarded_count).
+# New mktemp sites must clean up (rm/mv/trap/cleaned alias) or carry `# mktemp-keep: <reason>`;
+# lower counts as debt is paid down.
+bin/release	1
+lib/goal/tests/test-megagoals.sh	6
+lib/queue/orchestrate.sh	1
+lib/queue/watch-board.sh	1
+lib/session/tests/test-handoffs.sh	16
+lib/session/tests/test-parse-transcript.sh	1
+lib/stats/tests/test-docs-wiring.sh	2
+lib/stats/tests/test-review-yield.sh	1
+lib/stats/tests/test-schema-conform.sh	1
+lib/stats/tests/test-schema-parity.sh	1
+lib/telemetry/tests/smoke.sh	1
