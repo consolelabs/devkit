@@ -119,10 +119,19 @@ has "a sourced check that writes the cache returns 0" "$out" "rc=0"
 has "a sourced check that writes the cache keeps the caller's EXIT trap" "$out" "CALLER-EXIT"
 has "the sourced check did write its entry" "$(cat "$CLOG/.gate-check.cache")" "	tr	"
 mkdir "$CLOG/.gate-check.cache.lock"; printf '999999\n' > "$CLOG/.gate-check.cache.lock/pid"
-startrow st; sleep 2.5
+startrow st
+for i in 1 2 3 4 5 6; do startrow "sr$i"; done
+sleep 2.5
 glc "$CLOG" check tiny st >/dev/null 2>&1
 has "a lock left by a dead writer is reclaimed" "$(cat "$CLOG/.gate-check.cache")" "	st	"
 chk "the reclaimed lock is gone afterwards" "$([ ! -e "$CLOG/.gate-check.cache.lock" ]; echo $?)"
+mkdir "$CLOG/.gate-check.cache.lock"; printf '999999\n' > "$CLOG/.gate-check.cache.lock/pid"
+for i in 1 2 3 4 5 6; do glc "$CLOG" check tiny "sr$i" >/dev/null 2>&1 & done
+wait
+sr_n="$(grep -c '	sr[1-6]	' "$CLOG/.gate-check.cache" 2>/dev/null || true)"
+chk "6 concurrent writers reclaiming a dead lock keep all 6 entries (got $sr_n)" "$([ "$sr_n" -eq 6 ]; echo $?)"
+left=0; for f in "$CLOG"/.gate-check.cache.*; do [ -e "$f" ] && left=1; done
+chk "no lock, reclaim gate, or temp file is left after concurrent reclaim" "$left"
 
 echo "=== proof-ledger: head-bound overrides ==="
 PL="$KIT_DIR/lib/gate/proof-ledger.sh"

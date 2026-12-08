@@ -675,32 +675,58 @@ _check_cache_put() {  # <prefix> <fp> <ctime> <result>
   [ "$(( $(now_epoch) - ctime ))" -ge 2 ] 2>/dev/null || return 0
   # The whole read-modify-write runs in a subshell under a mkdir lock ($file.lock): concurrent
   # checks wait their turn instead of dropping each other's entries, and the subshell's own traps
-  # clean the temp file and the lock without touching the caller's traps. A lock whose writer is
-  # gone is reclaimed; a lock still busy after about 3 s skips the write (the cache is an optimisation).
-  ( lock="$file.lock" tmp="" keep="" n=0 holder=""
-    me="$(exec sh -c 'echo $PPID')"
+  # clean the temp file and the lock without touching the caller's traps. Stale-lock reclaim is
+  # serialized through $lock.reclaim and re-verifies the dead holder after acquiring it, so a
+  # waiter observing a normal writer exit can never steal the next live writer's lock.
+  ( lock="$file.lock" reclaim="$file.lock.reclaim" tmp="" keep="" first="" n=0
+    holder="" cur="" lock_held=0 reclaim_held=0
+    me="${BASHPID:-}"
+    [ -n "$me" ] || me="$(exec sh -c 'echo $PPID')"
+    trap '
+      [ -n "$tmp" ] && rm -f "$tmp"
+      if [ "$lock_held" = 1 ]; then
+        cur=""; [ -r "$lock/pid" ] && { IFS= read -r cur < "$lock/pid" 2>/dev/null || true; }
+        if [ -z "$cur" ] || [ "$cur" = "$me" ]; then rm -rf "$lock"; fi
+      fi
+      [ "$reclaim_held" = 1 ] && rmdir "$reclaim" 2>/dev/null || true
+    ' EXIT
+    trap 'exit 143' TERM
+    trap 'exit 130' INT
     until mkdir "$lock" 2>/dev/null; do
-      n=$((n + 1)); [ "$n" -le 60 ] || exit 0
-      holder="$(cat "$lock/pid" 2>/dev/null || true)"
+      n=$((n + 1)); [ "$n" -le 200 ] || exit 0
+      holder=""; [ -r "$lock/pid" ] && { IFS= read -r holder < "$lock/pid" 2>/dev/null || true; }
       # stale: the holder's pid is dead, or no pid landed and the lock is over a minute old
       if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
          || { [ -z "$holder" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then
-        mv "$lock" "$lock.stale.$me" 2>/dev/null && rm -rf "$lock.stale.$me"
-        continue
+        if mkdir "$reclaim" 2>/dev/null; then
+          reclaim_held=1
+          # Re-verify inside the reclaim gate: a normal holder removes $lock before exiting,
+          # so $cur only equals a dead $holder when that holder actually died holding $lock.
+          cur=""; [ -r "$lock/pid" ] && { IFS= read -r cur < "$lock/pid" 2>/dev/null || true; }
+          if { [ -n "$holder" ] && [ "$cur" = "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
+             || { [ -z "$holder" ] && [ -d "$lock" ] && [ -z "$cur" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then
+            mv "$lock" "$lock.stale.$me" 2>/dev/null && rm -rf "$lock.stale.$me"
+          fi
+          rmdir "$reclaim" 2>/dev/null || true
+          reclaim_held=0
+          continue
+        elif [ -n "$(find "$reclaim" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+          rmdir "$reclaim" 2>/dev/null || true
+        fi
       fi
       sleep 0.05
     done
-    trap 'rm -f "$tmp"; rm -rf "$lock"' EXIT
-    trap 'exit 143' TERM
-    trap 'exit 130' INT
+    lock_held=1
     printf '%s\n' "$me" > "$lock/pid"
-    if [ -r "$file" ] && [ "$(head -n 1 "$file" 2>/dev/null || true)" = "#fp=$fp" ]; then
+    if [ -r "$file" ] && { IFS= read -r first < "$file" 2>/dev/null || true; } && [ "$first" = "#fp=$fp" ]; then
       # keep the newest 400 other entries; a fresh result replaces any earlier one for its key
       keep="$(tail -n +2 "$file" 2>/dev/null | grep -vF -- "$prefix" | tail -n 400 || true)"
     fi
     tmp="$(mktemp "$file.XXXXXX")" || exit 0
-    { printf '#fp=%s\n' "$fp"; [ -z "$keep" ] || printf '%s\n' "$keep"; printf '%s%s\n' "$prefix" "$result"; } > "$tmp" \
-      && mv -f "$tmp" "$file"
+    if { printf '#fp=%s\n' "$fp"; [ -z "$keep" ] || printf '%s\n' "$keep"; printf '%s%s\n' "$prefix" "$result"; } > "$tmp" \
+       && mv -f "$tmp" "$file"; then
+      tmp=""
+    fi
   ) 2>/dev/null || true
   return 0
 }
