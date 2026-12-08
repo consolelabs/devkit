@@ -14,8 +14,10 @@
 |---|---|---|---|
 | `scripts/agent-guard.sh` | Claude Code hook: block a bare gh pr merge, a push to default branch, and a commit on default branch | @consolelabs | |
 | `scripts/agent-lessons.sh` | Print the lesson index `.claude/memory/MEMORY.md` at session start | @consolelabs | |
+| `scripts/check-features-sync.sh` | Verify `docs/FEATURES.md` feature index matches the codebase | @consolelabs | |
+| `scripts/check-no-tenant-leak.sh` | Fail when internal tenant identifiers leak into tracked files | @consolelabs | |
 | `scripts/check-owners.sh` | Fail when any tracked script, git hook, or workflow has no owner row | @consolelabs | |
-| `scripts/check.sh` | Local pre-push check: owners, secret scan, PR shape, and fast kit integrity tests | @consolelabs | |
+| `scripts/check.sh` | Local pre-push check: owners, secret scan, tenant leak, PR shape, and fast kit integrity tests | @consolelabs | |
 | `scripts/doctor.sh` | Check git, bash, gh, `.githooks/` path, and hook exec bits; `--fix` enables git hooks | @consolelabs | |
 | `scripts/negctl.sh` | Negative control runner: green, mutate, require red, restore, require green; prints proof block | @consolelabs | |
 | `scripts/pr-merge.sh` | Merge guard: squash-merge only green, non-draft, conflict-free PRs with MRG-04 and MRG-06 checks | @consolelabs | |
@@ -35,5 +37,5 @@
 | Path | What it does | Owner | Sponsor |
 |---|---|---|---|
 | `.github/workflows/release.yml` | Verifies VERSION against v* tag, extracts CHANGELOG.md notes, builds checksummed tarball, and creates or updates the GitHub Release | @consolelabs | |
-| `.github/workflows/repokit.yml` | Runs pr-shape, owners check, and secret-scan on every PR using base-branch scripts on ubuntu-latest | @consolelabs | |
+| `.github/workflows/repokit.yml` | Runs pr-shape, owners check, secret-scan, and tenant-leak check sequentially on every PR using base-branch scripts on ubuntu-latest | @consolelabs | |
 | `.github/workflows/test.yml` | Runs diff-scoped `tests/run-all.sh --changed` on PRs (falling back to 5 shards above 80 suites) and the full 5-shard matrix on push to `master`, `v*` tags, and manual dispatch | @consolelabs | |

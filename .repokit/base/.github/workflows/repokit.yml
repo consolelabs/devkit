@@ -1,0 +1,75 @@
+# Repokit harness: the checks every PR gets (CI-01, CI-05, BLD-06).
+# Public repo (profile public-app): the job runs on GitHub-hosted runners,
+# free on a public repo, and never on owned hardware, where a fork PR could
+# reach it (CI-09).
+#
+# GitHub blocks pull_request_target in a public repo unless an Actions event
+# policy allows it for this file. repokit doctor --repo checks for the policy
+# and prints the command that creates it.
+#
+# No code from the PR runs on the runner. pull_request_target takes this file
+# from the base branch, not from the PR, and the single job runs the check
+# scripts of the base sha (the base/ folder) in sequence. The PR head is
+# checked out to head/ as data only: the scripts read its commits and files
+# there. The trade: a PR that changes this file or a check script is checked
+# by the old copy, and its change runs on the next PR after the merge. Never
+# add a step that runs a file from head/, and never give this workflow a
+# secret or a write scope. Each action is pinned to a commit sha, with its
+# tag in a trailing comment: a moved tag cannot change what runs. Bump the
+# sha and the tag together.
+# allow-unsafe-pr-checkout lets actions/checkout fetch a fork PR's head under
+# pull_request_target. It is safe here only because head/ is read as data.
+# This covers these harness checks only: a test job that runs the PR's code
+# (CI-03) runs under pull_request, never pull_request_target.
+name: repokit
+
+on:
+  pull_request_target:
+    # edited: a fixed title or body re-runs pr-shape, because a plain re-run
+    # replays the old event payload.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  # github.ref is the base branch under pull_request_target, so the group
+  # names the PR: a new push cancels only the runs of its own PR.
+  group: repokit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-shape:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check scripts at the base sha
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - name: PR head, as data
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          allow-unsafe-pr-checkout: true
+          fetch-depth: 0
+          persist-credentials: false
+      - name: PR shape
+        working-directory: head
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash ../base/scripts/pr-shape.sh
+      - name: Every script and workflow has an owner
+        working-directory: head
+        run: bash ../base/scripts/check-owners.sh
+      - name: No secret values in the repo
+        working-directory: head
+        run: bash ../base/scripts/secret-scan.sh
+      - name: No tenant leak in the repo
+        working-directory: head
+        run: if [ -f ../base/scripts/check-no-tenant-leak.sh ]; then bash ../base/scripts/check-no-tenant-leak.sh; fi

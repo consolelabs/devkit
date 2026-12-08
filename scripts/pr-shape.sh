@@ -21,11 +21,12 @@
 #   4. dashes              no em dash or en dash in added lines
 #   5. shellcheck          severity warning on changed shell scripts
 #   6. evidence   VER-04   the body links no file on an evidence branch
-#   7. changelog  REL-01   kit.toml [repo] (else repokit.toml), read at BASE_SHA,
-#                          lists product_paths; a PR that changes one adds a tagged entry under
-#                          ## [Unreleased] in CHANGELOG.md (`- tag: text`), or
-#                          the body has a line `no-changelog: <reason, 10+
-#                          characters>`. No product_paths: no check
+#   7. changelog  REL-01   kit.toml ([repo], or legacy repokit.toml) at BASE_SHA
+#                          lists product_paths; a PR that changes one adds a
+#                          tagged entry under ## [Unreleased] in CHANGELOG.md
+#                          (`- tag: text`), or the body has a line
+#                          `no-changelog: <reason, 10+ characters>`. No
+#                          product_paths: no check
 #   8. mirror     BLD-02   when AGENTS.md or docs/team/TEAM-WORKFLOW.md changes,
 #                          both cite the same set of rule IDs
 # Behavior path: any changed file that is not documentation. A doc is *.md,
@@ -107,25 +108,224 @@ EOF
     return 0
 }
 
-# toml_list <key> reads a TOML file on stdin and prints the strings of
-# `key = ["a", "b"]`, one per line, across lines until the closing bracket.
-toml_list() {
-    awk -v key="$1" '
-        $0 ~ "^[ \t]*" key "[ \t]*=" { on = 1 }
-        on { sub(/[ \t]#.*$/, ""); print }
-        on && /\]/ { exit }' | { grep -o '"[^"]*"' || true; } | tr -d '"'
+# toml reader: start (a test keeps this block the same in pr-merge.sh, pr-shape.sh and secret-scan.sh)
+# toml_read <mode> [key] [list|string] reads a TOML file on stdin, by line, with strings,
+# arrays and comments told apart. Repokit owns [repo] and [repo.*] in kit.toml, or its own
+# keys at the top level when there is no [repo]; every other table belongs to another tool.
+toml_read() {
+    awk -v mode="$1" -v want="${2-}" -v kind="${3-list}" '
+        # keypath reads the dotted key at the start of s into kpath, without the quotes,
+        # and returns what follows it. A dot inside quotes is kept apart as \001.
+        function keypath(s,    seg) {
+            kpath = ""; kquoted = 0
+            for (;;) {
+                sub(/^[ \t]+/, "", s)
+                if (match(s, /^[A-Za-z0-9_-]+/)) seg = substr(s, 1, RLENGTH)
+                else if (match(s, /^"([^"\\]|\\.)+"/) || match(s, /^\047[^\047]+\047/)) {
+                    seg = substr(s, 2, RLENGTH - 2)
+                    gsub(/\./, "\001", seg)
+                    kquoted = 1
+                } else { kpath = ""; return "" }
+                kpath = kpath (kpath == "" ? "" : ".") seg
+                s = substr(s, RLENGTH + 1)
+                sub(/^[ \t]+/, "", s)
+                if (substr(s, 1, 1) != ".") return s
+                s = substr(s, 2)
+            }
+        }
+        function top(p) { sub(/\..*/, "", p); return p }
+        # typo: a table name that reads like one of ours. Keep in step with typoTable in config.go.
+        function typo(name) {
+            name = tolower(name)
+            gsub(/[-_]/, "", name)
+            sub(/s$/, "", name)
+            return name ~ /^(repo|repokit|repository|waiver|wavier|ci)$/
+        }
+        # classify files the full path p of a key or a table under ours, foreign or unknown.
+        function classify(p, table,    t) {
+            t = top(p)
+            if (index(t, "\\")) malformed = 1
+            else if (t == "repo") {
+                repo_sec = 1
+                p = substr(p, 6)
+                if (p != "" && !(p in known && (!table || p in tables))) unknown = 1
+            } else if (t in known) {
+                top_cfg = 1
+                if (!(p in known && (!table || p in tables))) unknown = 1
+            } else if (tolower(t) == "repo" || tolower(t) in known) unknown = 1
+            else if (typo(t)) typos = 1
+        }
+        # skip walks a value nobody asked for, so its end is known.
+        function skip(s,    i, n, ch, ch3) {
+            n = length(s)
+            i = 1
+            while (i <= n) {
+                ch = substr(s, i, 1)
+                ch3 = substr(s, i, 3)
+                if (ml != "") {
+                    if (ch3 == ml) {
+                        ml = ""
+                        i += 3
+                        # up to two quotes more belong to the text of the string
+                        if (substr(s, i, 1) == ch) i++
+                        if (substr(s, i, 1) == ch) i++
+                        continue
+                    }
+                    i += (ch == "\\" && ml == "\"\"\"") ? 2 : 1
+                    continue
+                }
+                if (quote != "") {
+                    if (ch == "\\" && quote == "\"") { i += 2; continue }
+                    if (ch == quote) quote = ""
+                    i++
+                    continue
+                }
+                if (ch == "#") break
+                if (ch3 == "\"\"\"" || ch3 == "\047\047\047") { ml = ch3; i += 3; continue }
+                if (ch == "\"" || ch == "\047") quote = ch
+                else if (ch == "[") arr++
+                else if (ch == "]") arr--
+                else if (ch == "{") brace++
+                else if (ch == "}") brace--
+                if (arr < 0 || brace < 0) { malformed = 1; arr = 0; brace = 0; return }
+                i++
+            }
+            if (quote != "") { malformed = 1; quote = "" }
+        }
+        # take reads the wanted value: double-quoted strings with no escape, in one array
+        # (kind list) or alone (kind string). Anything else is unsupported, never skipped.
+        function take(s,    v) {
+            for (;;) {
+                sub(open ? "^[ \t,]+" : "^[ \t]+", "", s)
+                if (s == "" || s ~ /^#/) break
+                if (s ~ /^\[/ && kind == "list" && !open && !done) { open = 1; s = substr(s, 2); continue }
+                if (s ~ /^\]/ && open) { open = 0; done = 1; s = substr(s, 2); continue }
+                if (!done && (open || kind == "string") && s !~ /^"""/ && match(s, /^"[^"\\]*"/)) {
+                    v = substr(s, 2, RLENGTH - 2)
+                    s = substr(s, RLENGTH + 1)
+                    if (v ~ /^[ \t]*$/ || (want ~ /_paths$/ && (v ~ /^\.?\// || v ~ /^[ \t]|[ \t]$/ || index(v, "..")))) unsupported = 1
+                    out[scope] = out[scope] v "\n"
+                    if (kind == "string") done = 1
+                    continue
+                }
+                unsupported = 1
+                open = 0
+                return
+            }
+            if (!open && !done) unsupported = 1
+        }
+        BEGIN {
+            n = split("profile preset ci door_paths product_paths runner_labels maintainers test_commands secret_scan_exclude waiver ci.mode ci.trust ci.cancel_superseded ci.affected_only ci.nightly_cold ci.xcode ci.xcode.logic_target waiver.id waiver.reason waiver.expires", names, " ")
+            for (i = 1; i <= n; i++) known[names[i]] = 1
+            tables["ci"] = 1; tables["ci.xcode"] = 1; tables["waiver"] = 1
+        }
+        {
+            raw = $0
+            sub(/\r$/, "", raw)
+            if (open) { take(raw); next }
+            if (ml != "" || arr > 0 || brace > 0) { skip(raw); next }
+            if (raw ~ /^[ \t]*(#|$)/) next
+            if (raw ~ /^[ \t]*\[/) {
+                many = (raw ~ /^[ \t]*\[\[/)
+                sub(/^[ \t]*\[\[?/, "", raw)
+                rest = keypath(raw)
+                tbl = kpath
+                if (tbl == "" || rest !~ (many ? "^\\]\\][ \t]*(#.*)?$" : "^\\][ \t]*(#.*)?$") || (many && tbl == "repo")) malformed = 1
+                else classify(tbl, 1)
+                if (tbl == want || tbl == "repo." want) unsupported = 1
+                next
+            }
+            rest = keypath(raw)
+            rhs = substr(rest, 2)
+            sub(/^[ \t]+/, "", rhs)
+            if (kpath == "" || substr(rest, 1, 1) != "=" || rhs == "" || rhs ~ /^#/) { malformed = 1; next }
+            path = (tbl == "" ? "" : tbl ".") kpath
+            if (tbl == "" && top(path) == "repo") unknown = 1
+            if (tbl == "" && !(top(path) in known) && path !~ /\./ && rhs !~ /^\{/) unknown = 1
+            if (tbl == "" || top(tbl) == "repo" || top(tbl) in known) classify(path, 0)
+            if (path == want || path == "repo." want) {
+                scope = (tbl == "" ? "top" : "repo")
+                if (kquoted || tbl !~ /^(repo)?$/ || seen[scope]++) unsupported = 1
+                done = 0
+                take(rhs)
+                next
+            }
+            skip(rhs)
+        }
+        END {
+            if (open || ml != "" || arr > 0 || brace > 0) malformed = 1
+            if (mode == "state") {
+                if (malformed || unknown || (repo_sec && top_cfg) || (typos && !repo_sec)) print "invalid"
+                else if (repo_sec || top_cfg) print "repo"
+                else print "foreign"
+                exit 0
+            }
+            if (malformed || unsupported) exit 1
+            printf "%s", out[repo_sec ? "repo" : "top"]
+        }'
 }
+
+# kit_toml_state classifies kit.toml on stdin as:
+#   repo    - holds [repo]/[repo.*], or repokit keys at the top level, never both
+#   foreign - valid TOML that holds only tables of other tools (read repokit.toml instead)
+#   invalid - malformed, an unknown key in our scope, a stray key outside every table, a
+#             top-level repo.* key, repokit keys beside [repo], or no [repo] and a table
+#             that reads like a typo of ours, such as [repos] (fail closed)
+kit_toml_state() { toml_read state; }
+
+# toml_list <key> [string] prints the strings of `key = ["a", "b"]` (or of `key = "a"`),
+# one per line, from [repo], or from the top level when there is no [repo]. A value it
+# cannot read exits 1, so it never passes for an empty list; toml_fix says what to write.
+toml_list() { toml_read value "$1" "${2-list}"; }
+toml_fix() { echo "write $1 as a bare key with double-quoted values: no single quotes, no escapes, no empty value, and a path starts at the repo root with no ./, / or .."; }
+# toml reader: end
 
 behavior=0 board=0 changelog=0 product=0
 all_paths="" proof_files="" shell_files=""
-# The settings are the [repo] table of kit.toml, else the top level of repokit.toml.
-cfg_name="kit.toml"
-cfg_toml="$(git show "$BASE_SHA:kit.toml" 2>/dev/null | awk '/^[ \t]*\[/ { on = ($0 ~ /^[ \t]*\[[ \t]*repo[ \t]*\]/) } on')"
-if [ -z "$cfg_toml" ]; then
-    cfg_name="repokit.toml"
-    cfg_toml="$(git show "$BASE_SHA:repokit.toml" 2>/dev/null)"
+cfg_name=""
+cfg_toml=""
+cfg_invalid=""
+cfg_hint=""
+need_legacy=0
+if git cat-file -e "$BASE_SHA:kit.toml" 2>/dev/null; then
+    if cfg_toml="$(git show "$BASE_SHA:kit.toml" 2>/dev/null)"; then
+        kit_state="$(printf '%s\n' "$cfg_toml" | kit_toml_state)"
+        case "$kit_state" in
+        repo) cfg_name="kit.toml" ;;
+        foreign)
+            cfg_toml=""
+            need_legacy=1
+            ;;
+        *)
+            cfg_invalid="kit.toml"
+            cfg_hint=" (put every repokit key under [repo], with no unknown key)"
+            cfg_toml=""
+            ;;
+        esac
+    else
+        cfg_invalid="kit.toml"
+    fi
+else
+    need_legacy=1
 fi
-product_paths="$(printf '%s\n' "$cfg_toml" | toml_list product_paths)"
+if [ "$need_legacy" -eq 1 ] && git cat-file -e "$BASE_SHA:repokit.toml" 2>/dev/null; then
+    if cfg_toml="$(git show "$BASE_SHA:repokit.toml" 2>/dev/null)"; then
+        cfg_name="repokit.toml"
+        if git cat-file -e "$BASE_SHA:kit.toml" 2>/dev/null; then
+            note "kit.toml has no [repo] table, so the settings come from repokit.toml" >&2
+        fi
+    else
+        cfg_invalid="repokit.toml"
+    fi
+fi
+product_paths=""
+if [ -n "$cfg_toml" ]; then
+    if ! product_paths="$(printf '%s\n' "$cfg_toml" | toml_list product_paths)"; then
+        cfg_invalid="$cfg_name"
+        cfg_hint=" ($(toml_fix product_paths))"
+        product_paths=""
+    fi
+fi
 while IFS=$'\t' read -r status p1 p2; do
     [ -n "$status" ] || continue
     path="${p2:-$p1}"
@@ -306,13 +506,17 @@ else
 fi
 
 # 7. product code changes carry a tagged changelog line (REL-01). Product code
-# is a path under product_paths in the settings file, read at BASE_SHA so a PR cannot
-# switch the check off for itself. The tag check reads the new-side line numbers
-# of the CHANGELOG.md diff, so only lines this PR adds count.
+# is a path under product_paths in kit.toml ([repo], or legacy repokit.toml),
+# read at BASE_SHA so a PR cannot switch the check off for itself. The tag
+# check reads the new-side line numbers of the CHANGELOG.md diff, so only lines
+# this PR adds count.
 nochangelog_reason="$(marker_reason 'no-changelog:')"
 tag_re='^[-*] [a-z][a-z0-9-]*: '
-if [ -z "$product_paths" ]; then
-    ok "changelog: $cfg_name lists no product_paths, so the check is off"
+if [ -n "$cfg_invalid" ]; then
+    fail "changelog (REL-01): $cfg_invalid at the base commit is malformed or unreadable, so product_paths is unknown" \
+        "fix $cfg_invalid on the base branch$cfg_hint, then re-run pr-shape"
+elif [ -z "$product_paths" ]; then
+    ok "changelog: ${cfg_name:-kit.toml} lists no product_paths, so the check is off"
 elif [ "$product" -eq 0 ]; then
     ok "changelog: no product path changed"
 elif [ -n "$nochangelog_reason" ]; then

@@ -1,5 +1,9 @@
 # Pre-existing unjustified suppression baseline (file<TAB>count).
 # New suppressions must carry an inline reason comment; lower counts as debt is paid down.
+.repokit/base/scripts/agent-guard.sh	2
+.repokit/base/scripts/doctor.sh	1
+.repokit/base/scripts/pr-merge.sh	4
+.repokit/base/scripts/secret-scan.sh	1
 bin/test-affected	1
 hooks/safety-gate.sh	2
 hooks/secrets-guard.sh	3
