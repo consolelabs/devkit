@@ -518,3 +518,66 @@ branch_merged() {
   fi
   printf '%s\n' "$out"
 }
+
+# _commit_merged_prs_fetch <repo-url> [limit] -- repo-wide merged PR list for commit_merged.
+_commit_merged_prs_fetch() {
+  local url="$1" limit="${2:-1000}"
+  gh pr list --repo "$url" --state merged --limit "$limit" \
+    --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository 2>/dev/null
+}
+
+# commit_merged [--prs-json FILE] <repo> <default branch> <gh state> <commit sha>
+# -- has a detached HEAD commit already reached origin/<default> so removing its worktree
+# cannot orphan it? Prints ONE line:
+#   SAFE ancestor ancestor of origin/<default>
+#   SAFE squash squash-merged per gh [#<N>]
+#   LEAVE none no merged PR found for this commit
+#   LEAVE nogh <gh note>
+# Only an ancestor of refs/remotes/origin/<default> or an exact headRefOid match on a PR
+# merged into <default> (mergedAt != null) returns SAFE. Closed-unmerged PRs and PRs merged
+# into another base never qualify.
+commit_merged() {
+  local prsjson="" repo def ghs sha json hit prnum
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --prs-json) prsjson="${2:-}"; shift 2 || return 64 ;;
+      --) shift; break ;;
+      -*) return 64 ;;
+      *) break ;;
+    esac
+  done
+  [ "$#" -eq 4 ] || return 64
+  repo="$1"; def="$2"; ghs="$3"; sha="$4"
+  case "$sha" in
+    ''|*[!0-9a-fA-F]*) printf 'LEAVE none invalid commit sha\n'; return 0 ;;
+  esac
+  if git -C "$repo" merge-base --is-ancestor "$sha" "refs/remotes/origin/${def}" 2>/dev/null; then
+    printf 'SAFE ancestor ancestor of origin/%s\n' "$def"
+    return 0
+  fi
+  if [ "$ghs" != "ok" ]; then
+    printf 'LEAVE nogh %s\n' "$(_gh_note "$ghs")"
+    return 0
+  fi
+  if [ -n "$prsjson" ] && [ -r "$prsjson" ]; then
+    json="$(cat "$prsjson" 2>/dev/null)" || json=""
+  else
+    json="$(_commit_merged_prs_fetch "$(_origin_url "$repo")" 1000)" || json=""
+  fi
+  hit="$(printf '%s' "$json" | jq -r --arg tip "$sha" --arg def "$def" '
+    [ .[] | select(.mergedAt != null and .baseRefName == $def and .headRefOid == $tip) ][0]
+    | if . == null then ""
+      elif (.number | type) == "number" then "HIT:" + (.number | tostring)
+      else "HIT:" end' 2>/dev/null)"
+  case "$hit" in
+    HIT:*)
+      prnum="${hit#HIT:}"
+      if [ -n "$prnum" ]; then
+        printf 'SAFE squash squash-merged per gh (#%s)\n' "$prnum"
+      else
+        printf 'SAFE squash squash-merged per gh\n'
+      fi
+      return 0 ;;
+  esac
+  printf 'LEAVE none no merged PR found for this commit\n'
+}
