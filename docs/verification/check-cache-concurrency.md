@@ -26,7 +26,7 @@ Secondary hardening: the spinlock wait cap (`60 * 0.05s` = ~3s) and per-poll `ca
 
 - Serialize stale-lock reclamation in `_check_cache_put` through a sibling reclaim gate (`$file.lock.reclaim`) and re-verify inside the gate that `$lock/pid` still equals the dead `$holder` before moving `$lock` aside. Because a normal writer removes `$lock` before exiting, `$cur` only matches a dead `$holder` when that holder genuinely died while holding `$lock`.
 - Guard the subshell `EXIT` trap with `lock_held` and ownership verification (`[ -z "$cur" ] || [ "$cur" = "$me" ]`), and clean `$reclaim` on exit if held (`reclaim_held=1`).
-- Replace per-poll `cat "$lock/pid"` and `head -n 1 "$file"` subshells with bash `read` builtins, prefer `$BASHPID` with `exec sh -c 'echo $PPID'` fallback for Bash 3.2, and raise the bounded wait cap from 60 to 200 polls (~10s max).
+- Replace per-poll `cat "$lock/pid"` and `head -n 1 "$file"` subshells with bash `read` builtins, prefer `$BASHPID` with `exec sh -c 'echo $PPID'` fallback for Bash 3.2, and bound lock wait with a wall-clock 4s deadline (`deadline=$((SECONDS + 4))`) instead of a poll count so two wedged `check` calls stay well under the 28s hook watchdog and 30s timeout.
 - Add a concurrent dead-lock reclaim test (6 concurrent writers reclaiming a dead lock and keeping all 6 entries with zero leftover lock/reclaim/temp files) in `tests/test-wave5-ax-ledger.sh`.
 
 ## Green run
@@ -51,10 +51,63 @@ Verdict: PASS
 Stress loop (25 consecutive rounds of 12 concurrent `/bin/bash` checks under 16 CPU burners):
 
 ```
-Command: stress.sh 25 16 (25 rounds x 12 concurrent checks, 16 CPU burners, /bin/bash 3.2)
+Command:
+  /bin/bash -c '
+    GL="$(pwd)/lib/gate/gate-ledger.sh"
+    TD="$(mktemp -d "${TMPDIR:-/tmp}/stress-cache.XXXXXX")"; mkdir -p "$TD/nogit"
+    for r in $(seq 1 25); do
+      mkdir -p "$TD/r$r/runs"
+      for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        printf "2026-01-01T00:00:00Z | START | lane=tiny classified=tiny type=t ctype=t repo=r\n" > "$TD/r$r/runs/c$i.log"
+      done
+    done
+    sleep 2.2
+    BURNERS=""; for b in $(seq 1 16); do ( while :; do :; done ) & BURNERS="$BURNERS $!"; done
+    trap "kill $BURNERS 2>/dev/null || true" EXIT
+    pass=0; fail=0
+    for r in $(seq 1 25); do
+      PIDS=""
+      for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        (cd "$TD/nogit" && DWARVES_KIT_LOG_DIR="$TD/r$r" /bin/bash "$GL" check tiny "c$i" >/dev/null 2>&1) &
+        PIDS="$PIDS $!"
+      done
+      for p in $PIDS; do wait "$p"; done
+      n="$(tail -n +2 "$TD/r$r/.gate-check.cache" 2>/dev/null | grep -c . || true)"
+      left=0; for f in "$TD/r$r"/.gate-check.cache.*; do [ -e "$f" ] && left=1; done
+      if [ "$n" -eq 12 ] && [ "$left" -eq 0 ]; then pass=$((pass + 1)); else fail=$((fail + 1)); fi
+    done
+    kill $BURNERS 2>/dev/null || true
+    echo "STRESS RESULT (rounds=25 burners=16): $pass/25 PASS, $fail FAIL"
+    [ "$fail" -eq 0 ]
+  '
 Exit: 0
 Output:
   STRESS RESULT (rounds=25 burners=16): 25/25 PASS, 0 FAIL
+Verdict: PASS
+```
+
+Wedged-lock bound check (live holder PID owns `.gate-check.cache.lock`; verify `check` exits 0 within <= 5s wall-clock and preserves the live lock):
+
+```
+Command:
+  /bin/bash -c '
+    GL="$(pwd)/lib/gate/gate-ledger.sh"
+    TD="$(mktemp -d "${TMPDIR:-/tmp}/wedge-test.XXXXXX")"
+    mkdir -p "$TD/nogit" "$TD/logs/runs" "$TD/logs/.gate-check.cache.lock"
+    printf "2026-01-01T00:00:00Z | START | lane=tiny classified=tiny type=t ctype=t repo=r\n" > "$TD/logs/runs/w1.log"
+    sleep 20 & HOLDER=$!; trap "kill $HOLDER 2>/dev/null || true" EXIT
+    printf "%s\n" "$HOLDER" > "$TD/logs/.gate-check.cache.lock/pid"
+    sleep 2.2; t0="$(date +%s)"
+    (cd "$TD/nogit" && DWARVES_KIT_LOG_DIR="$TD/logs" /bin/bash "$GL" check tiny w1 >/dev/null 2>&1); rc=$?
+    elapsed=$(( $(date +%s) - t0 ))
+    still_exists=0; [ -d "$TD/logs/.gate-check.cache.lock" ] && still_exists=1
+    kill "$HOLDER" 2>/dev/null || true
+    echo "wedged-lock: rc=$rc elapsed=${elapsed}s lock_preserved=$still_exists"
+    [ "$rc" -eq 0 ] && [ "$elapsed" -ge 3 ] && [ "$elapsed" -le 5 ] && [ "$still_exists" -eq 1 ]
+  '
+Exit: 0
+Output:
+  wedged-lock: rc=0 elapsed=4s lock_preserved=1
 Verdict: PASS
 ```
 

@@ -678,7 +678,7 @@ _check_cache_put() {  # <prefix> <fp> <ctime> <result>
   # clean the temp file and the lock without touching the caller's traps. Stale-lock reclaim is
   # serialized through $lock.reclaim and re-verifies the dead holder after acquiring it, so a
   # waiter observing a normal writer exit can never steal the next live writer's lock.
-  ( lock="$file.lock" reclaim="$file.lock.reclaim" tmp="" keep="" first="" n=0
+  ( lock="$file.lock" reclaim="$file.lock.reclaim" tmp="" keep="" first="" deadline=$((SECONDS + 4))
     holder="" cur="" lock_held=0 reclaim_held=0
     me="${BASHPID:-}"
     [ -n "$me" ] || me="$(exec sh -c 'echo $PPID')"
@@ -693,7 +693,7 @@ _check_cache_put() {  # <prefix> <fp> <ctime> <result>
     trap 'exit 143' TERM
     trap 'exit 130' INT
     until mkdir "$lock" 2>/dev/null; do
-      n=$((n + 1)); [ "$n" -le 200 ] || exit 0
+      [ "$SECONDS" -lt "$deadline" ] || exit 0
       holder=""; [ -r "$lock/pid" ] && { IFS= read -r holder < "$lock/pid" 2>/dev/null || true; }
       # stale: the holder's pid is dead, or no pid landed and the lock is over a minute old
       if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
