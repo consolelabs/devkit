@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # wrap-sweep.sh -- the sweep verb and post-merge sweep helper; sourced by lib/wrap/wrap.sh.
 
 # _sweep_path_sha1 -- kept name; the shared implementation lives in wrap-common.sh.
@@ -357,6 +358,7 @@ cmd_sweep() {
   NO_FETCH=0
   OWN_SET=""; OWN_SEEN=""; OWN_BRANCHES=""; OWN_N=0
   ARCHIVE_UNMERGED=0; ARCHIVE_WORKTREES=0; PULL_ONLY=0; NO_PULL=0
+  : "$OWN_SET" "$OWN_SEEN" "$OWN_BRANCHES" "$OWN_N" "$ARCHIVE_UNMERGED" "$ARCHIVE_WORKTREES" "$PULL_ONLY" "$NO_PULL"
 
   local json_out=0 arg nroots=0
   local -a roots=()
@@ -396,7 +398,7 @@ cmd_sweep() {
     arg="${roots[$ri]}"
     case "$arg" in
       "~") arg="$HOME" ;;
-      "~/"*) arg="$HOME/${arg#\~/}" ;;
+      \~/*) arg="$HOME/${arg#\~/}" ;;
     esac
     exp_roots[$ri]="$arg"
     ri=$(( ri + 1 ))

@@ -269,6 +269,7 @@ _gh_merge_retry() {
   local n="$1" url="$2" head_oid="$3"
   local has_meta=0 title="" body="" pr_meta clean_subject clean_body
   WRAP_MERGE_HYGIENE_REFUSED=0
+  : "$WRAP_MERGE_HYGIENE_REFUSED"
   if [ $# -ge 4 ]; then
     has_meta=1
     title="$4"
@@ -332,6 +333,7 @@ _merge_pr() {
   fi
   WRAP_MERGE_PROJECT=0
   WRAP_MERGE_HYGIENE_REFUSED=0
+  : "$WRAP_MERGE_HYGIENE_REFUSED"
   if [ -n "$mrepo" ]; then
     mcmd="$(kit_merge_command "$mrepo" "$mdef")"; mrc=$?
   elif [ -n "$mslug" ]; then

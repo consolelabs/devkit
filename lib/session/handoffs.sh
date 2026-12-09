@@ -265,7 +265,7 @@ _under_expand_bare() {
   for r in $roots; do
     case "$r" in
       "~") r="$HOME" ;;
-      "~/"*) r="$HOME/${r#\~/}" ;;
+      \~/*) r="$HOME/${r#\~/}" ;;
     esac
     unders+=("$r")
   done
