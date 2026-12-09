@@ -136,7 +136,7 @@ is_error() { grep -qE 'parsing failed|typechecking failed|Argument error|\[QNT[0
 
 # names <name>: after the `[violation]` line, a line names <name> as a whole word.
 names() {
-  LC_ALL=C awk -v n="$1" '
+  env LC_ALL=C awk -v n="$1" '
     /\[violation\]/ { s = 1; next }
     s { i = index($0, n)
         if (i) { b = (i > 1) ? substr($0, i - 1, 1) : ""; a = substr($0, i + length(n), 1)
@@ -188,7 +188,7 @@ cmd_negctl() {
   TMPD="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 2
   local copy; copy="$TMPD/$(basename "$FILE")"
   # The working tree is never touched: the mutation lives only in this temp copy.
-  LC_ALL=C awk -v tag="@negctl:$inv" '
+  env LC_ALL=C awk -v tag="@negctl:$inv" '
     { i = index($0, tag); a = substr($0, i + length(tag), 1)
       if (i && a !~ /[A-Za-z0-9_]/) { n++; next } print }
     END { exit n ? 0 : 1 }

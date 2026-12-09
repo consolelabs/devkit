@@ -153,7 +153,7 @@ echo keys > "$H/.claude/dwarves-kit/state/intake-sweep/swept-keys.txt"
 echo link > "$H/.cache/backlog-sync/github.state.json"
 echo line > "$H/.claude/logs/money-gate.log"
 echo br > "$H/.config/harvest-sweep/bridge"
-snap() { (cd "$H" && { find . | LC_ALL=C sort; find . -type f -exec cksum {} + | LC_ALL=C sort; }); }
+snap() { (cd "$H" && { find . | env LC_ALL=C sort; find . -type f -exec cksum {} + | env LC_ALL=C sort; }); }
 S0="$(snap)"
 OUT="$(d -- move)"
 eq "dry run changes nothing" "$(snap)" "$S0"

@@ -116,7 +116,7 @@ _scan_tree() {
         baselined=$(( baselined + cnt ))
       fi
     fi
-  done < <(git ls-files --cached -- hooks lib bin | LC_ALL=C sort -u)
+  done < <(git ls-files --cached -- hooks lib bin | env LC_ALL=C sort -u)
 }
 
 # ---------------------------------------------------------------- self-checks

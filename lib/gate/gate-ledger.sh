@@ -1546,7 +1546,7 @@ _vr_norm() {
 # bytes stripped: the line is untrusted data shown to the lead, never a command.
 _vr_print_foreign() {
   local clean
-  clean="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177')"
+  clean="$(printf '%s' "$1" | env LC_ALL=C tr -d '\000-\010\013-\037\177')"
   printf '  foreign: %s\n' "$clean" >&2
 }
 

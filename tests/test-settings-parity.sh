@@ -13,7 +13,7 @@ table() { # <json file> -> one sorted line per wired hook
   jq -r '.hooks | to_entries[] | .key as $event | .value[] | (.matcher // "-") as $matcher | .hooks[]
     | [$event, $matcher, .type,
        (.command | gsub("\""; "") | gsub("\\$\\{CLAUDE_PLUGIN_ROOT\\}|(\\$HOME|~)/\\.claude/dwarves-kit"; "KIT") | sub("^bash "; "")),
-       "timeout=\(.timeout)", "async=\(.async // false)"] | join(" ")' "$1" | LC_ALL=C sort
+       "timeout=\(.timeout)", "async=\(.async // false)"] | join(" ")' "$1" | env LC_ALL=C sort
 }
 
 lint() { # <root>
@@ -21,8 +21,8 @@ lint() { # <root>
   plugin="$(table "$1/hooks/hooks.json")"; settings="$(table "$1/settings.json")"
   echo "hooks/hooks.json: $(grep -c . <<<"$plugin") hooks, settings.json: $(grep -c . <<<"$settings") hooks"
   [ -n "$plugin" ] && [ "$plugin" = "$settings" ] && return 0
-  LC_ALL=C comm -23 <(echo "$plugin") <(echo "$settings") | sed 's|^|only in hooks/hooks.json: |'
-  LC_ALL=C comm -13 <(echo "$plugin") <(echo "$settings") | sed 's|^|only in settings.json: |'
+  env LC_ALL=C comm -23 <(echo "$plugin") <(echo "$settings") | sed 's|^|only in hooks/hooks.json: |'
+  env LC_ALL=C comm -13 <(echo "$plugin") <(echo "$settings") | sed 's|^|only in settings.json: |'
   return 1
 }
 

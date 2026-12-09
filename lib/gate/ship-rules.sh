@@ -118,7 +118,7 @@ _sr_log_all() {
 # printed path or reason has every byte outside printable ASCII, and any |, folded to ? (the log keeps
 # its columns; a bidi control cannot reorder the line).
 _sr_relay() {
-  LC_ALL=C awk -F'\t' -v rid="$1" '
+  env LC_ALL=C awk -F'\t' -v rid="$1" '
     function fold(s) { gsub(/[^ -~]/, "?", s); gsub(/[|]/, "?", s); return s }
     BEGIN { rid = fold(rid) }
     $1 == "floor-exempt" {

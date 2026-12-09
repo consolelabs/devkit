@@ -144,7 +144,7 @@ hp_run_case() {
     } | while IFS= read -r f; do
         if [ "${f#home/}" != "$f" ]; then full="$home/${f#home/}"; else full="$cwd/${f#cwd/}"; fi
         [ "$full" = "$eff" ] || printf '%s\n' "$f"
-      done | LC_ALL=C sort | paste -sd, -
+      done | env LC_ALL=C sort | paste -sd, -
   )
 
   local files="null" rp rpath rtxt

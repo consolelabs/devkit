@@ -1155,7 +1155,7 @@ build_remerge_reg() {
   git -C "$work" init -q; gitc "$work"
   git -C "$work" symbolic-ref HEAD refs/heads/main
   { printf '#!/usr/bin/env bash\nroot="$(cd "$(dirname "$0")/../.." && pwd)"\n'
-    printf 'ls "$root/specs" | LC_ALL=C sort > "$root/docs/reference/FEATURES.md"\n'
+    printf 'ls "$root/specs" | env LC_ALL=C sort > "$root/docs/reference/FEATURES.md"\n'
     printf 'touch "$root/gen-ran.marker"\n'
   } > "$work/lib/registry/feature-registry.sh"
   chmod +x "$work/lib/registry/feature-registry.sh"

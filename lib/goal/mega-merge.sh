@@ -223,7 +223,7 @@ _spec_in_tree() {
     colo="${colo:+$colo$'\n'}$n$(printf '\t')$p"
   done < <(git -C "$root" ls-tree -r -z --name-only "$sha" 2>/dev/null)
   if [ -n "$rootpick" ]; then printf '%s\n' "$rootpick"; return 0; fi
-  [ -z "$colo" ] || printf '%s\n' "$colo" | LC_ALL=C sort -t "$(printf '\t')" -k1,1n -k2 | head -1 | cut -f2-
+  [ -z "$colo" ] || printf '%s\n' "$colo" | env LC_ALL=C sort -t "$(printf '\t')" -k1,1n -k2 | head -1 | cut -f2-
   return 0
 }
 

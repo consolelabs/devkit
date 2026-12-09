@@ -331,12 +331,9 @@ cmd_status() {
     boxname="$(box_name "${line:3:1}")"
     total=$((total + 1))
 
-    local prnum="" sha=""
+    local prnum=""
     if [[ "$line" =~ PR\ \#([0-9]+) ]]; then
       prnum="${BASH_REMATCH[1]}"
-      if [[ "$line" =~ PR\ \#${prnum}\ merged\ ([0-9a-fA-F]{6,40}) ]]; then
-        sha="${BASH_REMATCH[1]}"
-      fi
     fi
 
     local branch commits="" openpr="" prstate=""
@@ -454,15 +451,15 @@ _tick_refuse() { local code="$1"; shift; printf 'mega tick: REFUSED %s\n' "$*" >
 # compare, because a line-based grep never sees an embedded newline.
 _tick_has_ctl() {
   local all clean
-  all="$(printf '%s' "$1" | LC_ALL=C wc -c | tr -d ' ')"
-  clean="$(printf '%s' "$1" | LC_ALL=C tr -d '\001-\037\177' | LC_ALL=C wc -c | tr -d ' ')"
+  all="$(printf '%s' "$1" | env LC_ALL=C wc -c | tr -d ' ')"
+  clean="$(printf '%s' "$1" | env LC_ALL=C tr -d '\001-\037\177' | env LC_ALL=C wc -c | tr -d ' ')"
   [ "$all" != "$clean" ]
 }
 
-_tick_bytes() { printf '%s' "$1" | LC_ALL=C wc -c | tr -d ' '; }
+_tick_bytes() { printf '%s' "$1" | env LC_ALL=C wc -c | tr -d ' '; }
 
 # _tick_clean <text> -- printable form of an untrusted string: control bytes stripped, 200 bytes max.
-_tick_clean() { printf '%s' "$1" | LC_ALL=C tr -d '\001-\037\177' | LC_ALL=C cut -c1-200; }
+_tick_clean() { printf '%s' "$1" | env LC_ALL=C tr -d '\001-\037\177' | env LC_ALL=C cut -c1-200; }
 
 # _tick_text_ok <label> <text> -- the note / override-reason rule: no control byte, at most 200 bytes.
 _tick_text_ok() {
@@ -632,12 +629,12 @@ EOF
   local why="task $id is ${tstate:-unknown} ($summary); pass --attempt <aid> for an eligible attempt, or settle the record with attempt-state.sh first"
   if [ -n "$T_ATTEMPT" ]; then
     if [ "$tstate" = dispatched ] && { [ "$named_state" = running ] || [ "$named_state" = disconnected ]; }; then T_AID="$T_ATTEMPT"
-    elif [ "$tstate" = done ] && [ "$T_ATTEMPT" = "$winner" ]; then T_AID="$T_ATTEMPT"
+    elif [ "$tstate" = "done" ] && [ "$T_ATTEMPT" = "$winner" ]; then T_AID="$T_ATTEMPT"
     else _tick_refuse 5 "attempt $(_tick_clean "$T_ATTEMPT") is not eligible: $why"; return
     fi
   elif [ "$tstate" = dispatched ] && [ "$nlive" -eq 1 ]; then T_AID="$live"
   elif [ "$tstate" = dispatched ] && [ "$nlive" -gt 1 ]; then _tick_refuse 5 "task $id has $nlive live attempts ($live); name one with --attempt"; return
-  elif [ "$tstate" = done ] && [ -n "$winner" ]; then T_AID="$winner"
+  elif [ "$tstate" = "done" ] && [ -n "$winner" ]; then T_AID="$winner"
   else _tick_refuse 5 "no eligible attempt: $why"; return
   fi
   return 0
@@ -704,7 +701,7 @@ _tick_cleanup() { _tick_aside_tmp; _tick_unlock; }
 # _tick_line <roadmap> <id> <pr> <sha7> -- under the lock. Sets T_NR, T_OLD, T_NEW or refuses (3).
 _tick_line() {
   local rm="$1" id="$2" pr="$3" sha7="$4" box_any done_re line nr=0 n=0 lid prim cr=$'\r' ann="" shape
-  box_any="$(box_re)"; done_re="$(box_re done)"
+  box_any="$(box_re)"; done_re="$(box_re "done")"
   T_NR=""; T_OLD=""; T_NEW=""
   local other=""
   while IFS= read -r line || [ -n "$line" ]; do
@@ -712,7 +709,7 @@ _tick_line() {
     [[ "$line" =~ ^${box_any}\ ${BOX_ID_RE} ]] || continue
     lid="${BASH_REMATCH[1]}"
     if [ "$lid" = "$id" ]; then n=$((n + 1)); T_NR="$nr"; T_OLD="$line"; continue; fi
-    [ "$(box_name "${line:3:1}")" = done ] || continue
+    [ "$(box_name "${line:3:1}")" = "done" ] || continue
     if [[ "$line" =~ PR\ \#([0-9]+) ]] && [ "${BASH_REMATCH[1]}" = "$pr" ]; then other="$lid"; fi
   done < "$rm"
   [ "$n" -gt 0 ] || { _tick_refuse 3 "no ROADMAP line for $id"; return; }
@@ -720,7 +717,7 @@ _tick_line() {
   case "$T_OLD" in *"$cr") _tick_refuse 3 "the $id line ends in CR (a CRLF file); convert the file to LF first"; return ;; esac
   local bx; bx="$(box_name "${T_OLD:3:1}")"
   [ "$bx" != parked ] || { _tick_refuse 3 "$id is parked; un-park it by hand before ticking"; return; }
-  if [ "$bx" = done ]; then
+  if [ "$bx" = "done" ]; then
     if [[ "$T_OLD" =~ PR\ \#([0-9]+) ]]; then
       prim="${BASH_REMATCH[1]}"
       [ "$prim" = "$pr" ] || { _tick_refuse 3 "$id is already ticked with PR #$prim, not #$pr; a wrong tick is fixed by git revert or a hand edit"; return; }
@@ -733,7 +730,7 @@ _tick_line() {
   if [ -n "$ann" ] && [ "$T_HAS_NOTE" -eq 0 ] && [ "$T_KEEP" -eq 0 ]; then
     _tick_refuse 3 "the $id line carries an annotation; pass --keep-note to keep it or --note to replace it"; return
   fi
-  T_NEW="- $(box_token done) $id, PR #$pr, merged $sha7"
+  T_NEW="- $(box_token "done") $id, PR #$pr, merged $sha7"
   if [ "$T_KEEP" -eq 1 ]; then
     [ -n "$ann" ] || { _tick_refuse 3 "--keep-note given, but the $id line has no annotation to keep"; return; }
     if _tick_has_ctl "$ann"; then _tick_refuse 3 "the kept annotation holds a control character"; return; fi

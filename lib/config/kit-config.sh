@@ -116,7 +116,7 @@ _kit_toml_get() {
 _kit_toml_shape() {
   local f="$1" sec="$2" kname="$3" kind="$4" scope="$5" where="${6:-}"
   [ -s "$f" ] || return 0
-  LC_ALL=C awk -v q="'" -v sec="$sec" -v kname="$kname" -v kind="$kind" -v scope="$scope" -v where="$where" '
+  env LC_ALL=C awk -v q="'" -v sec="$sec" -v kname="$kname" -v kind="$kind" -v scope="$scope" -v where="$where" '
     function bad() { if (where != "") print NR; exit 1 }
     # key text with leading blanks and one layer of quotes around the first word removed
     function firstword(k,   w) { w = k; sub(/[ \t]*[.=].*$/, "", w); gsub(/"/, "", w); gsub(q, "", w); return w }

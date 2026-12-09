@@ -33,7 +33,7 @@ _sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a
 _draft_digest() {
   [ -d "$1" ] || return 1
   ( cd "$1" || exit 1; local p h
-    LC_ALL=C find . -mindepth 1 | LC_ALL=C sort | while IFS= read -r p; do
+    env LC_ALL=C find . -mindepth 1 | env LC_ALL=C sort | while IFS= read -r p; do
       case "$p" in ./*) ;; *) exit 1;; esac
       if [ -L "$p" ]; then h="$(readlink "$p")"; case "$h" in /*|*..*) exit 1;; esac; printf 'L\t%s\t%s\n' "$p" "$h"
       elif [ -f "$p" ]; then h="$(_sha < "$p")" && [ "${#h}" -eq 64 ] || exit 1; [ -x "$p" ] && h="x$h"; printf 'F\t%s\t%s\n' "$p" "$h"

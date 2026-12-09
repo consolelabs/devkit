@@ -1720,7 +1720,7 @@ AQ="$TMPD/aq-clone"; git clone -q --no-checkout "$TMPD/aq-bare" "$AQ"; gitc "$AQ
 git -C "$AQ" config core.quotePath false; git -C "$AQ" branch -q quotecut origin/quotecut
 chk "absorbed: the branch tip holds both odd paths and zz" \
   "$([ "$(git -C "$AQ" -c core.quotePath=true ls-tree --name-only origin/quotecut | grep -cE '351|zz|303')" -eq 3 ]; echo $?)"
-out="$(LC_ALL=en_US.UTF-8 GH_STUB_UNAUTH=1 "$WRAP" scan "$AQ" 2>&1)"
+out="$(env LC_ALL=en_US.UTF-8 GH_STUB_UNAUTH=1 "$WRAP" scan "$AQ" 2>&1)"
 chk_has "absorbed: a backslash before an invalid byte stays LEAVE" "$out" \
   "quotecut  [NOT merged / unknown: LEAVE]"
 

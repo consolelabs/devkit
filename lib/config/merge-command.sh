@@ -110,7 +110,7 @@ _kit_mc_resolve() {
     sec="${pair%%:*}"; f="${pair#*:}"
     [ -s "$f" ] || continue
     _kit_mc_shape "$f" "$sec" || { echo "merge command: $f names [$sec] in a form the kit cannot read (use a plain [$sec] table with command = \"...\", no # or backslash in the value); refusing to merge" >&2; return 2; }
-    v="$(LC_ALL=C _kit_toml_get "$f" "$sec" command)"
+    v="$(export LC_ALL=C; _kit_toml_get "$f" "$sec" command)"
     [ -z "$v" ] || { printf '%s' "$v"; return 0; }
   done
   return 1
@@ -161,8 +161,8 @@ kit_merge_command() {
   rm -f "$tmpk" "$tmpl"
   v="$(_kit_mc_resolve /nonexistent /nonexistent)"; r=$?
   if [ "$r" -ne 1 ]; then _kit_mc_finish "$r" "$v"; return $?; fi
-  if [ -n "$(LC_ALL=C _kit_toml_get "$repo/kit.toml" dev.merge command)" ] || ! _kit_mc_shape "$repo/kit.toml" dev.merge \
-     || [ -n "$(LC_ALL=C _kit_toml_get "$repo/.kit.toml" merge command)" ] || ! _kit_mc_shape "$repo/.kit.toml" merge; then
+  if [ -n "$(export LC_ALL=C; _kit_toml_get "$repo/kit.toml" dev.merge command)" ] || ! _kit_mc_shape "$repo/kit.toml" dev.merge \
+     || [ -n "$(export LC_ALL=C; _kit_toml_get "$repo/.kit.toml" merge command)" ] || ! _kit_mc_shape "$repo/.kit.toml" merge; then
     echo "merge command: $repo names [merge] but origin's default branch cannot be read to verify it (run git fetch); refusing to merge" >&2
     return 2
   fi

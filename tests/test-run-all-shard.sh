@@ -20,10 +20,10 @@ check_partition() {
   local n_exp n_comb n_uniq
   n_exp="$(wc -l <"$exp" | tr -d ' ')"
   n_comb="$(wc -l <"$comb" | tr -d ' ')"
-  n_uniq="$(LC_ALL=C sort -u "$comb" | wc -l | tr -d ' ')"
+  n_uniq="$(env LC_ALL=C sort -u "$comb" | wc -l | tr -d ' ')"
   [ "$n_comb" -eq "$n_uniq" ] || return 1
   [ "$n_exp" -eq "$n_uniq" ] || return 2
-  diff -q <(LC_ALL=C sort "$exp") <(LC_ALL=C sort "$comb") >/dev/null 2>&1 || return 3
+  diff -q <(env LC_ALL=C sort "$exp") <(env LC_ALL=C sort "$comb") >/dev/null 2>&1 || return 3
   return 0
 }
 
@@ -37,7 +37,7 @@ EXPECTED="$TMP/real-expected"
     grep -q '^# runner:' "$s" && continue
     printf '%s\n' "$s"
   done
-) | LC_ALL=C sort >"$EXPECTED"
+) | env LC_ALL=C sort >"$EXPECTED"
 TOTAL_REAL="$(wc -l <"$EXPECTED" | tr -d ' ')"
 if [ "$TOTAL_REAL" -gt 0 ]; then
   ok "collected $TOTAL_REAL non-runner suites from repo"
@@ -140,7 +140,7 @@ exit 0
 EOF
 printf 'test-brand-new\n' >>"$EXP_FIX"
 EXP_PATHS="$TMP/fix-paths"
-sed 's|^|tests/|;s|$|.sh|' "$EXP_FIX" | LC_ALL=C sort >"$EXP_PATHS"
+sed 's|^|tests/|;s|$|.sh|' "$EXP_FIX" | env LC_ALL=C sort >"$EXP_PATHS"
 
 new_ok=1
 for n in 1 2 3 4 5 6 7 8; do
