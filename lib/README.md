@@ -24,6 +24,7 @@ Every `lib/` directory has one row.
 | [`cosmetic/`](cosmetic/README.md) | The `cosmetic` module's docs: six session-comfort hooks that sit outside the loop. The hook scripts live in `hooks/`. |
 | [`decide/`](decide/README.md) | `flick.sh`, the decide engine: answer a pick-one-of-N question through a decision API, shadow-only and fail-open. Entry: `bin/flick`. |
 | [`docdrift/`](docdrift/README.md) | `refcheck.sh`, Tier 1 of the `kit:doc-drift` audit: dead in-repo path references in living docs. `external.sh`: diff cross-check against declared external public docs, run by `/kit:docs` and `/kit:ship`. |
+| [`formal/`](formal/README.md) | `tla.sh`, the TLA+ state-machine check (everystate): clean configs pass, BUG negative controls are refuted by their named property, an optional conform command ties the model to the real code. Run by `/kit:verify` Step 6d when a repo has `specs/tla/`; `/kit:design` Step 5d says when to write the models. |
 | [`gate/`](gate/README.md) | The Check stage's engine: gate and proof ledgers, ship rules, dispatch gate, quiz gate, coverage-delta, mutation-smoke, battery and doc-projection checks. Entry: `bin/gate`; see `gate/README.md`. |
 | [`gauntlet/`](gauntlet/README.md) | `stats.sh`, a read-only projection over the gauntlet run-record corpus. |
 | [`goal/`](goal/README.md) | Goal drafts and the running-goal registry, attempt state, mega-goal merge helpers, the handoff generator. Entry: `bin/goal`. |
