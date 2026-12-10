@@ -20,6 +20,7 @@ test-hooks 660
 test-ui-acceptance-verifier 600  # hand-set: 178 s alone, 270-310 s in a four-wide run on the Mini nightly (killed at 300 twice); 2 x the worst clean sample
 test-wrap-land 600  # hand-set: a cold run passed 152 s on a loaded host; re-measure with LAND_CACHE=0 before tightening
 test-orchestrate-orca 572
+test-wrap-apply 510  # hand-set: 470 assertions of git work, 222 s here under load 12, up to 255 s in logged runs (killed at 236 in the Mini nightly); 2 x the worst clean sample
 test-config-seams 398
 test-wrap-adopt 382
 test-flick 308
@@ -28,7 +29,6 @@ test-orchestrate 256
 test-gate-validate-round 252
 test-wrap-merge 250
 test-board-work 238
-test-wrap-apply 236
 test-wrap-ci 186
 lib-stats-test-anomalies-advisor 180  # hand-set: 12-32 s warm on a 14-core host, 126 s cold under load 50; every call is a uv run
 lib-stats-test-ceremony-lens 180  # hand-set: 12-32 s warm on a 14-core host, 126 s cold under load 50; every call is a uv run
