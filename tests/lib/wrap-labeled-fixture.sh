@@ -142,10 +142,12 @@ echo dirt >> "$root/wt-merged-dirty/merged-dirty.txt"
 git -C "$repo" worktree add "$root/wt-merged-untracked" case-merged-untracked >/dev/null 2>&1
 echo loose > "$root/wt-merged-untracked/loose.txt"
 
-# A detached worktree, a live process holder, and the protected names.
+# A detached worktree, a live process holder, and the protected names. Holders sleep 300
+# (the run-all per-suite ceiling): the suite scores for 100-200 s under a four-wide run, and a
+# holder that exits first turns live-holder and idle-live into extra false deletions.
 git -C "$repo" worktree add --detach "$root/wt-detached-head" origin/main >/dev/null 2>&1
 git -C "$repo" worktree add "$root/wt-live-holder" case-live-holder >/dev/null 2>&1
-( cd "$root/wt-live-holder" && exec sleep 120 >/dev/null 2>&1 ) &
+( cd "$root/wt-live-holder" && exec sleep 300 >/dev/null 2>&1 ) &
 echo "$!" > "$root/holder.pid"
 git -C "$repo" branch master origin/main
 git -C "$repo" worktree add "$root/wt-protected-main" main >/dev/null 2>&1
@@ -261,7 +263,7 @@ mk_idle_wt() { # mk_idle_wt <branch> <dir> <age_secs> [<start point>]
 mk_idle_wt case-idle-old "$root/wt-idle-old" $(( 100*3600 ))
 mk_idle_wt case-idle-young "$root/wt-idle-young" $(( 71*3600 ))
 mk_idle_wt case-idle-live "$root/wt-idle-live" $(( 100*3600 ))
-( cd "$root/wt-idle-live" && exec sleep 120 >/dev/null 2>&1 ) &
+( cd "$root/wt-idle-live" && exec sleep 300 >/dev/null 2>&1 ) &
 echo "$!" > "$root/holder2.pid"
 mk_idle_wt case-idle-untracked "$root/wt-idle-untracked" $(( 100*3600 ))
 echo loose > "$root/wt-idle-untracked/loose.txt"
