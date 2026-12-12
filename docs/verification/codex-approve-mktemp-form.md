@@ -21,3 +21,4 @@ Output:
 R3 tests/test-codex-approve.sh:11: T="$(mktemp -d "${TMPDIR:-/tmp}/test-codex-approve.XXXXXX")"
 === 10 passed, 1 failed ===
 ```
+Verdict: RED
