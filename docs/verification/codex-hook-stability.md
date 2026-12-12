@@ -13,6 +13,18 @@ test-codex-approve: 112 passed, 0 failed
 
 Before the fix the new tests failed on both initial approval and update. The fixture forces Git to rewrite a real index against the approved worktree and checks the bytes changed. It restores the Git directory to test refusal, then approves a reinstall. A changed hook still fails with no trust writes.
 
+## Negative control
+
+```text
+Command: bash tests/test-codex-approve.sh (new refresh assertions with the original approval code)
+Exit: 1
+Output:
+  FAIL Git metadata moved outside the approved folder
+  FAIL update left Git metadata
+test-codex-approve: 100 passed, 2 failed
+Verdict: RED, as expected
+```
+
 ## Isolated Codex home
 
 Two app-server starts without the copied Git directory listed 12 hooks and left the install record inode and pin unchanged. A marketplace upgrade recreated Git metadata. Starting with this copy, approval moved the metadata aside. Two same-pin updates kept all 12 trusted. Changing pins and reinstalling exercised fresh copies.
