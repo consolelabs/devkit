@@ -10,12 +10,12 @@ set -uo pipefail
 # shellcheck source=lib/gardener.sh
 source "$(dirname "$0")/lib/gardener.sh"
 
-names() { local f; for f in "$@"; do basename "$f" .md; done | LC_ALL=C sort; }
+names() { local f; for f in "$@"; do basename "$f" .md; done | env LC_ALL=C sort; }
 
 same_names() { # <what> <listed> <on disk>
   [ "$2" = "$3" ] && return 0
-  LC_ALL=C comm -23 <(echo "$2") <(echo "$3") | sed "s|^|docs/MANUAL.md: lists a $1 that does not exist: |"
-  LC_ALL=C comm -13 <(echo "$2") <(echo "$3") | sed "s|^|docs/MANUAL.md: $1 table misses: |"
+  env LC_ALL=C comm -23 <(echo "$2") <(echo "$3") | sed "s|^|docs/MANUAL.md: lists a $1 that does not exist: |"
+  env LC_ALL=C comm -13 <(echo "$2") <(echo "$3") | sed "s|^|docs/MANUAL.md: $1 table misses: |"
   return 1
 }
 
@@ -50,9 +50,9 @@ lint() ( # <root>
     }' commands/*.md agents/*.md .agents/skills/*/SKILL.md integrations/agent-skills/kit-*/SKILL.md || bad=1
   # shellcheck disable=SC2016  # the backticks are markdown
   same_names command "$(awk '/^## Command reference/ { on = 1 } /^### / { on = 0 } on && /^\|/' docs/MANUAL.md \
-    | grep -oE '`/kit:[a-z-]+`' | tr -d '`' | sed 's|^/kit:||' | LC_ALL=C sort -u)" "$(names commands/*.md)" || bad=1
+    | grep -oE '`/kit:[a-z-]+`' | tr -d '`' | sed 's|^/kit:||' | env LC_ALL=C sort -u)" "$(names commands/*.md)" || bad=1
   same_names agent "$(awk '/^## / { on = /^## Agents/ } on' docs/MANUAL.md \
-    | sed -n 's/^| `\([a-z-]*\)` |.*/\1/p' | LC_ALL=C sort -u)" "$(names agents/*.md)" || bad=1
+    | sed -n 's/^| `\([a-z-]*\)` |.*/\1/p' | env LC_ALL=C sort -u)" "$(names agents/*.md)" || bad=1
   exit "$bad"
 )
 

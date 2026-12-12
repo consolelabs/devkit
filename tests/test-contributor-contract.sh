@@ -86,7 +86,7 @@ check_door_paths_parity() {
     /^[ \t]*door_paths[ \t]*=/ { on = 1 }
     on { sub(/[ \t]#.*$/, ""); print }
     on && /\]/ { exit }
-  ' "$toml" | grep -o '"[^"]*"' | tr -d '"' | LC_ALL=C sort -u)"
+  ' "$toml" | grep -o '"[^"]*"' | tr -d '"' | env LC_ALL=C sort -u)"
 
   agents_paths="$(awk '
     /^\| Door \| Paths \| Second yes \|/ { in_tbl = 1; next }
@@ -97,7 +97,7 @@ check_door_paths_parity() {
       next
     }
     in_tbl { exit }
-  ' "$agents" | grep -o '`[^`]*`' | tr -d '`' | LC_ALL=C sort -u)"
+  ' "$agents" | grep -o '`[^`]*`' | tr -d '`' | env LC_ALL=C sort -u)"
 
   if [ -z "$toml_paths" ] || [ -z "$agents_paths" ]; then
     printf 'door_paths empty (toml=%s agents=%s)\n' "${toml_paths:-none}" "${agents_paths:-none}"
@@ -117,7 +117,7 @@ check_no_compiled_binaries() {
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [ -f "$root/$f" ] && [ ! -L "$root/$f" ] || continue
-    magic="$(LC_ALL=C od -An -tx1 -N4 "$root/$f" 2>/dev/null | tr -d ' \n')"
+    magic="$(env LC_ALL=C od -An -tx1 -N4 "$root/$f" 2>/dev/null | tr -d ' \n')"
     case "$magic" in
       7f454c46*|cffaedfe*|cefaedfe*|feedface*|feedfacf*|cafebabe*|4d5a*|0061736d*)
         printf '%s (magic=%s)\n' "$f" "$magic"

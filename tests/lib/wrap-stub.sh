@@ -463,7 +463,7 @@ make_clone() { # make_clone <name> <remote name> <default branch> <checkout bran
   git -C "$clone" worktree lock "$TMPD/wt-$name-clean" >/dev/null 2>&1
   git -C "$clone" worktree add "$TMPD/wt-$name-dirty" wt-dirty >/dev/null 2>&1
   echo dirt > "$TMPD/wt-$name-dirty/dirt.txt"
-  git -C "$clone" worktree add --detach "$TMPD/wt-$name-det" HEAD >/dev/null 2>&1
+  git -C "$clone" worktree add --detach "$TMPD/wt-$name-det" "origin/unmerged" >/dev/null 2>&1
   git -C "$clone" checkout -q "$co"
 }
 

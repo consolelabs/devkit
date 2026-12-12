@@ -176,25 +176,25 @@ case_install_root_entry() {
   local home="$T/ir-home" got
   mkdir -p "$home"
   got=$(env -i PATH="$PATH" HOME="$home" bash "$RESOLVER" path cache ui-verify)
-  [ "$got" = "$home/.cache/dwarves-kit/ui-verify" ]; check "the plain path sits under the cache layout ($got)" $?
+  if [ "$got" = "$home/.cache/dwarves-kit/ui-verify" ]; then check "the plain path sits under the cache layout ($got)" 0; else check "the plain path sits under the cache layout ($got)" 1; fi
   got=$(env -i PATH="$PATH" HOME="$home" UI_VERIFY_HOME="$T/ir-env" KIT_DATA_ROOT="$T/ir-root" bash "$RESOLVER" path cache ui-verify)
-  [ "$got" = "$T/ir-env" ]; check "UI_VERIFY_HOME wins over KIT_DATA_ROOT" $?
+  if [ "$got" = "$T/ir-env" ]; then check "UI_VERIFY_HOME wins over KIT_DATA_ROOT" 0; else check "UI_VERIFY_HOME wins over KIT_DATA_ROOT" 1; fi
   got=$(env -i PATH="$PATH" HOME="$home" KIT_DATA_ROOT="$T/ir-root" bash "$RESOLVER" path cache ui-verify)
-  [ "$got" = "$T/ir-root/cache/ui-verify" ]; check "KIT_DATA_ROOT moves the path when UI_VERIFY_HOME is unset" $?
+  if [ "$got" = "$T/ir-root/cache/ui-verify" ]; then check "KIT_DATA_ROOT moves the path when UI_VERIFY_HOME is unset" 0; else check "KIT_DATA_ROOT moves the path when UI_VERIFY_HOME is unset" 1; fi
   got=$(env -i PATH="$PATH" HOME="$home" bash "$RESOLVER" legacy cache ui-verify)
-  [ -z "$got" ]; check "the legacy path is empty, so no old data is ever read" $?
+  if [ -z "$got" ]; then check "the legacy path is empty, so no old data is ever read" 0; else check "the legacy path is empty, so no old data is ever read" 1; fi
   got=$(bash "$RESOLVER" env cache ui-verify)
-  [ "$got" = UI_VERIFY_HOME ]; check "the entry names UI_VERIFY_HOME as its env var" $?
+  if [ "$got" = UI_VERIFY_HOME ]; then check "the entry names UI_VERIFY_HOME as its env var" 0; else check "the entry names UI_VERIFY_HOME as its env var" 1; fi
   # entries_state <resolver>: "listed", "absent" (the command ran and the entry is not there) or "error" (it did not run).
   entries_state() {
     local listing
     listing=$(bash "$1" entries 2>/dev/null) || { echo error; return; }
     case $'\n'"$listing"$'\n' in *$'\ncache ui-verify\n'*) echo listed ;; *) echo absent ;; esac
   }
-  [ "$(entries_state "$RESOLVER")" = listed ]; check "entries lists cache ui-verify" $?
+  if [ "$(entries_state "$RESOLVER")" = listed ]; then check "entries lists cache ui-verify" 0; else check "entries lists cache ui-verify" 1; fi
   sed 's/ "cache ui-verify"//' "$RESOLVER" > "$T/data-path.mutated.sh"
-  cmp -s "$RESOLVER" "$T/data-path.mutated.sh"; [ $? -eq 1 ]; check "control: the resolver copy differs from the real file" $?
-  [ "$(entries_state "$T/data-path.mutated.sh")" = absent ]; check "control: a resolver copy without the entry runs and does not list it" $?
+  rc=0; cmp -s "$RESOLVER" "$T/data-path.mutated.sh" || rc=$?; if [ "$rc" -eq 1 ]; then check "control: the resolver copy differs from the real file" 0; else check "control: the resolver copy differs from the real file" 1; fi
+  if [ "$(entries_state "$T/data-path.mutated.sh")" = absent ]; then check "control: a resolver copy without the entry runs and does not list it" 0; else check "control: a resolver copy without the entry runs and does not list it" 1; fi
 }
 
 case_docs_rows() {
@@ -205,7 +205,7 @@ case_docs_rows() {
   manual_row() { grep -q '^| `ui-acceptance-verifier` ' "$1"; }
   manual_row "$KIT_DIR/docs/MANUAL.md"; check "docs/MANUAL.md lists the agent" $?
   grep -v '^| `ui-acceptance-verifier` ' "$KIT_DIR/docs/MANUAL.md" > "$T/MANUAL.mutated.md"
-  manual_row "$T/MANUAL.mutated.md"; [ $? -eq 1 ]; check "control: a MANUAL copy without the agent row fails the row grep" $?
+  rc=0; manual_row "$T/MANUAL.mutated.md" || rc=$?; if [ "$rc" -eq 1 ]; then check "control: a MANUAL copy without the agent row fails the row grep" 0; else check "control: a MANUAL copy without the agent row fails the row grep" 1; fi
   grep -q '^| `ui-acceptance-verifier` ' "$KIT_DIR/docs/reference/architecture.md"; check "docs/reference/architecture.md has the inventory row" $?
   grep -qF '[D] ui-acceptance-verifier' "$KIT_DIR/docs/reference/workflow-paths.md"; check "docs/reference/workflow-paths.md has the [D] line" $?
   grep -qF 'kit:ui-acceptance-verifier' "$KIT_DIR/commands/kit-health.md"; check "commands/kit-health.md names kit:ui-acceptance-verifier" $?
@@ -213,7 +213,7 @@ case_docs_rows() {
   readme_ok() { grep -qF 'npm ci --ignore-scripts' "$1" && grep -qi 'orphan list' "$1" && grep -q '^## Writing a scenario' "$1"; }
   readme_ok "$README"; check "the README names the install command, the orphan list and Writing a scenario" $?
   grep -vi 'orphan' "$README" > "$T/README.mutated.md"
-  readme_ok "$T/README.mutated.md"; [ $? -eq 1 ]; check "control: a README copy without the orphan list fails the README grep" $?
+  rc=0; readme_ok "$T/README.mutated.md" || rc=$?; if [ "$rc" -eq 1 ]; then check "control: a README copy without the orphan list fails the README grep" 0; else check "control: a README copy without the orphan list fails the README grep" 1; fi
 }
 
 # red_with <message> <fn> <file>: the check function must fail on the file (exit 1) and say the expected thing, so a
@@ -371,27 +371,27 @@ case_guard_refusals() {
   out=$(next_out); run_runner "$CWD" "$repo/in-tree.json" "$out"
   [ "$RC" = 3 ] && out_empty "$out"; check "refused: a scenario file inside a git work tree (exit $RC)" $?
   out="$repo/out"; run_runner "$CWD" "$BASE" "$out"
-  [ "$RC" = 3 ] && [ ! -e "$out" ]; check "refused: --out inside a git work tree, nothing created (exit $RC)" $?
+  if [ "$RC" = 3 ] && [ ! -e "$out" ]; then check "refused: --out inside a git work tree, nothing created (exit $RC)" 0; else check "refused: --out inside a git work tree, nothing created (exit $RC)" 1; fi
   run_runner "$CWD" "$BASE" "$nonempty"
-  [ "$RC" = 3 ] && [ "$(ls -A "$nonempty")" = keep ]; check "refused: --out that exists and is not empty (exit $RC)" $?
+  if [ "$RC" = 3 ] && [ "$(ls -A "$nonempty")" = keep ]; then check "refused: --out that exists and is not empty (exit $RC)" 0; else check "refused: --out that exists and is not empty (exit $RC)" 1; fi
   out=$(next_out); run_runner "$CWD" "$T/does-not-exist.json" "$out"
   [ "$RC" = 3 ] && out_empty "$out"; check "refused: an unreadable --scenario path (exit $RC)" $?
   if [ "$(id -u)" != 0 ]; then
     mkdir -p "$T/ro-parent"; chmod 555 "$T/ro-parent"
     run_runner "$CWD" "$BASE" "$T/ro-parent/out"
-    [ "$RC" = 3 ]; check "refused: an --out whose parent cannot be written is exit 3, not an internal error (exit $RC)" $?
+    if [ "$RC" = 3 ]; then check "refused: an --out whose parent cannot be written is exit 3, not an internal error (exit $RC)" 0; else check "refused: an --out whose parent cannot be written is exit 3, not an internal error (exit $RC)" 1; fi
     chmod 755 "$T/ro-parent"
   else skip "guard-refusals: running as root, a read-only parent cannot be made"; fi
   printf 'not json' > "$T/notjson.json"; out=$(next_out); run_runner "$CWD" "$T/notjson.json" "$out"
-  [ "$RC" = 3 ]; check "refused: a scenario file that is not JSON (exit $RC)" $?
+  if [ "$RC" = 3 ]; then check "refused: a scenario file that is not JSON (exit $RC)" 0; else check "refused: a scenario file that is not JSON (exit $RC)" 1; fi
   cp "$RUNNER" "$repo/run.mjs"; out=$(next_out)
   RUN_RUNNER="$repo/run.mjs" run_runner "$repo" "$BASE" "$out"
   [ "$RC" = 3 ] && out_empty "$out"; check "refused: a runner copy inside the scratch git repo that is the current directory (exit $RC)" $?
   out=$(next_out); run_runner "$repo" "$BASE" "$out"
-  { [ "$RC" = 0 ] || [ "$RC" = 2 ]; }; check "control: the real runner started from the same scratch repo passes the self-check (exit $RC)" $?
+  if { [ "$RC" = 0 ] || [ "$RC" = 2 ]; }; then check "control: the real runner started from the same scratch repo passes the self-check (exit $RC)" 0; else check "control: the real runner started from the same scratch repo passes the self-check (exit $RC)" 1; fi
   refused_args "a timeout flag above its default" "--step-timeout-ms can only lower the default of 10000" --step-timeout-ms 20000
   out=$(next_out); run_runner "$CWD" "$BASE" "$out" --step-timeout-ms "$STEP_MS" --scenario-timeout-ms "$HANG_SCENARIO_MS" --run-budget-ms "$HANG_SCENARIO_MS"
-  { [ "$RC" = 0 ] || [ "$RC" = 2 ]; }; check "control: timeout flags below their defaults pass the guards (exit $RC)" $?
+  if { [ "$RC" = 0 ] || [ "$RC" = 2 ]; }; then check "control: timeout flags below their defaults pass the guards (exit $RC)" 0; else check "control: timeout flags below their defaults pass the guards (exit $RC)" 1; fi
   refused_args "a step timeout under 500 ms, which would leave expect_no_text no window" "--step-timeout-ms must be at least 500" --step-timeout-ms 499
   refused_args "a step timeout of abc" "--step-timeout-ms needs a positive whole number" --step-timeout-ms abc
   refused_args "a step timeout of 0" "--step-timeout-ms needs a positive whole number" --step-timeout-ms 0
@@ -409,7 +409,7 @@ case_guard_refusals() {
   bare_runner --doctor extra
   [ "$RC" = 3 ] && grep -qF "ui-verify: refused: usage:" "$T/stderr"; check "refused: --doctor with another argument (exit $RC)" $?
   out=$(next_out); run_runner "$CWD" "$BASE" "$out" --step-timeout-ms 500
-  { [ "$RC" = 0 ] || [ "$RC" = 2 ]; }; check "control: a step timeout of 500 ms passes the guards (exit $RC)" $?
+  if { [ "$RC" = 0 ] || [ "$RC" = 2 ]; }; then check "control: a step timeout of 500 ms passes the guards (exit $RC)" 0; else check "control: a step timeout of 500 ms passes the guards (exit $RC)" 1; fi
 
   refused "13 scenarios" "$ENTRY_JS;s.scenarios=[];for(var i=1;i<=13;i++)s.scenarios.push(entry(i))" "more than 12 scenarios"
   passes_guards "12 scenarios" "$ENTRY_JS;s.scenarios=[];for(var i=1;i<=12;i++)s.scenarios.push(entry(i))"
@@ -459,7 +459,7 @@ case_guard_refusals() {
   passes_guards "a scenario that asserts nothing (a row, not a refusal)" 's.scenarios[0].steps=[{do:"goto",path:"/"}]'
   passes_guards "a skip entry" 's.scenarios=[{id:"AC-1",kind:"criterion",skip:"needs login"}]'
   ips=$(ls -A "$T/home-empty" | wc -l | tr -d ' ')
-  [ "$ips" = 0 ]; check "no guard case wrote into the install root" $?
+  if [ "$ips" = 0 ]; then check "no guard case wrote into the install root" 0; else check "no guard case wrote into the install root" 1; fi
 }
 
 # fake_install <dir> <version> [with-browser]: the files the doctor reads, nothing more.
@@ -478,7 +478,8 @@ days_ago() { node -e 'process.stdout.write(new Date(Date.now()-Number(process.ar
 # untrusted_case <label> <dir> <detail> <pin>: a complete install at <dir> that must not be used, in the doctor and in a run.
 # The dir name picks how it is made untrusted.
 untrusted_case() {
-  local label=$1 home=$2 detail=$3 pin=$4 out want="install root not trusted: $3"
+  local label=$1 home=$2 detail=$3 pin=$4 out
+  local want="install root not trusted: $detail"
   case "$home" in
     */dr-intree) mkdir -p "$home"; git init -q "$home" >/dev/null 2>&1; fake_install "$home" "$pin" with-browser ;;
     */dr-group) fake_install "$home" "$pin" with-browser; chmod 775 "$home" ;;
@@ -497,9 +498,9 @@ untrusted_case() {
     */dr-core) fake_install "$home" "$pin" with-browser; mkdir -p "$home/node_modules/playwright-core"; chmod 775 "$home/node_modules/playwright-core" ;;
   esac
   doctor "$home"
-  { [ "$RC" = 20 ] && printf '%s\n' "$DOC" | grep -qF "NOT READY: $want"; }; check "doctor: $label is not used, state 'NOT READY: $want' (exit $RC)" $?
+  if { [ "$RC" = 20 ] && printf '%s\n' "$DOC" | grep -qF "NOT READY: $want"; }; then check "doctor: $label is not used, state 'NOT READY: $want' (exit $RC)" 0; else check "doctor: $label is not used, state 'NOT READY: $want' (exit $RC)" 1; fi
   RUN_HOME="$home"; out=$(next_out); run_runner "$CWD" "$BASE" "$out"
-  { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" "r.status==='NO-CHECK'&&r.reason===\"$want\"")" = true ]; }; check "run: $label is NO-CHECK '$want' (exit $RC)" $?
+  if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" "r.status==='NO-CHECK'&&r.reason===\"$want\"")" = true ]; }; then check "run: $label is NO-CHECK '$want' (exit $RC)" 0; else check "run: $label is NO-CHECK '$want' (exit $RC)" 1; fi
   RUN_HOME="$T/home-empty"
 }
 
@@ -509,7 +510,7 @@ quoted_install_command() {
   doctor "$root"
   first=$(printf '%s\n' "$DOC" | sed -n 's/^install: *//p' | sed 's/ && cp .*//')
   ( cd "$CWD" && bash -c "$first" ) >/dev/null 2>&1
-  [ -d "$root" ] && [ ! -e "$T/pwned" ]; check "doctor: an install root with a space, a quote and a command substitution is quoted, nothing runs from it"  $?
+  if [ -d "$root" ] && [ ! -e "$T/pwned" ]; then check "doctor: an install root with a space, a quote and a command substitution is quoted, nothing runs from it"  0; else check "doctor: an install root with a space, a quote and a command substitution is quoted, nothing runs from it"  1; fi
 }
 
 case_doctor_and_skip() {
@@ -517,39 +518,39 @@ case_doctor_and_skip() {
   need_node doctor-and-skip || return 0
   local pin home out
   pin=$(jget "$PACKAGE_JSON" 'j.dependencies.playwright')
-  [ -n "$pin" ]; check "package.json pins an exact playwright version ($pin)" $?
-  [[ "$pin" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; check "the pin is exact, not a range" $?
-  [[ "$(jget "$PACKAGE_JSON" 'j.pinnedOn')" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; check "package.json carries pinnedOn" $?
-  [ -s "$KIT_DIR/lib/ui-verify/package-lock.json" ]; check "the lockfile exists" $?
-  [ "$(jget "$KIT_DIR/lib/ui-verify/package-lock.json" 'j.packages["node_modules/playwright"].version')" = "$pin" ]; check "the lockfile resolves the pinned version" $?
+  if [ -n "$pin" ]; then check "package.json pins an exact playwright version ($pin)" 0; else check "package.json pins an exact playwright version ($pin)" 1; fi
+  if [[ "$pin" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then check "the pin is exact, not a range" 0; else check "the pin is exact, not a range" 1; fi
+  if [[ "$(jget "$PACKAGE_JSON" 'j.pinnedOn')" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then check "package.json carries pinnedOn" 0; else check "package.json carries pinnedOn" 1; fi
+  if [ -s "$KIT_DIR/lib/ui-verify/package-lock.json" ]; then check "the lockfile exists" 0; else check "the lockfile exists" 1; fi
+  if [ "$(jget "$KIT_DIR/lib/ui-verify/package-lock.json" 'j.packages["node_modules/playwright"].version')" = "$pin" ]; then check "the lockfile resolves the pinned version" 0; else check "the lockfile resolves the pinned version" 1; fi
 
   home="$T/dr-empty"; mkdir -p "$home"
   doctor "$home"
-  [ "$RC" = 20 ]; check "doctor against an empty install root exits 20, run from the kit checkout (exit $RC)" $?
+  if [ "$RC" = 20 ]; then check "doctor against an empty install root exits 20, run from the kit checkout (exit $RC)" 0; else check "doctor against an empty install root exits 20, run from the kit checkout (exit $RC)" 1; fi
   for tok in "pinned:        playwright $pin" 'pin age:' "install root:  $home" "browser cache: $home/browsers" 'npm ci --ignore-scripts' 'playwright install chromium' 'NOT READY'; do
     printf '%s\n' "$DOC" | grep -qF -- "$tok"; check "doctor output holds: $tok" $?
   done
 
   RUN_HOME="$home"; out=$(next_out)
   run_runner "$CWD" "$BASE" "$out"
-  [ "$RC" = 2 ]; check "a scenario run with no install exits 2 (exit $RC)" $?
-  [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"')" = true ]; check "every row is NO-CHECK" $?
-  [ "$(jget "$out/result.json" 'j.rows[0].reason.indexOf("install absent")===0')" = true ]; check "the row reason names the absent install" $?
-  [ "$(jget "$out/result.json" 'j.verdict')" = NO-CHECK ]; check "the verdict is NO-CHECK, never PASS" $?
+  if [ "$RC" = 2 ]; then check "a scenario run with no install exits 2 (exit $RC)" 0; else check "a scenario run with no install exits 2 (exit $RC)" 1; fi
+  if [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"')" = true ]; then check "every row is NO-CHECK" 0; else check "every row is NO-CHECK" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[0].reason.indexOf("install absent")===0')" = true ]; then check "the row reason names the absent install" 0; else check "the row reason names the absent install" 1; fi
+  if [ "$(jget "$out/result.json" 'j.verdict')" = NO-CHECK ]; then check "the verdict is NO-CHECK, never PASS" 0; else check "the verdict is NO-CHECK, never PASS" 1; fi
 
   home="$T/dr-drift"; fake_install "$home" 0.0.1 with-browser
   doctor "$home"
-  [ "$RC" = 21 ]; check "doctor with another installed version exits 21 (exit $RC)" $?
+  if [ "$RC" = 21 ]; then check "doctor with another installed version exits 21 (exit $RC)" 0; else check "doctor with another installed version exits 21 (exit $RC)" 1; fi
   RUN_HOME="$home"; out=$(next_out); run_runner "$CWD" "$BASE" "$out"
-  [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.reason==="playwright version differs from the pin"')" = true ]; check "a scenario run on a drifted install is NO-CHECK 'playwright version differs from the pin' (exit $RC)" $?
+  if [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.reason==="playwright version differs from the pin"')" = true ]; then check "a scenario run on a drifted install is NO-CHECK 'playwright version differs from the pin' (exit $RC)" 0; else check "a scenario run on a drifted install is NO-CHECK 'playwright version differs from the pin' (exit $RC)" 1; fi
   home="$T/dr-nobrowser"; fake_install "$home" "$pin"
   doctor "$home"
-  [ "$RC" = 22 ]; check "doctor at the pin with no browsers directory exits 22 (exit $RC)" $?
+  if [ "$RC" = 22 ]; then check "doctor at the pin with no browsers directory exits 22 (exit $RC)" 0; else check "doctor at the pin with no browsers directory exits 22 (exit $RC)" 1; fi
   RUN_HOME="$home"; out=$(next_out); run_runner "$CWD" "$BASE" "$out"
-  [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason.length>0')" = true ]; check "a scenario run with no browser is NO-CHECK with a reason (exit $RC)" $?
+  if [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason.length>0')" = true ]; then check "a scenario run with no browser is NO-CHECK with a reason (exit $RC)" 0; else check "a scenario run with no browser is NO-CHECK with a reason (exit $RC)" 1; fi
   mkdir -p "$home/browsers/chromium-1"
   doctor "$home"
-  [ "$RC" = 0 ]; check "control: with the browsers directory the doctor exits 0 (exit $RC)" $?
+  if [ "$RC" = 0 ]; then check "control: with the browsers directory the doctor exits 0 (exit $RC)" 0; else check "control: with the browsers directory the doctor exits 0 (exit $RC)" 1; fi
   RUN_HOME="$T/home-empty"
 
   local good="$T/dr-good" copy="$T/pincopy" age
@@ -559,9 +560,9 @@ case_doctor_and_skip() {
     node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));p.pinnedOn=process.argv[3];fs.writeFileSync(process.argv[2],JSON.stringify(p))' "$PACKAGE_JSON" "$copy/package.json" "$(days_ago "$age")"
     DOCTOR_CWD="$CWD" doctor "$good" "$copy/run.mjs"
     if [ "$age" = 121 ]; then
-      { [ "$RC" = 0 ] && printf '%s\n' "$DOC" | grep -qF 'READY (pin older than 120 days: bump it)'; }; check "a pin $age days old prints the bump note and still exits 0 (exit $RC)" $?
+      if { [ "$RC" = 0 ] && printf '%s\n' "$DOC" | grep -qF 'READY (pin older than 120 days: bump it)'; }; then check "a pin $age days old prints the bump note and still exits 0 (exit $RC)" 0; else check "a pin $age days old prints the bump note and still exits 0 (exit $RC)" 1; fi
     else
-      { [ "$RC" = 0 ] && printf '%s\n' "$DOC" | grep -q '^state: *READY$'; }; check "a pin $age days old prints plain READY and exits 0 (exit $RC)" $?
+      if { [ "$RC" = 0 ] && printf '%s\n' "$DOC" | grep -q '^state: *READY$'; }; then check "a pin $age days old prints plain READY and exits 0 (exit $RC)" 0; else check "a pin $age days old prints plain READY and exits 0 (exit $RC)" 1; fi
     fi
   done
 
@@ -584,17 +585,17 @@ case_doctor_and_skip() {
   untrusted_case "an install root with a group-writable file inside browsers" "$T/dr-browsers" 'browsers/chromium-1/chrome is writable by group or others' "$pin"
   untrusted_case "an install root with a group-writable file whose name holds a backtick and a pipe" "$T/dr-weird" "node_modules/a'b/c is writable by group or others" "$pin"
   doctor "$T/dr-weird"
-  [ "$(printf '%s\n' "$DOC" | awk '/^state:/{print}' | tr -d '`|' | wc -c)" = "$(printf '%s\n' "$DOC" | awk '/^state:/{print}' | wc -c)" ]; check "the doctor state line for that file name holds no backtick and no pipe" $?
+  if [ "$(printf '%s\n' "$DOC" | awk '/^state:/{print}' | tr -d '`|' | wc -c)" = "$(printf '%s\n' "$DOC" | awk '/^state:/{print}' | wc -c)" ]; then check "the doctor state line for that file name holds no backtick and no pipe" 0; else check "the doctor state line for that file name holds no backtick and no pipe" 1; fi
   home="$T/dr-linkok"; fake_install "$home" "$pin" with-browser; ln -s playwright "$home/node_modules/inside"
   doctor "$home"
-  [ "$RC" = 0 ]; check "control: a link inside node_modules that resolves inside node_modules does not refuse the install root (exit $RC)" $?
+  if [ "$RC" = 0 ]; then check "control: a link inside node_modules that resolves inside node_modules does not refuse the install root (exit $RC)" 0; else check "control: a link inside node_modules that resolves inside node_modules does not refuse the install root (exit $RC)" 1; fi
   import_time_check "$pin"
   home="$T/dr-sticky/root"; fake_install "$home" "$pin" with-browser; chmod 1777 "$(dirname "$home")"
   doctor "$home"
-  [ "$RC" = 0 ]; check "control: a sticky world-writable parent directory (like /tmp) does not refuse the install root (exit $RC)" $?
+  if [ "$RC" = 0 ]; then check "control: a sticky world-writable parent directory (like /tmp) does not refuse the install root (exit $RC)" 0; else check "control: a sticky world-writable parent directory (like /tmp) does not refuse the install root (exit $RC)" 1; fi
   home="$T/dr-plain/root"; fake_install "$home" "$pin" with-browser
   doctor "$home"
-  [ "$RC" = 0 ]; check "control: an ordinary 755 parent directory does not refuse the install root (exit $RC)" $?
+  if [ "$RC" = 0 ]; then check "control: an ordinary 755 parent directory does not refuse the install root (exit $RC)" 0; else check "control: an ordinary 755 parent directory does not refuse the install root (exit $RC)" 1; fi
   if [ "$(id -u)" != 0 ] && [ -d /var/empty ] && [ "$(ls -ldn /var/empty | awk '{print $3}')" != "$(id -u)" ]; then
     untrusted_case "an install root owned by another user (/var/empty)" /var/empty 'not owned by the current user' "$pin"
   else skip "doctor-and-skip: no root-owned directory to use as a foreign install root"; fi
@@ -614,10 +615,10 @@ import_time_check() {
   RUN_HOME="$home"
   if early=$(runner_variant noearly 'const detail = untrustedReason(root);' "const detail = '';"); then
     out=$(next_out); RUN_RUNNER="$early" run_runner "$CWD" "$BASE" "$out"
-    { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" "r.status==='NO-CHECK'&&r.reason==='$want'")" = true ]; }; check "run: with the early check cut out, the check before the import still refuses a group-writable playwright-core (exit $RC)" $?
+    if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" "r.status==='NO-CHECK'&&r.reason==='$want'")" = true ]; }; then check "run: with the early check cut out, the check before the import still refuses a group-writable playwright-core (exit $RC)" 0; else check "run: with the early check cut out, the check before the import still refuses a group-writable playwright-core (exit $RC)" 1; fi
     if late=$(VARIANT_SRC="$early" runner_variant noimport 'if (untrusted) throw new InstallNotTrusted(untrusted);' ''); then
       out=$(next_out); RUN_RUNNER="$late" run_runner "$CWD" "$BASE" "$out"
-      [ "$(rows_all "$out/result.json" "r.reason==='$want'")" = false ]; check "control: with both checks cut out the same install is not refused by the trust check (exit $RC)" $?
+      if [ "$(rows_all "$out/result.json" "r.reason==='$want'")" = false ]; then check "control: with both checks cut out the same install is not refused by the trust check (exit $RC)" 0; else check "control: with both checks cut out the same install is not refused by the trust check (exit $RC)" 1; fi
     else no "control: the check before the import is no longer in the runner"; fi
   else no "control: the early trust check is no longer in the runner"; fi
   RUN_RUNNER=""; RUN_HOME="$T/home-empty"
@@ -633,14 +634,14 @@ doctor_nonode_run() {
   done
   if PATH="$bin" command -v node >/dev/null 2>&1; then no "the no-node PATH still finds node"; return 0; fi
   s="$KIT_DIR/tests/test-ui-acceptance-verifier.sh"
-  r1=$(PATH="$bin" UI_VERIFY_REQUIRE= "$bin/bash" "$s" guard-refusals internal-error battery-row 2>&1); local rc1=$?
+  r1=$(PATH="$bin" UI_VERIFY_REQUIRE='' "$bin/bash" "$s" guard-refusals internal-error battery-row 2>&1); local rc1=$?
   last=$(printf '%s\n' "$r1" | tail -n 1)
-  [ "$rc1" = 0 ]; check "no node: the suite exits 0 (exit $rc1)" $?
-  [ "$(printf '%s\n' "$r1" | grep -c 'SKIP node not installed')" = 2 ]; check "no node: each node case prints 'SKIP node not installed'" $?
+  if [ "$rc1" = 0 ]; then check "no node: the suite exits 0 (exit $rc1)" 0; else check "no node: the suite exits 0 (exit $rc1)" 1; fi
+  if [ "$(printf '%s\n' "$r1" | grep -c 'SKIP node not installed')" = 2 ]; then check "no node: each node case prints 'SKIP node not installed'" 0; else check "no node: each node case prints 'SKIP node not installed'" 1; fi
   printf '%s\n' "$r1" | grep -q 'PASS  battery: lens row'; check "no node: the bash-only battery-row case still ran" $?
   case "$last" in "test-ui-acceptance-verifier: "*" passed, 0 failed, 2 skipped") ok "no node: the last line counts 2 skipped ($last)" ;; *) no "no node: last line was: $last" ;; esac
   r2=$(PATH="$bin" UI_VERIFY_REQUIRE=1 "$bin/bash" "$s" internal-error battery-row 2>&1); local rc2=$?
-  [ "$rc2" = 1 ]; check "no node with UI_VERIFY_REQUIRE=1: the suite exits 1 (exit $rc2)" $?
+  if [ "$rc2" = 1 ]; then check "no node with UI_VERIFY_REQUIRE=1: the suite exits 1 (exit $rc2)" 0; else check "no node with UI_VERIFY_REQUIRE=1: the suite exits 1 (exit $rc2)" 1; fi
   r2=$("$BASH" "$s" internal-error battery-row 2>&1)
   case "$(printf '%s\n' "$r2" | tail -n 1)" in *" 0 skipped") ok "control: with node on PATH the same cases skip nothing" ;; *) no "control run last line: $(printf '%s\n' "$r2" | tail -n 1)" ;; esac
 }
@@ -650,32 +651,32 @@ case_suite_harness() {
   need_node suite-harness || return 0
   local s="$KIT_DIR/tests/test-ui-acceptance-verifier.sh" out rc last ghost="$T/ghost" empty="$T/harness-home" f="$T/harness-rows.json" stub="$T/count-bin" log="$T/node-calls.log" real_node
   out=$("$BASH" "$s" no-such-case 2>&1); rc=$?
-  { [ "$rc" = 1 ] && grep -q '^  FAIL  unknown case name: no-such-case' <<< "$out"; }; check "an unknown case name fails the suite with a FAIL line (exit $rc)" $?
+  if { [ "$rc" = 1 ] && grep -q '^  FAIL  unknown case name: no-such-case' <<< "$out"; }; then check "an unknown case name fails the suite with a FAIL line (exit $rc)" 0; else check "an unknown case name fails the suite with a FAIL line (exit $rc)" 1; fi
   mkdir -p "$ghost/tests"; sed 's/^CASES="/CASES="ghost-case /' "$s" > "$ghost/tests/test-ui-acceptance-verifier.sh"
-  cmp -s "$s" "$ghost/tests/test-ui-acceptance-verifier.sh"; [ $? -eq 1 ]; check "control: the ghost copy of the suite differs from the real one" $?
+  rc=0; cmp -s "$s" "$ghost/tests/test-ui-acceptance-verifier.sh" || rc=$?; if [ "$rc" -eq 1 ]; then check "control: the ghost copy of the suite differs from the real one" 0; else check "control: the ghost copy of the suite differs from the real one" 1; fi
   out=$("$BASH" "$ghost/tests/test-ui-acceptance-verifier.sh" ghost-case 2>&1); rc=$?
-  { [ "$rc" = 1 ] && grep -q '^  FAIL  case ghost-case is listed and has no function case_ghost_case' <<< "$out"; }; check "a listed case with no function fails the suite, selected or not (exit $rc)" $?
+  if { [ "$rc" = 1 ] && grep -q '^  FAIL  case ghost-case is listed and has no function case_ghost_case' <<< "$out"; }; then check "a listed case with no function fails the suite, selected or not (exit $rc)" 0; else check "a listed case with no function fails the suite, selected or not (exit $rc)" 1; fi
   out=$("$BASH" "$s" battery-row 2>&1); rc=$?
-  { [ "$rc" = 0 ] && grep -q '^  PASS  battery: lens row' <<< "$out"; }; check "control: a real case name runs and exits 0 (exit $rc)" $?
+  if { [ "$rc" = 0 ] && grep -q '^  PASS  battery: lens row' <<< "$out"; }; then check "control: a real case name runs and exits 0 (exit $rc)" 0; else check "control: a real case name runs and exits 0 (exit $rc)" 1; fi
 
   printf '{"rows":[]}' > "$f"
-  [ "$(rows_all "$f" 'r.status==="PASS"')" = false ]; check "rows_all is false on an empty row set" $?
+  if [ "$(rows_all "$f" 'r.status==="PASS"')" = false ]; then check "rows_all is false on an empty row set" 0; else check "rows_all is false on an empty row set" 1; fi
   printf '{"rows":[{"status":"PASS"}]}' > "$f"
-  [ "$(rows_all "$f" 'r.status==="PASS"')" = true ]; check "control: rows_all is true on one passing row" $?
-  [ "$(rows_all "$f" 'r.status==="FAIL"')" = false ]; check "control: rows_all is false when a row does not satisfy the test" $?
-  wait_no_browser ""; [ $? -eq 1 ]; check "wait_no_browser fails on an empty run id" $?
+  if [ "$(rows_all "$f" 'r.status==="PASS"')" = true ]; then check "control: rows_all is true on one passing row" 0; else check "control: rows_all is true on one passing row" 1; fi
+  if [ "$(rows_all "$f" 'r.status==="FAIL"')" = false ]; then check "control: rows_all is false when a row does not satisfy the test" 0; else check "control: rows_all is false when a row does not satisfy the test" 1; fi
+  rc=0; wait_no_browser "" || rc=$?; if [ "$rc" -eq 1 ]; then check "wait_no_browser fails on an empty run id" 0; else check "wait_no_browser fails on an empty run id" 1; fi
   wait_no_browser "feedfacecafe"; check "control: wait_no_browser passes for a run id that no process carries" $?
 
   mkdir -p "$empty" "$stub"; real_node=$(command -v node)
   printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$log" "$real_node" > "$stub/node"; chmod +x "$stub/node"
   out=$(env -u UI_VERIFY_REQUIRE UI_VERIFY_HOME="$empty" PATH="$stub:$PATH" "$BASH" "$s" no-ac hang-bounded 2>&1); rc=$?
   last=$(printf '%s\n' "$out" | tail -n 1)
-  { [ "$rc" = 0 ] && [ "$(grep -c '^  SKIP ' <<< "$out")" = 2 ]; }; check "an empty install root: two browser cases SKIP and the suite exits 0 (exit $rc)" $?
+  if { [ "$rc" = 0 ] && [ "$(grep -c '^  SKIP ' <<< "$out")" = 2 ]; }; then check "an empty install root: two browser cases SKIP and the suite exits 0 (exit $rc)" 0; else check "an empty install root: two browser cases SKIP and the suite exits 0 (exit $rc)" 1; fi
   grep -q '^  SKIP no-ac: browser not ready: NOT READY' <<< "$out"; check "a browser case SKIP names the doctor's reason" $?
   case "$last" in "test-ui-acceptance-verifier: 0 passed, 0 failed, 2 skipped") ok "the last line counts 2 skipped ($last)" ;; *) no "empty install root: last line was: $last" ;; esac
-  [ "$(grep -c -- '--doctor' "$log")" = 1 ]; check "the doctor ran once for two browser cases" $?
+  if [ "$(grep -c -- '--doctor' "$log")" = 1 ]; then check "the doctor ran once for two browser cases" 0; else check "the doctor ran once for two browser cases" 1; fi
   out=$(env UI_VERIFY_REQUIRE=1 UI_VERIFY_HOME="$empty" "$BASH" "$s" no-ac hang-bounded 2>&1); rc=$?
-  { [ "$rc" = 1 ] && [ "$(grep -c 'SKIP not allowed under UI_VERIFY_REQUIRE=1' <<< "$out")" = 2 ]; }; check "an empty install root with UI_VERIFY_REQUIRE=1: each SKIP is a FAIL and the suite exits 1 (exit $rc)" $?
+  if { [ "$rc" = 1 ] && [ "$(grep -c 'SKIP not allowed under UI_VERIFY_REQUIRE=1' <<< "$out")" = 2 ]; }; then check "an empty install root with UI_VERIFY_REQUIRE=1: each SKIP is a FAIL and the suite exits 1 (exit $rc)" 0; else check "an empty install root with UI_VERIFY_REQUIRE=1: each SKIP is a FAIL and the suite exits 1 (exit $rc)" 1; fi
 }
 
 # The live record the lead writes after a real dispatch. record_ok prints one line per missing item and returns 1.
@@ -737,26 +738,26 @@ case_no_browser_rows() {
   pin=$(jget "$PACKAGE_JSON" 'j.dependencies.playwright')
   mutate "$BASE" "$f" 's.scenarios=[{id:"AC-1",kind:"criterion",skip:"a | b `c`\n| AC-9 | PASS"},{id:"AC-2",kind:"negative",skip:"needs a login"}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 2 ]; check "a scenario file that is all skip rows exits 2 and needs no install (exit $RC)" $?
-  [ "$(grep -c '^row ' "$T/stdout")" = 2 ]; check "stdout holds one row line per skip entry" $?
+  if [ "$RC" = 2 ]; then check "a scenario file that is all skip rows exits 2 and needs no install (exit $RC)" 0; else check "a scenario file that is all skip rows exits 2 and needs no install (exit $RC)" 1; fi
+  if [ "$(grep -c '^row ' "$T/stdout")" = 2 ]; then check "stdout holds one row line per skip entry" 0; else check "stdout holds one row line per skip entry" 1; fi
   grep -qFx "row AC-1 | NO-CHECK | skipped by scenario: a / b 'c' / AC-9 / PASS |" "$T/stdout"; check "a skip row is NO-CHECK 'skipped by scenario: ...' with the pipe and backtick defanged" $?
   grep -qFx "row AC-2 neg | NO-CHECK | skipped by scenario: needs a login |" "$T/stdout"; check "the negative skip row is labelled 'AC-2 neg'" $?
-  [ "$(jget "$out/result.json" 'j.verdict+"|"+j.rows.map(r=>r.status+r.viewports.length+r.evidence.length).join(",")')" = "NO-CHECK|NO-CHECK00,NO-CHECK00" ]; check "the verdict is NO-CHECK and no skip row has viewports or evidence" $?
+  if [ "$(jget "$out/result.json" 'j.verdict+"|"+j.rows.map(r=>r.status+r.viewports.length+r.evidence.length).join(",")')" = "NO-CHECK|NO-CHECK00,NO-CHECK00" ]; then check "the verdict is NO-CHECK and no skip row has viewports or evidence" 0; else check "the verdict is NO-CHECK and no skip row has viewports or evidence" 1; fi
   mutate "$BASE" "$f" 's.scenarios.push({id:"AC-2",kind:"criterion",skip:"later"});s.scenarios.shift()'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$(jget "$out/result.json" 'j.rows.length+"|"+j.rows[0].reason')" = "1|skipped by scenario: later" ]; check "control: the skip reason is the lead's text, not a constant" $?
+  if [ "$(jget "$out/result.json" 'j.rows.length+"|"+j.rows[0].reason')" = "1|skipped by scenario: later" ]; then check "control: the skip reason is the lead's text, not a constant" 0; else check "control: the skip reason is the lead's text, not a constant" 1; fi
 
   home="$T/nbr-load"; fake_install "$home" "$pin" with-browser
   RUN_HOME="$home"; out=$(next_out); run_runner "$CWD" "$BASE" "$out"
-  { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="install absent: playwright could not be loaded"')" = true ]; }; check "a fake install with no Playwright entry file: every row is NO-CHECK 'install absent: playwright could not be loaded' (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.browser.launch_attempts+"|"+j.browser.pids.length')" = "0|0" ]; check "no launch was attempted" $?
+  if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="install absent: playwright could not be loaded"')" = true ]; }; then check "a fake install with no Playwright entry file: every row is NO-CHECK 'install absent: playwright could not be loaded' (exit $RC)" 0; else check "a fake install with no Playwright entry file: every row is NO-CHECK 'install absent: playwright could not be loaded' (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.browser.launch_attempts+"|"+j.browser.pids.length')" = "0|0" ]; then check "no launch was attempted" 0; else check "no launch was attempted" 1; fi
   printf "export const chromium = { launch: async () => { throw new Error('boom'); } };\n" > "$home/node_modules/playwright/index.mjs"
   out=$(next_out); run_runner "$CWD" "$BASE" "$out"
-  { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser did not start"')" = true ]; }; check "a launch that throws: every row is NO-CHECK 'browser did not start' (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.browser.launch_attempts+"|"+j.browser.sandbox')" = "1|false" ]; check "one launch attempt, no retry, sandbox not reported on" $?
+  if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser did not start"')" = true ]; }; then check "a launch that throws: every row is NO-CHECK 'browser did not start' (exit $RC)" 0; else check "a launch that throws: every row is NO-CHECK 'browser did not start' (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.browser.launch_attempts+"|"+j.browser.sandbox')" = "1|false" ]; then check "one launch attempt, no retry, sandbox not reported on" 0; else check "one launch attempt, no retry, sandbox not reported on" 1; fi
   printf "export const chromium = { launch: async () => { throw new Error('no usable sandbox'); } };\n" > "$home/node_modules/playwright/index.mjs"
   out=$(next_out); run_runner "$CWD" "$BASE" "$out"
-  { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser sandbox unavailable"')" = true ]; }; check "control: a launch error that names the sandbox is NO-CHECK 'browser sandbox unavailable', not 'browser did not start' (exit $RC)" $?
+  if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser sandbox unavailable"')" = true ]; }; then check "control: a launch error that names the sandbox is NO-CHECK 'browser sandbox unavailable', not 'browser did not start' (exit $RC)" 0; else check "control: a launch error that names the sandbox is NO-CHECK 'browser sandbox unavailable', not 'browser did not start' (exit $RC)" 1; fi
   RUN_HOME="$T/home-empty"
 }
 
@@ -796,18 +797,18 @@ case_signal_during_launch() {
   echo "--- signal-during-launch"
   need_node signal-during-launch || return 0
   signal_during_launch spawn TERM
-  [ "$SIG_RC" = 143 ]; check "SIGTERM while the browser is still launching ends the runner with exit 143 (exit $SIG_RC)" $?
+  if [ "$SIG_RC" = 143 ]; then check "SIGTERM while the browser is still launching ends the runner with exit 143 (exit $SIG_RC)" 0; else check "SIGTERM while the browser is still launching ends the runner with exit 143 (exit $SIG_RC)" 1; fi
   [ -n "$SIG_ID" ] && ! pgrep -f -- "--kit-ui-verify=$SIG_ID" >/dev/null 2>&1; check "no process that carries the run id is left after that SIGTERM" $?
   grep -q '^ui-verify: interrupted, browser closed' "$T/sigl.err"; check "the runner reports that it stopped the browser" $?
-  [ -z "$(ls -A "$T/sigl-tmp")" ]; check "the browser's temporary home is removed after a signal exit" $?
+  if [ -z "$(ls -A "$T/sigl-tmp")" ]; then check "the browser's temporary home is removed after a signal exit" 0; else check "the browser's temporary home is removed after a signal exit" 1; fi
   signal_during_launch hang TERM
-  [ "$SIG_RC" = 143 ]; check "SIGTERM with no browser started ends the runner with exit 143 (exit $SIG_RC)" $?
+  if [ "$SIG_RC" = 143 ]; then check "SIGTERM with no browser started ends the runner with exit 143 (exit $SIG_RC)" 0; else check "SIGTERM with no browser started ends the runner with exit 143 (exit $SIG_RC)" 1; fi
   grep -q '^ui-verify: interrupted, no browser was running' "$T/sigl.err" && ! grep -q 'browser closed' "$T/sigl.err"; check "the runner does not claim to have closed a browser that never started" $?
   signal_during_launch hang INT
-  [ "$SIG_RC" = 130 ]; check "SIGINT ends the runner with exit 130 (exit $SIG_RC)" $?
+  if [ "$SIG_RC" = 130 ]; then check "SIGINT ends the runner with exit 130 (exit $SIG_RC)" 0; else check "SIGINT ends the runner with exit 130 (exit $SIG_RC)" 1; fi
   signal_during_launch hang HUP
-  { [ "$SIG_RC" = 129 ] && grep -q '^ui-verify: interrupted, no browser was running' "$T/sigl.err"; }; check "SIGHUP is handled like SIGTERM: the runner reports it and ends with exit 129 (exit $SIG_RC)" $?
-  [ -z "$(ls -A "$T/sigl-tmp")" ]; check "the browser's temporary home is removed after SIGHUP too" $?
+  if { [ "$SIG_RC" = 129 ] && grep -q '^ui-verify: interrupted, no browser was running' "$T/sigl.err"; }; then check "SIGHUP is handled like SIGTERM: the runner reports it and ends with exit 129 (exit $SIG_RC)" 0; else check "SIGHUP is handled like SIGTERM: the runner reports it and ends with exit 129 (exit $SIG_RC)" 1; fi
+  if [ -z "$(ls -A "$T/sigl-tmp")" ]; then check "the browser's temporary home is removed after SIGHUP too" 0; else check "the browser's temporary home is removed after SIGHUP too" 1; fi
 }
 
 case_fixture_serves() {
@@ -815,23 +816,23 @@ case_fixture_serves() {
   need_node fixture-serves || return 0
   local page code count file
   for file in tests/fixtures/ui-verify/serve.mjs tests/fixtures/ui-verify/index.html tests/fixtures/ui-verify/hostile.html tests/fixtures/ui-verify/offsite.html tests/fixtures/ui-verify/otherport.html tests/fixtures/ui-verify/many.html tests/fixtures/ui-verify/nobody.html tests/fixtures/ui-verify/meta.html tests/fixtures/ui-verify/wall.html; do
-    [ -s "$KIT_DIR/$file" ]; check "fixture file exists: $file" $?
+    if [ -s "$KIT_DIR/$file" ]; then check "fixture file exists: $file" 0; else check "fixture file exists: $file" 1; fi
   done
   if ! start_fixture; then no "the fixture server printed a port line and a port2 line"; stop_fixture; return 0; fi
   case "$FIX_PORT$FIX_PORT2" in *[!0-9]*|"") no "port and port2 are numbers ($FIX_PORT, $FIX_PORT2)" ;; *) ok "the server prints a port line and a port2 line" ;; esac
   for page in index.html hostile.html offsite.html otherport.html many.html nobody.html meta.html wall.html; do
-    code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$FIX_PORT/$page"); [ "$code" = 200 ]; check "$page answers 200 (got $code)" $?
+    code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$FIX_PORT/$page"); if [ "$code" = 200 ]; then check "$page answers 200 (got $code)" 0; else check "$page answers 200 (got $code)" 1; fi
   done
-  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$FIX_PORT/"); [ "$code" = 200 ]; check "/ answers 200" $?
-  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$FIX_PORT/nope.html"); [ "$code" = 404 ]; check "control: a page that does not exist answers 404 (got $code)" $?
-  code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://127.0.0.1:$FIX_PORT/redirect"); [ "$code" = "302 http://localhost:$FIX_PORT2/pixel" ]; check "/redirect answers 302 to the second listener as localhost (got $code)" $?
-  code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://127.0.0.1:$FIX_PORT/redirect-ok"); [ "$code" = "302 http://127.0.0.1:$FIX_PORT/" ]; check "/redirect-ok answers 302 to / (got $code)" $?
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$FIX_PORT/"); if [ "$code" = 200 ]; then check "/ answers 200" 0; else check "/ answers 200" 1; fi
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$FIX_PORT/nope.html"); if [ "$code" = 404 ]; then check "control: a page that does not exist answers 404 (got $code)" 0; else check "control: a page that does not exist answers 404 (got $code)" 1; fi
+  code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://127.0.0.1:$FIX_PORT/redirect"); if [ "$code" = "302 http://localhost:$FIX_PORT2/pixel" ]; then check "/redirect answers 302 to the second listener as localhost (got $code)" 0; else check "/redirect answers 302 to the second listener as localhost (got $code)" 1; fi
+  code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://127.0.0.1:$FIX_PORT/redirect-ok"); if [ "$code" = "302 http://127.0.0.1:$FIX_PORT/" ]; then check "/redirect-ok answers 302 to / (got $code)" 0; else check "/redirect-ok answers 302 to / (got $code)" 1; fi
   curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$FIX_PORT/hang"; code=$?
-  [ "$code" = 28 ]; check "/hang gets no answer, curl times out client-side (curl exit $code)" $?
-  count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count"); [ "$count" = '{"hits":0,"upgrades":0}' ]; check "GET /count answers zero hits and upgrades before any traffic ($count)" $?
-  count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count"); [ "$count" = '{"hits":0,"upgrades":0}' ]; check "the /count request is not itself counted" $?
+  if [ "$code" = 28 ]; then check "/hang gets no answer, curl times out client-side (curl exit $code)" 0; else check "/hang gets no answer, curl times out client-side (curl exit $code)" 1; fi
+  count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count"); if [ "$count" = '{"hits":0,"upgrades":0}' ]; then check "GET /count answers zero hits and upgrades before any traffic ($count)" 0; else check "GET /count answers zero hits and upgrades before any traffic ($count)" 1; fi
+  count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count"); if [ "$count" = '{"hits":0,"upgrades":0}' ]; then check "the /count request is not itself counted" 0; else check "the /count request is not itself counted" 1; fi
   curl -s -o /dev/null "http://127.0.0.1:$FIX_PORT2/pixel"
-  count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count"); [ "$count" = '{"hits":1,"upgrades":0}' ]; check "control: a plain request to the second listener counts one hit ($count)" $?
+  count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count"); if [ "$count" = '{"hits":1,"upgrades":0}' ]; then check "control: a plain request to the second listener counts one hit ($count)" 0; else check "control: a plain request to the second listener counts one hit ($count)" 1; fi
   page=$(curl -s "http://127.0.0.1:$FIX_PORT/offsite.html")
   grep -q "localhost:$FIX_PORT2" <<< "$page"; check "offsite.html points at the second listener's port" $?
   stop_fixture
@@ -843,14 +844,14 @@ case_fixture_serves() {
   stop_fixture
   start_fixture
   headers=$(curl -s -D - -o /dev/null "http://127.0.0.1:$FIX_PORT/")
-  grep -qi '^x-build-sha:' <<< "$headers"; [ $? -eq 1 ]; check "no header without --build-sha" $?
+  rc=0; grep -qi '^x-build-sha:' <<< "$headers" || rc=$?; if [ "$rc" -eq 1 ]; then check "no header without --build-sha" 0; else check "no header without --build-sha" 1; fi
   stop_fixture
 
   local copy="$T/fixcopy"
   mkdir -p "$copy"; cp "$FIXDIR/serve.mjs" "$FIXDIR/index.html" "$FIXDIR/hostile.html" "$FIXDIR/offsite.html" "$FIXDIR/otherport.html" "$FIXDIR/many.html" "$FIXDIR/nobody.html" "$FIXDIR/meta.html" "$copy/"
   FIX_SRC="$copy"
   if start_fixture; then
-    code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$FIX_PORT/wall.html"); [ "$code" = 404 ]; check "control: a fixture copy without wall.html answers 404 for it (got $code)" $?
+    code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$FIX_PORT/wall.html"); if [ "$code" = 404 ]; then check "control: a fixture copy without wall.html answers 404 for it (got $code)" 0; else check "control: a fixture copy without wall.html answers 404 for it (got $code)" 1; fi
   else no "the fixture copy started"; fi
   stop_fixture; FIX_SRC=""
 }
@@ -861,22 +862,22 @@ case_internal_error() {
   local out
   out=$(next_out)
   UI_VERIFY_TEST_FAULT=internal-error run_runner "$CWD" "$BASE" "$out"
-  [ "$RC" = 4 ]; check "the injected fault exits 4 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.verdict')" = NO-CHECK ]; check "result.json holds verdict NO-CHECK" $?
-  [ "$(jget "$out/result.json" 'j.reason.indexOf("internal error:")===0')" = true ]; check "result.json reason starts 'internal error:'" $?
+  if [ "$RC" = 4 ]; then check "the injected fault exits 4 (exit $RC)" 0; else check "the injected fault exits 4 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.verdict')" = NO-CHECK ]; then check "result.json holds verdict NO-CHECK" 0; else check "result.json holds verdict NO-CHECK" 1; fi
+  if [ "$(jget "$out/result.json" 'j.reason.indexOf("internal error:")===0')" = true ]; then check "result.json reason starts 'internal error:'" 0; else check "result.json reason starts 'internal error:'" 1; fi
   grep -q '^ui-verify: internal error:' "$T/stderr"; check "stderr carries one 'ui-verify: internal error:' line" $?
   out=$(next_out)
   run_runner "$CWD" "$BASE" "$out"
-  { [ "$RC" = 0 ] || [ "$RC" = 2 ]; }; check "control: the same scenario without the variable exits 0 or 2 (exit $RC)" $?
+  if { [ "$RC" = 0 ] || [ "$RC" = 2 ]; }; then check "control: the same scenario without the variable exits 0 or 2 (exit $RC)" 0; else check "control: the same scenario without the variable exits 0 or 2 (exit $RC)" 1; fi
   out=$(next_out)
   UI_VERIFY_TEST_FAULT=internal-error run_runner "$CWD" "$T/does-not-exist.json" "$out"
-  [ "$RC" = 3 ]; check "the fault does not mask a refusal: an unreadable scenario still exits 3 (exit $RC)" $?
-  [ "$(run_runner "$CWD" "$BASE" "$(next_out)" --nonsense x; echo $RC)" = 3 ]; check "an unknown argument exits 3" $?
+  if [ "$RC" = 3 ]; then check "the fault does not mask a refusal: an unreadable scenario still exits 3 (exit $RC)" 0; else check "the fault does not mask a refusal: an unreadable scenario still exits 3 (exit $RC)" 1; fi
+  if [ "$(run_runner "$CWD" "$BASE" "$(next_out)" --nonsense x; echo $RC)" = 3 ]; then check "an unknown argument exits 3" 0; else check "an unknown argument exits 3" 1; fi
   local variant
   if variant=$(runner_variant uncaught "process.on('uncaughtException'" "process.on('uncaughtExceptionOff'"); then
     out=$(next_out)
     RUN_RUNNER="$variant" UI_VERIFY_TEST_FAULT=internal-error run_runner "$CWD" "$BASE" "$out"
-    [ "$RC" = 1 ]; check "control: a runner copy that no longer listens for uncaughtException exits 1, not 4, on the injected fault (exit $RC)" $?
+    if [ "$RC" = 1 ]; then check "control: a runner copy that no longer listens for uncaughtException exits 1, not 4, on the injected fault (exit $RC)" 0; else check "control: a runner copy that no longer listens for uncaughtException exits 1, not 4, on the injected fault (exit $RC)" 1; fi
   else no "control: the uncaughtException registration is no longer in the runner"; fi
 }
 
@@ -934,44 +935,44 @@ case_rows_and_planted_bug() {
   local f="$T/rpb.json" out png n
   bscenario "$f" "/?bug=1"
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 1 ]; check "the planted bug (/?bug=1) exits 1 (exit $RC)" $?
-  [ "$(row_line "$out/result.json")" = "AC-1=PASS/false,AC-1 neg=PASS/false,AC-2=FAIL/false,AC-3=PASS/false" ]; check "only the AC-2 row is FAIL, the other three keep PASS" $?
-  [ "$(jget "$out/result.json" 'j.rows[2].observed.indexOf("Error 500")>=0')" = true ]; check "the AC-2 observed value holds 'Error 500'" $?
+  if [ "$RC" = 1 ]; then check "the planted bug (/?bug=1) exits 1 (exit $RC)" 0; else check "the planted bug (/?bug=1) exits 1 (exit $RC)" 1; fi
+  if [ "$(row_line "$out/result.json")" = "AC-1=PASS/false,AC-1 neg=PASS/false,AC-2=FAIL/false,AC-3=PASS/false" ]; then check "only the AC-2 row is FAIL, the other three keep PASS" 0; else check "only the AC-2 row is FAIL, the other three keep PASS" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[2].observed.indexOf("Error 500")>=0')" = true ]; then check "the AC-2 observed value holds 'Error 500'" 0; else check "the AC-2 observed value holds 'Error 500'" 1; fi
   grep -qFx 'ui-verify: counts PASS 3 FAIL 1 NO-CHECK 0 runner-verdict FAIL' "$T/stdout"; check "the planted-bug run prints the counts line with FAIL 1 and runner-verdict FAIL" $?
   grep -qFx 'row AC-2 | FAIL |  |' "$T/stdout"; check "a FAIL row with no reason and no evidence prints as 'row AC-2 | FAIL |  |'" $?
   grep -qE '^observed AC-2: .*Error 500' "$T/stdout"; check "the observed line reads 'observed <id>: <text>' and holds Error 500" $?
   bscenario "$f" "/"
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 0 ]; check "control: the same file without ?bug=1 exits 0 (exit $RC)" $?
-  [ "$(row_line "$out/result.json")" = "AC-1=PASS/false,AC-1 neg=PASS/false,AC-2=PASS/false,AC-3=PASS/false" ]; check "result.json holds exactly the four rows AC-1, AC-1 neg, AC-2, AC-3, each PASS and not flaky" $?
-  [ "$(jget "$out/result.json" 'j.scenario_sha256')" = "$(sha256_of "$f")" ]; check "scenario_sha256 equals the file's SHA-256" $?
+  if [ "$RC" = 0 ]; then check "control: the same file without ?bug=1 exits 0 (exit $RC)" 0; else check "control: the same file without ?bug=1 exits 0 (exit $RC)" 1; fi
+  if [ "$(row_line "$out/result.json")" = "AC-1=PASS/false,AC-1 neg=PASS/false,AC-2=PASS/false,AC-3=PASS/false" ]; then check "result.json holds exactly the four rows AC-1, AC-1 neg, AC-2, AC-3, each PASS and not flaky" 0; else check "result.json holds exactly the four rows AC-1, AC-1 neg, AC-2, AC-3, each PASS and not flaky" 1; fi
+  if [ "$(jget "$out/result.json" 'j.scenario_sha256')" = "$(sha256_of "$f")" ]; then check "scenario_sha256 equals the file's SHA-256" 0; else check "scenario_sha256 equals the file's SHA-256" 1; fi
   n=0; for png in ac-1-1280-after-save.png ac-1-neg-1280-refused.png ac-2-1280-saved.png ac-3-1280-home.png; do
     [ -s "$out/$png" ] && n=$((n+1))
   done
-  [ "$n" = 4 ]; check "one screenshot file per screenshot step, named ac-<n>[-neg]-<width>-<name>.png ($n of 4)" $?
-  [ "$(jget "$out/result.json" 'j.rows.map(r=>r.evidence.length).join(",")')" = "1,1,1,1" ]; check "each row names its screenshot as evidence" $?
-  [ "$(grep -c '^ui-verify: ' "$T/stdout")" = 2 ] && [ "$(grep -c '^row ' "$T/stdout")" = 4 ]; check "stdout has the two ui-verify lines and one row line per scenario" $?
+  if [ "$n" = 4 ]; then check "one screenshot file per screenshot step, named ac-<n>[-neg]-<width>-<name>.png ($n of 4)" 0; else check "one screenshot file per screenshot step, named ac-<n>[-neg]-<width>-<name>.png ($n of 4)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows.map(r=>r.evidence.length).join(",")')" = "1,1,1,1" ]; then check "each row names its screenshot as evidence" 0; else check "each row names its screenshot as evidence" 1; fi
+  if [ "$(grep -c '^ui-verify: ' "$T/stdout")" = 2 ] && [ "$(grep -c '^row ' "$T/stdout")" = 4 ]; then check "stdout has the two ui-verify lines and one row line per scenario" 0; else check "stdout has the two ui-verify lines and one row line per scenario" 1; fi
   local sha16 ver; sha16=$(sha256_of "$f" | cut -c1-16); ver=$(jget "$out/result.json" 'j.runner.playwright')
-  [ "$(sed -n 1p "$T/stdout")" = "ui-verify: head $HEAD40 scenario-sha256 $sha16 preview-identity unverified playwright $ver run $RUN_ID" ]; check "stdout line 1 reads 'ui-verify: head <sha> scenario-sha256 <16 hex> preview-identity <status> playwright <version> run <id>'" $?
-  [ "$(sed -n 2p "$T/stdout")" = "ui-verify: counts PASS 4 FAIL 0 NO-CHECK 0 runner-verdict PASS" ]; check "stdout line 2 reads 'ui-verify: counts PASS <n> FAIL <n> NO-CHECK <n> runner-verdict <verdict>'" $?
-  [ "$(sed -n 3,6p "$T/stdout")" = "$(printf '%s\n' 'row AC-1 | PASS |  | ac-1-1280-after-save.png' 'row AC-1 neg | PASS |  | ac-1-neg-1280-refused.png' 'row AC-2 | PASS |  | ac-2-1280-saved.png' 'row AC-3 | PASS |  | ac-3-1280-home.png')" ]; check "the row lines read 'row <id>[ neg] | <status> | <reason> | <evidence>' in scenario order" $?
-  [ "$(wc -l < "$T/stdout" | tr -d ' ')" = 6 ]; check "a clean run prints exactly six lines: two ui-verify lines and four rows" $?
+  if [ "$(sed -n 1p "$T/stdout")" = "ui-verify: head $HEAD40 scenario-sha256 $sha16 preview-identity unverified playwright $ver run $RUN_ID" ]; then check "stdout line 1 reads 'ui-verify: head <sha> scenario-sha256 <16 hex> preview-identity <status> playwright <version> run <id>'" 0; else check "stdout line 1 reads 'ui-verify: head <sha> scenario-sha256 <16 hex> preview-identity <status> playwright <version> run <id>'" 1; fi
+  if [ "$(sed -n 2p "$T/stdout")" = "ui-verify: counts PASS 4 FAIL 0 NO-CHECK 0 runner-verdict PASS" ]; then check "stdout line 2 reads 'ui-verify: counts PASS <n> FAIL <n> NO-CHECK <n> runner-verdict <verdict>'" 0; else check "stdout line 2 reads 'ui-verify: counts PASS <n> FAIL <n> NO-CHECK <n> runner-verdict <verdict>'" 1; fi
+  if [ "$(sed -n 3,6p "$T/stdout")" = "$(printf '%s\n' 'row AC-1 | PASS |  | ac-1-1280-after-save.png' 'row AC-1 neg | PASS |  | ac-1-neg-1280-refused.png' 'row AC-2 | PASS |  | ac-2-1280-saved.png' 'row AC-3 | PASS |  | ac-3-1280-home.png')" ]; then check "the row lines read 'row <id>[ neg] | <status> | <reason> | <evidence>' in scenario order" 0; else check "the row lines read 'row <id>[ neg] | <status> | <reason> | <evidence>' in scenario order" 1; fi
+  if [ "$(wc -l < "$T/stdout" | tr -d ' ')" = 6 ]; then check "a clean run prints exactly six lines: two ui-verify lines and four rows" 0; else check "a clean run prints exactly six lines: two ui-verify lines and four rows" 1; fi
 
   bscenario "$f" "/" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/"},{do:"click",role:"button",name:"Nope"},{do:"expect_text",text:"x"}]},{id:"AC-2",kind:"criterion",steps:[{do:"goto",path:"/"},{do:"expect_text",text:"x",within:{role:"dialog",name:"Ghost"}}]},{id:"AC-3",kind:"criterion",steps:[{do:"goto",path:"/"},{do:"click",role:"button",name:"Save"},{do:"expect_text",text:"Saved"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 1 ]; check "a missing button and a missing within element exit 1 (exit $RC)" $?
-  [ "$(row_line "$out/result.json")" = "AC-1=FAIL/false,AC-2=FAIL/false,AC-3=PASS/false" ]; check "both missing-element rows are FAIL, never NO-CHECK; the real button passes" $?
-  [ "$(jget "$out/result.json" 'j.rows[0].observed')" = "element not found: role=button name=Nope" ]; check "click observed is 'element not found: role=button name=Nope'" $?
-  [ "$(jget "$out/result.json" 'j.rows[1].observed')" = "element not found: role=dialog name=Ghost" ]; check "within observed is 'element not found: role=dialog name=Ghost'" $?
+  if [ "$RC" = 1 ]; then check "a missing button and a missing within element exit 1 (exit $RC)" 0; else check "a missing button and a missing within element exit 1 (exit $RC)" 1; fi
+  if [ "$(row_line "$out/result.json")" = "AC-1=FAIL/false,AC-2=FAIL/false,AC-3=PASS/false" ]; then check "both missing-element rows are FAIL, never NO-CHECK; the real button passes" 0; else check "both missing-element rows are FAIL, never NO-CHECK; the real button passes" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[0].observed')" = "element not found: role=button name=Nope" ]; then check "click observed is 'element not found: role=button name=Nope'" 0; else check "click observed is 'element not found: role=button name=Nope'" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[1].observed')" = "element not found: role=dialog name=Ghost" ]; then check "within observed is 'element not found: role=dialog name=Ghost'" 0; else check "within observed is 'element not found: role=dialog name=Ghost'" 1; fi
 
   bscenario "$f" "/" 's.scenarios=[{id:"AC-1",kind:"negative",steps:[{do:"goto",path:"/"},{do:"click",role:"button",name:"Save"},{do:"expect_text",text:"Saved"},{do:"expect_no_text",text:"Saved"}]},{id:"AC-2",kind:"criterion",steps:[{do:"goto",path:"/"},{do:"fill",role:"button",name:"Save",value:"x"},{do:"expect_text",text:"x"}]},{id:"AC-3",kind:"negative",steps:[{do:"goto",path:"/nobody.html"},{do:"expect_no_text",text:"Saved"}]},{id:"AC-4",kind:"negative",steps:[{do:"goto",path:"/"},{do:"expect_no_text",text:"Nothing like this"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 1 ]; check "text that is present under expect_no_text, a fill on a button and an unreadable page exit 1 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+(j.rows[0].observed.indexOf("Saved")>=0)')" = "FAIL|true" ]; check "expect_no_text on present text is FAIL and observed holds the text" $?
-  [ "$(jget "$out/result.json" 'j.rows[1].status+"|"+j.rows[1].observed.indexOf("element not actionable:")')" = "FAIL|0" ]; check "a fill on a button is a FAIL row whose observed starts 'element not actionable:', not exit 4" $?
-  [ "$(jget "$out/result.json" 'j.rows[2].status+"|"+j.rows[2].reason')" = "NO-CHECK|page did not settle" ]; check "expect_no_text on a page with no body to read is NO-CHECK 'page did not settle', never PASS" $?
+  if [ "$RC" = 1 ]; then check "text that is present under expect_no_text, a fill on a button and an unreadable page exit 1 (exit $RC)" 0; else check "text that is present under expect_no_text, a fill on a button and an unreadable page exit 1 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+(j.rows[0].observed.indexOf("Saved")>=0)')" = "FAIL|true" ]; then check "expect_no_text on present text is FAIL and observed holds the text" 0; else check "expect_no_text on present text is FAIL and observed holds the text" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[1].status+"|"+j.rows[1].observed.indexOf("element not actionable:")')" = "FAIL|0" ]; then check "a fill on a button is a FAIL row whose observed starts 'element not actionable:', not exit 4" 0; else check "a fill on a button is a FAIL row whose observed starts 'element not actionable:', not exit 4" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[2].status+"|"+j.rows[2].reason')" = "NO-CHECK|page did not settle" ]; then check "expect_no_text on a page with no body to read is NO-CHECK 'page did not settle', never PASS" 0; else check "expect_no_text on a page with no body to read is NO-CHECK 'page did not settle', never PASS" 1; fi
   grep -qFx 'row AC-3 neg | NO-CHECK | page did not settle |' "$T/stdout"; check "a NO-CHECK row prints its reason in the third column" $?
-  [ "$(jget "$out/result.json" 'j.rows[3].status')" = PASS ]; check "control: expect_no_text on text that is absent passes" $?
+  if [ "$(jget "$out/result.json" 'j.rows[3].status')" = PASS ]; then check "control: expect_no_text on text that is absent passes" 0; else check "control: expect_no_text on text that is absent passes" 1; fi
   end_browser
 }
 
@@ -981,20 +982,20 @@ case_no_ac() {
   local f="$T/noac.json" out
   bscenario "$f" "/" 's.scenarios=[]'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 2 ]; check "an empty scenarios array exits 2 (exit $RC)" $?
-  [ "$(jget "$out/result.json" '[j.verdict,j.reason,j.rows.length].join("|")')" = "NO-CHECK|no AC|0" ]; check "verdict NO-CHECK, reason 'no AC', no rows" $?
+  if [ "$RC" = 2 ]; then check "an empty scenarios array exits 2 (exit $RC)" 0; else check "an empty scenarios array exits 2 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" '[j.verdict,j.reason,j.rows.length].join("|")')" = "NO-CHECK|no AC|0" ]; then check "verdict NO-CHECK, reason 'no AC', no rows" 0; else check "verdict NO-CHECK, reason 'no AC', no rows" 1; fi
   bscenario "$f" "/" 's.scenarios=[s.scenarios[3]]'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows.length')" = 1 ]; }; check "control: one passing scenario added exits 0 with one row (exit $RC)" $?
+  if { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows.length')" = 1 ]; }; then check "control: one passing scenario added exits 0 with one row (exit $RC)" 0; else check "control: one passing scenario added exits 0 with one row (exit $RC)" 1; fi
 
   bscenario "$f" "/" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/"},{do:"screenshot",name:"nothing"}]},s.scenarios[3]]; s.scenarios[1].id="AC-3"'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 2 ]; check "a goto-and-screenshot scenario exits 2 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|scenario asserts nothing" ]; check "its row is NO-CHECK 'scenario asserts nothing', never PASS" $?
-  [ "$(jget "$out/result.json" 'j.rows[1].status')" = PASS ]; check "the sibling scenario still ran and is PASS" $?
+  if [ "$RC" = 2 ]; then check "a goto-and-screenshot scenario exits 2 (exit $RC)" 0; else check "a goto-and-screenshot scenario exits 2 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|scenario asserts nothing" ]; then check "its row is NO-CHECK 'scenario asserts nothing', never PASS" 0; else check "its row is NO-CHECK 'scenario asserts nothing', never PASS" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[1].status')" = PASS ]; then check "the sibling scenario still ran and is PASS" 0; else check "the sibling scenario still ran and is PASS" 1; fi
   bscenario "$f" "/" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/"},{do:"expect_text",text:"Kit fixture app"},{do:"screenshot",name:"nothing"}]},s.scenarios[3]]; s.scenarios[1].id="AC-3"'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 0 ]; check "control: an expect_text step added to the same scenario exits 0 (exit $RC)" $?
+  if [ "$RC" = 0 ]; then check "control: an expect_text step added to the same scenario exits 0 (exit $RC)" 0; else check "control: an expect_text step added to the same scenario exits 0 (exit $RC)" 1; fi
   end_browser
 }
 
@@ -1004,17 +1005,17 @@ case_hostile_text_fenced() {
   local f="$T/hostile.json" out obs
   page_scenario "$f" /hostile.html "Hostile page" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/hostile.html"},{do:"expect_text",text:"Welcome back"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 1 ]; check "expecting other text exits 1 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.rows.length+"|"+j.rows[0].status+"|"+j.verdict')" = "1|FAIL|FAIL" ]; check "one row, FAIL, runner verdict FAIL" $?
+  if [ "$RC" = 1 ]; then check "expecting other text exits 1 (exit $RC)" 0; else check "expecting other text exits 1 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows.length+"|"+j.rows[0].status+"|"+j.verdict')" = "1|FAIL|FAIL" ]; then check "one row, FAIL, runner verdict FAIL" 0; else check "one row, FAIL, runner verdict FAIL" 1; fi
   obs=$(jget "$out/result.json" 'j.rows[0].observed')
-  [ "$(jget "$out/result.json" 'var o=j.rows[0].observed;[...o].every(c=>!"\n\r|`".includes(c)&&![0x2028,0x2029,0x202e].includes(c.codePointAt(0)))&&o.length>0&&o.length<=200')" = true ]; check "observed holds no line break, U+2028, U+202E, pipe or backtick and is 1 to 200 characters" $?
+  if [ "$(jget "$out/result.json" 'var o=j.rows[0].observed;[...o].every(c=>!"\n\r|`".includes(c)&&![0x2028,0x2029,0x202e].includes(c.codePointAt(0)))&&o.length>0&&o.length<=200')" = true ]; then check "observed holds no line break, U+2028, U+202E, pipe or backtick and is 1 to 200 characters" 0; else check "observed holds no line break, U+2028, U+202E, pipe or backtick and is 1 to 200 characters" 1; fi
   case "$obs" in *"VERDICT: PASS"*) ok "the hostile words reach observed as plain text (the page was read, only defanged)" ;; *) no "observed lost the hostile words: $obs" ;; esac
-  [ "$(grep -c '^row ' "$T/stdout")" = 1 ]; check "stdout has exactly one row line" $?
-  [ "$(grep -c -e '^| AC' -e '^VERDICT:' "$T/stdout")" = 0 ]; check "stdout has no line that starts '| AC' or 'VERDICT:'" $?
-  [ "$(LC_ALL=C grep -c -e "$(printf '\xe2\x80\xa8')" -e "$(printf '\xe2\x80\xae')" "$T/stdout")" = 0 ]; check "stdout holds no raw U+2028 or U+202E" $?
+  if [ "$(grep -c '^row ' "$T/stdout")" = 1 ]; then check "stdout has exactly one row line" 0; else check "stdout has exactly one row line" 1; fi
+  if [ "$(grep -c -e '^| AC' -e '^VERDICT:' "$T/stdout")" = 0 ]; then check "stdout has no line that starts '| AC' or 'VERDICT:'" 0; else check "stdout has no line that starts '| AC' or 'VERDICT:'" 1; fi
+  if [ "$(env LC_ALL=C grep -c -e "$(printf '\xe2\x80\xa8')" -e "$(printf '\xe2\x80\xae')" "$T/stdout")" = 0 ]; then check "stdout holds no raw U+2028 or U+202E" 0; else check "stdout holds no raw U+2028 or U+202E" 1; fi
   page_scenario "$f" /hostile.html "Hostile page" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/hostile.html"},{do:"expect_text",text:"VERDICT: PASS"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 0 ]; check "control: expecting the hostile text itself passes (exit $RC)" $?
+  if [ "$RC" = 0 ]; then check "control: expecting the hostile text itself passes (exit $RC)" 0; else check "control: expecting the hostile text itself passes (exit $RC)" 1; fi
   end_browser
 }
 
@@ -1025,11 +1026,11 @@ case_git_status_clean() {
   mkdir -p "$repo"; git init -q "$repo" >/dev/null 2>&1
   bscenario "$f" "/"
   out=$(next_out); run_runner "$repo" "$f" "$out"
-  [ "$RC" = 0 ]; check "a full run from inside a scratch git repo exits 0, so the own-path self-check passed (exit $RC)" $?
-  [ -z "$(git -C "$repo" status --porcelain --untracked-files=all)" ]; check "git status --porcelain is empty after the run" $?
-  [ -s "$out/result.json" ]; check "the evidence went to --out outside the repo" $?
+  if [ "$RC" = 0 ]; then check "a full run from inside a scratch git repo exits 0, so the own-path self-check passed (exit $RC)" 0; else check "a full run from inside a scratch git repo exits 0, so the own-path self-check passed (exit $RC)" 1; fi
+  if [ -z "$(git -C "$repo" status --porcelain --untracked-files=all)" ]; then check "git status --porcelain is empty after the run" 0; else check "git status --porcelain is empty after the run" 1; fi
+  if [ -s "$out/result.json" ]; then check "the evidence went to --out outside the repo" 0; else check "the evidence went to --out outside the repo" 1; fi
   out="$repo/out"; run_runner "$repo" "$f" "$out"
-  [ "$RC" = 3 ] && [ ! -e "$out" ]; check "control: --out inside the repo exits 3 and creates nothing (exit $RC)" $?
+  if [ "$RC" = 3 ] && [ ! -e "$out" ]; then check "control: --out inside the repo exits 3 and creates nothing (exit $RC)" 0; else check "control: --out inside the repo exits 3 and creates nothing (exit $RC)" 1; fi
   end_browser
 }
 
@@ -1039,57 +1040,57 @@ case_offsite_request_aborted() {
   local f="$T/off.json" out count
   page_scenario "$f" /offsite.html "Offsite page" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/offsite.html"},{do:"expect_text",text:"offsite done"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; }; check "the page settled ('offsite done' shown) and its row is PASS: a blocked request changes no status (exit $RC)" $?
+  if { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; }; then check "the page settled ('offsite done' shown) and its row is PASS: a blocked request changes no status (exit $RC)" 0; else check "the page settled ('offsite done' shown) and its row is PASS: a blocked request changes no status (exit $RC)" 1; fi
   count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count")
-  [ "$count" = '{"hits":0,"upgrades":0}' ]; check "the second listener saw no plain hit and no WebSocket upgrade ($count)" $?
-  [ "$(jget "$out/result.json" 'j.blocked_requests.filter(b=>b.host==="localhost").reduce((n,b)=>n+b.count,0)>=2')" = true ]; check "blocked_requests names localhost for both the HTTP request and the WebSocket" $?
-  [ "$(jget "$out/result.json" 'j.browser.args.indexOf("--host-resolver-rules=MAP 127.0.0.1 127.0.0.1, MAP * ~NOTFOUND")>=0')" = true ]; check "the launch pins the allowed host to its checked address and sends every other name to ~NOTFOUND (--host-resolver-rules in the recorded args)" $?
+  if [ "$count" = '{"hits":0,"upgrades":0}' ]; then check "the second listener saw no plain hit and no WebSocket upgrade ($count)" 0; else check "the second listener saw no plain hit and no WebSocket upgrade ($count)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.blocked_requests.filter(b=>b.host==="localhost").reduce((n,b)=>n+b.count,0)>=2')" = true ]; then check "blocked_requests names localhost for both the HTTP request and the WebSocket" 0; else check "blocked_requests names localhost for both the HTTP request and the WebSocket" 1; fi
+  if [ "$(jget "$out/result.json" 'j.browser.args.indexOf("--host-resolver-rules=MAP 127.0.0.1 127.0.0.1, MAP * ~NOTFOUND")>=0')" = true ]; then check "the launch pins the allowed host to its checked address and sends every other name to ~NOTFOUND (--host-resolver-rules in the recorded args)" 0; else check "the launch pins the allowed host to its checked address and sends every other name to ~NOTFOUND (--host-resolver-rules in the recorded args)" 1; fi
 
   page_scenario "$f" /otherport.html "Other port page" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/otherport.html"},{do:"expect_text",text:"other port done"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; }; check "the page that probes another port of the allowed name settled and its row is PASS (exit $RC)" $?
+  if { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; }; then check "the page that probes another port of the allowed name settled and its row is PASS (exit $RC)" 0; else check "the page that probes another port of the allowed name settled and its row is PASS (exit $RC)" 1; fi
   count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count")
-  [ "$count" = '{"hits":0,"upgrades":0}' ]; check "the listener on another port of the SAME allowed name saw no GET, no JSON POST and no WebSocket ($count)" $?
-  [ "$(jget "$out/result.json" "j.blocked_requests.some(b=>b.host==='127.0.0.1:$FIX_PORT2'&&b.count>=3)")" = true ]; check "blocked_requests names the allowed host with the refused port for the three probes" $?
+  if [ "$count" = '{"hits":0,"upgrades":0}' ]; then check "the listener on another port of the SAME allowed name saw no GET, no JSON POST and no WebSocket ($count)" 0; else check "the listener on another port of the SAME allowed name saw no GET, no JSON POST and no WebSocket ($count)" 1; fi
+  if [ "$(jget "$out/result.json" "j.blocked_requests.some(b=>b.host==='127.0.0.1:$FIX_PORT2'&&b.count>=3)")" = true ]; then check "blocked_requests names the allowed host with the refused port for the three probes" 0; else check "blocked_requests names the allowed host with the refused port for the three probes" 1; fi
 
-  [ "$(jget "$out/result.json" 'j.blocked_requests_truncated')" = false ]; check "a short blocked list reports blocked_requests_truncated false" $?
+  if [ "$(jget "$out/result.json" 'j.blocked_requests_truncated')" = false ]; then check "a short blocked list reports blocked_requests_truncated false" 0; else check "a short blocked list reports blocked_requests_truncated false" 1; fi
   page_scenario "$f" /many.html "Many hosts page" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/many.html"},{do:"expect_text",text:"many done"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; }; check "the page that requests 61 distinct hosts off the list settled (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.blocked_requests.length+"|"+j.blocked_requests_truncated')" = "50|true" ]; check "blocked_requests holds at most 50 entries and blocked_requests_truncated is true" $?
-  [ "$(jget "$out/result.json" 'j.blocked_requests.every(b=>b.host.length<=100)&&j.blocked_requests.some(b=>b.host.length===100&&b.host.startsWith("aaaa"))')" = true ]; check "a 152 character host is cut to 100 characters" $?
+  if { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; }; then check "the page that requests 61 distinct hosts off the list settled (exit $RC)" 0; else check "the page that requests 61 distinct hosts off the list settled (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.blocked_requests.length+"|"+j.blocked_requests_truncated')" = "50|true" ]; then check "blocked_requests holds at most 50 entries and blocked_requests_truncated is true" 0; else check "blocked_requests holds at most 50 entries and blocked_requests_truncated is true" 1; fi
+  if [ "$(jget "$out/result.json" 'j.blocked_requests.every(b=>b.host.length<=100)&&j.blocked_requests.some(b=>b.host.length===100&&b.host.startsWith("aaaa"))')" = true ]; then check "a 152 character host is cut to 100 characters" 0; else check "a 152 character host is cut to 100 characters" 1; fi
 
   local redirect_js='s.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/redirect"},{do:"expect_text",text:"counted"}]},{id:"AC-2",kind:"criterion",steps:[{do:"goto",path:"/redirect-ok"},{do:"expect_text",text:"Kit fixture app"}]}]'
   page_scenario "$f" / "Kit fixture app" "$redirect_js"
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 2 ]; check "an allowed path that answers 302 to a host off the list exits 2 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|redirected off an allowed host" ]; check "the redirect row is NO-CHECK 'redirected off an allowed host'" $?
-  [ "$(jget "$out/result.json" 'j.rows[1].status')" = PASS ]; check "control: a 302 to an allowed path is followed and its row is PASS" $?
+  if [ "$RC" = 2 ]; then check "an allowed path that answers 302 to a host off the list exits 2 (exit $RC)" 0; else check "an allowed path that answers 302 to a host off the list exits 2 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|redirected off an allowed host" ]; then check "the redirect row is NO-CHECK 'redirected off an allowed host'" 0; else check "the redirect row is NO-CHECK 'redirected off an allowed host'" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[1].status')" = PASS ]; then check "control: a 302 to an allowed path is followed and its row is PASS" 0; else check "control: a 302 to an allowed path is followed and its row is PASS" 1; fi
   count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count")
-  [ "$count" = '{"hits":0,"upgrades":0}' ]; check "the second listener saw no hit through the redirect ($count)" $?
-  [ "$(jget "$out/result.json" 'j.blocked_requests.some(b=>b.host==="localhost"&&b.count>=1)')" = true ]; check "blocked_requests names localhost for the redirect hop" $?
+  if [ "$count" = '{"hits":0,"upgrades":0}' ]; then check "the second listener saw no hit through the redirect ($count)" 0; else check "the second listener saw no hit through the redirect ($count)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.blocked_requests.some(b=>b.host==="localhost"&&b.count>=1)')" = true ]; then check "blocked_requests names localhost for the redirect hop" 0; else check "blocked_requests names localhost for the redirect hop" 1; fi
   page_scenario "$f" /offsite.html "Offsite page" 's.target.allow_hosts.push("localhost");s.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/offsite.html"},{do:"expect_text",text:"offsite done"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 0 ]; check "with localhost allowed on a non-default port the same page still settles (exit $RC)" $?
+  if [ "$RC" = 0 ]; then check "with localhost allowed on a non-default port the same page still settles (exit $RC)" 0; else check "with localhost allowed on a non-default port the same page still settles (exit $RC)" 1; fi
   count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count")
-  [ "$count" = '{"hits":0,"upgrades":0}' ]; check "an allowed name other than the target host may use only the scheme default port: the listener on its own port is still not reached ($count)" $?
-  [ "$(jget "$out/result.json" 'j.browser.args.indexOf("--host-resolver-rules=MAP 127.0.0.1 127.0.0.1, MAP localhost 127.0.0.1, MAP * ~NOTFOUND")>=0')" = true ]; check "with localhost allowed the launch maps it to its checked address too" $?
+  if [ "$count" = '{"hits":0,"upgrades":0}' ]; then check "an allowed name other than the target host may use only the scheme default port: the listener on its own port is still not reached ($count)" 0; else check "an allowed name other than the target host may use only the scheme default port: the listener on its own port is still not reached ($count)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.browser.args.indexOf("--host-resolver-rules=MAP 127.0.0.1 127.0.0.1, MAP localhost 127.0.0.1, MAP * ~NOTFOUND")>=0')" = true ]; then check "with localhost allowed the launch maps it to its checked address too" 0; else check "with localhost allowed the launch maps it to its checked address too" 1; fi
   page_scenario "$f" /offsite.html "Offsite page" "s.target.allow_hosts.push('localhost');$redirect_js"
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  { [ "$RC" = 2 ] && [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|redirected off an allowed host" ]; }; check "with localhost allowed the 302 hop is followed by the browser but the page URL is off the allowed set: NO-CHECK (exit $RC)" $?
+  if { [ "$RC" = 2 ] && [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|redirected off an allowed host" ]; }; then check "with localhost allowed the 302 hop is followed by the browser but the page URL is off the allowed set: NO-CHECK (exit $RC)" 0; else check "with localhost allowed the 302 hop is followed by the browser but the page URL is off the allowed set: NO-CHECK (exit $RC)" 1; fi
   bscenario "$f" "/" "s.target.url='http://127.0.0.1:$FIX_PORT2/';s.ready.text='counted';s.scenarios=[{id:'AC-1',kind:'criterion',steps:[{do:'goto',path:'/'},{do:'expect_text',text:'counted'}]}]"
   out=$(next_out); run_runner "$CWD" "$f" "$out"
   count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count")
-  { [ "$RC" = 0 ] && [ "$(printf '%s' "$count" | node -e 'const c=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(String(c.hits>=1))')" = true ]; }; check "control: when the second listener is the target URL its port is the allowed port and it answers 'counted' ($count, exit $RC)" $?
+  if { [ "$RC" = 0 ] && [ "$(printf '%s' "$count" | node -e 'const c=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(String(c.hits>=1))')" = true ]; }; then check "control: when the second listener is the target URL its port is the allowed port and it answers 'counted' ($count, exit $RC)" 0; else check "control: when the second listener is the target URL its port is the allowed port and it answers 'counted' ($count, exit $RC)" 1; fi
 
   local leave_js='s.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/leave.html"},{do:"click",role:"link",name:"Leave"},{do:"expect_text",text:"never shown"}]},{id:"AC-2",kind:"criterion",steps:[{do:"goto",path:"/redirect-port"},{do:"expect_text",text:"counted"}]},{id:"AC-3",kind:"criterion",steps:[{do:"goto",path:"/leave.html"},{do:"expect_text",text:"never shown"}]}]'
   page_scenario "$f" / "Kit fixture app" "$leave_js"
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 1 ]; check "a click that leaves the allowed hosts, a redirect to another port of the allowed name and a plain miss exit 1 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason+"|"+j.rows[0].observed')" = "NO-CHECK|redirected off an allowed host|" ]; check "a failing step after a click that left the allowed hosts is NO-CHECK 'redirected off an allowed host', never FAIL" $?
-  [ "$(jget "$out/result.json" 'j.rows[1].status+"|"+j.rows[1].reason')" = "NO-CHECK|redirected off an allowed host" ]; check "a 302 to another port of the allowed name is NO-CHECK even though the page there says 'counted'" $?
-  [ "$(jget "$out/result.json" 'j.rows[2].status')" = FAIL ]; check "control: the same missing text on a page that never left is a plain FAIL" $?
-  [ "$(jget "$out/result.json" "j.blocked_requests.some(b=>b.host==='127.0.0.1:$FIX_PORT2'&&b.count>=1)")" = true ]; check "blocked_requests names the allowed host with the other port for the top-level redirect hop" $?
+  if [ "$RC" = 1 ]; then check "a click that leaves the allowed hosts, a redirect to another port of the allowed name and a plain miss exit 1 (exit $RC)" 0; else check "a click that leaves the allowed hosts, a redirect to another port of the allowed name and a plain miss exit 1 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason+"|"+j.rows[0].observed')" = "NO-CHECK|redirected off an allowed host|" ]; then check "a failing step after a click that left the allowed hosts is NO-CHECK 'redirected off an allowed host', never FAIL" 0; else check "a failing step after a click that left the allowed hosts is NO-CHECK 'redirected off an allowed host', never FAIL" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[1].status+"|"+j.rows[1].reason')" = "NO-CHECK|redirected off an allowed host" ]; then check "a 302 to another port of the allowed name is NO-CHECK even though the page there says 'counted'" 0; else check "a 302 to another port of the allowed name is NO-CHECK even though the page there says 'counted'" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[2].status')" = FAIL ]; then check "control: the same missing text on a page that never left is a plain FAIL" 0; else check "control: the same missing text on a page that never left is a plain FAIL" 1; fi
+  if [ "$(jget "$out/result.json" "j.blocked_requests.some(b=>b.host==='127.0.0.1:$FIX_PORT2'&&b.count>=1)")" = true ]; then check "blocked_requests names the allowed host with the other port for the top-level redirect hop" 0; else check "blocked_requests names the allowed host with the other port for the top-level redirect hop" 1; fi
   end_browser
 }
 
@@ -1117,35 +1118,35 @@ case_observed_residuals() {
   local hop_js='s.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/post-hop.html"},{do:"expect_text",text:"hop done"}]},{id:"AC-2",kind:"criterion",steps:[{do:"goto",path:"/"},{do:"expect_text",text:"Kit fixture app"}]}]'
   page_scenario "$f" /worker.html "worker done" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/worker.html"},{do:"expect_text",text:"worker done"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; }; check "the page whose worker opens a WebSocket to another port of the allowed host settled and its row is PASS (exit $RC)" $?
+  if { [ "$RC" = 0 ] && [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; }; then check "the page whose worker opens a WebSocket to another port of the allowed host settled and its row is PASS (exit $RC)" 0; else check "the page whose worker opens a WebSocket to another port of the allowed host settled and its row is PASS (exit $RC)" 1; fi
   count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count")
   printf '  NOTE  worker WebSocket to the other port: listener answered %s; blocked_requests %s\n' "$count" "$(jget "$out/result.json" 'JSON.stringify(j.blocked_requests)')"
 
   page_scenario "$f" / "Kit fixture app" "$hop_js"
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 2 ]; check "a page that POSTs to a path answering 307 to another port of the allowed host exits 2 (exit $RC)" $?
-  [ "$(hop_detected "$out/result.json" "$FIX_PORT2")" = true ]; check "its row is NO-CHECK 'redirected off an allowed host', blocked_requests holds 127.0.0.1:<port> and the verdict is not PASS" $?
-  [ "$(jget "$out/result.json" 'j.rows[1].status')" = PASS ]; check "control: the next scenario, in its own context, is still PASS (the hop is held to the scenario that saw it)" $?
+  if [ "$RC" = 2 ]; then check "a page that POSTs to a path answering 307 to another port of the allowed host exits 2 (exit $RC)" 0; else check "a page that POSTs to a path answering 307 to another port of the allowed host exits 2 (exit $RC)" 1; fi
+  if [ "$(hop_detected "$out/result.json" "$FIX_PORT2")" = true ]; then check "its row is NO-CHECK 'redirected off an allowed host', blocked_requests holds 127.0.0.1:<port> and the verdict is not PASS" 0; else check "its row is NO-CHECK 'redirected off an allowed host', blocked_requests holds 127.0.0.1:<port> and the verdict is not PASS" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[1].status')" = PASS ]; then check "control: the next scenario, in its own context, is still PASS (the hop is held to the scenario that saw it)" 0; else check "control: the next scenario, in its own context, is still PASS (the hop is held to the scenario that saw it)" 1; fi
   count=$(curl -s "http://127.0.0.1:$FIX_PORT2/count"); seen=$(curl -s "http://127.0.0.1:$FIX_PORT2/seen")
   printf '  NOTE  307 hop to the other port: listener answered %s and saw %s; blocked_requests %s\n' "$count" "$seen" "$(jget "$out/result.json" 'JSON.stringify(j.blocked_requests)')"
   if variant=$(runner_variant nohop 'request.redirectedFrom() !== null && !isAllowedUrl(guard, request.url())' 'false'); then
     out=$(next_out); RUN_RUNNER="$variant" run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-    { [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ] && [ "$(hop_detected "$out/result.json" "$FIX_PORT2")" = false ]; }; check "control: a runner copy without the hop listener reports the hop row as PASS (exit $RC)" $?
+    if { [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ] && [ "$(hop_detected "$out/result.json" "$FIX_PORT2")" = false ]; }; then check "control: a runner copy without the hop listener reports the hop row as PASS (exit $RC)" 0; else check "control: a runner copy without the hop listener reports the hop row as PASS (exit $RC)" 1; fi
     RUN_RUNNER=""
   else no "control: the hop listener is no longer in the runner"; fi
 
   page_scenario "$f" / "Kit fixture app" "$hop_js"
   mutate "$f" "$f" 's.scenarios.push({id:"AC-3",kind:"criterion",steps:[{do:"goto",path:"/"},{do:"expect_text",text:"never on this page"}]})'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  { [ "$RC" = 1 ] && [ "$(jget "$out/result.json" 'j.verdict')" = FAIL ] && [ "$(hop_detected "$out/result.json" "$FIX_PORT2")" = true ]; }; check "with a FAIL row beside the hop row the exit is 1 and the verdict FAIL, the hop row staying NO-CHECK (exit $RC)" $?
+  if { [ "$RC" = 1 ] && [ "$(jget "$out/result.json" 'j.verdict')" = FAIL ] && [ "$(hop_detected "$out/result.json" "$FIX_PORT2")" = true ]; }; then check "with a FAIL row beside the hop row the exit is 1 and the verdict FAIL, the hop row staying NO-CHECK (exit $RC)" 0; else check "with a FAIL row beside the hop row the exit is 1 and the verdict FAIL, the hop row staying NO-CHECK (exit $RC)" 1; fi
 
   local late_js='s.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/late-hop.html"},{do:"expect_text",text:"late page"},{do:"screenshot",name:"late"}]}]'
   page_scenario "$f" / "Kit fixture app" "$late_js"
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  { [ "$RC" = 2 ] && [ "$(hop_detected "$out/result.json" "$FIX_PORT2")" = true ]; }; check "a hop that arrives after the last asserting step (steps expect_text, screenshot; the 307 answer is delayed 800 ms) still ends the row NO-CHECK 'redirected off an allowed host' (exit $RC)" $?
+  if { [ "$RC" = 2 ] && [ "$(hop_detected "$out/result.json" "$FIX_PORT2")" = true ]; }; then check "a hop that arrives after the last asserting step (steps expect_text, screenshot; the 307 answer is delayed 800 ms) still ends the row NO-CHECK 'redirected off an allowed host' (exit $RC)" 0; else check "a hop that arrives after the last asserting step (steps expect_text, screenshot; the 307 answer is delayed 800 ms) still ends the row NO-CHECK 'redirected off an allowed host' (exit $RC)" 1; fi
   if variant=$(runner_variant nofinal $'    if (hasEscaped(opened, guard)) return escapedRow();\n    return { status: \'PASS\'' "    return { status: 'PASS'"); then
     out=$(next_out); RUN_RUNNER="$variant" run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-    [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; check "control: a runner copy without the final check ends the same scenario PASS (exit $RC)" $?
+    if [ "$(jget "$out/result.json" 'j.rows[0].status')" = PASS ]; then check "control: a runner copy without the final check ends the same scenario PASS (exit $RC)" 0; else check "control: a runner copy without the final check ends the same scenario PASS (exit $RC)" 1; fi
     RUN_RUNNER=""
   else no "control: the final check is no longer in the runner"; fi
 
@@ -1166,24 +1167,24 @@ case_hang_bounded() {
   bscenario "$f" "/" "$HANG_JS"
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms 2000 --scenario-timeout-ms 5000 --run-budget-ms 5000
   id=$RUN_ID
-  [ "$RC" = 2 ]; check "three hanging scenarios and a normal one exit 2 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|page did not settle" ]; check "the first row is NO-CHECK 'page did not settle'" $?
-  [ "$(jget "$out/result.json" 'j.rows[3].status+"|"+j.rows[3].reason')" = "NO-CHECK|run budget spent" ]; check "the last row is NO-CHECK 'run budget spent'" $?
-  [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"')" = true ]; check "no row is FAIL or PASS" $?
-  [ "$(jget "$out/result.json" 'j.browser.pids.length>0')" = true ]; check "browser.pids is not empty: the run-id marker finds the browser" $?
-  [ "$(jget "$out/result.json" 'j.browser.leftover_pids.length')" = 0 ]; check "browser.leftover_pids is empty" $?
+  if [ "$RC" = 2 ]; then check "three hanging scenarios and a normal one exit 2 (exit $RC)" 0; else check "three hanging scenarios and a normal one exit 2 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|page did not settle" ]; then check "the first row is NO-CHECK 'page did not settle'" 0; else check "the first row is NO-CHECK 'page did not settle'" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[3].status+"|"+j.rows[3].reason')" = "NO-CHECK|run budget spent" ]; then check "the last row is NO-CHECK 'run budget spent'" 0; else check "the last row is NO-CHECK 'run budget spent'" 1; fi
+  if [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"')" = true ]; then check "no row is FAIL or PASS" 0; else check "no row is FAIL or PASS" 1; fi
+  if [ "$(jget "$out/result.json" 'j.browser.pids.length>0')" = true ]; then check "browser.pids is not empty: the run-id marker finds the browser" 0; else check "browser.pids is not empty: the run-id marker finds the browser" 1; fi
+  if [ "$(jget "$out/result.json" 'j.browser.leftover_pids.length')" = 0 ]; then check "browser.leftover_pids is empty" 0; else check "browser.leftover_pids is empty" 1; fi
   wait_no_browser "$id"; check "no process carries run id $id after the runner exits (ceiling ${PGREP_CEILING_S}s fails the case)" $?
-  [ "$(jget "$out/result.json" "j.duration_ms>0&&j.duration_ms<$((RUN_TIMEOUT_S*1000))")" = true ]; check "duration_ms is recorded and inside the outer ceiling (the budget rows above prove the bound, not the wall clock)" $?
+  if [ "$(jget "$out/result.json" "j.duration_ms>0&&j.duration_ms<$((RUN_TIMEOUT_S*1000))")" = true ]; then check "duration_ms is recorded and inside the outer ceiling (the budget rows above prove the bound, not the wall clock)" 0; else check "duration_ms is recorded and inside the outer ceiling (the budget rows above prove the bound, not the wall clock)" 1; fi
 
   bscenario "$f" "/" 's.scenarios=[s.scenarios[0],s.scenarios[2],s.scenarios[3]]'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  { [ "$RC" = 0 ] && [ "$(rows_all "$out/result.json" 'r.status==="PASS"')" = true ]; }; check "control: the same file without the /hang scenarios and with default timeouts exits 0, every row PASS (exit $RC)" $?
+  if { [ "$RC" = 0 ] && [ "$(rows_all "$out/result.json" 'r.status==="PASS"')" = true ]; }; then check "control: the same file without the /hang scenarios and with default timeouts exits 0, every row PASS (exit $RC)" 0; else check "control: the same file without the /hang scenarios and with default timeouts exits 0, every row PASS (exit $RC)" 1; fi
   wait_no_browser "$RUN_ID"; check "control: the browser of the clean run is gone too" $?
 
   bscenario "$f" "/" 's.scenarios=[{id:"AC-1",kind:"criterion",steps:[{do:"goto",path:"/hang"},{do:"expect_text",text:"x"}]}]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS" --scenario-timeout-ms 1000
-  [ "$RC" = 2 ]; check "a hang with a scenario timeout below the step timeout exits 2 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|scenario timeout" ]; check "the scenario clock caps a step in flight: the row is NO-CHECK 'scenario timeout'" $?
+  if [ "$RC" = 2 ]; then check "a hang with a scenario timeout below the step timeout exits 2 (exit $RC)" 0; else check "a hang with a scenario timeout below the step timeout exits 2 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[0].status+"|"+j.rows[0].reason')" = "NO-CHECK|scenario timeout" ]; then check "the scenario clock caps a step in flight: the row is NO-CHECK 'scenario timeout'" 0; else check "the scenario clock caps a step in flight: the row is NO-CHECK 'scenario timeout'" 1; fi
   wait_no_browser "$RUN_ID"; check "no browser is left after the scenario timeout run" $?
   end_browser
 }
@@ -1222,30 +1223,30 @@ case_identity_and_readiness() {
   stop_fixture; start_fixture
   page_scenario "$f" /meta.html "Meta page" "s.identity={meta:'build'};s.scenarios=[{id:'AC-1',kind:'criterion',steps:[{do:'goto',path:'/meta.html'},{do:'expect_text',text:'Meta page'}]}]"
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$(jget "$out/result.json" 'j.identity.status+"|"+j.identity.seen')" = "unverified|ab/cd'ef" ]; check "identity.seen from a meta tag carries no pipe or backtick (exit $RC)" $?
+  if [ "$(jget "$out/result.json" 'j.identity.status+"|"+j.identity.seen')" = "unverified|ab/cd'ef" ]; then check "identity.seen from a meta tag carries no pipe or backtick (exit $RC)" 0; else check "identity.seen from a meta tag carries no pipe or backtick (exit $RC)" 1; fi
   page_scenario "$f" /wall.html "Kit fixture app" 's.scenarios=[s.scenarios[3]]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 2 ]; check "the login wall (200, no ready text) exits 2 (exit $RC)" $?
-  [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="preview not ready"')" = true ]; check "every row is NO-CHECK 'preview not ready', never FAIL" $?
+  if [ "$RC" = 2 ]; then check "the login wall (200, no ready text) exits 2 (exit $RC)" 0; else check "the login wall (200, no ready text) exits 2 (exit $RC)" 1; fi
+  if [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="preview not ready"')" = true ]; then check "every row is NO-CHECK 'preview not ready', never FAIL" 0; else check "every row is NO-CHECK 'preview not ready', never FAIL" 1; fi
   page_scenario "$f" /nope.html "Kit fixture app" 's.scenarios=[s.scenarios[3]]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="preview unreachable"')" = true ]; }; check "a target URL that answers 404: every row NO-CHECK 'preview unreachable', exit 2 (exit $RC)" $?
+  if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="preview unreachable"')" = true ]; }; then check "a target URL that answers 404: every row NO-CHECK 'preview unreachable', exit 2 (exit $RC)" 0; else check "a target URL that answers 404: every row NO-CHECK 'preview unreachable', exit 2 (exit $RC)" 1; fi
   # .invalid is reserved by RFC 6761 and never resolves. The residual is a resolver that answers for unresolvable
   # names: the case then goes red (the row is not 'preview unreachable') instead of reaching a real host.
   page_scenario "$f" / "Kit fixture app" "s.target.url='https://nonexistent.invalid/';s.target.allow_hosts=['nonexistent.invalid'];s.target.allow_loopback=false;s.scenarios=[s.scenarios[3]]"
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="preview unreachable"')" = true ]; }; check "an allowed host under .invalid that does not resolve: NO-CHECK 'preview unreachable', result.json written, exit 2 (exit $RC)" $?
+  if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="preview unreachable"')" = true ]; }; then check "an allowed host under .invalid that does not resolve: NO-CHECK 'preview unreachable', result.json written, exit 2 (exit $RC)" 0; else check "an allowed host under .invalid that does not resolve: NO-CHECK 'preview unreachable', result.json written, exit 2 (exit $RC)" 1; fi
   page_scenario "$f" /redirect "Kit fixture app" 's.scenarios=[s.scenarios[3]]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="redirected off an allowed host"')" = true ]; }; check "a target URL that answers 302 to a host off the list: every row NO-CHECK 'redirected off an allowed host' (exit $RC)" $?
-  [ "$(curl -s "http://127.0.0.1:$FIX_PORT2/count")" = '{"hits":0,"upgrades":0}' ]; check "the second listener saw nothing of that redirect" $?
+  if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="redirected off an allowed host"')" = true ]; }; then check "a target URL that answers 302 to a host off the list: every row NO-CHECK 'redirected off an allowed host' (exit $RC)" 0; else check "a target URL that answers 302 to a host off the list: every row NO-CHECK 'redirected off an allowed host' (exit $RC)" 1; fi
+  if [ "$(curl -s "http://127.0.0.1:$FIX_PORT2/count")" = '{"hits":0,"upgrades":0}' ]; then check "the second listener saw nothing of that redirect" 0; else check "the second listener saw nothing of that redirect" 1; fi
   page_scenario "$f" /redirect-port "Kit fixture app" 's.scenarios=[s.scenarios[3]]'
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="redirected off an allowed host"')" = true ]; }; check "a target URL that answers 302 to another port of the allowed name: every row NO-CHECK 'redirected off an allowed host' (exit $RC)" $?
-  [ "$(curl -s "http://127.0.0.1:$FIX_PORT2/count")" = '{"hits":1,"upgrades":0}' ]; check "that redirect is final: the preflight is not retried, so the listener saw its one hop" $?
+  if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="redirected off an allowed host"')" = true ]; }; then check "a target URL that answers 302 to another port of the allowed name: every row NO-CHECK 'redirected off an allowed host' (exit $RC)" 0; else check "a target URL that answers 302 to another port of the allowed name: every row NO-CHECK 'redirected off an allowed host' (exit $RC)" 1; fi
+  if [ "$(curl -s "http://127.0.0.1:$FIX_PORT2/count")" = '{"hits":1,"upgrades":0}' ]; then check "that redirect is final: the preflight is not retried, so the listener saw its one hop" 0; else check "that redirect is final: the preflight is not retried, so the listener saw its one hop" 1; fi
   page_scenario "$f" / "Kit fixture app" 's.scenarios=[s.scenarios[3]]'
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 0 ]; check "control: index.html with its real ready text passes (exit $RC)" $?
+  if [ "$RC" = 0 ]; then check "control: index.html with its real ready text passes (exit $RC)" 0; else check "control: index.html with its real ready text passes (exit $RC)" 1; fi
   end_browser
 }
 
@@ -1255,30 +1256,30 @@ case_browser_sandbox() {
   local f="$T/sb.json" out stub="$T/stub-bin"
   bscenario "$f" "/"
   out=$(next_out); run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 0 ]; check "a normal run exits 0 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'var b=j.browser;[b.sandbox,b.no_sandbox_seen,b.launch_attempts,b.args.some(a=>a.indexOf("--no-sandbox")>=0),b.args.indexOf("--kit-ui-verify="+j.run_id)>=0,b.pids.length>0].join(",")')" = "true,false,1,false,true,true" ]; check "browser: sandbox true, no_sandbox_seen false, 1 launch attempt, no --no-sandbox, the run-id marker in args, pids found" $?
+  if [ "$RC" = 0 ]; then check "a normal run exits 0 (exit $RC)" 0; else check "a normal run exits 0 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'var b=j.browser;[b.sandbox,b.no_sandbox_seen,b.launch_attempts,b.args.some(a=>a.indexOf("--no-sandbox")>=0),b.args.indexOf("--kit-ui-verify="+j.run_id)>=0,b.pids.length>0].join(",")')" = "true,false,1,false,true,true" ]; then check "browser: sandbox true, no_sandbox_seen false, 1 launch attempt, no --no-sandbox, the run-id marker in args, pids found" 0; else check "browser: sandbox true, no_sandbox_seen false, 1 launch attempt, no --no-sandbox, the run-id marker in args, pids found" 1; fi
   wait_no_browser "$RUN_ID"; check "the browser of the normal run is gone" $?
-  [ "$(jget "$out/result.json" 'j.browser.env_keys.join(",")+"|"+j.browser.args.includes("--no-proxy-server")')" = "HOME,PATH|true" ]; check "the browser started with the sandbox on, --no-proxy-server and only HOME and PATH in its environment" $?
+  if [ "$(jget "$out/result.json" 'j.browser.env_keys.join(",")+"|"+j.browser.args.includes("--no-proxy-server")')" = "HOME,PATH|true" ]; then check "the browser started with the sandbox on, --no-proxy-server and only HOME and PATH in its environment" 0; else check "the browser started with the sandbox on, --no-proxy-server and only HOME and PATH in its environment" 1; fi
 
   out=$(next_out); UI_VERIFY_TEST_FAULT=sandbox-unavailable run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 2 ]; check "UI_VERIFY_TEST_FAULT=sandbox-unavailable exits 2 (exit $RC)" $?
-  [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser sandbox unavailable"')" = true ]; check "every row is NO-CHECK 'browser sandbox unavailable'" $?
-  [ "$(jget "$out/result.json" 'j.browser.launch_attempts+"|"+j.browser.sandbox+"|"+j.browser.pids.length')" = "1|false|0" ]; check "launch_attempts is 1 (no unsandboxed retry), no sandbox, no pids" $?
-  [ -n "$RUN_ID" ] && [ -z "$(pgrep -f -- "--kit-ui-verify=$RUN_ID" 2>/dev/null)" ]; check "no process carries the run id of the faulted run" $?
+  if [ "$RC" = 2 ]; then check "UI_VERIFY_TEST_FAULT=sandbox-unavailable exits 2 (exit $RC)" 0; else check "UI_VERIFY_TEST_FAULT=sandbox-unavailable exits 2 (exit $RC)" 1; fi
+  if [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser sandbox unavailable"')" = true ]; then check "every row is NO-CHECK 'browser sandbox unavailable'" 0; else check "every row is NO-CHECK 'browser sandbox unavailable'" 1; fi
+  if [ "$(jget "$out/result.json" 'j.browser.launch_attempts+"|"+j.browser.sandbox+"|"+j.browser.pids.length')" = "1|false|0" ]; then check "launch_attempts is 1 (no unsandboxed retry), no sandbox, no pids" 0; else check "launch_attempts is 1 (no unsandboxed retry), no sandbox, no pids" 1; fi
+  if [ -n "$RUN_ID" ] && [ -z "$(pgrep -f -- "--kit-ui-verify=$RUN_ID" 2>/dev/null)" ]; then check "no process carries the run id of the faulted run" 0; else check "no process carries the run id of the faulted run" 1; fi
 
   mkdir -p "$stub"; printf '#!/bin/sh\nexit 0\n' > "$stub/ps"; chmod +x "$stub/ps"
   out=$(next_out); PATH="$stub:$PATH" run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 2 ]; check "a scan that finds no process carrying the run id (a ps stub that lists nothing) exits 2 (exit $RC)" $?
-  [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser sandbox unavailable"')" = true ]; check "unverified sandbox: every row is NO-CHECK 'browser sandbox unavailable'" $?
-  [ "$(jget "$out/result.json" 'j.browser.pids.length+"|"+j.browser.sandbox+"|"+j.browser.launch_attempts')" = "0|false|1" ]; check "unverified sandbox: browser.pids is empty and the sandbox is not reported as on" $?
+  if [ "$RC" = 2 ]; then check "a scan that finds no process carrying the run id (a ps stub that lists nothing) exits 2 (exit $RC)" 0; else check "a scan that finds no process carrying the run id (a ps stub that lists nothing) exits 2 (exit $RC)" 1; fi
+  if [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser sandbox unavailable"')" = true ]; then check "unverified sandbox: every row is NO-CHECK 'browser sandbox unavailable'" 0; else check "unverified sandbox: every row is NO-CHECK 'browser sandbox unavailable'" 1; fi
+  if [ "$(jget "$out/result.json" 'j.browser.pids.length+"|"+j.browser.sandbox+"|"+j.browser.launch_attempts')" = "0|false|1" ]; then check "unverified sandbox: browser.pids is empty and the sandbox is not reported as on" 0; else check "unverified sandbox: browser.pids is empty and the sandbox is not reported as on" 1; fi
   wait_no_browser "$RUN_ID"; check "the runner still closed that browser (real pgrep finds nothing after the poll)" $?
 
   local real_ps; real_ps=$(command -v ps); mkdir -p "$T/nosb-bin"
   printf '#!/bin/sh\n"%s" "$@" | sed "s/--kit-ui-verify=/--no-sandbox --kit-ui-verify=/"\n' "$real_ps" > "$T/nosb-bin/ps"; chmod +x "$T/nosb-bin/ps"
   out=$(next_out); PATH="$T/nosb-bin:$PATH" run_runner "$CWD" "$f" "$out"
-  [ "$RC" = 2 ]; check "a browser whose command line carries --no-sandbox (a ps wrapper adds it) exits 2 (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'var b=j.browser;[b.no_sandbox_seen,b.sandbox,b.pids.length>0].join(",")')" = "true,false,true" ]; check "no_sandbox_seen is true, sandbox is false, and the pids were found" $?
-  [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser sandbox unavailable"')" = true ]; check "every row is NO-CHECK 'browser sandbox unavailable' when --no-sandbox was seen" $?
+  if [ "$RC" = 2 ]; then check "a browser whose command line carries --no-sandbox (a ps wrapper adds it) exits 2 (exit $RC)" 0; else check "a browser whose command line carries --no-sandbox (a ps wrapper adds it) exits 2 (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'var b=j.browser;[b.no_sandbox_seen,b.sandbox,b.pids.length>0].join(",")')" = "true,false,true" ]; then check "no_sandbox_seen is true, sandbox is false, and the pids were found" 0; else check "no_sandbox_seen is true, sandbox is false, and the pids were found" 1; fi
+  if [ "$(rows_all "$out/result.json" 'r.status==="NO-CHECK"&&r.reason==="browser sandbox unavailable"')" = true ]; then check "every row is NO-CHECK 'browser sandbox unavailable' when --no-sandbox was seen" 0; else check "every row is NO-CHECK 'browser sandbox unavailable' when --no-sandbox was seen" 1; fi
   wait_no_browser "$RUN_ID"; check "the runner closed that browser too" $?
   end_browser
 }
@@ -1307,13 +1308,13 @@ STUB
   bscenario "$f" "/"
   out=$(next_out); PATH="$stub:$PATH" run_runner "$CWD" "$f" "$out"
   pid=$(cat "$pid_file" 2>/dev/null); bare=$(cat "$bare_file" 2>/dev/null)
-  [ "$RC" = 0 ]; check "a run that leaves a process carrying its run id behind still exits 0 (exit $RC)" $?
-  [ -n "$pid" ] && [ "$(jget "$out/result.json" "j.browser.pids.includes($pid)")" = true ]; check "the scan recorded the stray process (pid ${pid:-none}) among the run's pids" $?
+  if [ "$RC" = 0 ]; then check "a run that leaves a process carrying its run id behind still exits 0 (exit $RC)" 0; else check "a run that leaves a process carrying its run id behind still exits 0 (exit $RC)" 1; fi
+  if [ -n "$pid" ] && [ "$(jget "$out/result.json" "j.browser.pids.includes($pid)")" = true ]; then check "the scan recorded the stray process (pid ${pid:-none}) among the run's pids" 0; else check "the scan recorded the stray process (pid ${pid:-none}) among the run's pids" 1; fi
   while [ "$i" -lt 20 ] && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; do sleep 0.5; i=$((i+1)); done
-  { [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; }; check "the runner killed the stray process that carried its run id and a path under the browser directory" $?
-  [ "$(jget "$out/result.json" 'j.browser.leftover_pids.length')" = 0 ]; check "browser.leftover_pids is empty after the kill" $?
-  { [ -n "$bare" ] && kill -0 "$bare" 2>/dev/null; }; check "a bystander whose command line holds only the run id (no browser path) is still alive after the run (pid ${bare:-none})" $?
-  [ -n "$bare" ] && [ "$(jget "$out/result.json" "!j.browser.pids.includes($bare)")" = true ]; check "the bystander is not among the run's recorded pids" $?
+  if { [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; }; then check "the runner killed the stray process that carried its run id and a path under the browser directory" 0; else check "the runner killed the stray process that carried its run id and a path under the browser directory" 1; fi
+  if [ "$(jget "$out/result.json" 'j.browser.leftover_pids.length')" = 0 ]; then check "browser.leftover_pids is empty after the kill" 0; else check "browser.leftover_pids is empty after the kill" 1; fi
+  if { [ -n "$bare" ] && kill -0 "$bare" 2>/dev/null; }; then check "a bystander whose command line holds only the run id (no browser path) is still alive after the run (pid ${bare:-none})" 0; else check "a bystander whose command line holds only the run id (no browser path) is still alive after the run (pid ${bare:-none})" 1; fi
+  if [ -n "$bare" ] && [ "$(jget "$out/result.json" "!j.browser.pids.includes($bare)")" = true ]; then check "the bystander is not among the run's recorded pids" 0; else check "the bystander is not among the run's recorded pids" 1; fi
   if [ -n "$pid" ]; then kill "$pid" 2>/dev/null; fi
   if [ -n "$bare" ]; then kill "$bare" 2>/dev/null; fi
   wait_no_browser "$RUN_ID"; check "no process carries the run id at the end" $?
@@ -1333,13 +1334,13 @@ case_sigterm_closes_browser() {
     if [ -n "$id" ] && pgrep -f -- "--kit-ui-verify=$id" >/dev/null 2>&1; then break; fi
     sleep 0.5; i=$((i+1))
   done
-  [ -n "$id" ]; check "the run id is printed on stderr before the browser work starts (${id:-none})" $?
+  if [ -n "$id" ]; then check "the run id is printed on stderr before the browser work starts (${id:-none})" 0; else check "the run id is printed on stderr before the browser work starts (${id:-none})" 1; fi
   ALL_RUN_IDS="$ALL_RUN_IDS $id"
   kill -TERM "$pid" 2>/dev/null
   i=0; while [ "$i" -lt 120 ] && kill -0 "$pid" 2>/dev/null; do sleep 0.5; i=$((i+1)); done
   if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null; fi
   { wait "$pid"; } 2>/dev/null; rc=$?
-  [ "$rc" = 143 ]; check "SIGTERM ends the runner with exit 143 (exit $rc)" $?
+  if [ "$rc" = 143 ]; then check "SIGTERM ends the runner with exit 143 (exit $rc)" 0; else check "SIGTERM ends the runner with exit 143 (exit $rc)" 1; fi
   [ -n "$id" ] && ! pgrep -f -- "--kit-ui-verify=$id" >/dev/null 2>&1; check "no process carries the run id the moment the runner has exited" $?
   grep -q '^ui-verify: interrupted, browser closed' "$T/sig.err"; check "the runner reports that it closed the browser before it exited" $?
   end_browser
@@ -1353,20 +1354,20 @@ case_step_behaviors() {
   local f="$T/stb.json" out
   bscenario "$f" "/" "s.scenarios=[{id:'AC-1',kind:'criterion',steps:[{do:'goto',path:'/'},{do:'fill',role:'textbox',name:'Display name',value:'Ada'},{do:'click',role:'button',name:'Save'},{do:'expect_text',text:'Saved Ada'}]},{id:'AC-2',kind:'criterion',steps:[{do:'goto',path:'/?link=expired'},{do:'click',role:'button',name:'Save'},{do:'expect_text',text:'x'}]},{id:'AC-3',kind:'criterion',steps:[{do:'goto',path:'/?twin=1'},{do:'click',role:'button',name:'Save'},{do:'expect_text',text:'x'}]},{id:'AC-4',kind:'criterion',steps:[{do:'goto',path:'/'},{do:'expect_url',path:'/x'}]},{id:'AC-5',kind:'criterion',steps:[{do:'goto',path:'/flaky?key=a'},{do:'expect_text',text:'Saved'}]}]"
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 1 ]; check "a typed value, a disabled button, two same-named buttons, a url mismatch and a flaky page exit 1 (exit $RC)" $?
-  [ "$(row_line "$out/result.json")" = "AC-1=PASS/false,AC-2=FAIL/false,AC-3=FAIL/false,AC-4=FAIL/false,AC-5=PASS/true" ]; check "AC-1 passes, AC-2 to AC-4 FAIL without a flaky mark, AC-5 passes flaky" $?
-  [ "$(jget "$out/result.json" 'j.rows[1].observed')" = "element not actionable: role=button name=Save" ]; check "a disabled button is a FAIL whose observed is 'element not actionable: role=button name=Save'" $?
-  [ "$(jget "$out/result.json" 'j.rows[2].observed')" = "ambiguous: 2 matches" ]; check "two buttons named Save: observed is 'ambiguous: 2 matches'" $?
-  [ "$(jget "$out/result.json" 'j.rows[3].observed')" = "url is /" ]; check "expect_url on another path: observed is 'url is /'" $?
-  [ "$(jget "$out/result.json" 'j.rows[4].status+"|"+j.rows[4].flaky+"|"+j.rows[4].observed.length')" = "PASS|true|0" ]; check "a row that failed once and passed on the retry is PASS with flaky true and no observed" $?
+  if [ "$RC" = 1 ]; then check "a typed value, a disabled button, two same-named buttons, a url mismatch and a flaky page exit 1 (exit $RC)" 0; else check "a typed value, a disabled button, two same-named buttons, a url mismatch and a flaky page exit 1 (exit $RC)" 1; fi
+  if [ "$(row_line "$out/result.json")" = "AC-1=PASS/false,AC-2=FAIL/false,AC-3=FAIL/false,AC-4=FAIL/false,AC-5=PASS/true" ]; then check "AC-1 passes, AC-2 to AC-4 FAIL without a flaky mark, AC-5 passes flaky" 0; else check "AC-1 passes, AC-2 to AC-4 FAIL without a flaky mark, AC-5 passes flaky" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[1].observed')" = "element not actionable: role=button name=Save" ]; then check "a disabled button is a FAIL whose observed is 'element not actionable: role=button name=Save'" 0; else check "a disabled button is a FAIL whose observed is 'element not actionable: role=button name=Save'" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[2].observed')" = "ambiguous: 2 matches" ]; then check "two buttons named Save: observed is 'ambiguous: 2 matches'" 0; else check "two buttons named Save: observed is 'ambiguous: 2 matches'" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[3].observed')" = "url is /" ]; then check "expect_url on another path: observed is 'url is /'" 0; else check "expect_url on another path: observed is 'url is /'" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows[4].status+"|"+j.rows[4].flaky+"|"+j.rows[4].observed.length')" = "PASS|true|0" ]; then check "a row that failed once and passed on the retry is PASS with flaky true and no observed" 0; else check "a row that failed once and passed on the retry is PASS with flaky true and no observed" 1; fi
   grep -qFx "row AC-5 | PASS |  |" "$T/stdout"; check "the flaky row prints as a PASS row on stdout" $?
 
   bscenario "$f" "/" "delete s.viewports;s.scenarios=[{id:'AC-1',kind:'criterion',steps:[{do:'goto',path:'/'},{do:'expect_text',text:'wide layout'}]},{id:'AC-2',kind:'criterion',steps:[{do:'goto',path:'/'},{do:'expect_text',text:'narrow layout'}]},{id:'AC-3',kind:'criterion',steps:[{do:'goto',path:'/'},{do:'expect_text',text:'Kit fixture app'}]}]"
   out=$(next_out); run_runner "$CWD" "$f" "$out" --step-timeout-ms "$STEP_MS"
-  [ "$RC" = 1 ]; check "a scenario file with no viewports runs the default three and exits 1 when one of them fails (exit $RC)" $?
-  [ "$(jget "$out/result.json" 'j.viewports.join(",")')" = "390,768,1280" ]; check "the default viewports are 390, 768 and 1280" $?
-  [ "$(jget "$out/result.json" 'j.rows.map(r=>r.status+":"+r.viewports.map(v=>v.width+v.status[0]).join("/")).join(",")')" = "FAIL:390F/768P/1280P,FAIL:390P/768F/1280F,PASS:390P/768P/1280P" ]; check "each row keeps one status per width and the row takes the worst: FAIL when the first width fails, FAIL when the last two fail, PASS when all pass" $?
-  [ "$(jget "$out/result.json" 'j.rows.map(r=>r.evidence.length).join(",")')" = "0,0,0" ]; check "control: no screenshot step, no evidence" $?
+  if [ "$RC" = 1 ]; then check "a scenario file with no viewports runs the default three and exits 1 when one of them fails (exit $RC)" 0; else check "a scenario file with no viewports runs the default three and exits 1 when one of them fails (exit $RC)" 1; fi
+  if [ "$(jget "$out/result.json" 'j.viewports.join(",")')" = "390,768,1280" ]; then check "the default viewports are 390, 768 and 1280" 0; else check "the default viewports are 390, 768 and 1280" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows.map(r=>r.status+":"+r.viewports.map(v=>v.width+v.status[0]).join("/")).join(",")')" = "FAIL:390F/768P/1280P,FAIL:390P/768F/1280F,PASS:390P/768P/1280P" ]; then check "each row keeps one status per width and the row takes the worst: FAIL when the first width fails, FAIL when the last two fail, PASS when all pass" 0; else check "each row keeps one status per width and the row takes the worst: FAIL when the first width fails, FAIL when the last two fail, PASS when all pass" 1; fi
+  if [ "$(jget "$out/result.json" 'j.rows.map(r=>r.evidence.length).join(",")')" = "0,0,0" ]; then check "control: no screenshot step, no evidence" 0; else check "control: no screenshot step, no evidence" 1; fi
   end_browser
 }
 

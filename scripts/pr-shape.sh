@@ -444,7 +444,7 @@ fi
 em="$(printf '\342\200\224')"
 en="$(printf '\342\200\223')"
 dashes="$(git diff -U0 --no-color --no-ext-diff "$BASE_SHA...$HEAD_SHA" 2>/dev/null |
-    LC_ALL=C awk -v em="$em" -v en="$en" '
+    env LC_ALL=C awk -v em="$em" -v en="$en" '
         /^diff --git / { hdr = 1; next }
         hdr && /^\+\+\+ / { f = substr($0, 7); hdr = 0; next }
         /^\+/ { if (index($0, em) || index($0, en)) print "      " f ": " substr($0, 2, 80) }')"

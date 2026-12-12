@@ -29,7 +29,7 @@ spec_files() {
       \( -name '.?*' -o -name node_modules -o -name vendor -o -name target -o -name dist -o -name build \) -prune \
       -o -type f -name 'SPEC-*.md' ! -path './docs/specs/*' ! -path "*${nl}*" -print 2>/dev/null ) \
     | awk -F/ '$(NF-1) == "specs" && $(NF-2) == "docs" { print NF "\t" $0 }' \
-    | LC_ALL=C sort -t "$(printf '\t')" -k1,1n -k2 \
+    | env LC_ALL=C sort -t "$(printf '\t')" -k1,1n -k2 \
     | cut -f2- \
     | while IFS= read -r p; do printf '%s/%s\n' "$root" "${p#./}"; done
   return 0

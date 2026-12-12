@@ -111,7 +111,7 @@ real_home_install_dirs() {
 # Names under the canaries, sorted: the before/after snapshot.
 real_home_snapshot() {
   local d
-  while IFS= read -r d; do find "$d" 2>/dev/null; done < <(real_home_install_dirs) | LC_ALL=C sort
+  while IFS= read -r d; do find "$d" 2>/dev/null; done < <(real_home_install_dirs) | env LC_ALL=C sort
 }
 
 # real_home_stray: files in the canaries newer than the start marker that carry this run's token,

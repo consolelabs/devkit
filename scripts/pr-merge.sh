@@ -112,7 +112,7 @@ view() { gh pr view "$number" --json "$1" --jq "$2"; }
 # names). Exit 3 when kit.toml reads clean and has no [repo] table. A door list that
 # reads as empty by mistake would open the door, so doubt is a refusal.
 read_settings() {
-    LC_ALL=C awk -v q="'" -v home="$1" '
+    env LC_ALL=C awk -v q="'" -v home="$1" '
     function bad() { failed = 1; exit 1 }
     function blank() { sub(/^[ \t]+/, "", l) }
     function done_line() { blank(); if (l != "" && l !~ /^#/) bad() }

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # wrap-apply.sh -- the apply verb and its helpers; sourced by lib/wrap/wrap.sh.
 # shellcheck source=lib/wrap/wt-guard.sh
 [ -n "${_KIT_WT_GUARD_LOADED:-}" ] || source "${BASH_SOURCE[0]%/*}/wt-guard.sh" || { echo "FATAL: lib/wrap/wt-guard.sh missing or unreadable" >&2; exit 1; }
@@ -264,7 +265,7 @@ _run_seam_workspace_rm() {
   [ "${#words[@]}" -gt 0 ] || { printf 'null\n'; return 0; }
   case "${words[0]}" in
     "~") words[0]="$HOME" ;;
-    "~/"*) words[0]="$HOME/${words[0]#\~/}" ;;
+    \~/*) words[0]="$HOME/${words[0]#\~/}" ;;
   esac
 
   local rc=0
@@ -377,6 +378,242 @@ _emit_sweep_row() {
 # Worktree safety guard helpers (_wt_status_raw, _wt_hidden_edits, _wt_init_submodule,
 # _wt_ignored_guard) live in lib/wrap/wt-guard.sh (sourced via wrap-common.sh / above).
 
+# _detached_reflog_has_unmerged <repo> <def> <ghs> <wt>
+# Returns 0 (unsafe) and sets _DET_UNMERGED_SHA when any commit-creating entry in <wt>'s
+# HEAD reflog points to a commit not reachable from origin/<def>, any local/remote/tag ref,
+# or a merged PR head into <def>. Fail-closed: an unreadable reflog returns 0.
+_DET_UNMERGED_SHA=""
+_detached_reflog_has_unmerged() {
+  local repo="$1" def="$2" ghs="$3" wt="$4"
+  local entries line sha msg seen nl=$'\n' rc_code refs_hit
+  _DET_UNMERGED_SHA=""
+  if ! entries="$(git -C "$wt" log -g --format='%H%x09%gs' HEAD 2>/dev/null)"; then
+    _DET_UNMERGED_SHA="unreadable"
+    return 0
+  fi
+  [ -n "$entries" ] || return 1
+  seen="$nl"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    sha="${line%%	*}"
+    msg="${line#*	}"
+    case "$msg" in
+      commit|commit:*|"commit ("*|cherry-pick*|rebase*|merge*|pull*|revert*|am*) ;;
+      *) continue ;;
+    esac
+    case "$sha" in
+      ''|*[!0-9a-fA-F]*) continue ;;
+    esac
+    case "$seen" in
+      *"${nl}${sha}${nl}"*) continue ;;
+    esac
+    seen="${seen}${sha}${nl}"
+    read -r rc_code _ _ <<< "$(_apply_commit_merged "$repo" "$def" "$ghs" "$sha")"
+    [ "$rc_code" = SAFE ] && continue
+    refs_hit="$(git -C "$repo" for-each-ref --count=1 --contains "$sha" refs/heads/ refs/tags/ refs/remotes/ 2>/dev/null)"
+    [ -n "$refs_hit" ] && continue
+    _DET_UNMERGED_SHA="$sha"
+    return 0
+  done <<< "$entries"
+  return 1
+}
+
+# _apply_detached_worktree <repo> <def> <wt> <main_wt> <fetch_succeeded> <ghs>
+# Evaluates and (when APPLY=1) removes a clean, unlocked, idle detached-HEAD worktree whose
+# HEAD and reflog commits are reachable from origin/<def> or match a merged PR head into <def>.
+_apply_detached_worktree() {
+  local repo="$1" def="$2" wt="$3" main_wt="$4" fetch_succeeded="$5" ghs="$6"
+  local whead gd_det lcode lreason proof hpid lpid idle_d="" fresh_msg verdict wrm_res
+  local pr_n="null" pr_st="null" raw1 raw2 rm_rc reflog_n_before=""
+
+  if [ "$fetch_succeeded" != 1 ]; then
+    echo "     SKIP ${wt}: detached HEAD (fetch failed, stale merge proof)"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      hpid="$(_sweep_wt_holder "$wt")"
+      _emit_sweep_row worktree "$wt" "" keep "detached HEAD (fetch failed, stale merge proof)" null null false "$hpid" null null
+    fi
+    return 0
+  fi
+
+  whead="$(git -C "$wt" rev-parse --verify --quiet "HEAD^{commit}" 2>/dev/null)"
+  gd_det="$(git -C "$wt" rev-parse --path-format=absolute --git-dir 2>/dev/null)"
+  if [ -z "$whead" ] || [ -z "$gd_det" ] || [ ! -d "$gd_det" ]; then
+    echo "     SKIP ${wt}: detached HEAD (removal could orphan the commit)"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      hpid="$(_sweep_wt_holder "$wt")"
+      _emit_sweep_row worktree "$wt" "" keep "detached HEAD (removal could orphan the commit)" null null false "$hpid" null null
+    fi
+    return 0
+  fi
+
+  if [ -e "$gd_det/MERGE_HEAD" ] || [ -d "$gd_det/rebase-merge" ] || [ -d "$gd_det/rebase-apply" ] \
+      || [ -e "$gd_det/CHERRY_PICK_HEAD" ] || [ -e "$gd_det/REVERT_HEAD" ] \
+      || [ -e "$gd_det/BISECT_LOG" ] || [ -e "$gd_det/BISECT_START" ]; then
+    local seq_msg="detached HEAD (a merge, rebase, cherry-pick, revert or bisect is in progress)"
+    echo "     SKIP ${wt}: ${seq_msg}"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      hpid="$(_sweep_wt_holder "$wt")"
+      _emit_sweep_row worktree "$wt" "" keep "$seq_msg" null null false "$hpid" null null
+    fi
+    return 0
+  fi
+
+  if _wt_locked "$wt"; then
+    lpid=""
+    if _wt_lock_live "$wt"; then
+      lpid="$(_wt_lock_pid "$wt")"
+      echo "     SKIP ${wt}: detached HEAD, locked by live pid ${lpid} (an agent is still running)"
+      if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+        _emit_sweep_row worktree "$wt" "" keep "detached HEAD, locked by live pid ${lpid} (an agent is still running)" null null false "$lpid" null null
+      fi
+    else
+      echo "     SKIP ${wt}: detached HEAD, locked (leave it)"
+      if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+        hpid="$(_sweep_wt_holder "$wt")"
+        _emit_sweep_row worktree "$wt" "" keep "detached HEAD, locked (leave it)" null null false "$hpid" null null
+      fi
+    fi
+    return 0
+  fi
+
+  if _wt_busy "$wt"; then
+    echo "     ${BUSY_MSG}"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      _emit_sweep_row worktree "$wt" "" keep "${BUSY_MSG#SKIP ${wt}: }" null null false "$BUSY_PID" null null
+    fi
+    return 0
+  fi
+
+  read -r lcode lreason proof <<< "$(_apply_commit_merged "$repo" "$def" "$ghs" "$whead")"
+  if [ "$lcode" != SAFE ]; then
+    echo "     SKIP ${wt}: detached HEAD (removal could orphan the commit)"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      hpid="$(_sweep_wt_holder "$wt")"
+      _emit_sweep_row worktree "$wt" "" keep "detached HEAD (removal could orphan the commit)" null null false "$hpid" null null
+    fi
+    return 0
+  fi
+
+  reflog_n_before="$(git -C "$wt" rev-list -g --count HEAD 2>/dev/null)" || reflog_n_before=""
+  if _detached_reflog_has_unmerged "$repo" "$def" "$ghs" "$wt"; then
+    local rf_msg
+    rf_msg="detached HEAD (reflog holds unmerged commit $(_short "$_DET_UNMERGED_SHA"))"
+    [ "$_DET_UNMERGED_SHA" = "unreadable" ] && rf_msg="detached HEAD (reflog unreadable, removal could orphan commits)"
+    echo "     SKIP ${wt}: ${rf_msg}"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      hpid="$(_sweep_wt_holder "$wt")"
+      _emit_sweep_row worktree "$wt" "" keep "$rf_msg" null null false "$hpid" null null
+    fi
+    return 0
+  fi
+
+  if [ "$lreason" = squash ]; then
+    pr_st="MERGED"
+    case "$proof" in
+      *"(#"*")")
+        pr_n="${proof##*(#}"; pr_n="${pr_n%%)*}"
+        case "$pr_n" in ''|*[!0-9]*) pr_n="null" ;; esac ;;
+    esac
+  fi
+
+  # Unscoped sweeps give a detached worktree the same 60-minute idle grace as a fresh
+  # never-committed worktree, so a newly checked-out review or scratch worktree is never
+  # swept between commands. --own names the worktree deliberately.
+  if [ -z "$OWN_SET" ]; then
+    if _wt_status "$wt"; then
+      idle_d="$(_wt_idle_secs "$wt" "$gd_det")"
+    fi
+    case "$idle_d" in ''|*[!0-9]*) idle_d=0 ;; esac
+    if [ "$idle_d" -lt 3600 ]; then
+      fresh_msg="detached HEAD, fresh worktree, idle $(( idle_d / 60 ))m < 60m"
+      echo "     SKIP ${wt}: ${fresh_msg}"
+      if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+        _emit_sweep_row worktree "$wt" "" keep "$fresh_msg" "$pr_n" "$pr_st" false null null null
+      fi
+      return 0
+    fi
+  fi
+
+  if _wt_ignored_guard "$wt" "$main_wt"; then
+    echo "     SKIP $(_san "$wt"): ${WT_IGN_MSG}"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      _emit_sweep_row worktree "$wt" "" keep "$WT_IGN_MSG" "$pr_n" "$pr_st" "$WT_IGN_DIRTY" null null null
+    fi
+    return 0
+  fi
+
+  verdict="remove worktree ${wt} [detached, unlocked] (${proof})"
+  if [ "$APPLY" != 1 ]; then
+    echo "     WOULD ${verdict}"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      _emit_sweep_row worktree "$wt" "" would_remove "${proof}" "$pr_n" "$pr_st" false null null null
+    fi
+    return 0
+  fi
+
+  if ! _write_guard "$repo"; then
+    echo "     SKIP ${wt}: index.lock held by another writer"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      _emit_sweep_row worktree "$wt" "" keep "index.lock held by another writer" "$pr_n" "$pr_st" false null null null
+    fi
+    return 0
+  fi
+
+  if _wt_locked "$wt"; then
+    echo "     SKIP ${wt}: detached HEAD, locked while the proof was read"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      hpid="$(_sweep_wt_holder "$wt")"
+      _emit_sweep_row worktree "$wt" "" keep "detached HEAD, locked while the proof was read" "$pr_n" "$pr_st" false "$hpid" null null
+    fi
+    return 0
+  fi
+
+  if _wt_busy "$wt" live; then
+    echo "     ${BUSY_MSG}"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      _emit_sweep_row worktree "$wt" "" keep "${BUSY_MSG#SKIP ${wt}: }" "$pr_n" "$pr_st" false "${BUSY_PID:-null}" null null
+    fi
+    return 0
+  fi
+
+  WT_IGN_MSG=""; WT_IGN_DIRTY=false
+  raw1="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX" 2>/dev/null)" || raw1=""
+  raw2="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX" 2>/dev/null)" || raw2=""
+  if [ -z "$raw1" ] || [ -z "$raw2" ]; then WT_IGN_MSG="mktemp failed"
+  elif _wt_ignored_guard "$wt" "$main_wt" "$raw1"; then :
+  elif ! _write_guard "$repo"; then WT_IGN_MSG="index.lock held by another writer"
+  elif ! _wt_status_raw "$wt" "$raw2"; then WT_IGN_MSG="git status failed"
+  elif ! cmp -s "$raw1" "$raw2"; then WT_IGN_MSG="status changed before removal"
+  elif [ -n "$(git -C "$wt" branch --show-current 2>/dev/null)" ] \
+      || [ "$(git -C "$wt" rev-parse --verify --quiet "HEAD^{commit}" 2>/dev/null)" != "$whead" ] \
+      || [ "$(git -C "$wt" rev-list -g --count HEAD 2>/dev/null)" != "$reflog_n_before" ]; then
+    WT_IGN_MSG="detached HEAD moved before removal"
+  fi
+  if [ -n "$WT_IGN_MSG" ]; then
+    [ -n "$raw1$raw2" ] && rm -f ${raw1:+"$raw1"} ${raw2:+"$raw2"}
+    echo "     SKIP $(_san "$wt"): ${WT_IGN_MSG}"
+    [ -n "${_SWEEP_ROWS_FILE:-}" ] && _emit_sweep_row worktree "$wt" "" keep "$WT_IGN_MSG" "$pr_n" "$pr_st" "$WT_IGN_DIRTY" null null null
+    return 0
+  fi
+
+  echo "     [${MODE}] ${verdict}"
+  rm_rc=0; git -C "$repo" worktree remove "$wt" || rm_rc=$?
+  rm -f "$raw1" "$raw2"
+  [ "$rm_rc" -ne 0 ] && { echo "     FAILED ${verdict}: exit ${rm_rc}"; FAILURES=1; }
+  if _wt_cleared "$repo" "$wt"; then
+    wrm_res="$(_run_seam_workspace_rm "$_APPLY_WORKSPACE_RM" "$wt" "$repo")"
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      _emit_sweep_row worktree "$wt" "" removed "${proof}" "$pr_n" "$pr_st" false null null "$wrm_res" "$whead"
+    fi
+  else
+    echo "     FAILED ${verdict}: ${wt} survived the removal"
+    FAILURES=1
+    if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
+      _emit_sweep_row worktree "$wt" "" error "${wt} survived the removal" "$pr_n" "$pr_st" false null null null
+    fi
+  fi
+}
+
 # A worktree path may carry a newline, so the record stream is NUL-delimited: `--porcelain -z`
 # terminates every attribute with NUL, which keeps the path whole.
 _apply_worktrees() {
@@ -448,11 +685,7 @@ _apply_worktrees() {
     fi
     wtb="$(git -C "$wt" branch --show-current 2>/dev/null)"
     if [ -z "$wtb" ]; then
-      echo "     SKIP ${wt}: detached HEAD (removal could orphan the commit)"
-      if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
-        hpid="$(_sweep_wt_holder "$wt")"
-        _emit_sweep_row worktree "$wt" "" keep "detached HEAD (removal could orphan the commit)" null null false "$hpid" null null
-      fi
+      _apply_detached_worktree "$repo" "$def" "$wt" "$main_wt" "$fetch_succeeded" "$ghs"
       continue
     fi
     case "$wtb" in "$def"|main|master)
@@ -562,7 +795,8 @@ _apply_worktrees() {
     tip_now="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${wtb}" 2>/dev/null)"
     scanned="$(_scanned_tip "$wtb")"
     if [ -n "$scanned" ] && [ "$tip_now" != "$scanned" ]; then
-      local moved_msg="${wtb} tip moved during this run ($(_short "$scanned") -> $(_short "$tip_now"))"
+      local moved_msg
+      moved_msg="${wtb} tip moved during this run ($(_short "$scanned") -> $(_short "$tip_now"))"
       echo "     SKIP ${wt}: ${moved_msg}"
       if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
         IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "$wtb" "$tip_now")"
@@ -573,7 +807,8 @@ _apply_worktrees() {
       continue
     fi
     if [ -n "$tip" ] && [ "$tip_now" != "$tip" ]; then
-      local moved_msg="${wtb} tip moved while the proof was read ($(_short "$tip") -> $(_short "$tip_now"))"
+      local moved_msg
+      moved_msg="${wtb} tip moved while the proof was read ($(_short "$tip") -> $(_short "$tip_now"))"
       echo "     SKIP ${wt}: ${moved_msg}"
       if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
         IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "$wtb" "$tip_now")"
@@ -704,8 +939,7 @@ _apply_worktrees() {
 _apply_branches() {
   local repo="$1" def="$2" cur="$3" fetch_succeeded="$4" ghs="$5"
   echo "-- branches:"
-  local b tip scanned lcode lreason ldetail pr_n pr_st own_c wt_held_refs=""
-  [ -n "${_SWEEP_ROWS_FILE:-}" ] && wt_held_refs="$(git -C "$repo" worktree list --porcelain 2>/dev/null)"
+  local b tip scanned lcode lreason ldetail pr_n pr_st own_c
   for b in $(git -C "$repo" for-each-ref --format='%(refname:lstrip=2)' refs/heads/); do
     case "$b" in "$def"|main|master) echo "     SKIP ${b}: default or protected branch name"; continue ;; esac
     if [ "$b" = "$cur" ]; then
@@ -738,7 +972,8 @@ _apply_branches() {
     tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/${b}" 2>/dev/null)"
     scanned="$(_scanned_tip "$b")"
     if [ -n "$scanned" ] && [ "$tip" != "$scanned" ]; then
-      local moved_msg="tip moved during this run ($(_short "$scanned") -> $(_short "$tip"))"
+      local moved_msg
+      moved_msg="tip moved during this run ($(_short "$scanned") -> $(_short "$tip"))"
       echo "     SKIP ${b}: ${moved_msg}"
       if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
         IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "$b" "$tip")"
@@ -1111,7 +1346,7 @@ _apply_archive_worktrees() {
 # _archive_worktree_one -- one record of _apply_archive_worktrees (reads its locals: repo def
 # cur ghs min main_wt repo_c pwd_c wt wtb prunable). Every guard runs before any write.
 _archive_worktree_one() {
-  local wt_s wt_c gd head cherry n lcode proof idle h lv rec mode p first nb blockers slug ref label
+  local wt_s wt_c gd head cherry n lcode proof idle h rec mode p first nb blockers slug ref label
   wt_s="$(_san "$wt")"
   if [ -n "$prunable" ]; then echo "     SKIP ${wt_s}: prunable ($(_san "$prunable"))"; return; fi
   wt_c="$(cd "$wt" 2>/dev/null && pwd -P)"
@@ -1289,6 +1524,7 @@ _archive_worktree_push() {
 # branch pushed to after the read is refused rather than lost. Under --own the sweep considers
 # only the branches the named worktrees held (OWN_BRANCHES): a wrap cleans up its own session.
 _APPLY_PRS_MERGED=""
+_APPLY_PRS_MERGED_ALL=""
 _APPLY_PRS_OPEN=""
 _APPLY_PRS_CLOSED=""
 _APPLY_BATCH_BRANCHES=""
@@ -1317,9 +1553,11 @@ _origin_heads_ref_list() {
 
 _apply_batch_prs_clear() {
   [ -n "$_APPLY_PRS_MERGED" ] && rm -f "$_APPLY_PRS_MERGED"
+  [ -n "$_APPLY_PRS_MERGED_ALL" ] && rm -f "$_APPLY_PRS_MERGED_ALL"
   [ -n "$_APPLY_PRS_OPEN" ] && rm -f "$_APPLY_PRS_OPEN"
   [ -n "$_APPLY_PRS_CLOSED" ] && rm -f "$_APPLY_PRS_CLOSED"
   _APPLY_PRS_MERGED=""
+  _APPLY_PRS_MERGED_ALL=""
   _APPLY_PRS_OPEN=""
   _APPLY_PRS_CLOSED=""
   _APPLY_BATCH_BRANCHES=""
@@ -1410,6 +1648,75 @@ _apply_branch_merged() {
     esac
   fi
   branch_merged ${args[@]+"${args[@]}"} "$repo" "$def" "$ghs" "$b"
+}
+
+_detached_commit_merged() {
+  local prsjson="" repo def ghs sha json hit prnum
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --prs-json) prsjson="${2:-}"; shift 2 || return 64 ;;
+      --) shift; break ;;
+      -*) return 64 ;;
+      *) break ;;
+    esac
+  done
+  [ "$#" -eq 4 ] || return 64
+  repo="$1"; def="$2"; ghs="$3"; sha="$4"
+  case "$sha" in
+    ''|*[!0-9a-fA-F]*) printf 'LEAVE none invalid commit sha\n'; return 0 ;;
+  esac
+  if git -C "$repo" merge-base --is-ancestor "$sha" "refs/remotes/origin/${def}" 2>/dev/null; then # merged-ok: detached HEAD has no branch name for branch_merged, only a commit SHA
+    printf 'SAFE ancestor ancestor of origin/%s\n' "$def"
+    return 0
+  fi
+  if [ "$ghs" != "ok" ]; then
+    printf 'LEAVE nogh %s\n' "$(_gh_note "$ghs")"
+    return 0
+  fi
+  if [ -n "$prsjson" ] && [ -r "$prsjson" ]; then
+    json="$(cat "$prsjson" 2>/dev/null)" || json=""
+  else
+    json="$(gh pr list --repo "$(_origin_url "$repo")" --state merged --limit "$_ORIGIN_PR_LIMIT" --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository 2>/dev/null)" || json="" # merged-ok: detached HEAD has no branch name for branch_merged; matches exact merged PR headRefOid into default
+  fi
+  hit="$(printf '%s' "$json" | jq -r --arg tip "$sha" --arg def "$def" '[ .[] | select(.mergedAt != null and .baseRefName == $def and .headRefOid == $tip) ][0] | if . == null then "" elif (.number | type) == "number" then "HIT:" + (.number | tostring) else "HIT:" end' 2>/dev/null)" # merged-ok: jq filter over merged PR list for detached HEAD exact headRefOid match
+  case "$hit" in
+    HIT:*)
+      prnum="${hit#HIT:}"
+      if [ -n "$prnum" ]; then
+        printf 'SAFE squash squash-merged per gh (#%s)\n' "$prnum"
+      else
+        printf 'SAFE squash squash-merged per gh\n'
+      fi
+      return 0 ;;
+  esac
+  printf 'LEAVE none no merged PR found for this commit\n'
+}
+
+_apply_commit_merged() {
+  local repo="$1" def="$2" ghs="$3" sha="$4" out="" url=""
+  # Check ancestor first with zero gh calls.
+  out="$(_detached_commit_merged "$repo" "$def" unavailable "$sha")"
+  case "$out" in SAFE*) printf '%s\n' "$out"; return 0 ;; esac
+  if [ "$ghs" != "ok" ]; then
+    _detached_commit_merged "$repo" "$def" "$ghs" "$sha"
+    return 0
+  fi
+  if [ -n "$_APPLY_PRS_MERGED" ] && [ -s "$_APPLY_PRS_MERGED" ]; then
+    out="$(_detached_commit_merged --prs-json "$_APPLY_PRS_MERGED" "$repo" "$def" "$ghs" "$sha")"
+    case "$out" in SAFE*) printf '%s\n' "$out"; return 0 ;; esac
+  fi
+  if [ -z "$_APPLY_PRS_MERGED_ALL" ]; then
+    _APPLY_PRS_MERGED_ALL="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || _APPLY_PRS_MERGED_ALL=""
+    if [ -n "$_APPLY_PRS_MERGED_ALL" ]; then
+      url="$(_origin_url "$repo")"
+      gh pr list --repo "$url" --state merged --limit "$_ORIGIN_PR_LIMIT" --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository > "$_APPLY_PRS_MERGED_ALL" 2>/dev/null || : > "$_APPLY_PRS_MERGED_ALL" # merged-ok: cached repo-wide merged PR list for detached HEAD headRefOid lookup
+    fi
+  fi
+  if [ -n "$_APPLY_PRS_MERGED_ALL" ] && [ -s "$_APPLY_PRS_MERGED_ALL" ]; then
+    _detached_commit_merged --prs-json "$_APPLY_PRS_MERGED_ALL" "$repo" "$def" "$ghs" "$sha"
+  else
+    _detached_commit_merged "$repo" "$def" "$ghs" "$sha"
+  fi
 }
 
 # ponytail: a branch whose merged PR sits past the list cap is kept; raise the cap if that bites.
@@ -1551,7 +1858,7 @@ _apply_origin_branches() {
   left="$(printf '%s\n' "$rem_names" | grep -cxF -f <(printf '%s\n' "$names"))"
   echo "     deleted $(( n - left )) of ${n} merged branches on origin"
   if [ -n "${_SWEEP_ROWS_FILE:-}" ]; then
-    local j=0 ov
+    local j=0
     while [ "$j" -lt "$idx" ]; do
       IFS=$'\t' read -r pr_n pr_st <<< "$(_sweep_row_pr_info "$repo" "$def" "$ghs" "${b_arr[$j]}" "${t_arr[$j]}")"
       if printf '%s\n' "$rem_names" | grep -qxF "${b_arr[$j]}"; then

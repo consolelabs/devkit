@@ -64,7 +64,7 @@ created_known=0
 restore_failed=0
 
 tracked_changes() { git -c core.quotepath=off diff HEAD --no-renames --name-only; }
-untracked_files() { git -c core.quotepath=off ls-files --others --exclude-standard | LC_ALL=C sort; }
+untracked_files() { git -c core.quotepath=off ls-files --others --exclude-standard | env LC_ALL=C sort; }
 show_tail() { tail -n 15 "$out" | sed 's/^/    /' >&2; }
 
 # The test runs as a background job in its own process group, so a signal to
@@ -127,7 +127,7 @@ EOF
     fi
     if [ -s "$created" ]; then
         untracked_files >"$work/now"
-        LC_ALL=C comm -12 "$created" "$work/now" >"$work/remove"
+        env LC_ALL=C comm -12 "$created" "$work/now" >"$work/remove"
         while IFS= read -r f; do
             [ -n "$f" ] || continue
             rm -f -- "$f"
@@ -176,7 +176,7 @@ mutating=1
 mutate_rc=0
 (bash -c "$mutate_cmd") >"$work/mutate-out" 2>&1 || mutate_rc=$?
 untracked_files >"$work/after"
-LC_ALL=C comm -13 "$work/before" "$work/after" >"$created"
+env LC_ALL=C comm -13 "$work/before" "$work/after" >"$created"
 created_known=1
 if [ "$mutate_rc" -ne 0 ]; then
     tail -n 15 "$work/mutate-out" | sed 's/^/    /' >&2

@@ -154,6 +154,46 @@ chk "render refuses a non-numeric fz in the front matter" "$([ "$RC" -ne 0 ] && 
 OUT=$(DOC_FIGURES_ROOT="$R" DOC_FIGURES_FORMAT=jpg bash "$DF" render 2>&1); RC=$?
 chk "DOC_FIGURES_FORMAT is validated like --format" "$([ "$RC" -ne 0 ] && printf '%s\n' "$OUT" | grep -q 'jpg'; echo $?)"
 
+echo "== UTF-8 charset before the title =="
+# charset_first <html>: exit 0 when a <meta charset="utf-8"> (any case) precedes the first <title>. A page without
+# it is decoded as Latin-1 by a headless screenshot, which garbles middle dots, arrows and Vietnamese text.
+charset_first() {
+  awk '{ l = tolower($0) }
+    l ~ /<title/ { exit (seen ? 0 : 1) }
+    l ~ /<meta[ \t]+charset=["'\'']?utf-8/ { seen = 1 }
+    END { if (!seen) exit 1 }' "$1"
+}
+TPL="$KIT_DIR/lib/system-design/template.html"
+charset_first "$TPL"
+chk "template.html carries <meta charset=\"utf-8\"> ahead of <title>" "$?"
+charset_first "$KIT_DIR/docs/design/kit-uml.html"
+chk "the committed docs/design/kit-uml.html carries it too" "$?"
+if [ "$(sed -n 1p "$TPL")" = '<meta charset="utf-8">' ]; then rc=0; else rc=1; fi
+chk "the charset meta is the first line of the template (inside the first 1024 bytes a browser sniffs)" "$rc"
+
+# A built sheet: a scratch copy of the engine builds the shipped example with no browser.
+ENG="$TMPD/engine"; mkdir -p "$ENG"
+cp "$KIT_DIR"/lib/system-design/build "$KIT_DIR"/lib/system-design/template.html "$KIT_DIR"/lib/system-design/delta.js "$KIT_DIR"/lib/system-design/layout.js "$ENG/"
+EXMODEL="$KIT_DIR/lib/system-design/examples/marketplace/SYSTEM-DESIGN.md"
+if [ ! -f "$EXMODEL" ]; then
+  echo "  SKIP no example model under lib/system-design/examples/marketplace"
+else
+  bash "$ENG/build" --model "$EXMODEL" --out "$TMPD/good.html" >/dev/null 2>&1
+  charset_first "$TMPD/good.html"
+  chk "a sheet built from the shipped template carries the charset meta" "$?"
+
+  # Negative control: the same engine with the meta line stripped must make the check fail.
+  grep -vi '<meta charset=' "$TPL" > "$ENG/template.html"
+  bash "$ENG/build" --model "$EXMODEL" --out "$TMPD/bad.html" >/dev/null 2>&1
+  charset_first "$TMPD/bad.html"
+  chk "negative control: a sheet built from a template without the meta fails the check" "$([ $? -ne 0 ]; echo $?)"
+  # A meta that lands after the title is still too late.
+  { sed -n 2p "$TPL"; sed -n 1p "$TPL"; sed -n '3,$p' "$TPL"; } > "$ENG/template.html"
+  bash "$ENG/build" --model "$EXMODEL" --out "$TMPD/late.html" >/dev/null 2>&1
+  charset_first "$TMPD/late.html"
+  chk "negative control: a meta placed after the title fails the check" "$([ $? -ne 0 ]; echo $?)"
+fi
+
 echo "== usage =="
 bash "$DF" frobnicate >/dev/null 2>&1
 chk "an unknown verb is refused" "$([ $? -ne 0 ]; echo $?)"

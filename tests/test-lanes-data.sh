@@ -1657,7 +1657,7 @@ case_ship_sqli_skip_visible() {
 case_floor_data_loss_sqli_long_line() {
   local t0 t1 out ms
   mkrepo; mkdir -p "$ROOT/tests"
-  LC_ALL=C awk -v head="$SQ_LINE" 'BEGIN { printf "%s :", head; for (i = 0; i < 20000; i++) printf " \"x%d\"", i; print "" }' > "$ROOT/tests/l.sh"
+  env LC_ALL=C awk -v head="$SQ_LINE" 'BEGIN { printf "%s :", head; for (i = 0; i < 20000; i++) printf " \"x%d\"", i; print "" }' > "$ROOT/tests/l.sh"
   _commit "chore: long"
   t0="$(_now)"; out="$(sq_out)"; t1="$(_now)"; ms="$(python3 -c "print(int(($t1-$t0)*1000))")"
   if [ -z "$out" ] && [ "$ms" -lt 3000 ]; then pass "floor-data-loss-sqli-long-line (${ms}ms, $(wc -c < "$ROOT/tests/l.sh" | tr -d ' ') bytes)"
@@ -1667,7 +1667,7 @@ case_floor_data_loss_sqli_long_line() {
 case_floor_data_loss_sqli_many_lines() {
   local t0 t1 out ms
   mkrepo; mkdir -p "$ROOT/tests"
-  LC_ALL=C awk -v l="$SQ_LINE" 'BEGIN { for (i = 0; i < 30000; i++) print l }' > "$ROOT/tests/m.sh"
+  env LC_ALL=C awk -v l="$SQ_LINE" 'BEGIN { for (i = 0; i < 30000; i++) print l }' > "$ROOT/tests/m.sh"
   _commit "chore: many lines"
   t0="$(_now)"; out="$(sq_out)"; t1="$(_now)"; ms="$(python3 -c "print(int(($t1-$t0)*1000))")"
   if [ -z "$out" ] && [ "$ms" -lt 15000 ]; then pass "floor-data-loss-sqli-many-lines (${ms}ms for 30000 lines)"
@@ -1678,7 +1678,7 @@ case_floor_data_loss_sqli_big_head() {
   local t0 t1 out ms
   mkrepo; mkdir -p "$ROOT/tests"
   _git checkout -q main >/dev/null 2>&1
-  LC_ALL=C awk 'BEGIN { for (i = 0; i < 600000; i++) print "x" i "=1" }' > "$ROOT/tests/big.sh"; _commit "chore: big"
+  env LC_ALL=C awk 'BEGIN { for (i = 0; i < 600000; i++) print "x" i "=1" }' > "$ROOT/tests/big.sh"; _commit "chore: big"
   _git checkout -q feat/x >/dev/null 2>&1; _git rebase -q main >/dev/null 2>&1
   printf '%s\n' "$SQ_LINE" >> "$ROOT/tests/big.sh"; _commit "chore: one line"
   t0="$(_now)"; out="$(sq_out)"; t1="$(_now)"; ms="$(python3 -c "print(int(($t1-$t0)*1000))")"

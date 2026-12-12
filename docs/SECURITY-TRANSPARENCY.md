@@ -16,7 +16,7 @@ Hooks are bash scripts the agent runtime executes on lifecycle events. Claude Co
 | `Stop` | Session-end bookkeeping, ship-gate's Stop check | Records outcomes to the ledger |
 | `SessionEnd`, `Notification`, `PermissionRequest` | Notification + permission plumbing | Banners, approve flows |
 
-Non-Claude runtimes call `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>`; `hooks/entry-normalize.jq` maps each runtime's stdin payload. The manifests (`hooks/codex-hooks.json`, `hooks/agy-hooks.json`, `hooks/devin-hooks.json`) ship in the repo; Codex pins SHA-256s and needs a `/hooks` re-trust after updates, and `agy`/Devin need an owner-registered `DEVKIT_ROOT`. The full matrix is in `docs/reference/agent-runtimes.md`.
+Non-Claude runtimes call `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>`; `hooks/entry-normalize.jq` maps each runtime's stdin payload. The manifests (`hooks/codex-hooks.json`, `hooks/agy-hooks.json`, `hooks/devin-hooks.json`) ship in the repo; Codex pins SHA-256s and needs its hooks approved again after an update (`lib/codex/approve.sh`, which approves only files that match `consolelabs/devkit` master), and `agy`/Devin need an owner-registered `DEVKIT_ROOT`. The full matrix is in `docs/reference/agent-runtimes.md`.
 
 Every hook runs through `hooks/anchor-root.sh`, which skips any hook whose module is off in `kit.toml` (`lib/config/modules.tsv` lists the defaults: the six spine guards are always wired; `board` and `update_check` are core defaults; `session`, `advisor`, `queue`, `stats`, `worktree` and friends are opt-in).
 

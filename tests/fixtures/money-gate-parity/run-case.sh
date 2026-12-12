@@ -45,7 +45,7 @@ case "$eff" in /*) if [ -f "$eff" ]; then
   logn=$(cut -f2- "$eff")
   cut -f1 "$eff" | grep -qv '^[0-9][0-9]*$' && logn="BAD-EPOCH $logn"
 fi ;; esac
-stray=$(cd "$T" && find home cwd -type f 2>/dev/null | while IFS= read -r f; do [ "$T/$f" = "$eff" ] || printf '%s\n' "$f"; done | LC_ALL=C sort | paste -sd, -)
+stray=$(cd "$T" && find home cwd -type f 2>/dev/null | while IFS= read -r f; do [ "$T/$f" = "$eff" ] || printf '%s\n' "$f"; done | env LC_ALL=C sort | paste -sd, -)
 rm -rf "$T"
 jq -c -n --arg name "$name" --argjson rc "$rc" --arg stdout "$norm" --arg log "$logn" --arg stray "$stray" \
   '{name:$name, rc:$rc, stdout:$stdout, log:$log, stray:$stray}'

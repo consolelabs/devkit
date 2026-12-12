@@ -82,7 +82,7 @@ printf '#!/bin/bash\n# operator-layer: unpinned-ok the suite builds its own HOME
 printf '#!/bin/bash\nHOME=/tmp/x bash bin/config get x\n' > "$FX/reach-home-pinned.sh"
 printf '#!/bin/bash\nREAL_HOME=/tmp/x bash bin/config get x\n' > "$FX/reach-real-home-only.sh"
 printf '#!/bin/bash\necho nothing to see\n' > "$FX/no-reach.sh"
-GOT="$(cd "$FX" && unpinned_suites lib reach-unpinned.sh reach-pinned.sh reach-helper-pinned.sh reach-comment-only.sh reach-exempt.sh reach-home-pinned.sh reach-real-home-only.sh no-reach.sh | LC_ALL=C sort | tr '\n' ' ')"
+GOT="$(cd "$FX" && unpinned_suites lib reach-unpinned.sh reach-pinned.sh reach-helper-pinned.sh reach-comment-only.sh reach-exempt.sh reach-home-pinned.sh reach-real-home-only.sh no-reach.sh | env LC_ALL=C sort | tr '\n' ' ')"
 eq "flags exactly the unpinned reach (bare, comment-only, REAL_HOME= lookalike)" "$GOT" "reach-comment-only.sh reach-real-home-only.sh reach-unpinned.sh "
 
 # --- rule 2: the runners pin it ---------------------------------------------------------------

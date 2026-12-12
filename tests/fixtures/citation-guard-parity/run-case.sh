@@ -26,7 +26,7 @@ else
     | (if .cwd == "ROOT" then .cwd = $root else . end)
     | (if .transcript_path then .transcript_path = ($here + "/" + .transcript_path) else . end)' <<<"$c")
 fi
-before=$(cd "$ROOT" && find . -type f | LC_ALL=C sort)
+before=$(cd "$ROOT" && find . -type f | env LC_ALL=C sort)
 rc=0
 # a UTF-8 locale, as Claude Code passes the user's: a hook whose awk or tr is locale-
 # sensitive must pin LC_ALL=C itself (macOS awk dies on a non-ASCII byte under UTF-8)
@@ -41,10 +41,10 @@ case "$eff" in /*) if [ -f "$eff" ]; then
   logn=$(cut -f2- "$eff")
   cut -f1 "$eff" | grep -qv '^[0-9][0-9]*$' && logn="BAD-EPOCH $logn"
 fi ;; esac
-after=$(cd "$ROOT" && find . -type f | LC_ALL=C sort)
+after=$(cd "$ROOT" && find . -type f | env LC_ALL=C sort)
 stray=$( { comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | sed 's|^\./|root/|'
            (cd "$TMP" && find home -type f ! -name .migrated) | while IFS= read -r f; do [ "$TMP/$f" = "$eff" ] || printf '%s\n' "$f"; done
-         } | grep -v '^$' | LC_ALL=C sort | paste -sd, - )
+         } | grep -v '^$' | env LC_ALL=C sort | paste -sd, - )
 # absolute fixture paths vary by checkout: fold them back to ROOT/HERE
 err=${err//$ROOT/ROOT}; logn=${logn//$ROOT/ROOT}
 rm -rf "$TMP"

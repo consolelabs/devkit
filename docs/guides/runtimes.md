@@ -37,8 +37,8 @@ codex plugin marketplace add consolelabs/devkit
 codex plugin add kit@devkit
 ```
 
-2. Open `/hooks` inside Codex and trust the hook definitions from `hooks/codex-hooks.json`.
-3. Re-open `/hooks` and re-trust whenever the kit updates (each entry pins SHA-256 hashes of `anchor-root.sh`, `entry-normalize.jq`, and its guard script).
+2. From a devkit checkout, run `bash lib/codex/approve.sh update` to pin Codex to the newest release and approve the 12 hooks (until a release after `v2.4.0`, use `update master`). Open `/hooks` inside Codex to see them.
+3. Run it again after each release. Codex stays on the pinned commit in between, so the approvals hold. Details: [`../reference/install.md`](../reference/install.md#codex-plugin).
 
 ### 3. Antigravity (`agy`)
 
@@ -90,6 +90,7 @@ In `codex` and `devin`, a `PreToolUse` block prints the reason on stderr and exi
 |---|---|
 | `agy` or Devin never blocks a dangerous command | Confirm `DEVKIT_ROOT` is exported in the runtime's environment and that `hooks/agy-hooks.json` or `hooks/devin-hooks.json` is registered in the runtime's hook config. |
 | `dwarves-kit: trusted hook content changed` (exit 2) in Codex | A pinned hook script changed without repinning, or you updated the kit. Run `bash lib/codex/repin.sh check`, update via `bash lib/codex/repin.sh` if developing locally, and re-trust the definitions in Codex `/hooks`. |
+| `plugin contents changed; hook approval required` in Codex | The plugin folder changed after approval. Run `bash lib/codex/approve.sh`; if it warns that Codex is not pinned, run the `update` command it prints. |
 | No `kit-<name>` skill in Codex, `agy` or Devin | Run `bash install.sh` from the kit checkout and read its `[warn]` lines. A folder or link of that name that is not the kit's is left as is; move it away and run the installer again. |
 | `devkit: jq missing` | Install `jq` onto `PATH`. Blocking guards fail closed when `jq` is absent. |
 | `devkit: <guard> failed closed (exit ...)` | Check `DEVKIT_ROOT`, file permissions on `hooks/*.sh`, and whether the guard hit the 28-second `DEVKIT_ENTRY_TIMEOUT` watchdog. |

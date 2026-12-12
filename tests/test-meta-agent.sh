@@ -20,7 +20,7 @@ chk()  { if [ "$2" -eq 0 ]; then ok "$1"; else bad "$1"; fi; }
 lint_agent_frontmatter() {
   local label="$1" f="$2" start="${3:-1}"
   local body; body=$(tail -n +"$start" "$f")
-  [ "$(printf '%s\n' "$body" | head -1)" = "---" ]; chk "$label: frontmatter opens with ---" $?
+  if [ "$(printf '%s\n' "$body" | head -1)" = "---" ]; then chk "$label: frontmatter opens with ---" 0; else chk "$label: frontmatter opens with ---" 1; fi
   local name desc model tools
   name=$(printf '%s\n' "$body" | awk '/^---$/{c++; if(c==2)exit} c==1 && /^name:/' | wc -l | tr -d ' ')
   desc=$(printf '%s\n' "$body" | awk '/^---$/{c++; if(c==2)exit} c==1 && /^description:/' | wc -l | tr -d ' ')
@@ -40,7 +40,7 @@ lint_agent_frontmatter() {
 
 echo "=== meta-agent definition ==="
 MA="$KIT_DIR/agents/meta-agent.md"
-[ -f "$MA" ]; chk "agents/meta-agent.md exists" $?
+if [ -f "$MA" ]; then chk "agents/meta-agent.md exists" 0; else chk "agents/meta-agent.md exists" 1; fi
 lint_agent_frontmatter "meta-agent" "$MA" 1
 grep -q "Mode A" "$MA" && grep -q "Mode B" "$MA"; chk "meta-agent documents its two draft modes (A subagent, B sub-goal)" $?
 grep -qi 'NO_SPECIALIST' "$MA" && bad "meta-agent no longer returns an inline NO_SPECIALIST spec" || ok "meta-agent no longer returns an inline NO_SPECIALIST spec"
@@ -59,7 +59,7 @@ DA_CMD="$KIT_DIR/commands/draft-agent.md"
 grep -qi 'install' "$DA_CMD" && grep -qi 'default' "$DA_CMD"; chk "draft-agent installs by default" $?
 grep -q -- '--draft' "$DA_CMD"; chk "draft-agent keeps a --draft opt-out (stop at the staged draft)" $?
 grep -q 'test-meta.sh' "$DA_CMD"; chk "draft-agent runs test-meta.sh after install (roster guard stays green)" $?
-grep -q '~/.claude/agents' "$DA_CMD"; chk "draft-agent activates the agent for runtime (~/.claude/agents)" $?
+grep -q '[~]/.claude/agents' "$DA_CMD"; chk "draft-agent activates the agent for runtime (~/.claude/agents)" $?
 grep -qi 'drafts/' "$DA_CMD"; chk "draft-agent still names the concrete drafts/ staging path (for --draft)" $?
 
 MARKER='<!-- DRAFT , review before use. Drafted by meta-agent. Not installed. -->'
@@ -67,19 +67,19 @@ MARKER='<!-- DRAFT , review before use. Drafted by meta-agent. Not installed. --
 echo ""
 echo "=== golden draft: subagent (Mode A) ==="
 DA="$FIX/drafted-agent.md"
-[ -f "$DA" ]; chk "drafted-agent.md exists" $?
-[ "$(head -1 "$DA")" = "$MARKER" ]; chk "drafted-agent.md: DRAFT marker is line 1" $?
+if [ -f "$DA" ]; then chk "drafted-agent.md exists" 0; else chk "drafted-agent.md exists" 1; fi
+if [ "$(head -1 "$DA")" = "$MARKER" ]; then chk "drafted-agent.md: DRAFT marker is line 1" 0; else chk "drafted-agent.md: DRAFT marker is line 1" 1; fi
 lint_agent_frontmatter "drafted-agent" "$DA" 2   # frontmatter starts after the marker line
 EMDASH=$(printf '\xe2\x80\x94')   # U+2014 as raw UTF-8 bytes (portable: no grep -P)
-LC_ALL=C grep -qF "$EMDASH" "$DA" && bad "drafted-agent.md: no em-dash" || ok "drafted-agent.md: no em-dash"
+env LC_ALL=C grep -qF "$EMDASH" "$DA" && bad "drafted-agent.md: no em-dash" || ok "drafted-agent.md: no em-dash"
 
 # Simulate the DEFAULT install promotion of the golden draft (strip marker -> agents/<name>.md),
 # into a temp dir so the real repo + ~/.claude are untouched. Proves the install path yields a
 # valid, marker-free, lint-passing agent that is dispatchable-shaped.
 TMPAG="$(mktemp -d "${TMPDIR:-/tmp}/meta-install.XXXXXX")" || exit 1
 tail -n +2 "$DA" > "$TMPAG/installed.md"   # drop the line-1 DRAFT marker
-[ "$(head -1 "$TMPAG/installed.md")" = "---" ]; chk "install: marker stripped, frontmatter is now line 1" $?
-LC_ALL=C grep -qF "$MARKER" "$TMPAG/installed.md" && bad "install: no DRAFT marker remains" || ok "install: no DRAFT marker remains"
+if [ "$(head -1 "$TMPAG/installed.md")" = "---" ]; then chk "install: marker stripped, frontmatter is now line 1" 0; else chk "install: marker stripped, frontmatter is now line 1" 1; fi
+env LC_ALL=C grep -qF "$MARKER" "$TMPAG/installed.md" && bad "install: no DRAFT marker remains" || ok "install: no DRAFT marker remains"
 lint_agent_frontmatter "installed-agent" "$TMPAG/installed.md" 1   # passes the SAME lint as a live kit agent
 INAME=$(awk -F': *' '/^---$/{c++; if(c==2)exit} c==1 && /^name:/{print $2; exit}' "$TMPAG/installed.md" | tr -d '[:space:]')
 [ -n "$INAME" ] && cp "$TMPAG/installed.md" "$TMPAG/$INAME.md" && [ -f "$TMPAG/$INAME.md" ]; chk "install: lands as <name>.md in the agents dir (runtime-discoverable shape)" $?
@@ -94,7 +94,7 @@ rm -rf "$TMPAG"
 echo ""
 echo "=== golden draft: sub-goal file (Mode B) ==="
 DS="$FIX/drafted-subgoal.md"
-[ -f "$DS" ]; chk "drafted-subgoal.md exists" $?
+if [ -f "$DS" ]; then chk "drafted-subgoal.md exists" 0; else chk "drafted-subgoal.md exists" 1; fi
 [ "$(head -1 "$DS")" = "$MARKER" ]; chk "drafted-subgoal.md: DRAFT marker is line 1" $?
 grep -qE '^# Sub-goal [0-9]+:' "$DS"; chk "drafted-subgoal.md: has '# Sub-goal NN:' heading" $?
 for FIELD in 'Merge policy:' 'Time budget:' 'Proof:' 'Depends on:' 'Branch:' 'PR base:'; do
@@ -106,7 +106,7 @@ grep -qF '**Done =**' "$DS"; chk "drafted-subgoal.md: has bold **Done =** boolea
 for SEC in '## Outcome' '## Quality bar' '## How to close the loop' '## Scope edges' '## PR body'; do
   grep -qF "$SEC" "$DS"; chk "drafted-subgoal.md: has '$SEC'" $?
 done
-LC_ALL=C grep -qF "$EMDASH" "$DS" && bad "drafted-subgoal.md: no em-dash" || ok "drafted-subgoal.md: no em-dash"
+env LC_ALL=C grep -qF "$EMDASH" "$DS" && bad "drafted-subgoal.md: no em-dash" || ok "drafted-subgoal.md: no em-dash"
 
 echo ""
 echo "=== $PASS/$TOTAL passed, $FAIL failed ==="

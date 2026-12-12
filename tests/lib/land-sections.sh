@@ -22,10 +22,10 @@ land_tree_listing() { # land_tree_listing <root> -- "<sha> <path>" for every inp
   ( cd "$root" || exit 1
     if command -v sha256sum >/dev/null 2>&1; then
       find lib bin tests/lib commands/wrap.md -type f ! -path '*/.venv/*' ! -path '*/__pycache__/*' ! -name '*.pyc' -print0 \
-        | LC_ALL=C sort -z | xargs -0 sha256sum
+        | env LC_ALL=C sort -z | xargs -0 sha256sum
     else
       find lib bin tests/lib commands/wrap.md -type f ! -path '*/.venv/*' ! -path '*/__pycache__/*' ! -name '*.pyc' -print0 \
-        | LC_ALL=C sort -z | xargs -0 shasum -a 256
+        | env LC_ALL=C sort -z | xargs -0 shasum -a 256
     fi )
 }
 

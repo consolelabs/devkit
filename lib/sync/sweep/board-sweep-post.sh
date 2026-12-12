@@ -89,7 +89,7 @@ if [ "$posted" -eq 1 ]; then
   bash "$DIGEST" --mark-posted --cluster "$CLUSTER" "${common[@]}"
   log "$CLUSTER posted"
 else
-  reason_safe="$(printf '%s' "$reason" | LC_ALL=C tr -c '[:print:]' ' ' \
+  reason_safe="$(printf '%s' "$reason" | env LC_ALL=C tr -c '[:print:]' ' ' \
     | sed -E 's#https://discord(app)?\.com/api/webhooks/[^ ]+#[webhook-redacted]#g; s#[A-Za-z0-9_-]{24,}#[redacted]#g')"
   rfile="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"; chmod 600 "$rfile"
   printf '%s' "$reason_safe" > "$rfile"

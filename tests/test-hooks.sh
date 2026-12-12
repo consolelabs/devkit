@@ -858,7 +858,10 @@ paa_fallthrough "does not approve a command containing a tab" '{"tool_name":"Bas
 
 paa_fallthrough "does not approve a command containing a non-ASCII byte" '{"tool_name":"Bash","tool_input":{"command":"echo café"}}'
 
-LC_ALL=en_US.UTF-8 paa_fallthrough "does not approve \\/ under a non-C caller locale" '{"tool_name":"Bash","tool_input":{"command":"find . -name foo\\/bar"}}'
+RC=0
+OUTPUT=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"find . -name foo\\/bar"}}' | env LC_ALL=en_US.UTF-8 "$PAA_BASH" "$KIT_DIR/hooks/permission-auto-approve.sh" 2>/dev/null) || RC=$?
+assert_exit "does not approve \\/ under a non-C caller locale (exits 0)" 0 "$RC"
+assert_output_not_contains "does not approve \\/ under a non-C caller locale" '"allow"' "$OUTPUT"
 
 # Group (a) continued: per-tool write/exec flags the old subcommand-only or denylist rules
 # admitted.

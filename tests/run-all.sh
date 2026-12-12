@@ -410,7 +410,7 @@ if [ -n "$SHARD_N" ] && [ -s "$_cand_ids" ]; then
       w = ($2 in rec) ? (rec[$2] > 0 ? rec[$2] : 1) : def_w
       printf "%d\t%s\t%s\t%s\n", w, $2, $1, $3
     }' "$_timings" "$_cand_ids" \
-    | LC_ALL=C sort -t "$_tab" -k1,1nr -k2,2 \
+    | env LC_ALL=C sort -t "$_tab" -k1,1nr -k2,2 \
     | awk -F'\t' -v k="$SHARD_K" -v n="$SHARD_N" -v total="$_idx" '
       BEGIN { for (b = 1; b <= n; b++) load[b] = 0 }
       {

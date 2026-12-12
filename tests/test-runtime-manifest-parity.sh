@@ -17,7 +17,7 @@ CLAIMS=(AGENTS.md .cursor/rules/repokit.mdc docs/reference/agent-runtimes.md
 guards() { # <manifest> -> "event guard" lines; agy nests under .devkit and keeps Stop flat
   jq -r '(.devkit // .hooks) | to_entries[] | select(.key == "PreToolUse" or .key == "Stop")
     | .key as $event | .value[] | (.hooks // [.])[] | .command
-    | "\($event) \([scan("hooks/([a-z-]+)\\.sh")[0]] | last)"' "$1" | LC_ALL=C sort
+    | "\($event) \([scan("hooks/([a-z-]+)\\.sh")[0]] | last)"' "$1" | env LC_ALL=C sort
 }
 
 lint() { # <root>
@@ -31,8 +31,8 @@ lint() { # <root>
     echo "$rt: $(grep -c . <<<"$got") guards"
     [ "$got" = "$want" ] && continue
     bad=1
-    LC_ALL=C comm -23 <(echo "$want") <(echo "$got") | sed "s|^|hooks/$rt-hooks.json: missing |"
-    LC_ALL=C comm -13 <(echo "$want") <(echo "$got") | sed "s|^|hooks/$rt-hooks.json: extra |"
+    env LC_ALL=C comm -23 <(echo "$want") <(echo "$got") | sed "s|^|hooks/$rt-hooks.json: missing |"
+    env LC_ALL=C comm -13 <(echo "$want") <(echo "$got") | sed "s|^|hooks/$rt-hooks.json: extra |"
   done
   hits="$(cd "$1" && WANT="$want" awk '
     BEGIN { n = split(ENVIRON["WANT"], rows, "\n"); for (i = 1; i <= n; i++) { split(rows[i], w, " "); per[w[1]]++ } }

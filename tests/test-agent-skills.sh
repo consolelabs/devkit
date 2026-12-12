@@ -38,7 +38,7 @@ fails_with() { # <verb> <reason>
 
 check "check passes on the committed tree" bash "$GEN" check
 check "the manifest lists the 10 core commands" \
-  test "$(cut -f1 integrations/agent-skills/manifest.tsv | LC_ALL=C sort | xargs)" = "$NAMES"
+  test "$(cut -f1 integrations/agent-skills/manifest.tsv | env LC_ALL=C sort | xargs)" = "$NAMES"
 
 fresh_tree; check "control: the untouched copy passes check" bash "$GEN" check "$R"
 
@@ -54,7 +54,7 @@ check "a manifest row with no command fails check" fails_with check "no commands
 
 fresh_tree
 F="$R/integrations/agent-skills/kit-debug/SKILL.md"
-BODY=$(awk 'c >= 2 { print } /^---$/ { c++ }' "$F" | LC_ALL=C wc -c)
+BODY=$(awk 'c >= 2 { print } /^---$/ { c++ }' "$F" | env LC_ALL=C wc -c)
 head -c $((24001 - BODY)) /dev/zero | tr '\0' x >> "$F"
 check "an adapter body of 24,001 bytes fails check on size" fails_with check "over the 24000 limit"
 

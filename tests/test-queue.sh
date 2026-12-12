@@ -336,6 +336,7 @@ run_case "NC7 stalled-twice-stops-night: 2 consecutive stalls stop the night, la
 # for the 3-for-3 live stranding: the old `[>❯]\s*/goal` match saw the tail rendering, reported
 # submitted after one dropped Enter, and the row sat idle with no journal entry.
 case_T9() {
+  # shellcheck source=lib/queue/queue.sh
   . "$QUEUE"
   printf '2' > "$QSTUB/s7.pending"                # first 2 Enters drop; 3rd not needed
   # premise guard: the stuck rendering must NOT contain `/goal` (what broke the old regex)
@@ -349,6 +350,7 @@ run_case "T9 submit-retry: tail-rendered pending input is re-Entered until clear
 # T10 submit-bare-prompt: an already-clear (bare `❯`) prompt submits on the first Enter, no
 # retry storm -- the empty-input rendering must not read as pending.
 case_T10() {
+  # shellcheck source=lib/queue/queue.sh
   . "$QUEUE"
   printf '❯ \n' > "$QSTUB/s8.transcript"
   _mux_submit s8
@@ -360,13 +362,14 @@ run_case "T10 submit-bare-prompt: bare prompt exits after one Enter" case_T10
 # cron job (the nightly regression) runs in. A bracket class holds the 3 BYTES of the multibyte
 # prompt char there, so the bare `❯ ` read as pending and burned all 5 Enters.
 case_T10c() {
+  # shellcheck source=lib/queue/queue.sh
   . "$QUEUE"
   printf '❯ \n' > "$QSTUB/s8c.transcript"
-  LC_ALL=C _mux_submit s8c
+  (export LC_ALL=C; _mux_submit s8c)
   [ "$(grep -c 'enter slug=s8c' "$QLOG")" -eq 1 ]
   # a box-drawing line (also starts with byte E2) is not a prompt either
   printf '\xe2\x94\x80\xe2\x94\x80\n' > "$QSTUB/s8d.transcript"
-  LC_ALL=C _mux_submit s8d
+  (export LC_ALL=C; _mux_submit s8d)
   [ "$(grep -c 'enter slug=s8d' "$QLOG")" -eq 1 ]
 }
 run_case "T10c submit-bare-prompt-c-locale: bare prompt exits after one Enter under LC_ALL=C" case_T10c
@@ -410,6 +413,7 @@ run_case "T12 goal-under-budget: unaffected, window opens and completes" case_T1
 # ID-468 root cause: the suite sandboxed the journal but not beat/status/guard, leaking counter
 # files into ~/.local/state until the breaker's noprogress trip flipped NC2/NC6/NC7 forever.
 case_T13() {
+  # shellcheck source=lib/queue/queue.sh
   . "$QUEUE"
   [ "$(_run_dir)" = "$KIT_LEDGER_DIR/queue-runs" ]
   case "$(_run_dir)" in "$WORK"/*) : ;; *) false ;; esac

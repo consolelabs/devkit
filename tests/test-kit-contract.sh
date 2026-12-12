@@ -147,10 +147,10 @@ echo "== C2 wiring: every module executable is reachable from an operator surfac
 WIRING_EXEMPT='session-observe|session-report|session-semantic|session-intel|session-recall|session-audit|add-backlog'
 c2_wired() {  # c2_wired <name> <paths...>: whole-token code match outside comments
   local name="${1:-}" pat; [ $# -ge 2 ] && [ -n "$name" ] || return 1; shift
-  pat="$(printf '%s\n' "$name" | LC_ALL=C sed 's/[][\\^$.*+?(){}|]/\\&/g')"
-  { LC_ALL=C grep -rhIF -- "$name" "$@" 2>/dev/null || :; } \
-    | LC_ALL=C sed -e '/^[[:space:]]*#/d' -e 's/[[:blank:]]#.*//' \
-    | LC_ALL=C grep -E "(^|[^A-Za-z0-9_.-])${pat}(\$|[^A-Za-z0-9_./-])" >/dev/null
+  pat="$(printf '%s\n' "$name" | env LC_ALL=C sed 's/[][\\^$.*+?(){}|]/\\&/g')"
+  { env LC_ALL=C grep -rhIF -- "$name" "$@" 2>/dev/null || :; } \
+    | env LC_ALL=C sed -e '/^[[:space:]]*#/d' -e 's/[[:blank:]]#.*//' \
+    | env LC_ALL=C grep -E "(^|[^A-Za-z0-9_.-])${pat}(\$|[^A-Za-z0-9_./-])" >/dev/null
 }
 c2_unwired() { ( cd "$1" || exit 1
 unwired=""
@@ -392,7 +392,7 @@ printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/nc/c2/lib/m/bin/c2-whole"; chmod 
 printf '# c2-whole\necho ok # c2-trail\nexec bar-c2-pre\nexec c2-post-bar\nexec "$DIR/c2-dir/sub"\nexec c2Xdot # c2.dot\necho "\303\251c2-real"\nexec "$DIR/c2-real" "$@"\n' > "$TMP/nc/c2/bin/disp"
 [ "$(c2_unwired "$TMP/nc/c2")" = "lib/m/bin/c2-whole" ] && ok "C2 loop catches comment-only exe" || bad "C2 loop missed comment-only exe"
 for n in c2-whole c2-trail c2-pre c2-post c2-dir c2.dot; do ! c2_wired "$n" "$TMP/nc/c2/bin" && ok "C2 rejects $n" || bad "C2 accepted $n"; done
-LC_ALL= LC_CTYPE= LANG=en_US.UTF-8 c2_wired "c2-real" "$TMP/nc/c2/bin" && LC_ALL= LC_CTYPE= LANG=C c2_wired "c2-real" "$TMP/nc/c2/bin" && ok "C2 accepts real call under UTF-8 and C" || bad "C2 rejected real call"
+(export LC_ALL='' LC_CTYPE='' LANG=en_US.UTF-8; c2_wired "c2-real" "$TMP/nc/c2/bin") && (export LC_ALL='' LC_CTYPE='' LANG=C; c2_wired "c2-real" "$TMP/nc/c2/bin") && ok "C2 accepts real call under UTF-8 and C" || bad "C2 rejected real call"
 
 # C5: a bespoke writer that name-drops the renderer IN A COMMENT (the evasion that passed)
 printf '# uses staging-format.py conventions\nprint("## [staged] forged")\n' > "$TMP/nc/lib/bespoke.py"
