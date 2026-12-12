@@ -7,7 +7,7 @@ Canonical integration specification for running devkit across **Claude Code**, *
 | Runtime | Operating contract | Portable skills | Hook manifest | How hooks run | What the owner must register |
 |---|---|---|---|---|---|
 | **Claude Code** | `AGENTS.md` + `CLAUDE.md` | `.agents/skills/` (symlinked as `skills/` and `~/.claude/skills/`) | `hooks/hooks.json` (plugin) or root `settings.json` (bash install) | Full hook set across SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, Stop, SessionEnd, Notification, PermissionRequest, StatusLine; every hook except `secrets-guard.sh` runs via `hooks/anchor-root.sh <hook>` | Install plugin (`/plugin marketplace add consolelabs/devkit`, `/plugin install kit@devkit`) or run `bash install.sh`, then start a new session |
-| **Codex** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/codex-hooks.json` (via `.codex-plugin/plugin.json`) | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime codex --event <PreToolUse\|Stop> <guard>` with inline SHA-256 verification | Add plugin (`codex plugin marketplace add consolelabs/devkit`, `codex plugin add kit@devkit`), then trust definitions in `/hooks` and re-trust after every kit update |
+| **Codex** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/codex-hooks.json` (via `.codex-plugin/plugin.json`) | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime codex --event <PreToolUse\|Stop> <guard>` with inline SHA-256 verification | Add plugin (`codex plugin marketplace add consolelabs/devkit`, `codex plugin add kit@devkit`), then `bash lib/codex/approve.sh update` to pin a release and approve the hooks; again after each release |
 | **Antigravity (`agy`)** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/agy-hooks.json` | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime agy --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/agy-hooks.json` in your `agy` hook configuration (inert until registered) |
 | **Devin** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/devin-hooks.json` | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime devin --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/devin-hooks.json` in your Devin hook configuration (inert until registered) |
 | **Other runtimes** | `AGENTS.md` | `.agents/skills/` (if supported) | None | Standalone `bin/<subsystem>` CLI works from any shell; hooks are advisory only | None |
@@ -72,6 +72,10 @@ For `secrets-guard.sh` on `PreToolUse`, `anchor-root.sh` also extracts candidate
 ### Codex SHA-256 trust pinning (`lib/codex/repin.sh`)
 
 Every command in `hooks/codex-hooks.json` verifies the SHA-256 digests of `hooks/anchor-root.sh`, `hooks/entry-normalize.jq`, and its target guard script before calling `exec`. Modified hook code exits `2` (`dwarves-kit: trusted hook content changed`) until a maintainer runs `bash lib/codex/repin.sh` and the owner re-trusts the updated command strings in Codex `/hooks`. `bash lib/codex/repin.sh check` verifies pin freshness in tests.
+
+### Codex hook approval (`lib/codex/approve.sh`)
+
+Codex runs a plugin hook only while the whole plugin folder matches the hash it was approved with. `approve.sh update` sets the marketplace `ref` to one full commit, so Codex stops reinstalling at each start, then compares every installed file with git on `consolelabs/devkit` master and approves the 12 `kit@devkit` hooks. Any doubt is a refusal with nothing approved. Usage: [`install.md`](install.md#codex-plugin).
 
 ## Portable skills (`.agents/skills/`)
 

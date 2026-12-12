@@ -382,3 +382,4 @@ test-run-all-tmpdir 0
 test-ship-pr-body-verified 0
 test-test-writer-contract 0
 test-web-drift-refusal-guard 0
+test-codex-approve 12

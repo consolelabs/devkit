@@ -19,7 +19,7 @@ Every `lib/` directory has one row.
 | [`bench/`](bench/README.md) | The bench plane: a comparative benchmark runner, its `dashboard.py` control-plane view, and the lens eval. Backs `skills/observe`. |
 | [`board/`](board/README.md) | The kanban cockpit: `board.sh` and its verbs (`work`, `mirror`, `writeback`, `promote`), `backlog.sh`, `parse-board.sh`. Entry: `bin/board`. |
 | [`classify/`](classify/README.md) | The classifiers: lane, role, significance, task type and route suggestion. Entry: `bin/classify`. |
-| [`codex/`](codex/README.md) | `repin.sh`, a hand-run verb that recomputes the sha256 pins in `hooks/codex-hooks.json`. |
+| [`codex/`](codex/README.md) | `repin.sh` recomputes the sha256 pins in `hooks/codex-hooks.json`; `approve.sh` pins Codex to a devkit commit and approves its hooks. Both are hand-run. |
 | [`config/`](config/README.md) | The config layer: `kit-config.sh` resolver (project > operator > kit-root), `modules.tsv` (the one module table), `module-registry.md` (module to stage map). |
 | [`cosmetic/`](cosmetic/README.md) | The `cosmetic` module's docs: six session-comfort hooks that sit outside the loop. The hook scripts live in `hooks/`. |
 | [`decide/`](decide/README.md) | `flick.sh`, the decide engine: answer a pick-one-of-N question through a decision API, shadow-only and fail-open. Entry: `bin/flick`. |

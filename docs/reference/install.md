@@ -63,9 +63,29 @@ All three non-Claude runtimes route the 12 shared PreToolUse and Stop guards (`s
 ```bash
 codex plugin marketplace add consolelabs/devkit
 codex plugin add kit@devkit
+bash lib/codex/approve.sh update            # from a devkit checkout: pin the newest release, approve its hooks
 ```
 
-`hooks/codex-hooks.json` wires all 12 PreToolUse and Stop guards through `hooks/anchor-root.sh --runtime codex --event <PreToolUse|Stop>` and `hooks/entry-normalize.jq`. Open `/hooks` after installation to trust the exact hook definitions, and **re-trust them in `/hooks` whenever the kit updates**. Each command pins SHA-256 hashes of `anchor-root.sh`, `entry-normalize.jq`, and the guard script (maintained by `lib/codex/repin.sh`), so changed code fails closed before execution and changes the trust definition when refreshed.
+**Approval and updates.** Codex approves plugin hooks by a hash of the whole plugin folder, and it reinstalls a marketplace that follows a branch at every start. Unpinned, each devkit commit voids all 12 approvals: the guards stop running and every shell command prints `plugin contents changed; hook approval required`. `lib/codex/approve.sh` stops that:
+
+- `approve.sh update [tag|commit]` pins Codex to that commit, reinstalls the plugin, checks it, and approves the hooks in one run. With no argument it takes the newest `v*` tag. Tags up to `v2.4.0` still carry the old marketplace name and are refused; until the next release, use `approve.sh update master`, which pins the commit `master` is at now.
+- `approve.sh` checks and approves what is installed. `approve.sh check` changes nothing and exits 0 only when every file matches and every hook is approved.
+- It refuses when the commit is not on `consolelabs/devkit` master, when an installed file differs from git, or when the folder holds an extra file. It never approves another plugin.
+- Codex then stays on that commit until you run `update` again, so run it on each machine after a release. Restart open Codex sessions afterwards: a running session keeps the approvals it started with.
+
+**Moving from `dwarves-marketplace`.** An install under the old name does not update in Codex. Codex logs `upgraded marketplace name ... does not match configured marketplace` and stays on the old version, and adding the same repo again only prints `already added` and keeps the old name. Remove the old one first, then add the new one:
+
+```bash
+codex plugin remove kit@dwarves-marketplace
+codex plugin marketplace remove dwarves-marketplace
+codex plugin marketplace add consolelabs/devkit
+codex plugin add kit@devkit
+bash lib/codex/approve.sh update master
+```
+
+The old `[hooks.state."kit@dwarves-marketplace:..."]` entries in `~/.codex/config.toml` do nothing after that and can be deleted.
+
+`hooks/codex-hooks.json` wires all 12 PreToolUse and Stop guards through `hooks/anchor-root.sh --runtime codex --event <PreToolUse|Stop>` and `hooks/entry-normalize.jq`. To review the definitions by hand, open `/hooks` in Codex. Each command pins SHA-256 hashes of `anchor-root.sh`, `entry-normalize.jq`, and the guard script (maintained by `lib/codex/repin.sh`), so changed code fails closed before execution and changes the trust definition when refreshed.
 
 ### Antigravity (`agy`) and Devin
 

@@ -6,7 +6,7 @@ One wave PR combining the dwarves-kit to devkit rename with its dual-path compat
 
 - `install.sh` install root `~/.claude/devkit`; an existing `~/.claude/dwarves-kit` migrates entry by entry (`logs/`, `state/`, `tool-policy.json` merged without overwriting) and ends as a symlink to `devkit`, so settings.json hook commands and every `bash ~/.claude/dwarves-kit/...` doc path keep resolving. The move refuses on an unknown non-symlink file or on data that differs between the roots.
 - Operator config `~/.config/devkit` with `~/.config/dwarves-kit` fallback while only the old dir holds the file. `~/.local/state/dwarves-kit` and `DWARVES_*` env names unchanged.
-- Marketplace `devkit` (`kit@devkit`); old `dwarves-marketplace` installs keep updating by that name.
+- Marketplace `devkit` (`kit@devkit`); old `dwarves-marketplace` installs keep updating by that name in Claude Code only. Codex does not: it logs `upgraded marketplace name ... does not match`, stays on the old version, and will not add the same repo a second time (`already added`), so the old plugin and marketplace must be removed first (steps: `docs/reference/install.md`, "Codex plugin").
 - `.github/workflows/release.yml`: `v*` tag or manual dispatch verifies tag == VERSION, extracts the CHANGELOG section, builds a checksummed `git archive` tarball, creates or updates the GitHub Release.
 - CONTRIBUTING fast dev loop, v2.4.0 multi-agent README, 20 refreshed public docs; integration-layer doc sync of the renamed defaults (module-registry, hooks.md, consumer-contract, runtime and adopt guides, release runbook, vendored-mod and plugin-check READMEs) and the `[Unreleased]` changelog entries.
 
