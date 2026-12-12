@@ -4,6 +4,10 @@
   2. compute the folder hash Codex approves (codex-rs hooks/src/engine/plugin_fingerprint.rs,
      "codex-plugin-bundle-v1").
 
+Codex's own `.git` folder is not in git, so it is held to the shape Codex writes: git data
+folders only, no hooks folder, and a config that sets nothing but the keys below. Then no git
+command run in the folder can start a program the check did not see.
+
 Because both come from one read, the hash approve.sh writes covers exactly the files it
 checked: a folder changed before, during or after the read cannot match that approval.
 
@@ -13,6 +17,7 @@ problem on stderr and exits 1. Exit 2: bad usage.
 """
 
 import hashlib
+import re
 import os
 import stat
 import struct
@@ -24,6 +29,35 @@ def codex_skips(name):
 
 # Codex's own files in the folder: hashed by Codex, never in git.
 NOT_IN_GIT = (b".git", b".codex-marketplace-install.json")
+GIT_DATA = {b"HEAD", b"config", b"index", b"packed-refs", b"objects", b"refs", b"logs", b"info",
+            b"description", b"shallow", b"FETCH_HEAD", b"ORIG_HEAD"}
+URL = b"https://github.com/consolelabs/devkit.git"
+CONFIG_KEYS = {
+    b"core": {b"repositoryformatversion", b"filemode", b"bare", b"logallrefupdates", b"ignorecase",
+              b"precomposeunicode", b"symlinks"},
+    b'remote "origin"': {b"url", b"fetch"},
+    b"branch": {b"remote", b"merge"},
+}
+SECTION = re.compile(rb'^\[(core|remote "origin"|branch "[A-Za-z0-9._/-]+")\]$')
+SETTING = re.compile(rb"^([A-Za-z][A-Za-z0-9]*) = ([^\\\"#;]*)$")
+
+
+def config_problems(data):
+    """The one place the folder could name a program for git to run. Only plain settings."""
+    section, out = None, []
+    for raw in data.split(b"\n"):
+        line = raw.strip()
+        if not line:
+            continue
+        head, setting = SECTION.match(line), SETTING.match(line)
+        if head:
+            section = head.group(1).split(b" ")[0] if head.group(1).startswith(b"branch") else head.group(1)
+        elif setting and section and setting.group(1).lower() in CONFIG_KEYS[section]:
+            if section == b'remote "origin"' and setting.group(1).lower() == b"url" and setting.group(2) != URL:
+                out.append(b".git/config: origin is not " + URL)
+        else:
+            out.append(b".git/config: not allowed: " + line[:80])
+    return out
 
 
 def u64(n):
@@ -63,6 +97,8 @@ def main():
         top = rel.split(b"/", 1)[0]
         if hashed:
             digest.update(u64(len(rel)) + rel)
+        if rel == b".git/hooks" or (rel.startswith(b".git/") and rel.count(b"/") == 1 and rel[5:] not in GIT_DATA):
+            problems.append(b"not git data: " + rel)
         if stat.S_ISDIR(info.st_mode):
             if hashed:
                 digest.update(b"directory")
@@ -76,10 +112,15 @@ def main():
                 digest.update(b"file" + u64(len(data)) + data)
             if top not in NOT_IN_GIT:
                 got[rel] = git_blob(data)
+            elif rel == b".git/config":
+                problems.extend(config_problems(data))
         else:
             problems.append(b"not a regular file: " + rel)
 
     walk(b"", True)
+    git_dir = os.path.join(root, b".git")
+    if os.path.lexists(git_dir) and not stat.S_ISDIR(os.lstat(git_dir).st_mode):
+        problems.append(b"not git data: .git is not a folder")
     for path in sorted(set(want) | set(got)):
         if want.get(path) != got.get(path):
             problems.append(b"differs from git: " + path)

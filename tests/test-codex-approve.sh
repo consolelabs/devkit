@@ -109,7 +109,9 @@ cat > "$T/bin/install-plugin" <<SHIM
 #!/usr/bin/env bash
 # install-plugin <commit> [ref]: what Codex does on an install, symlinks dropped.
 root="\$CODEX_HOME/plugins/cache/devkit/kit/1.0.0"
-rm -rf "\$root"; mkdir -p "\$root/.git"
+rm -rf "\$root"; mkdir -p "\$root/.git/refs/heads" "\$root/.git/objects"
+printf '[core]\\n\\trepositoryformatversion = 0\\n\\tbare = false\\n[remote "origin"]\\n\\turl = https://github.com/consolelabs/devkit.git\\n\\tfetch = +refs/heads/*:refs/remotes/origin/*\\n[branch "master"]\\n\\tremote = origin\\n\\tmerge = refs/heads/master\\n' > "\$root/.git/config"
+echo 'ref: refs/heads/master' > "\$root/.git/HEAD"
 "$REAL_GIT" -C "$REPO" archive "\$1" | tar -xf - -C "\$root"
 find "\$root" -type l -exec rm {} +
 jq -n --arg r "\$1" --arg ref "\${2-\$1}" '{source: "https://github.com/consolelabs/devkit.git", ref_name: \$ref, revision: \$r}' \
@@ -166,10 +168,19 @@ fresh "$V9"; echo x > "$ROOT/hooks/extra.sh"; approve; refused "extra hook file"
 fresh "$V9"; mkdir "$ROOT/lib/__pycache__"; echo x > "$ROOT/lib/__pycache__/a.pyc"; approve; refused "extra file outside hooks" "__pycache__/a.pyc"
 fresh "$V9"; rm "$ROOT/lib/lib.sh"; approve; refused "missing file" "differs from git: lib/lib.sh"
 fresh "$V9"; mv "$ROOT/lib/lib.sh" "$T/lib.sh"; ln -s "$T/lib.sh" "$ROOT/lib/lib.sh"; approve; refused "symlink to the same content" "not a regular file"
-fresh "$V9"; printf 'echo guard\r\n' > "$ROOT/hooks/guard.sh"; printf '* text=auto eol=crlf\n' > "$ROOT/.git/attributes"
+fresh "$V9"; printf 'echo guard\r\n' > "$ROOT/hooks/guard.sh"; mkdir -p "$ROOT/.git/info"; printf '* text=auto eol=crlf\n' > "$ROOT/.git/info/attributes"
 approve; refused "line endings changed" "differs from git: hooks/guard.sh"
 fresh "$V9"; FAKE_EVIL_AT_LIST=1 approve; refused "Codex hashed other files, put back before the check" "changed while it was being checked"
 fresh "$V9"; FAKE_EVIL_AFTER_LIST=1 approve; refused "files changed after Codex hashed them" "differs from git: hooks/guard.sh"
+
+echo "the .git folder Codex keeps"
+fresh "$V9"; mkdir "$ROOT/.git/hooks"; echo 'echo hi' > "$ROOT/.git/hooks/pre-commit"; approve; refused "a git hooks folder" "not git data: .git/hooks"
+fresh "$V9"; printf '\tfsmonitor = ./x\n' >> "$ROOT/.git/config"; approve; refused "a config key that runs a program" "not allowed: fsmonitor"
+fresh "$V9"; printf '[include]\n\tpath = /tmp/x\n' >> "$ROOT/.git/config"; approve; refused "a config include" "not allowed: [include]"
+fresh "$V9"; sed -i.bak 's#https://github.com/consolelabs/devkit.git#https://example.invalid/x.git#' "$ROOT/.git/config"; rm "$ROOT/.git/config.bak"
+approve; refused "another origin" "origin is not"
+fresh "$V9"; echo x > "$ROOT/.git/notes.sh"; approve; refused "an unknown file in .git" "not git data: .git/notes.sh"
+fresh "$V9"; rm -r "$ROOT/.git"; echo 'gitdir: /tmp/x' > "$ROOT/.git"; approve; refused ".git as a file" ".git is not a folder"
 
 echo "commits and sources that are not master's"
 fresh "$PR"; approve; refused "unmerged commit" "is not on consolelabs/devkit master"
