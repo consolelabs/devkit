@@ -22,7 +22,8 @@ export LC_ALL=C
 URL=https://github.com/consolelabs/devkit.git
 PLUGIN=kit@devkit
 HOOK_COUNT=12 # a person raises this when the manifest gains a hook; the test suite compares the two
-CACHE="${CODEX_HOME:-$HOME/.codex}/plugins/cache/devkit/kit"
+CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"
+CACHE="$CODEX_DIR/plugins/cache/devkit/kit"
 BUNDLE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/bundle.py"
 
 refuse() { echo "approve: REFUSED: $1" >&2; exit 1; }
@@ -136,13 +137,17 @@ find_install() { # $ROOT is the one installed version, $REVISION the commit Code
 # Every installed file must be the git blob at $REVISION, with nothing added or missing.
 # bundle.py reads each file once and also returns the folder hash Codex approves, computed
 # from those same bytes, so the approval covers exactly what was checked.
-verify_files() {
+verify_bundle() {
+  start_server
+  list_hooks
   repo_git ls-tree -r -z "$REVISION" > "$WORK/tree"
-  if ! CONTENT=$(python3 -I "$BUNDLE" "$ROOT" "$WORK/tree" 2> "$WORK/problems"); then
+  if ! CONTENT=$(python3 -I "$BUNDLE" "$ROOT" "$WORK/tree" "$@" 2> "$WORK/problems"); then
     sed -n '1,10s/^/approve:   /p' "$WORK/problems" >&2
     echo "approve: look at those files first; codex plugin add $PLUGIN installs a clean copy" >&2
     refuse "installed files do not match consolelabs/devkit at ${REVISION:0:8}"
   fi
+  [ "$(jq -r '.[0].hash | split("/")[1]' <<<"$HOOKS")" = "$CONTENT" ] \
+    || refuse "the plugin changed while it was being checked; run this again"
 }
 
 set_ref() { # set_ref <json string, or null for no pin>
@@ -183,11 +188,16 @@ require_on_master "$REVISION"
 # Codex's folder hash must equal the one computed from the checked bytes, or the folder
 # changed in between. Only that hash is written, so a later change voids the approval.
 expected_hooks
-start_server
-list_hooks
-verify_files
-[ "$(jq -r '.[0].hash | split("/")[1]' <<<"$HOOKS")" = "$CONTENT" ] \
-  || refuse "the plugin changed while it was being checked; run this again"
+if [ "$MODE" != check ] && { [ -e "$ROOT/.git" ] || [ -L "$ROOT/.git" ]; }; then
+  # Codex copies the marketplace checkout on every reinstall. Validate it before
+  # moving anything, then have a fresh server hash only the stable bundle.
+  verify_bundle --before-move
+  stop_server
+  backup=$(mktemp -d "$CODEX_DIR/.devkit-git-$REVISION.XXXXXX")
+  mv "$ROOT/.git" "$backup/.git"
+  echo "approve: saved Git metadata in $backup/.git"
+fi
+verify_bundle
 echo "approve: $(tr -cd '\0' < "$WORK/tree" | wc -c | tr -d ' ') files match consolelabs/devkit at ${REVISION:0:8}; hooks: $(trust_counts)"
 [ "$PINNED" = "$REVISION" ] \
   || echo "approve: warning: Codex is not pinned, so the next devkit commit voids this; run: approve.sh update $REVISION" >&2
