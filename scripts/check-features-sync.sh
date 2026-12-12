@@ -3,7 +3,8 @@
 #
 #   bash scripts/check-features-sync.sh [repo-root]
 #
-# Fails (exit 1) when:
+# For the kit pointer page, check the generated inventory for drift.
+# For a hand-maintained table, fail (exit 1) when:
 #   - docs/FEATURES.md is missing, the registry table header is missing or a
 #     row has the wrong cell count;
 #   - a row has an empty Feature or Owner cell, an empty User doc cell, or a
@@ -17,6 +18,7 @@
 # bash 3.2 safe: no mapfile, no associative arrays.
 set -euo pipefail
 
+GENERATOR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/registry/feature-registry.sh"
 ROOT="${1:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 cd "${ROOT}"
 
@@ -84,6 +86,11 @@ check_paths() {
 
 header_line=$(grep -nF -- "${HEADER}" "${FILE}" | head -n 1 | cut -d: -f1 || true)
 if [ -z "${header_line}" ]; then
+  # Run our own generator, never a script from a supplied repo root.
+  if [ -f "$GENERATOR" ] && [ -f lib/registry/feature-registry.sh ] && grep -qF '](reference/FEATURES.md)' "$FILE"; then
+    export FEATURE_REGISTRY_ROOT="$PWD"
+    exec bash "$GENERATOR" check docs/reference/FEATURES.md
+  fi
   err "table header not found; expected: ${HEADER}"
   exit 1
 fi

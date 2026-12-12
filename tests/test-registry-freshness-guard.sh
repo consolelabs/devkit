@@ -54,12 +54,20 @@ T1="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; T1="$T1/kit"; mkkit "$
 ( cd "$T1" && bash "$REG" check docs/reference/FEATURES.md >/dev/null 2>&1 )
 [ $? -eq 0 ] && ok "check on a fresh projection exits 0" || no "fresh check should exit 0"
 
+# The contributor check must follow the pointer and propagate drift failures.
+sync_check="$KIT/scripts/check-features-sync.sh"
+printf '[registry](reference/FEATURES.md)\n' > "$T1/docs/FEATURES.md"
+bash "$sync_check" "$T1" >/dev/null 2>&1 && ok "pointer to fresh registry passes" || no "fresh pointer refused"
+
 # 2. stale projection -> exit 1, and the message names the file
 printf '\n| `stale` | `[X]` | hand-edited row |\n' >> "$T1/docs/reference/FEATURES.md"
 OUT2="$( cd "$T1" && bash "$REG" check docs/reference/FEATURES.md 2>&1 )"; RC2=$?
 [ "$RC2" -eq 1 ] && ok "check on a stale projection exits 1" || no "stale check should exit 1 (got $RC2)"
 printf '%s' "$OUT2" | grep -q 'docs/reference/FEATURES.md' \
   && ok "the stale summary names docs/reference/FEATURES.md" || no "stale summary should name the file"
+
+bash "$sync_check" "$T1" >/dev/null 2>&1
+[ $? -eq 1 ] && ok "pointer to stale registry fails" || no "stale pointer accepted"
 
 # 3. --fix regenerates in place and exits 0
 ( cd "$T1" && bash "$REG" check --fix docs/reference/FEATURES.md >/dev/null 2>&1 )
