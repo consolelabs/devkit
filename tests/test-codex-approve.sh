@@ -8,7 +8,7 @@ KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APPROVE="$KIT_DIR/lib/codex/approve.sh"
 command -v jq >/dev/null 2>&1 || { echo "SKIP: jq not found"; exit 0; }
 
-T="$(mktemp -d "${TMPDIR:-/tmp}/test-codex-approve.XXXXXX")"
+T="$(mktemp -d "${TMPDIR:-/tmp}/test-codex-approve.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 PASS=0 FAIL=0
 pass() { PASS=$((PASS + 1)); echo "  ok   $1"; }
