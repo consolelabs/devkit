@@ -3,6 +3,7 @@
 Generated: 2026-12-12
 Status: VALIDATED
 Lane: normal
+Depth: standard (the Codex trust and upgrade rules were read from its source and confirmed on a live install)
 Type: spec-feature
 File: `docs/specs/SPEC-436-codex-hook-approval.md`
 References: `lib/codex/repin.sh`, `docs/specs/SPEC-288-codex-hook-parity.md`, Codex 0.177.3 source (`hooks/src/engine/plugin_trust.rs`, `core-plugins/src/marketplace_upgrade.rs`)
@@ -31,6 +32,11 @@ Chosen: pin Codex to one commit; moving the pin and approving are one command, r
 Rejected:
 - **Follow `master` and re-approve from a scheduled job.** Guards are off between the commit and the next tick, each commit breaks Codex sessions that are already open, and every merge to `master` is granted trust on both machines with nobody looking.
 - **`ref` = tag name.** Codex compares `ls-remote` output with the checked-out commit, so an annotated tag looks changed at every start, and a moved tag changes the code. A tag is accepted as input and stored as its commit.
+
+## Tasks
+
+- [x] TASK-001: `lib/codex/approve.sh` (default verb, `check`, `update`) and `tests/test-codex-approve.sh`. Acceptance: AC1 to AC5.
+- [x] TASK-002: docs: install, runtime guide, release steps, and the wrong claim about old marketplace installs. Acceptance: the documented steps run as written.
 
 ## Acceptance criteria
 
