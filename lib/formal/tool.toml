@@ -1,0 +1,9 @@
+[tool]
+name = "formal"
+status = "stable"
+summary = "TLA+ state-machine check for a repo that keeps models under specs/tla: clean configs pass, BUG negative controls are refuted by their named property, and an optional conform command ties the model to the real code"
+entry = "tla.sh"
+language = "bash"
+
+[links]
+skill = "commands/verify.md"

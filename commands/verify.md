@@ -78,6 +78,16 @@ bash lib/prove/run.sh record <id>      # negctl per invariant, witness per witne
 
 `record` writes `docs/verification/<id>/runs/<ts>-model.md` in the model grammar (`Model-verdict:`), never the code-proof tokens, so it never stands in for the code proof the change still owes. A missing tool, a timeout or a parse error is a FAIL, never a skip. Report the verdict as an advisory note; today it does not change the PASS/FAIL verdict and no gate reads it. Say `simulate` when the mode was simulate: sampled, not proven.
 
+### Step 6d: Formal state-machine check (only when `specs/tla/` exists)
+
+Run it when the repo keeps TLA+ models under `specs/tla/`. A repo without that directory prints one `SKIP` line and exits 0, so nothing changes for it.
+
+```
+bash lib/formal/tla.sh check --repo .      # add --require when the repo must fail without everystate
+```
+
+It runs every clean config (each must pass), every `bugs/*.cfg` negative control (each must be refuted by its named property, so a control that passes, a parse error or a different property is a FAIL), and the repo's `conform_cmd` from `[verify.tla]` when one is set. Unlike Steps 6b and 6c this is verdict-bearing: a `FAIL` row (exit 1) makes the verdict FAIL, because a red model, a vacuous control or a trace the model refuses is a broken proof, not a hint. A `SKIP` (no `specs/tla/`, or `everystate` not installed without `--require`) and a `WARN` (over the wall-clock budget, fewer than 2 controls) are advisory notes; exit 2 (`--require` without everystate, a bad config) is `FAIL: inconclusive`. The `SUMMARY` row carries the timing and state counts: quote it, and every `PASS` / `RED` row, in the report and in the Step 8 record.
+
 ### Step 7: Report (do NOT fix)
 
 **Restate the claim first (cursor verify-this pattern):** before
@@ -107,6 +117,9 @@ Base ref: <sha> (<how it was resolved>)
 
 ## System level (kit:system-verifier, only with --full)
 - PASS | FAIL -- [suite/regression, or NO EXECUTABLE CHECK] | SKIPPED: full suite runs only on request (--full)
+
+## Formal state-machine check (lib/formal/tla.sh, only when specs/tla/ exists)
+- PASS | FAIL | SKIP -- [the FAIL rows, or the SUMMARY: N clean, N controls, seconds, states] (a FAIL makes the verdict FAIL)
 
 ## Mutation smoke (advisory)
 - QUIET | FLAG | SKIP -- [file:line the mutation survived, or the skip reason] (never changes the verdict)
