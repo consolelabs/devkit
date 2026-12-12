@@ -8,7 +8,7 @@
 Command: bash tests/test-codex-approve.sh
 Exit: 0
 Output:
-test-codex-approve: 81 passed, 0 failed
+test-codex-approve: 99 passed, 0 failed
 ```
 
 ## Real Codex run
@@ -96,6 +96,8 @@ live Mini install at 8beae955: sha256:f4882414...  trusted_content_hash Codex st
 
 The first version listed the hooks, checked the files, and listed again. A cross-provider review showed a folder can be changed while Codex hashes it and put back before the check, so both listings agree and the changed content gets approved. Now the check and the hash come from one read, and only that hash is written. Test: `Codex hashed other files, put back before the check`.
 
+A second review of the fix found that files under `.git` were hashed into the approval but never checked: a `.git/hooks/pre-commit` was approved. `.git` is now held to the shape Codex writes (checked on the Mini, the Air and two sandbox installs): git data folders only, no `hooks`, and a config with only the ten plain settings Codex writes and the devkit origin. Tests: the six cases under `the .git folder Codex keeps`.
+
 ## Negative control
 
 Installed files: the `one installed hook file changed` and `extra file` blocks above. The command refuses with exit 1 and a fresh Codex still reports the 12 hooks as `modified`, not approved.
@@ -110,7 +112,9 @@ hash compare removed:     78 passed, 3 failed    Verdict: RED, as expected
 command compare removed:  78 passed, 3 failed    Verdict: RED, as expected
 file compare removed:     61 passed, 20 failed   Verdict: RED, as expected
 master check removed:     75 passed, 6 failed    Verdict: RED, as expected
-restored:                 81 passed, 0 failed
+.git shape check removed:   93 passed, 6 failed  Verdict: RED, as expected
+.git config check removed:  90 passed, 9 failed  Verdict: RED, as expected
+restored:                 99 passed, 0 failed
 ```
 
 ## Old marketplace name
