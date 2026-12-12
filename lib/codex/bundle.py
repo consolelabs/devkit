@@ -1,6 +1,7 @@
 """bundle.py -- read an installed Codex plugin folder once, and from the same bytes:
 
-  1. compare every file with the git tree it was installed from, and
+  1. compare every file with the git tree it was installed from (Codex's .git and install
+     record are not in git; .git is held to the shape below), and
   2. compute the folder hash Codex approves (codex-rs hooks/src/engine/plugin_fingerprint.rs,
      "codex-plugin-bundle-v1").
 

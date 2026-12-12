@@ -1,6 +1,6 @@
 # Verification: codex-hook-approval
 
-`lib/codex/approve.sh` pins Codex to one devkit commit and approves the 12 `kit@devkit` hooks only when every installed file equals git at that commit. Spec: `docs/specs/SPEC-436-codex-hook-approval.md`.
+`lib/codex/approve.sh` pins Codex to one devkit commit and approves the 12 `kit@devkit` hooks only when every installed file equals git at that commit (outside Codex's own `.git` folder and install record, which are held to the shape Codex writes). Spec: `docs/specs/SPEC-436-codex-hook-approval.md`.
 
 ## Green run
 
@@ -96,7 +96,7 @@ live Mini install at 8beae955: sha256:f4882414...  trusted_content_hash Codex st
 
 The first version listed the hooks, checked the files, and listed again. A cross-provider review showed a folder can be changed while Codex hashes it and put back before the check, so both listings agree and the changed content gets approved. Now the check and the hash come from one read, and only that hash is written. Test: `Codex hashed other files, put back before the check`.
 
-A second review of the fix found that files under `.git` were hashed into the approval but never checked: a `.git/hooks/pre-commit` was approved. `.git` is now held to the shape Codex writes (checked on the Mini, the Air and two sandbox installs): git data folders only, no `hooks`, and a config with only the ten plain settings Codex writes and the devkit origin. Tests: the six cases under `the .git folder Codex keeps`.
+A second review of the fix found that files under `.git` were hashed into the approval but never checked: a `.git/hooks/pre-commit` was approved. `.git` is now held to the shape Codex writes (checked on the Mini, the Air and two sandbox installs): git data folders only, no `hooks`, and a config with only eleven plain settings (the ten Codex writes, plus `core.symlinks`) and the devkit origin. Tests: the six cases under `the .git folder Codex keeps`.
 
 ## Negative control
 
