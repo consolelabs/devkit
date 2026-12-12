@@ -12,7 +12,10 @@ command run in the folder can start a program the check did not see.
 Because both come from one read, the hash approve.sh writes covers exactly the files it
 checked: a folder changed before, during or after the read cannot match that approval.
 
-Usage: python3 -I bundle.py <plugin root> <git ls-tree -r -z output>
+Only --before-move accepts the copied .git directory. Never approve this first hash:
+a Git refresh can rewrite the index without changing any tracked file.
+
+Usage: python3 -I bundle.py <plugin root> <git ls-tree -r -z output> [--before-move]
 Prints "sha256:<hex>" and exits 0 when the files match; otherwise prints one line per
 problem on stderr and exits 1. Exit 2: bad usage.
 """
@@ -29,7 +32,6 @@ def codex_skips(name):
     return name in (b"__pycache__", b".venv") or name.endswith(b".pyc") or name.endswith(b".egg-info")
 
 # Codex's own files in the folder: hashed by Codex, never in git.
-NOT_IN_GIT = (b".git", b".codex-marketplace-install.json")
 GIT_DATA = {b"HEAD", b"config", b"index", b"packed-refs", b"objects", b"refs", b"logs", b"info",
             b"description", b"shallow", b"FETCH_HEAD", b"ORIG_HEAD"}
 URL = b"https://github.com/consolelabs/devkit.git"
@@ -70,8 +72,9 @@ def git_blob(data):
 
 
 def main():
-    if len(sys.argv) != 3:
-        print("usage: bundle.py <plugin root> <ls-tree -z file>", file=sys.stderr)
+    before_move = sys.argv[3:] == ["--before-move"]
+    if len(sys.argv) != 3 and not before_move:
+        print("usage: bundle.py <plugin root> <ls-tree -z file> [--before-move]", file=sys.stderr)
         return 2
     root = os.fsencode(sys.argv[1])
     want = {}
@@ -96,6 +99,9 @@ def main():
         full = os.path.join(root, rel) if rel else root
         info = os.lstat(full)
         top = rel.split(b"/", 1)[0]
+        if rel == b".git" and not before_move:
+            problems.append(b".git in plugin folder: run approve.sh to move it aside")
+            return
         if hashed:
             digest.update(u64(len(rel)) + rel)
         if rel == b".git/hooks" or (rel.startswith(b".git/") and rel.count(b"/") == 1 and rel[5:] not in GIT_DATA):
@@ -111,7 +117,7 @@ def main():
                 data = f.read()
             if hashed:
                 digest.update(b"file" + u64(len(data)) + data)
-            if top not in NOT_IN_GIT:
+            if rel != b".codex-marketplace-install.json" and top != b".git":
                 got[rel] = git_blob(data)
             elif rel == b".git/config":
                 problems.extend(config_problems(data))

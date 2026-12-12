@@ -152,12 +152,41 @@ refused() { # refused <what> <message>: exit 1, the reason, and no write to Code
 
 echo "approve"
 fresh "$V9"
+approve check; refused "check refuses a mutable index" ".git in plugin folder"
+mv "$ROOT/.git" "$T/unapproved.git"
 approve check; refused "check before approval" "some hooks are not approved"
+mv "$T/unapproved.git" "$ROOT/.git"
 approve; is "a clean install is approved" 0 "$RC"
 is "exactly the 12 kit@devkit hooks are approved" "12 12" "$(state '"\(.trust | length) \([.trust | keys[] | select(startswith("kit@devkit:"))] | length)"')"
 approve check; is "check passes after approval" 0 "$RC"
 WRITES="$(state .writes)"; approve; is "a second run writes nothing" "$WRITES" "$(state .writes)"
 fresh "$V9" ""; approve; is "an unpinned install is still approved" 0 "$RC"; says "an unpinned install warns" "not pinned"
+
+echo "index refresh"
+fresh "$V9"
+"$REAL_GIT" -C "$ROOT" add -f hooks
+before=$(cksum < "$ROOT/.git/index")
+touch -t 200001010000 "$ROOT/hooks/guard.sh"
+approve; is "approve a checkout with a real index" 0 "$RC"
+aside=("$CODEX_HOME"/.devkit-git-*/.git)
+if [ -f "${aside[0]}/index" ] && [ ! -e "$ROOT/.git" ]; then
+  pass "Git metadata moved outside the approved folder"
+  if "$REAL_GIT" -C "$ROOT" --git-dir="${aside[0]}" --work-tree="$ROOT" update-index --really-refresh &&
+    [ "$before" != "$(cksum < "${aside[0]}/index")" ]; then
+    pass "forced refresh rewrote the saved index"
+  else
+    fail "forced refresh rewrote the saved index"
+  fi
+  approve check; is "trusted after index refresh" 0 "$RC"; says "all hooks remain trusted" "12 trusted"
+  mv "${aside[0]}" "$ROOT/.git"
+  approve check; is "check refuses restored Git metadata" 1 "$RC"
+  [ -d "$ROOT/.git" ] && pass "check never moves metadata" || fail "check moved metadata"
+  approve; is "same revision reinstall approved" 0 "$RC"
+  aside=("$CODEX_HOME"/.devkit-git-*)
+  is "reinstall keeps both backup directories" 2 "${#aside[@]}"
+else
+  fail "Git metadata moved outside the approved folder"
+fi
 
 echo "files that are not git's"
 fresh "$V9"; approve; echo '# changed' >> "$ROOT/hooks/guard.sh"; W="$(state .writes)"
@@ -172,6 +201,12 @@ fresh "$V9"; printf 'echo guard\r\n' > "$ROOT/hooks/guard.sh"; mkdir -p "$ROOT/.
 approve; refused "line endings changed" "differs from git: hooks/guard.sh"
 fresh "$V9"; FAKE_EVIL_AT_LIST=1 approve; refused "Codex hashed other files, put back before the check" "changed while it was being checked"
 fresh "$V9"; FAKE_EVIL_AFTER_LIST=1 approve; refused "files changed after Codex hashed them" "differs from git: hooks/guard.sh"
+
+# Exercise the hash that can actually be approved, after the checkout has moved.
+fresh "$V9"; mv "$ROOT/.git" "$T/during.git"; FAKE_EVIL_AT_LIST=1 approve
+refused "post-move: guard restored after hashing" "changed while it was being checked"
+fresh "$V9"; mv "$ROOT/.git" "$T/after.git"; FAKE_EVIL_AFTER_LIST=1 approve
+refused "post-move: guard changed after hashing" "differs from git: hooks/guard.sh"
 
 echo "the .git folder Codex keeps"
 fresh "$V9"; mkdir "$ROOT/.git/hooks"; echo 'echo hi' > "$ROOT/.git/hooks/pre-commit"; approve; refused "a git hooks folder" "not git data: .git/hooks"
@@ -195,13 +230,14 @@ fresh "$V9"; FAKE_CMD_EXTRA='; echo more' approve; refused "Codex lists a comman
 fresh "$V9"; jq '.hooks.Stop[0].hooks += [{type: "command", command: "echo more"}]' "$ROOT/hooks/codex-hooks.json" > "$T/m"
 cp "$T/m" "$ROOT/hooks/codex-hooks.json"; approve; refused "installed manifest gains a hook" "does not list exactly"
 fresh "$V9"; echo '{"name":"devkit"}' > "$ROOT/.claude-plugin/marketplace.json.orig"; approve; refused "extra file Codex hashes" "marketplace.json.orig"
-fresh "$V9"; git -C "$REPO" ls-tree -r -z "$V9" > "$T/tree"
+fresh "$V9"; approve; git -C "$REPO" ls-tree -r -z "$V9" > "$T/tree"
 is "bundle.py and the second implementation agree on the folder hash" "$(python3 -I "$FAKE_FOLDER_HASH" "$ROOT")" \
   "$(python3 -I "$KIT_DIR/lib/codex/bundle.py" "$ROOT" "$T/tree")"
 
 echo "update"
 fresh "$V9"; approve; approve update
 is "update with no target takes the newest release tag" "0 $V10" "$RC $(state .ref)"
+[ ! -e "$ROOT/.git" ] && pass "update moved Git metadata" || fail "update left Git metadata"
 approve check; is "the updated hooks are approved" 0 "$RC"
 approve update "$V9"; is "update takes a commit" "0 $V9" "$RC $(state .ref)"
 fresh "$V9"; approve update "$OLD"; refused "update to the old marketplace name" "names its marketplace 'old-name'"
