@@ -60,4 +60,4 @@ GIT_INDEX_FILE="$index_copy" git -C "$root" --git-dir="$saved_git" --work-tree="
 | Failed devkit hooks | 0 | 0 |
 | Altered safety-gate.sh in isolated copy | refused, exit 1 | refused, exit 1 |
 
-Two unrelated third-party hooks failed on the Air. Other plugins' approvals were unchanged. Running sessions can retain old approvals until restarted.
+The laptop also reported two failures from another plugin. Its approvals stayed unchanged. Open sessions can keep stale approvals until restarted.
