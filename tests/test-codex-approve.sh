@@ -78,7 +78,7 @@ while IFS= read -r line; do
     hooks/list)
       lists=$((lists + 1))
       [ "$lists" != "${FAKE_SWAP_BEFORE_LIST:-0}" ] || echo 'echo swapped' > "$ROOT/hooks/guard.sh"
-      folder=$(cd "$ROOT" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do echo "$f"; cat "$f"; done | hex)
+      folder=$(cd "$ROOT" && find . -type f | env LC_ALL=C sort | while IFS= read -r f; do echo "$f"; cat "$f"; done | hex)
       result=$(jq -c --arg h "sha256:$(printf 'decl' | hex)/sha256:$folder" --arg root "$ROOT" --argjson n "${FAKE_HOOKS:-12}" '
         . as $s | def hook($p; $k): {pluginId: $p, key: $k, currentHash: $h, sourcePath: "\($root)/hooks/codex-hooks.json",
           trustStatus: (if $s.trust[$k] == $h then "trusted" elif $s.trust[$k] then "modified" else "untrusted" end)};
