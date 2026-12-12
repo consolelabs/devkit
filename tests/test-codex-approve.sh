@@ -202,6 +202,12 @@ approve; refused "line endings changed" "differs from git: hooks/guard.sh"
 fresh "$V9"; FAKE_EVIL_AT_LIST=1 approve; refused "Codex hashed other files, put back before the check" "changed while it was being checked"
 fresh "$V9"; FAKE_EVIL_AFTER_LIST=1 approve; refused "files changed after Codex hashed them" "differs from git: hooks/guard.sh"
 
+# Exercise the hash that can actually be approved, after the checkout has moved.
+fresh "$V9"; mv "$ROOT/.git" "$T/during.git"; FAKE_EVIL_AT_LIST=1 approve
+refused "post-move: guard restored after hashing" "changed while it was being checked"
+fresh "$V9"; mv "$ROOT/.git" "$T/after.git"; FAKE_EVIL_AFTER_LIST=1 approve
+refused "post-move: guard changed after hashing" "differs from git: hooks/guard.sh"
+
 echo "the .git folder Codex keeps"
 fresh "$V9"; mkdir "$ROOT/.git/hooks"; echo 'echo hi' > "$ROOT/.git/hooks/pre-commit"; approve; refused "a git hooks folder" "not git data: .git/hooks"
 fresh "$V9"; printf '\tfsmonitor = ./x\n' >> "$ROOT/.git/config"; approve; refused "a config key that runs a program" "not allowed: fsmonitor"

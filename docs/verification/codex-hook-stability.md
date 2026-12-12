@@ -8,20 +8,43 @@ Codex 0.177.3 hashes the whole plugin, including the Git index. The [negative co
 Command: bash tests/test-codex-approve.sh
 Exit: 0
 Output:
-test-codex-approve: 112 passed, 0 failed
+test-codex-approve: 118 passed, 0 failed
 ```
 
 Before the fix the new tests failed on both initial approval and update. The fixture forces Git to rewrite a real index against the approved worktree and checks the bytes changed. It restores the Git directory to test refusal, then approves a reinstall. A changed hook still fails with no trust writes.
 
 ## Negative control
 
+In isolated copies, replace only `lib/codex/approve.sh` and `lib/codex/bundle.py` with their versions from master at `94d007d0`. The first run uses the test file at `ff80909f`. The second adds the two post-move race cases. Both runs show the same three failures.
+
 ```text
-Command: bash tests/test-codex-approve.sh (new refresh assertions with the original approval code)
+Command: bash tests/test-codex-approve.sh (test at ff80909f)
 Exit: 1
 Output:
+  FAIL check refuses a mutable index: says why (no '.git in plugin folder')
   FAIL Git metadata moved outside the approved folder
   FAIL update left Git metadata
-test-codex-approve: 100 passed, 2 failed
+test-codex-approve: 102 passed, 3 failed
+Command: bash tests/test-codex-approve.sh (current test)
+Exit: 1
+Output:
+  FAIL check refuses a mutable index: says why (no '.git in plugin folder')
+  FAIL Git metadata moved outside the approved folder
+  FAIL update left Git metadata
+test-codex-approve: 108 passed, 3 failed
+Verdict: RED, as expected
+```
+
+Restore both files. In a third copy, prefix only the hash comparison in `verify_bundle` with `[ "$#" -eq 0 ] ||`. This keeps the pre-move check and skips the final comparison. The restored guard now fools the mutant into writing trust. The guard changed after hashing still fails the independent Git blob check.
+
+```text
+Command: bash tests/test-codex-approve.sh (final hash comparison skipped)
+Exit: 1
+Output:
+  FAIL post-move: guard restored after hashing: refused (want '1', got '0')
+  FAIL post-move: guard restored after hashing: says why (no 'changed while it was being checked')
+  FAIL post-move: guard restored after hashing: nothing written (want '0', got '1')
+test-codex-approve: 115 passed, 3 failed
 Verdict: RED, as expected
 ```
 
