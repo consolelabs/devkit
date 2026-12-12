@@ -20,7 +20,11 @@ says() { if grep -qF -- "$2" "$T/out"; then pass "$1"; else fail "$1 (no '$2')";
 REPO="$T/repo"
 REAL_GIT="$(command -v git)"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
-manifest() { jq -n --argjson n "$1" '{hooks: {PreToolUse: [{hooks: [range($n) | {type: "command", command: "x\(.)"}]}]}}'; }
+manifest() { # manifest <pre_tool_use hooks>: one Stop hook plus N-1 PreToolUse hooks
+  jq -n --argjson n "$1" '{hooks: {PreToolUse: [{matcher: "Bash", hooks: [range($n - 1)
+    | {type: "command", command: "bash \"${PLUGIN_ROOT}/hooks/guard.sh\" \(.)"}]}],
+    Stop: [{hooks: [{type: "command", command: "bash \"${PLUGIN_ROOT}/hooks/guard.sh\" stop"}]}]}}'
+}
 commit() { "$REAL_GIT" -C "$REPO" add -A && "$REAL_GIT" -C "$REPO" commit -qm "$1" && "$REAL_GIT" -C "$REPO" rev-parse HEAD; }
 mkdir -p "$REPO/hooks" "$REPO/lib" "$REPO/.claude-plugin"
 "$REAL_GIT" -C "$REPO" init -q -b master
@@ -60,7 +64,6 @@ cat > "$T/bin/codex" <<'SHIM'
 # state.json: {source, ref, trust: {key: hash}, writes}. The plugin folder is real files.
 ST="$CODEX_HOME/state.json" ROOT="$CODEX_HOME/plugins/cache/devkit/kit/1.0.0"
 save() { jq "$@" "$ST" > "$ST.new" && mv "$ST.new" "$ST"; }
-hex() { if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi | awk '{print $1}'; }
 case "$*" in
   "plugin marketplace list --json")
     jq '{marketplaces: [{name: "devkit", marketplaceSource: {sourceType: "git", source}}]}' "$ST"; exit ;;
@@ -77,13 +80,20 @@ while IFS= read -r line; do
   case "$(jq -r .method <<<"$line")" in
     hooks/list)
       lists=$((lists + 1))
-      [ "$lists" != "${FAKE_SWAP_BEFORE_LIST:-0}" ] || echo 'echo swapped' > "$ROOT/hooks/guard.sh"
-      folder=$(cd "$ROOT" && find . -type f | env LC_ALL=C sort | while IFS= read -r f; do echo "$f"; cat "$f"; done | hex)
-      result=$(jq -c --arg h "sha256:$(printf 'decl' | hex)/sha256:$folder" --arg root "$ROOT" --argjson n "${FAKE_HOOKS:-12}" '
-        . as $s | def hook($p; $k): {pluginId: $p, key: $k, currentHash: $h, sourcePath: "\($root)/hooks/codex-hooks.json",
-          trustStatus: (if $s.trust[$k] == $h then "trusted" elif $s.trust[$k] then "modified" else "untrusted" end)};
-        {data: [{hooks: ([range($n) | hook("kit@devkit"; "kit@devkit:hooks/codex-hooks.json:pre_tool_use:0:\(.)")]
-          + [hook("pony@tail"; "pony@tail:hooks.json:stop:0:0")])}]}' "$ST") ;;
+      # FAKE_EVIL_AT_LIST=n: Codex hashes a changed guard.sh at list n, which is put back right after.
+      if [ "$lists" = "${FAKE_EVIL_AT_LIST:-0}" ]; then cp "$ROOT/hooks/guard.sh" "$CODEX_HOME/good"; echo 'echo evil' > "$ROOT/hooks/guard.sh"; fi
+      folder=$(python3 -I "$FAKE_FOLDER_HASH" "$ROOT")
+      [ "$lists" != "${FAKE_EVIL_AT_LIST:-0}" ] || cp "$CODEX_HOME/good" "$ROOT/hooks/guard.sh"
+      [ "$lists" != "${FAKE_EVIL_AFTER_LIST:-0}" ] || echo 'echo evil' > "$ROOT/hooks/guard.sh"
+      result=$(jq -c --arg c "$folder" --arg root "$ROOT" --arg extra "${FAKE_CMD_EXTRA:-}" --slurpfile st "$ST" '
+        $st[0] as $s | def hook($p; $k; $m; $cmd): "sha256:\("d" * 64)/\($c)" as $h
+          | {pluginId: $p, key: $k, matcher: $m, command: $cmd, currentHash: $h, sourcePath: "\($root)/hooks/codex-hooks.json",
+             trustStatus: (if $s.trust[$k] == $h then "trusted" elif $s.trust[$k] then "modified" else "untrusted" end)};
+        {data: [{hooks: ([.hooks | to_entries[] | .key as $ev | ({PreToolUse: "pre_tool_use", Stop: "stop"}[$ev])  as $sn
+          | .value | to_entries[] | .key as $g | .value.matcher as $m | .value.hooks | to_entries[]
+          | hook("kit@devkit"; "kit@devkit:hooks/codex-hooks.json:\($sn):\($g):\(.key)"; $m;
+              (.value.command | gsub("\\$\\{PLUGIN_ROOT\\}"; $root)) + $extra)]
+          + [hook("pony@tail"; "pony@tail:hooks.json:stop:0:0"; null; "pony")])}]}' "$ROOT/hooks/codex-hooks.json") ;;
     config/read) result=$(jq -c '{config: {marketplaces: {devkit: (if .ref then {ref} else {} end)}}}' "$ST") ;;
     config/batchWrite)
       save --argjson m "$line" '.writes += 1 | reduce $m.params.edits[] as $e (.;
@@ -105,8 +115,25 @@ find "\$root" -type l -exec rm {} +
 jq -n --arg r "\$1" --arg ref "\${2-\$1}" '{source: "https://github.com/consolelabs/devkit.git", ref_name: \$ref, revision: \$r}' \
   > "\$root/.codex-marketplace-install.json"
 SHIM
+# Codex's folder hash, written apart from lib/codex/bundle.py so the two check each other
+# (both were compared with real Codex: docs/verification/codex-hook-approval.md).
+cat > "$T/folder_hash.py" <<'PY'
+import hashlib, os, stat, struct, sys
+root = os.fsencode(sys.argv[1]); h = hashlib.sha256(b"codex-plugin-bundle-v1"); todo = [b""]
+while todo:
+    rel = todo.pop(); name = rel.rsplit(b"/", 1)[-1]
+    if rel and (name in (b"__pycache__", b".venv") or name.endswith((b".pyc", b".egg-info"))):
+        continue
+    full = os.path.join(root, rel) if rel else root; st = os.lstat(full)
+    h.update(struct.pack("<Q", len(rel)) + rel)
+    if stat.S_ISDIR(st.st_mode):
+        h.update(b"directory"); todo += [rel + b"/" + n if rel else n for n in sorted(os.listdir(full), reverse=True)]
+    else:
+        data = open(full, "rb").read(); h.update(b"file" + struct.pack("<Q", len(data)) + data)
+print("sha256:" + h.hexdigest())
+PY
 chmod +x "$T/bin/"*
-export FAKE_INSTALL="$T/bin/install-plugin"
+export FAKE_INSTALL="$T/bin/install-plugin" FAKE_FOLDER_HASH="$T/folder_hash.py"
 
 fresh() { # fresh <commit> [ref]: a host with the plugin installed and nothing approved
   export CODEX_HOME="$T/codex.$((N = ${N:-0} + 1))"
@@ -141,7 +168,8 @@ fresh "$V9"; rm "$ROOT/lib/lib.sh"; approve; refused "missing file" "differs fro
 fresh "$V9"; mv "$ROOT/lib/lib.sh" "$T/lib.sh"; ln -s "$T/lib.sh" "$ROOT/lib/lib.sh"; approve; refused "symlink to the same content" "not a regular file"
 fresh "$V9"; printf 'echo guard\r\n' > "$ROOT/hooks/guard.sh"; printf '* text=auto eol=crlf\n' > "$ROOT/.git/attributes"
 approve; refused "line endings changed" "differs from git: hooks/guard.sh"
-fresh "$V9"; FAKE_SWAP_BEFORE_LIST=2 approve; refused "folder swapped during the check" "changed while it was being checked"
+fresh "$V9"; FAKE_EVIL_AT_LIST=1 approve; refused "Codex hashed other files, put back before the check" "changed while it was being checked"
+fresh "$V9"; FAKE_EVIL_AFTER_LIST=1 approve; refused "files changed after Codex hashed them" "differs from git: hooks/guard.sh"
 
 echo "commits and sources that are not master's"
 fresh "$PR"; approve; refused "unmerged commit" "is not on consolelabs/devkit master"
@@ -152,8 +180,13 @@ approve; refused "other source" "was not installed from"
 fresh "$V9"; rm "$ROOT/.codex-marketplace-install.json"; approve; refused "install not settled" "has not finished installing"
 fresh "$V9"; mkdir "$CODEX_HOME/plugins/cache/devkit/kit/0.9.0"; approve; refused "two installed versions" "more than one installed version"
 fresh "$THIRTEEN"; approve; refused "a commit with a 13th hook" "ships 13 Codex hooks"
-fresh "$V9"; FAKE_HOOKS=13 approve; refused "Codex lists a 13th hook" "does not list exactly"
-fresh "$V9"; FAKE_HOOKS=11 approve; refused "Codex lists 11 hooks" "does not list exactly"
+fresh "$V9"; FAKE_CMD_EXTRA='; echo more' approve; refused "Codex lists a command git does not ship" "does not list exactly"
+fresh "$V9"; jq '.hooks.Stop[0].hooks += [{type: "command", command: "echo more"}]' "$ROOT/hooks/codex-hooks.json" > "$T/m"
+cp "$T/m" "$ROOT/hooks/codex-hooks.json"; approve; refused "installed manifest gains a hook" "does not list exactly"
+fresh "$V9"; echo '{"name":"devkit"}' > "$ROOT/.claude-plugin/marketplace.json.orig"; approve; refused "extra file Codex hashes" "marketplace.json.orig"
+fresh "$V9"; git -C "$REPO" ls-tree -r -z "$V9" > "$T/tree"
+is "bundle.py and the second implementation agree on the folder hash" "$(python3 -I "$FAKE_FOLDER_HASH" "$ROOT")" \
+  "$(python3 -I "$KIT_DIR/lib/codex/bundle.py" "$ROOT" "$T/tree")"
 
 echo "update"
 fresh "$V9"; approve; approve update

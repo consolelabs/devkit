@@ -23,6 +23,7 @@ URL=https://github.com/consolelabs/devkit.git
 PLUGIN=kit@devkit
 HOOK_COUNT=12 # a person raises this when the manifest gains a hook; the test suite compares the two
 CACHE="${CODEX_HOME:-$HOME/.codex}/plugins/cache/devkit/kit"
+BUNDLE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/bundle.py"
 
 refuse() { echo "approve: REFUSED: $1" >&2; exit 1; }
 cannot() { echo "approve: $1" >&2; exit 2; }
@@ -35,7 +36,7 @@ case "${1:-}" in
   -h|--help) sed -n '9,18p' "$0"; exit 0 ;;
 esac
 [ $# -eq 0 ] || { echo "approve: unknown argument: $1 (see --help)" >&2; exit 64; }
-for tool in codex git jq; do
+for tool in codex git jq python3; do
   command -v "$tool" >/dev/null 2>&1 || cannot "need $tool on PATH"
 done
 
@@ -97,16 +98,24 @@ rpc() { # rpc <method> <params json>; the result lands in $RESULT
   cannot "codex app-server gave no answer to $1"
 }
 
-list_hooks() { # $HOOKS becomes [{key, hash, trust, file}], and must be exactly our hooks
+# The hooks git says Codex should list: key, matcher, and the command with the folder put in.
+expected_hooks() {
+  repo_git show "$REVISION:hooks/codex-hooks.json" | jq -c --arg p "$PLUGIN" --arg root "$ROOT" '
+    [.hooks | to_entries[] | .key as $ev | ({PreToolUse: "pre_tool_use", Stop: "stop"}[$ev] // "unknown") as $snake
+      | .value | to_entries[] | .key as $g | (.value.matcher // null) as $m | .value.hooks | to_entries[]
+      | {key: "\($p):hooks/codex-hooks.json:\($snake):\($g):\(.key)", matcher: $m,
+         command: (.value.command | gsub("\\$\\{PLUGIN_ROOT\\}"; $root))}] | sort_by(.key)' > "$WORK/expect"
+}
+
+list_hooks() { # $HOOKS becomes [{key, hash, trust}]: exactly the hooks git ships, word for word
   rpc hooks/list "$(jq -cn --arg d "$WORK" '{cwds: [$d]}')"
-  HOOKS=$(jq -c --arg p "$PLUGIN" '[.data[].hooks[] | select(.pluginId == $p)
-    | {key, hash: .currentHash, trust: .trustStatus, file: .sourcePath}] | sort_by(.key)' <<<"$RESULT")
-  jq -e --argjson n "$HOOK_COUNT" --arg p "$PLUGIN:hooks/codex-hooks.json:" --arg f "$ROOT/hooks/codex-hooks.json" '
-    length == $n and (map(.key) | unique | length) == $n
-    and all(.[]; (.key | startswith($p)) and .file == $f
-      and (.hash | test("^sha256:[0-9a-f]{64}/sha256:[0-9a-f]{64}$")))
-    and (map(.hash | split("/")[1]) | unique | length) == 1' >/dev/null <<<"$HOOKS" \
-    || refuse "Codex does not list exactly the $HOOK_COUNT expected $PLUGIN hooks"
+  HOOKS=$(jq -c --arg p "$PLUGIN" '[.data[].hooks[] | select(.pluginId == $p)] | sort_by(.key)' <<<"$RESULT")
+  jq -e --argjson n "$HOOK_COUNT" --arg f "$ROOT/hooks/codex-hooks.json" --slurpfile want "$WORK/expect" '
+    length == $n and map({key, matcher, command}) == $want[0]
+    and all(.[]; .sourcePath == $f and (.currentHash | test("^sha256:[0-9a-f]{64}/sha256:[0-9a-f]{64}$")))
+    and (map(.currentHash | split("/")[1]) | unique | length) == 1' >/dev/null <<<"$HOOKS" \
+    || refuse "Codex does not list exactly the $HOOK_COUNT $PLUGIN hooks git ships at ${REVISION:0:8}"
+  HOOKS=$(jq -c 'map({key, hash: .currentHash, trust: .trustStatus})' <<<"$HOOKS")
 }
 all_trusted() { jq -e 'all(.[]; .trust == "trusted")' >/dev/null <<<"$HOOKS"; }
 trust_counts() { jq -r 'group_by(.trust) | map("\(length) \(.[0].trust)") | join(", ")' <<<"$HOOKS"; }
@@ -125,21 +134,12 @@ find_install() { # $ROOT is the one installed version, $REVISION the commit Code
 }
 
 # Every installed file must be the git blob at $REVISION, with nothing added or missing.
-# Codex leaves symlinks out of its copy, so git's are skipped and an installed one is refused.
+# bundle.py reads each file once and also returns the folder hash Codex approves, computed
+# from those same bytes, so the approval covers exactly what was checked.
 verify_files() {
-  local odd
-  odd=$(find "$ROOT" -path "$ROOT/.git" -prune -o ! -type f ! -type d -print)
-  [ -z "$odd" ] || refuse "not a regular file: $odd"
-  repo_git -c core.quotePath=false ls-tree -r "$REVISION" \
-    | awk -F '\t' '{split($1, m, " "); if (m[1] != "120000") print m[3] "\t" $2}' | sort > "$WORK/want"
-  [ -s "$WORK/want" ] || refuse "git lists no files at ${REVISION:0:8}"
-  (cd "$ROOT" && find . -path ./.git -prune -o -type f -print) | sed 's#^\./##' \
-    | grep -vxF .codex-marketplace-install.json | sort > "$WORK/paths"
-  (cd "$ROOT" && clean_git hash-object --no-filters --stdin-paths) < "$WORK/paths" > "$WORK/hashes"
-  paste "$WORK/hashes" "$WORK/paths" | sort > "$WORK/got"
-  if ! cmp -s "$WORK/want" "$WORK/got"; then
-    comm -3 "$WORK/want" "$WORK/got" | awk -F '\t' '{print $NF}' | sort -u \
-      | sed -n '1,10s/^/approve:   differs from git: /p' >&2
+  repo_git ls-tree -r -z "$REVISION" > "$WORK/tree"
+  if ! CONTENT=$(python3 -I "$BUNDLE" "$ROOT" "$WORK/tree" 2> "$WORK/problems"); then
+    sed -n '1,10s/^/approve:   /p' "$WORK/problems" >&2
     echo "approve: look at those files first; codex plugin add $PLUGIN installs a clean copy" >&2
     refuse "installed files do not match consolelabs/devkit at ${REVISION:0:8}"
   fi
@@ -180,16 +180,15 @@ clean_git clone -q --bare --filter=blob:none --single-branch --branch master "$U
 find_install
 require_on_master "$REVISION"
 
-# The approval value carries the folder hash Codex saw. Listing on both sides of the file
-# check refuses a folder swapped in between; one swapped later does not match the approval.
+# Codex's folder hash must equal the one computed from the checked bytes, or the folder
+# changed in between. Only that hash is written, so a later change voids the approval.
+expected_hooks
 start_server
 list_hooks
-BEFORE=$(jq -c 'map([.key, .hash])' <<<"$HOOKS")
 verify_files
-list_hooks
-[ "$BEFORE" = "$(jq -c 'map([.key, .hash])' <<<"$HOOKS")" ] \
+[ "$(jq -r '.[0].hash | split("/")[1]' <<<"$HOOKS")" = "$CONTENT" ] \
   || refuse "the plugin changed while it was being checked; run this again"
-echo "approve: $(awk 'END {print NR}' "$WORK/want") files match consolelabs/devkit at ${REVISION:0:8}; hooks: $(trust_counts)"
+echo "approve: $(tr -cd '\0' < "$WORK/tree" | wc -c | tr -d ' ') files match consolelabs/devkit at ${REVISION:0:8}; hooks: $(trust_counts)"
 [ "$PINNED" = "$REVISION" ] \
   || echo "approve: warning: Codex is not pinned, so the next devkit commit voids this; run: approve.sh update $REVISION" >&2
 
