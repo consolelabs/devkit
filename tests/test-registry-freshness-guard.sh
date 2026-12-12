@@ -73,7 +73,8 @@ bash "$sync_check" "$T1" >/dev/null 2>&1
 ( cd "$T1" && bash "$REG" check --fix docs/reference/FEATURES.md >/dev/null 2>&1 )
 RC3=$?
 ( cd "$T1" && bash "$REG" check docs/reference/FEATURES.md >/dev/null 2>&1 )
-[ "$RC3" -eq 0 ] && [ $? -eq 0 ] \
+RC_RECHECK=$?
+[ "$RC3" -eq 0 ] && [ "$RC_RECHECK" -eq 0 ] \
   && ok "check --fix regenerates in place and leaves it fresh" || no "--fix should regenerate and exit 0"
 
 # --- the pre-push arm --------------------------------------------------------
