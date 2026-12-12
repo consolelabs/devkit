@@ -70,7 +70,7 @@ bash lib/codex/approve.sh update            # from a devkit checkout: pin the ne
 
 - `approve.sh update [tag|commit]` pins Codex to that commit, reinstalls the plugin, checks it, and approves the hooks in one run. With no argument it takes the newest `v*` tag. Tags up to `v2.4.0` still carry the old marketplace name and are refused; until the next release, use `approve.sh update master`, which pins the commit `master` is at now.
 - `approve.sh` checks and approves what is installed. `approve.sh check` changes nothing and exits 0 only when every file matches and every hook is approved.
-- It refuses when the commit is not on `consolelabs/devkit` master, when an installed file differs from git, or when the folder holds an extra file. It never approves another plugin.
+- It refuses when the commit is not on `consolelabs/devkit` master, when an installed file differs from git, or when the folder holds an extra file. It never approves another plugin. After a file refusal, look at the named files, then `codex plugin add kit@devkit` installs a clean copy.
 - Codex then stays on that commit until you run `update` again, so run it on each machine after a release. Restart open Codex sessions afterwards: a running session keeps the approvals it started with.
 
 **Moving from `dwarves-marketplace`.** An install under the old name does not update in Codex. Codex logs `upgraded marketplace name ... does not match configured marketplace` and stays on the old version, and adding the same repo again only prints `already added` and keeps the old name. Remove the old one first, then add the new one:

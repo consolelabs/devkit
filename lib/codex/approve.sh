@@ -140,6 +140,7 @@ verify_files() {
   if ! cmp -s "$WORK/want" "$WORK/got"; then
     comm -3 "$WORK/want" "$WORK/got" | awk -F '\t' '{print $NF}' | sort -u \
       | sed -n '1,10s/^/approve:   differs from git: /p' >&2
+    echo "approve: look at those files first; codex plugin add $PLUGIN installs a clean copy" >&2
     refuse "installed files do not match consolelabs/devkit at ${REVISION:0:8}"
   fi
 }
