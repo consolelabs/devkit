@@ -9,7 +9,7 @@ Keeps the Codex hooks trustworthy, in the repo and on a machine. Each command in
 - `lib/codex/approve.sh`: verify and approve what is installed.
 - `lib/codex/approve.sh check`: verify only. Exit 0 when every file matches git and every hook is approved.
 
-`approve.sh` refuses (exit 1) and approves nothing when the commit is not on `consolelabs/devkit` master, when a file is changed, missing, extra or a symlink, when Codex does not list exactly the 12 `kit@devkit` hooks, or when the folder changes during the check. It clones from GitHub on each run, so a local checkout cannot vouch for itself. Adding a hook to the manifest means raising `HOOK_COUNT` in the script.
+`approve.sh` refuses (exit 1) and approves nothing when the commit is not on `consolelabs/devkit` master, when a file is changed, missing, extra or a symlink, when Codex does not list exactly the 12 `kit@devkit` hooks, or when the folder changes during the check. `bundle.py` reads each file once, compares it with git, and computes from those same bytes the folder hash Codex approves, so the approval covers exactly what was checked. It clones from GitHub on each run, so a local checkout cannot vouch for itself. Adding a hook to the manifest means raising `HOOK_COUNT` in the script.
 
 The pinned file list is read from the manifest, so a new hook needs no change in `repin.sh`. `kit-root` defaults to the repo that holds the script.
 

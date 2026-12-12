@@ -22,7 +22,8 @@ approve.sh update <commit>
         | yes
   marketplace ref = full commit --> codex reinstalls once, then never moves again
         |
-approve.sh  list hooks --> every file == git blob? --> list again, same hash? --no--> refuse
+approve.sh  list hooks == git manifest? --> read each file once: == git blob? and Codex folder hash
+            --> listed hash == hash of the checked bytes? --no--> refuse
         | yes
   write the 12 approvals --> fresh Codex reports 12 trusted
 ```
@@ -42,7 +43,7 @@ Rejected:
 
 - AC1: an install that equals git at a master commit gets exactly the 12 `kit@devkit` hooks approved, and no other plugin's.
 - AC2: a changed, missing, extra or symlinked file, a commit off `master`, another source, or a hook count other than 12 exits non-zero and writes nothing.
-- AC3: a folder swapped during the check is refused.
+- AC3: a folder changed while Codex hashes it, or between that and the check, is refused; the approved hash is the hash of the checked bytes. Codex must list exactly the commands git ships.
 - AC4: after `update`, approvals survive Codex restarts while `master` is ahead of the pin.
 - AC5: a failed install puts the old pin back.
 
