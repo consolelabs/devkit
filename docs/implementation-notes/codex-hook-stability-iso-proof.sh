@@ -2,8 +2,10 @@
 # Isolated proof: does a git refresh inside the installed plugin change the folder hash Codex approves?
 # Works on a scratch copy only; the live install is read, never written.
 set -euo pipefail
-SP="$(cd "$(dirname "$0")" && pwd)"
+SP="$(mktemp -d)"
 SRC="${1:-$HOME/.codex/plugins/cache/devkit/kit/2.4.0}"
+[ -f "$SRC/.git/index" ] || { echo "Pass a pre-fix plugin folder containing .git/index" >&2; exit 1; }
+echo "Scratch copies: $SP"
 cat > "$SP/folder_hash.py" <<'PY'
 import hashlib, os, stat, struct, sys
 root = os.fsencode(sys.argv[1]); h = hashlib.sha256(b"codex-plugin-bundle-v1"); todo = [b""]
