@@ -11,7 +11,7 @@ The loader below came from running `bash lib/adopt.sh --refresh` on a marked leg
 
 ## Negative control
 
-The loader matches the surrounding `kit:adopt` markers regardless of the heading. The mutation excludes the legacy heading from that match. Run on a clean checkout with `bash lib/gate/negctl.sh . 'bash tests/test-adopt-heading.sh' "$mutation"`, setting `mutation` to the command below. The temporary backup path is omitted.
+The loader matches the surrounding `kit:adopt` markers regardless of the heading. The mutation excludes the legacy heading from that match. Run on a clean checkout with `bash lib/gate/negctl.sh . 'bash tests/test-adopt-heading.sh' "$mutation"`, setting `mutation` to the command below. For the backup, set `backup=$(mktemp)` and append ` && mv lib/adopt.sh.bak "$backup"` to the mutation.
 
 ```text
 Command: bash tests/test-adopt-heading.sh
@@ -36,6 +36,8 @@ Verdict: PASS
 
 ## Regression checks
 
+Both Bash 3.2.57 and 5.3.20 parsed all four changed scripts and ran the heading test. The hook suite expects a color terminal. The first run inherited `NO_COLOR=1` and failed the terminal assertion. With that setting unset, the same assertion passed on both shells.
+
 ```text
 Command: PATH="/bin:/usr/bin:$PATH" /bin/bash tests/test-adopt.sh
 Exit: 0
@@ -47,6 +49,17 @@ Exit: 0
 Output:
 Passed: 44 / 44
 All meta tests passed.
+
+Command: env -u NO_COLOR /bin/bash tests/test-hooks.sh
+Exit: 0
+Output:
+Passed: 843 / 843
+All tests passed.
+
+Command: bash lib/registry/feature-registry.sh check
+Exit: 0
+Output:
+feature-registry: docs/reference/FEATURES.md is fresh
 ```
 
 ## Rollback
