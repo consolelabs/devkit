@@ -4,6 +4,8 @@ Replaces early-closing `head` pipelines in `lib/precedent/precedent.sh` (`_keywo
 
 Surface: CLI text (`precedent find --surface records`, headless/text run-tables below).
 
+Rollback: revert the branch commits (`git revert <sha>`). No persistent state, schema, or install-time layout is modified.
+
 ## Negative control
 
 Restoring `lib/precedent/precedent.sh` to `origin/master` fails both new SIGPIPE regression assertions in `tests/test-precedent.sh` with `rc=141`, and the in-suite negative control reproduces `rc=141` on 10/10 runs against the 801-file synthetic fixture. Under simulated GitHub Actions `SIG_IGN` before adding `run_with_sigpipe_dfl`, the negative control also fails RED with `EPIPE` (`rcs= 2 2 2 2 2 2 2 2 2 2`) instead of `rc=141`.
