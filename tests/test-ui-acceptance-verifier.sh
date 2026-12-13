@@ -176,7 +176,7 @@ case_install_root_entry() {
   local home="$T/ir-home" got
   mkdir -p "$home"
   got=$(env -i PATH="$PATH" HOME="$home" bash "$RESOLVER" path cache ui-verify)
-  if [ "$got" = "$home/.cache/dwarves-kit/ui-verify" ]; then check "the plain path sits under the cache layout ($got)" 0; else check "the plain path sits under the cache layout ($got)" 1; fi
+  if [ "$got" = "$home/.cache/devkit/ui-verify" ]; then check "the plain path sits under the cache layout ($got)" 0; else check "the plain path sits under the cache layout ($got)" 1; fi
   got=$(env -i PATH="$PATH" HOME="$home" UI_VERIFY_HOME="$T/ir-env" KIT_DATA_ROOT="$T/ir-root" bash "$RESOLVER" path cache ui-verify)
   if [ "$got" = "$T/ir-env" ]; then check "UI_VERIFY_HOME wins over KIT_DATA_ROOT" 0; else check "UI_VERIFY_HOME wins over KIT_DATA_ROOT" 1; fi
   got=$(env -i PATH="$PATH" HOME="$home" KIT_DATA_ROOT="$T/ir-root" bash "$RESOLVER" path cache ui-verify)
