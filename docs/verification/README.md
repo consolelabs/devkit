@@ -208,7 +208,7 @@ report. The location and lifecycle are identical , one grammar, three dialects:
 |---|---|---|---|
 | **eval / experiment** | suites, metrics, the falsifiability check | a TEST-REPORT version (generated numbers) + provenance | `tool-eval-experiment` |
 | **tool build / port** | Definition of Done, acceptance criteria, the proof-script command | a recorded live run of the real commands | `ops-tool-shape` Done gate |
-| **feature / goal** | the test-plan derived from the spec | a `/kit:verify` run + its negative control | dwarves-kit |
+| **feature / goal** | the test-plan derived from the spec | a `/kit:verify` run + its negative control | devkit |
 
 The three profiles are **siblings**, not rivals: the eval/experiment profile (worked example
 `ops-toolkit/experiments/codebase-tool-benchmark/`) is the research-paper twin of the
@@ -284,7 +284,7 @@ stateful proof shape (a recorded run with `Command:`/`Exit:` AND a `rollback` no
 `[UNAVAILABLE: reason]`) PLUS a UAT/acceptance line recording that the change was exercised in the
 target environment and accepted. This is enforced at ship by the same `hooks/ship-gate.sh` ->
 `proof-ledger.sh check` wall every stateful change passes through, or needs a logged override
-(`~/.claude/dwarves-kit/bin/gate proof-ledger override <slug> "<reason>"`). Inert, library,
+(`~/.claude/devkit/bin/gate proof-ledger override <slug> "<reason>"`). Inert, library,
 refactor, and docs work (`inert`/`behavioral` classes) is unchanged and owes no deploy-proof or UAT.
 
 ## test-design.md shape (written once, stage 1+2)
