@@ -36,16 +36,23 @@ Fix shape:
 
 ## Negative control: unpatched vs patched, synthetic fake HOME
 
-The unpatched files are `git show HEAD:tests/test-adopt.sh` and `HEAD:tests/test-adopt-heading.sh`, copied next to the patched ones and run through the guard with `HOME` and `XDG_STATE_HOME` pointing at a seeded fake host. The real `~/.local/state` is never read or written by these runs.
+Re-run after merging master (which moved the default state root from `dwarves-kit/logs` to `devkit/logs` and migrates the legacy dir). The unpatched suite now leaks into `devkit/logs`, including the copied legacy `ship-gate.log`.
+
+The unpatched files are `git show origin/master:tests/test-adopt.sh` and `origin/master:tests/test-adopt-heading.sh`, copied next to the patched ones and run through the guard with `HOME` and `XDG_STATE_HOME` pointing at a seeded fake host. The real `~/.local/state` is never read or written by these runs.
 
 ```text
 Command: HOME=<FAKE_HOME> XDG_STATE_HOME=<FAKE_HOME>/.local/state bash tests/lib/host-state-guard.sh run unpatched-test-adopt -- bash tests/zz-unpatched-test-adopt.sh
 Exit: 1
 Output:
 PASS=100 FAIL=0
-HOST STATE MUTATED: unpatched-test-adopt changed the real kit state (2 entries)
-  CREATED	<FAKE_HOME>/.local/state/dwarves-kit/logs/.migrated	1797202464
-  CREATED	<FAKE_HOME>/.local/state/dwarves-kit/logs/hooks/.migrated	1797202464
+HOST STATE MUTATED: unpatched-test-adopt changed the real kit state (7 entries)
+  CREATED	<FAKE_HOME>/.local/state/devkit	-
+  CREATED	<FAKE_HOME>/.local/state/devkit/logs	-
+  CREATED	<FAKE_HOME>/.local/state/devkit/logs/.migrated	1797202898
+  CREATED	<FAKE_HOME>/.local/state/devkit/logs/.state-migrated	1797202898
+  CREATED	<FAKE_HOME>/.local/state/devkit/logs/hooks	-
+  CREATED	<FAKE_HOME>/.local/state/devkit/logs/hooks/.migrated	1797202898
+  CREATED	<FAKE_HOME>/.local/state/devkit/logs/hooks/ship-gate.log	1797202898
 Verdict: PASS (the guard catches the exact leak: the suite's own assertions are green, the guard is red)
 ```
 

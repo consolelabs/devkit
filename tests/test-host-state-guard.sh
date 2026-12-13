@@ -113,7 +113,7 @@ adopt_suite() {  # $1 = isolate (1/0); HOME and XDG_STATE_HOME arrive from the c
   local repo; repo="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
   git init -q "$repo"
   if [ "$1" = 1 ]; then
-    local iso; iso="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"
+    local iso; iso="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
     HOME="$iso" XDG_STATE_HOME="$iso/.local/state" CLAUDE_DIR="$iso/.claude" bash "$KIT_ROOT/lib/adopt.sh" "$repo" >/dev/null 2>&1
     rm -rf "$iso"
   else
@@ -125,7 +125,7 @@ echo "[9] negative control: an adopt suite on the real host state is caught; the
 H="$TMP/h9"; fakehost "$H"
 export -f adopt_suite; export KIT_ROOT
 OUT="$(HOME="$H" XDG_STATE_HOME="$H/.local/state" bash -c "source '$GUARD'; hsg_run unisolated-adopt -- adopt_suite 0" 2>&1)"; RC=$?
-if [ "$RC" -eq 1 ] && grep -q 'HOST STATE MUTATED: unisolated-adopt' <<<"$OUT" && grep -q 'CREATED.*dwarves-kit/logs/.migrated' <<<"$OUT" && grep -q 'CREATED.*dwarves-kit/logs/hooks/.migrated' <<<"$OUT"; then
+if [ "$RC" -eq 1 ] && grep -q 'HOST STATE MUTATED: unisolated-adopt' <<<"$OUT" && grep -qE 'CREATED.*(devkit|dwarves-kit)/logs/.migrated' <<<"$OUT" && grep -qE 'CREATED.*(devkit|dwarves-kit)/logs/hooks/.migrated' <<<"$OUT"; then
   ok "unisolated adopt: exit 1, the kit-migrate sentinels are named"
 else no "unisolated rc=$RC out=$OUT"; fi
 OUT="$(HOME="$H" XDG_STATE_HOME="$H/.local/state" bash -c "source '$GUARD'; hsg_run isolated-adopt -- adopt_suite 1" 2>&1)"; RC=$?
