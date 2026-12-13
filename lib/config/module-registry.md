@@ -176,7 +176,7 @@ real reader consumes it today (all rows below are, except where noted).
 | QUEUE_STARTUP_SECS | env-only | `20` | [impl] | queue | Grace period for the launched session to start. |
 | QUEUE_SUBMIT_SETTLE_SECS | env-only | `2` | [impl] | queue | Settle time after submitting a prompt. |
 | QUEUE_BOARD_CMD | env-only | `board` | [impl] | queue | Override the board CLI command name. |
-| QUEUE_JOURNAL | env-only | `${DWARVES_KIT_LOG_DIR:-$HOME/.claude/dwarves-kit/logs}/queue-journal.tsv` | [impl] | queue | Path to the queue's TSV journal. |
+| QUEUE_JOURNAL | env-only | `$(kit_resolve_log_dir)/queue-journal.tsv` | [impl] | queue | Path to the queue's TSV journal. |
 | QUEUE_ALLOWED_POINTER_GLOB | env-only | `_meta/megagoals/* .claude/goals/*` | [impl] | queue | Glob allowlist for pointer files the queue may submit. |
 | QUEUE_GOAL_CHAR_LIMIT | env-only | `4000` | [impl] | queue | `/goal` char ceiling; an over-budget pointer fails fast before a window opens. |
 | QUEUE_WAIT_POLL_SECS | env-only | `5` | [impl] | queue | Poll interval (seconds) for the `queue wait` verb. |
@@ -526,7 +526,7 @@ against any of these bare tokens as covered without a registry row.
 | MEGA_TICK_TEST | `lib/mega/mega.sh` `mega tick` test seam: with `=1`, `MEGA_TICK_TEST_PAUSE_FILE` is honored. Never set outside `tests/test-mega-tick.sh`. |
 | MEGA_TICK_TEST_PAUSE_FILE | `lib/mega/mega.sh` `mega tick` test seam: while this file exists (and `MEGA_TICK_TEST=1`), the verb pauses after the line read, holding the lock, at most 30 s. Never set outside tests. |
 | BACKLOG_DIR | `lib/board/backlog.sh`: computed via `pwd`, script-local. |
-| KIT_REF | `lib/adopt.sh`: the literal `~/.claude/dwarves-kit` string written into a consumer's AGENTS.md for its own shell to expand; assigned, never env-read. |
+| KIT_REF | `lib/adopt.sh`: the literal `~/.claude/devkit` string written into a consumer's AGENTS.md for its own shell to expand; assigned, never env-read. |
 | BACKLOG_SH | `lib/board/board.sh`: computed path, not env-overridable. |
 | HARVEST_SWEEP_CHILD | `hooks/harvest_sweep.py` sets `=1` on its own extractor child; `hooks/harvest.sh` exits 0 on it so the sweep's own transcripts are not self-harvested. A parent-to-child marker, never operator-set. |
 | BACKLOG_LOCK_HELD | `lib/board/backlog.sh` `_board_locked`: inherited lock file descriptor number passed from the holder to the child under `sync_core.board_lock`, verified against the target lock path and an active exclusive flock. |

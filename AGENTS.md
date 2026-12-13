@@ -1,6 +1,6 @@
 # AGENTS.md: the operating layer
 
-Four-zone operate-contract. `$K` = `${DWARVES_KIT:-$HOME/.claude/dwarves-kit}`.
+Four-zone operate-contract. `$K` = `${DWARVES_KIT:-$HOME/.claude/devkit}`.
 
 ## Enforcement boundary
 

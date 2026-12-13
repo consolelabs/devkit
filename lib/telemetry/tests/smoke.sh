@@ -95,7 +95,7 @@ eq "P4b no [ledger] key at all -> XDG state default" \
 
 # And the default is never inside the reinstall blast zone, whatever HOME is.
 case "$(resolve)" in
-  *".claude/dwarves-kit"*) no "P4c default resolves INSIDE the ~/.claude reinstall blast zone" ;;
+  *".claude/"*) no "P4c default resolves INSIDE the ~/.claude reinstall blast zone" ;;
   *) ok "P4c the default is outside ~/.claude (the SPEC-097 invariant)" ;;
 esac
 

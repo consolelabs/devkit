@@ -296,6 +296,4 @@ that touches `.sh`/`.py`/`.go` still blocks, by name.
 
 Two smaller ones. `rid` is the branch slug with its leading `type/` segment stripped, and it must
 stay byte-identical to `hooks/ship-gate.sh`'s `${BRANCH#*/}`; off a work branch it fails loudly
-rather than record under a wrong key. And `tests/test-ship-gate-profiles.sh` prints
-`[NO EXECUTABLE CHECK: ship-gate hook not installed]` and passes when the kit is not installed to
-`~/.claude/dwarves-kit`, so a green run there proves nothing on a dev checkout.
+rather than record under a wrong key. The ship-gate profiles test runs the checkout hook with CLAUDE_PLUGIN_ROOT set to the repo root.

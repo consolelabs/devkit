@@ -28,7 +28,7 @@ export STATS_SECRET_GUARD_LOG="$FIX/nonexistent-safety.log"   # absent -> skip-s
 export STATS_MEMORY_REPO_DIR="$FIX/nonexistent-memory-repo"      # absent -> skip-safe empty memories (repo store)
 export STATS_MEMORY_PROJECTS_ROOT="$FIX/nonexistent-memory-projects"  # absent -> skip-safe empty memories (builtin store)
 export STATS_DB_REMOVED="$FIX/lens.duckdb"
-# DWARVES_KIT_LIB defaults to ~/.claude/dwarves-kit/lib (lane-telemetry.sh lives there).
+# DWARVES_KIT_LIB defaults to this checkout's lib directory.
 
 mkdir -p "$DWARVES_KIT_LOG_DIR/runs" "$STATS_TGCLEANUP_DIR"
 

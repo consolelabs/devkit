@@ -93,7 +93,7 @@ source "$GATE_DIR/lane-data.sh" || { echo "FATAL: lib/gate/lane-data.sh missing 
 # --kit-lanes (check only): lane reads use the kit root file only (no project, no operator overlay). Set per call, never exported.
 LANES_KIT_ONLY=""
 # Durable run-telemetry root: resolve + one-time additive migration out of the
-# ~/.claude/dwarves-kit reinstall blast zone. One resolver, no hard-coded default here.
+# ~/.claude/devkit reinstall blast zone. One resolver, no hard-coded default here.
 # shellcheck source=lib/telemetry/kit-log-dir.sh
 source "$LIB_ROOT/telemetry/kit-log-dir.sh" || { echo "FATAL: lib/telemetry/kit-log-dir.sh missing or unreadable" >&2; exit 1; }
 # The ONE append substrate: row-append + root-location live here, not re-implemented

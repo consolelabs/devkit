@@ -8,7 +8,7 @@ disable-model-invocation: false
 
 A repo keeps ONE system design document: `docs/SYSTEM-DESIGN.md`. High-level design is levels L1-L2, low-level design is L3-L4, in the same file, told apart by the `level:` field. This skill owns the document's lifecycle: its format, its per-feature updates, and rendering the UML drawing set (a self-contained HTML page that marks what a branch changed). A human reviews a feature's design as UML, sheet by sheet.
 
-The engine ships with the kit in `~/.claude/dwarves-kit/lib/system-design/`: `FORMAT.md` (the model format, read it before editing a model), `build`, `shots.mjs`, `template.html`, `delta.js`, `layout.js`, `test.mjs`, `examples/marketplace/` (UML, no hints, the fallback layout), `examples/marketplace-c4/` (the four C4 views). This file holds the workflow only.
+The engine ships with the kit in `~/.claude/devkit/lib/system-design/`: `FORMAT.md` (the model format, read it before editing a model), `build`, `shots.mjs`, `template.html`, `delta.js`, `layout.js`, `test.mjs`, `examples/marketplace/` (UML, no hints, the fallback layout), `examples/marketplace-c4/` (the four C4 views). This file holds the workflow only.
 
 ## Where a design lives
 
@@ -19,7 +19,7 @@ The engine ships with the kit in `~/.claude/dwarves-kit/lib/system-design/`: `FO
 
 ## During design (a feature touches the model)
 
-1. Read `~/.claude/dwarves-kit/lib/system-design/FORMAT.md`. Open `docs/SYSTEM-DESIGN.md`; create it on first use with a `# <Model name>` heading.
+1. Read `~/.claude/devkit/lib/system-design/FORMAT.md`. Open `docs/SYSTEM-DESIGN.md`; create it on first use with a `# <Model name>` heading.
 2. Edit it as a delta. Touch only the diagrams the feature changes. Add a new diagram only when no existing one can hold the change. Start at L1 and go down to L4 only where the risk sits (money, state, concurrency, data shape). Keep ids stable: a renamed id reads as remove plus add.
 3. Put one or two sentences of prose above each touched block: what changed and why.
    When the feature adds a cross-cutting rule or a system-level risk, update the `## Cross-cutting concepts` and `## Risks and technical debt` sections too (see the engine's `FORMAT.md`).
@@ -29,7 +29,7 @@ The engine ships with the kit in `~/.claude/dwarves-kit/lib/system-design/`: `FO
 
    ```bash
    base=$(git merge-base HEAD origin/main)
-   ~/.claude/dwarves-kit/lib/system-design/build --model docs/SYSTEM-DESIGN.md --base "$base" --out <scratchpad>/uml-<repo>.html
+   ~/.claude/devkit/lib/system-design/build --model docs/SYSTEM-DESIGN.md --base "$base" --out <scratchpad>/uml-<repo>.html
    ```
 
    `--shots <dir>` also writes one PNG per sheet (`<sheet-id>.png`, plus `cover.png`; headless Chrome and node via `shots.mjs`; `CHROME` env overrides the macOS path). `SHOT_SCALE=2` writes them at 2x for docs and Notion, and `SHOT_CLIP=figure` crops each PNG to the diagram alone (no title block or prose), `--sheets a,b` limits it.
@@ -54,4 +54,4 @@ The engine ships with the kit in `~/.claude/dwarves-kit/lib/system-design/`: `FO
 
 - The page parses and draws in the browser (js-yaml 4.1.0 from cdnjs, pinned with SRI; `layout.js` is the grid layout and router, inlined). Text is measured with the page's fonts, so boxes fit their labels. Model errors show on an "Errors" sheet; layout warnings (a clashing `at`, a label with no clear spot) show on their sheet; the build never parses YAML.
 - The build refuses a model containing `</script` or a build placeholder.
-- Change `delta.js`, `layout.js` or the fixture: run `node ~/.claude/dwarves-kit/lib/system-design/test.mjs` (needs node and network for js-yaml). It checks the delta, hint parsing, and that the fallback layout of every marketplace sheet is deterministic with no edge through a box.
+- Change `delta.js`, `layout.js` or the fixture: run `node ~/.claude/devkit/lib/system-design/test.mjs` (needs node and network for js-yaml). It checks the delta, hint parsing, and that the fallback layout of every marketplace sheet is deterministic with no edge through a box.

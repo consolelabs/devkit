@@ -55,7 +55,7 @@ const resolveBoard = async ($: EngineInterface) => {
   const kit = await $.env.get('DWARVES_KIT')
   if (kit) return `${kit}/bin/board`
   const home = await $.env.get('HOME')
-  return `${home ?? '~'}/.claude/dwarves-kit/bin/board`
+  return `${home ?? '~'}/.claude/devkit/bin/board`
 }
 
 // `board` needs an explicit --backlog-file; this is the single-repo form `bin/board --help` documents.

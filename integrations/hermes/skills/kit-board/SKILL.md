@@ -20,10 +20,10 @@ The kit owns the logic. This skill only says which command answers which questio
 ```
  question                           command (all read-only)
  ---------------------------------  ------------------------------------------------------
- how are the boards / over limit    ~/.claude/dwarves-kit/bin/board health run --dry-run --force
- what needs my decision, the brief  ~/.claude/dwarves-kit/bin/board brief run --dry-run --force --show-boards
- backlog rows across repos          ~/.claude/dwarves-kit/bin/board status
- what is the sweep doing            ~/.claude/dwarves-kit/bin/board sweep verify --last-tick
+ how are the boards / over limit    ~/.claude/devkit/bin/board health run --dry-run --force
+ what needs my decision, the brief  ~/.claude/devkit/bin/board brief run --dry-run --force --show-boards
+ backlog rows across repos          ~/.claude/devkit/bin/board status
+ what is the sweep doing            ~/.claude/devkit/bin/board sweep verify --last-tick
 ```
 
 ## When to use

@@ -66,6 +66,6 @@ Development specs live in `docs/specs/` as `SPEC-NNN-<slug>.md`. Read the active
 
 @AGENTS.md
 
-Before touching code, classify the lane: `bash ~/.claude/dwarves-kit/bin/classify lane classify "<task>"`.
-A full-lane change records its gates via `~/.claude/dwarves-kit/bin/gate ledger` or the ship-gate blocks the push.
+Before touching code, classify the lane: `bash ~/.claude/devkit/bin/classify lane classify "<task>"`.
+A full-lane change records its gates via `~/.claude/devkit/bin/gate ledger` or the ship-gate blocks the push.
 <!-- /kit:adopt -->

@@ -123,7 +123,7 @@ else
   bad "in-place uninstall removes outside commands, agents, skills, and output-styles"
 fi
 
-if ! jq -e '[.hooks // {} | .. | strings | select(contains("dwarves-kit"))] | length > 0' "$S1/claude/settings.json" >/dev/null 2>&1; then
+if ! jq -e '[.hooks // {} | .. | strings | select(contains("dwarves-kit") or contains("/.claude/devkit/"))] | length > 0' "$S1/claude/settings.json" >/dev/null 2>&1; then
   ok "in-place uninstall strips dwarves-kit hooks from settings.json"
 else
   bad "in-place uninstall strips dwarves-kit hooks from settings.json"
