@@ -20,7 +20,7 @@ re-detect, re-inject, or re-parse config yourself.
 Carry a recommended default on every question so `Enter`-`Enter`-`Enter` produces a sane setup, and
 an expert can answer five questions in under a minute. Keep your prose short and welcoming.
 
-Resolve the kit root once at the top: `KIT="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/devkit}"; [ -d "$KIT/lib" ] || KIT="$HOME/.claude/dwarves-kit"` (the old root, until install.sh re-runs). Use
+Resolve the kit root once at the top: `KIT="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude/devkit}"; [ -d "$KIT/lib" ] || [ ! -d "$HOME/.claude/dwarves-kit" ] || KIT="$HOME/.claude/dwarves-kit"` (the old root, until install.sh re-runs). Use
 `$KIT/lib/...` and `$KIT/bin/...` for every call below. Resolve the current repo once:
 `REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"`.
 
@@ -42,7 +42,7 @@ in one or two sentences, then branch:
 - **`both`** -- Disclose the hazard, do NOT try to fix it (that is a settings decision, an
   AGENTS.md Pause-if): "Heads up: BOTH a plugin and a bash install are present, so the kit hooks are
   double-registered and will fire twice. Keep exactly one path. To keep the plugin, remove the
-  `dwarves-kit/hooks/*` entries from `~/.claude/settings.json` (or run `bash install.sh --uninstall`).
+  `devkit/hooks/*` and legacy `dwarves-kit/hooks/*` entries from `~/.claude/settings.json` (or run `bash install.sh --uninstall`).
   To keep the bash install, `/plugin uninstall kit@devkit` (`kit@dwarves-marketplace` on a host that added the old marketplace name). I won't change this
   for you." Then continue to B (the rest still works; the double-fire is a warning, not a blocker).
   Note for the user: a plain `bash install.sh` on a machine that has the plugin no longer adds a
