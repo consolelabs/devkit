@@ -25,7 +25,9 @@ The pinned guard computes one view for both layers. The adapter requests the exi
 
 Recognize ssh and scp at the start of a command and in a remote command. Parse separate and attached -i and -o IdentityFile arguments, including quoted spaces. Allow simple options, ports, grouped switches, and literal socket selectors. Stop at the first positional argument or unsupported option. Reject parent traversal and protected credential directories. Keep private directories, keys with key or PEM extensions, and every later use of a key visible.
 
-Distinguish public keys, a client configuration copy and a nonrecursive destination from private sources. A public-looking symlink must fail closed. Treat literal print arguments and quoted data documents as text. Keep substitutions and interpreter input subject to inspection. This is a best-effort check on shell text. It does not interpret arbitrary shell programs.
+End a remote command at the first unquoted local operator and check the rest as local commands. Join continued lines, and ignore a document marker inside an open quote.
+
+Distinguish public keys, a client configuration copy and a nonrecursive destination from private sources. A long recursive or target directory option makes the last operand a source. A public-looking path must fail closed when it passes through any symlink, and a relative one stays visible after a directory change. Quoted jq selectors and search patterns are data. Treat literal print arguments and quoted data documents as text. Keep substitutions and interpreter input subject to inspection. This is a best-effort check on shell text. It does not interpret arbitrary shell programs.
 
 A command-wide exemption would hide a remote read. A global path replacement would hide a transfer that reused the same name. The small literal grammar deliberately leaves complex shell expressions subject to existing checks. Direct Read and Edit rules stay unchanged.
 

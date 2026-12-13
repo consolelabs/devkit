@@ -21,7 +21,7 @@ PASS adapter remote same key (exit 2)
 PASS codex path replay
 PASS agy path replay
 PASS devin path replay
-ssh identity: 183 passed, 0 failed
+ssh identity: 217 passed, 0 failed
 Command: env PATH="/opt/homebrew/bin:$PATH" nice -n 10 bash tests/test-ssh-identity.sh
 Exit: 0
 Output:
@@ -38,28 +38,40 @@ PASS adapter remote same key (exit 2)
 PASS codex path replay
 PASS agy path replay
 PASS devin path replay
-ssh identity: 183 passed, 0 failed
+ssh identity: 217 passed, 0 failed
 Command: bash lib/codex/repin.sh check
 Exit: 0
 Output:
 repin: all pins fresh in hooks/codex-hooks.json
+Command: bash tests/<suite>.sh, under /bin (Bash 3.2.57) and /opt/homebrew/bin (Bash 5.3.20)
+Exit: 0 for every suite on both
+Output:
+  test-hooks: All tests passed.
+  test-codex-hooks: 117 passed, 0 failed
+  test-codex-manifest: Results: 8 passed, 0 failed
+  test-entry: Results: 81 passed, 0 failed
+  test-hook-anchor: Results: 9 passed, 0 failed
+  test-hook-log-dir: hook-log-dir: 24 passed, 0 failed
+  test-settings-parity: 4 passed, 0 failed
+  test-install-modules: 67 passed, 0 failed
+  test-meta-plugin-hooks, test-meta-hard-claims, test-bash32-parse: exit 0
 Verdict: PASS
 ```
 
 ## Negative controls
 
-Run each mutation separately in a clean checkout with `bash lib/gate/negctl.sh "$PWD" "bash tests/test-ssh-identity.sh" "$mutation"`. Set `mutation` to the corresponding Mutation line below, excluding the label. The three changes disable identity handling, remove transfer detection and disconnect the adapter path check. The last control uses a harmless symlink name that only the path check can resolve.
+Run each mutation separately in a clean checkout with `bash lib/gate/negctl.sh "$PWD" "bash tests/test-ssh-identity.sh" "$mutation"`. Set `mutation` to the corresponding Mutation line below, excluding the label. The four changes disable identity handling, remove transfer detection, disconnect the adapter path check and let a remote command run past a local operator. The third control uses a harmless symlink name that only the path check can resolve.
 
 ```text
 Command: bash tests/test-ssh-identity.sh
 Exit: 0 (green before mutation)
 Output:
-  ssh identity: 183 passed, 0 failed
+  ssh identity: 217 passed, 0 failed
 Mutation: perl -pi -e 's/if \(arg != "port" && identity\(val\)/if (0 \&\& identity(val)/' hooks/secrets-guard.sh
 Changed: hooks/secrets-guard.sh
 Exit: 1 (under mutation, RED expected)
 Output:
-  ssh identity: 138 passed, 45 failed
+  ssh identity: 171 passed, 46 failed
 Verdict: RED
 Restore: git checkout HEAD -- hooks/secrets-guard.sh
 Exit: 0 (green after restore)
@@ -68,12 +80,12 @@ Verdict: PASS
 Command: bash tests/test-ssh-identity.sh
 Exit: 0 (green before mutation)
 Output:
-  ssh identity: 183 passed, 0 failed
+  ssh identity: 217 passed, 0 failed
 Mutation: perl -pi -e 's/\|scp\|ssh-keygen/|ssh-keygen/' hooks/secrets-guard.sh
 Changed: hooks/secrets-guard.sh
 Exit: 1 (under mutation, RED expected)
 Output:
-  ssh identity: 166 passed, 17 failed
+  ssh identity: 198 passed, 19 failed
 Verdict: RED
 Restore: git checkout HEAD -- hooks/secrets-guard.sh
 Exit: 0 (green after restore)
@@ -82,7 +94,7 @@ Verdict: PASS
 Command: bash tests/test-ssh-identity.sh
 Exit: 0 (green before mutation)
 Output:
-  ssh identity: 183 passed, 0 failed
+  ssh identity: 217 passed, 0 failed
 Mutation: perl -pi -e 's/--check-paths/--no-paths/' hooks/anchor-root.sh
 Changed: hooks/anchor-root.sh
 Exit: 1 (under mutation, RED expected)
@@ -90,9 +102,23 @@ Output:
   FAIL codex path replay
   FAIL agy path replay
   FAIL devin path replay
-  ssh identity: 180 passed, 3 failed
+  ssh identity: 214 passed, 3 failed
 Verdict: RED
 Restore: git checkout HEAD -- hooks/anchor-root.sh
+Exit: 0 (green after restore)
+Verdict: PASS
+
+Command: bash tests/test-ssh-identity.sh
+Exit: 0 (green before mutation)
+Output:
+  ssh identity: 217 passed, 0 failed
+Mutation: perl -pi -e 's/scan\(remote\(substr\(text,1,STOP-1\)\),depth\+1\) scan\(substr\(text,STOP\),depth\)/scan(remote(text),depth+1)/' hooks/secrets-guard.sh
+Changed: hooks/secrets-guard.sh
+Exit: 1 (under mutation, RED expected)
+Output:
+  ssh identity: 215 passed, 2 failed
+Verdict: RED
+Restore: git checkout HEAD -- hooks/secrets-guard.sh
 Exit: 0 (green after restore)
 Verdict: PASS
 ```
