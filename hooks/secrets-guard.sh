@@ -113,8 +113,9 @@ ssh_guard_view() {
     *".ssh"*|*id_*|*.pem*|*.key*) ;;
     *) printf '%s' "$1"; return ;;
   esac
-  local rows line candidate
-  rows=$(printf '%s\n' "$1" | awk '
+  local rows line candidate multi=0
+  case "$1" in *$'\n'*) multi=1 ;; esac
+  rows=$(printf '%s\n' "$1" | awk -v multi="$multi" '
     function literal(s) {
       return s ~ /^(~\/|\$HOME\/|\$\{HOME\}\/)?[[:alnum:]_.+\/ -]+$/ &&
         s !~ /(^|\/)\.\.(\/|$)|(^|\/)\.(aws|gnupg|cloudflared|codex|config\/(cloudflared|gh))\/|Library\/Keychains\//
@@ -140,6 +141,13 @@ ssh_guard_view() {
       }
       STOP = i
       return q
+    }
+    # True for a one-line command whose unquoted text holds no subshell,
+    # substitution, pipe, redirection, comment, escape or open quote.
+    function simple(s) {
+      if (multi) return 0
+      gsub(/\047[^\047]*\047|"([^"\\]|\\.)*"/, "", s)
+      return s !~ /[()<>|\140#\\\047"]/
     }
     # SSH joins its remaining arguments into a remote command. Inside double
     # quotes, a backslash only escapes a quote, backslash, dollar or backtick.
@@ -181,10 +189,10 @@ ssh_guard_view() {
           recursive = pattern = 0
           continue
         }
-        # Only literal data in print commands can be ignored. Keep active
-        # substitutions and redirection targets visible.
+        # Only literal data in a simple print command can be ignored. Keep
+        # active substitutions visible.
         q = substr(raw,1,1)
-        if (inert && verb ~ /^(echo|printf)$/ && (q == "\047" || q == "\"") && substr(raw,length(raw)) == q && text !~ /\||>\(/) {
+        if (inert && PLAIN && verb ~ /^(echo|printf)$/ && (q == "\047" || q == "\"") && substr(raw,length(raw)) == q) {
           if (q == "\047" && raw ~ /^\047[^\047]*\047$/) continue
           if (raw ~ /^"[^"$\140]*"$/) continue
           if (raw ~ /^"[^"$\140]*\$\([^()]*\)[^"$\140]*"$/) {
@@ -195,10 +203,11 @@ ssh_guard_view() {
           }
         }
         # The first operand of a search or JSON tool is a pattern, which is
-        # data. Later operands and pattern files are inputs. A jq string
-        # literal can become output, so it stays visible.
+        # data, when only flags that take no value come before it. Later
+        # operands are inputs. A jq string literal can become output, so it
+        # stays visible.
         if (verb ~ /^(jq|grep|egrep|fgrep|rg)$/) {
-          if (w ~ /^-(f|-file|-rawfile|-slurpfile|-argfile|-from-file)/) pattern = 1
+          if (w ~ /^-/ && w !~ /^-[acEFHhijLlMNnoqRrSsuvwx]+$/) pattern = 1
           else if (w !~ /^-/ && !pattern) {
             pattern = 1
             if (inert && raw ~ /^(\047[^\047\/"]*\047|"[^"$\140\/\\]*")$/) continue
@@ -229,7 +238,8 @@ ssh_guard_view() {
           if (w == "-" port) { arg = "port"; out = out raw; continue }
           if (verb == "ssh" && w !~ /^-/) {
             walk(text, "", 1)
-            return out raw " " scan(remote(substr(text,1,STOP-1)),depth+1,0) scan(substr(text,STOP),depth,inert)
+            # Only a command separator ends the ssh arguments.
+            return out raw " " scan(remote(substr(text,1,STOP-1)),depth+1,0) scan(substr(text,STOP),depth,((substr(text,STOP,1) ~ /[;|&]/) ? inert : 0))
           }
           verb = verb == "scp" ? "payload" : "unknown"
         }
@@ -247,7 +257,8 @@ ssh_guard_view() {
       }
       return out text
     }
-    # Only a quoted document piped to no interpreter is literal data.
+    # A quoted document is literal data only when cat writes it to a file,
+    # or when it is a commit message in the exact -m "$(cat <<EOF" shape.
     delimiter {
       if ($0 == delimiter) delimiter = ""
       next
@@ -255,24 +266,28 @@ ssh_guard_view() {
     {
       $0 = pending $0
       pending = ""
-      # An odd trailing backslash outside single quotes joins the next line.
-      if ($0 ~ /(^|[^\\])(\\\\)*\\$/ && walk($0, open, 0) != "\047") {
+      # An odd trailing backslash outside single quotes and comments joins
+      # the next line.
+      if ($0 ~ /(^|[^\\])(\\\\)*\\$/ && walk($0, open, 0) != "\047" && STOP > length($0)) {
         pending = substr($0, 1, length($0) - 1)
         next
       }
       start = open
       # A document marker inside an open quote is quoted text.
-      if (start == "" && $0 ~ /^[[:blank:]]*(cat|git[[:blank:]]+commit[[:blank:]][^;|&\140]*\$\(cat)[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*(>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+)?[[:blank:]]*$/) {
+      if (start == "" && ($0 ~ /^[[:blank:]]*cat[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+[[:blank:]]*$/ && $0 !~ />[[:blank:]]*\/(dev|proc)\// ||
+          $0 ~ /^[[:blank:]]*git[[:blank:]]+commit([[:blank:]]+-[A-Za-z-]+)*[[:blank:]]+-m[[:blank:]]+"\$\(cat[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*$/)) {
         delimiter = $0
         sub(/^.*<<[[:blank:]]*["\047]/,"",delimiter)
         sub(/["\047].*$/,"",delimiter)
       }
       open = walk($0, open, 0)
+      PLAIN = simple($0)
       # A line that starts inside a quote continues a word: keep it whole.
       print "C:" (start == "" ? scan($0,0,1) : $0)
     }
     END {
-      if (pending != "") print "C:" scan(pending,0,1)
+      PLAIN = simple(pending)
+      if (pending != "") print "C:" (open == "" ? scan(pending,0,1) : pending)
       if (delimiter) exit 2
     }
   ') || return 1

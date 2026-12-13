@@ -142,3 +142,21 @@
 0	double quoted literal	echo "cat ~/.ssh/id_fixture"
 0	public remote destination	scp ./id_ed25519.pub example.invalid:.ssh/
 0	security key public	cat ~/.ssh/id_ed25519_sk.pub
+2	comment continuation	echo # '\\ncat ~/.ssh/id_fixture # '
+2	continuation inside open quote	echo "\necho " ; cat ~/.ssh/id_fixture ; echo " x"\
+2	commented commit marker	git commit # $(cat <<'EOF'\ncat ~/.ssh/id_fixture\nEOF
+2	single quoted commit marker	git commit -m '$(cat <<"EOF"\n'; cat ~/.ssh/id_fixture\nEOF
+2	escaped commit marker	git commit -m "\$(cat <<'EOF'\n"; cat ~/.ssh/id_fixture\nEOF
+2	process substitution input	sh <(echo 'cat ~/.ssh/id_fixture')
+2	eval substitution	eval $(echo 'cat ~/.ssh/id_fixture')
+2	subshell pipe	(echo 'cat ~/.ssh/id_fixture'\n) | sh
+2	document in subshell	(\ncat <<'EOF'\ncat ~/.ssh/id_fixture\nEOF\n) | sh
+2	device document	(\ncat <<'EOF' >/dev/stdout\ncat ~/.ssh/id_fixture\nEOF\n) | sh
+2	attached grep pattern	grep -e. 'id_rsa' | head
+2	attached rg pattern	rg -e. 'sample.key' | head
+2	long grep pattern	grep --regexp=. 'server.pem' | cat
+2	grouped pattern file	grep -ifpat 'id_rsa' | head
+2	empty substitution after host	ssh -i ~/.ssh/id_fixture example.invalid $() echo 'x; cat ~/.ssh/id_fixture'
+2	empty backticks after host	ssh -i ~/.ssh/id_fixture example.invalid `` echo 'x; cat ~/.ssh/id_fixture'
+2	popd	popd && cat .ssh/alias.pub
+0	safe search flags	grep -in 'obj.key' source.txt | head
