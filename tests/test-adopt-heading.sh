@@ -2,7 +2,7 @@
 # The managed loader can sit between two consumer-owned sections.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-work="$(mktemp -d)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$work"' EXIT
 export KIT_CONFIG_OPERATOR="$work/config" CLAUDE_DIR="$work/home"
 mkdir "$KIT_CONFIG_OPERATOR" "$CLAUDE_DIR"

@@ -11,7 +11,7 @@ The loader below came from running `bash lib/adopt.sh --refresh` on a marked leg
 
 ## Negative control
 
-The loader matches the surrounding `kit:adopt` markers regardless of the heading. The mutation excludes the legacy heading from that match. Run on a clean checkout with `bash lib/gate/negctl.sh . 'bash tests/test-adopt-heading.sh' "$mutation"`, setting `mutation` to the command below. For the backup, set `backup=$(mktemp)` and append ` && mv lib/adopt.sh.bak "$backup"` to the mutation.
+The loader matches the surrounding `kit:adopt` markers regardless of the heading. The mutation excludes the legacy heading from that match. Run on a clean checkout with `bash lib/gate/negctl.sh . 'bash tests/test-adopt-heading.sh' "$mutation"`, setting `mutation` to the command below. For the backup, set `backup=$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")` and append ` && mv lib/adopt.sh.bak "$backup"` to the mutation.
 
 ```text
 Command: bash tests/test-adopt-heading.sh
