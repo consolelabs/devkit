@@ -36,7 +36,7 @@
 
 set -euo pipefail
 
-# pwd -P (physical): when invoked through a symlinked install dir (~/.claude/dwarves-kit/lib),
+# pwd -P (physical): when invoked through a symlinked install dir (~/.claude/devkit/lib),
 # resolve to the real repo so ../docs/verification/task-types.md still loads.
 PROOF_GATE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LIB_ROOT="$(cd "$PROOF_GATE_DIR/.." && pwd -P)"  # the lib/ dir; cross-subsystem siblings resolve as "$LIB_ROOT/<subsystem>/<file>"
@@ -179,7 +179,7 @@ proof_contract() {
   desc="$*"
   [ -n "$desc" ] || { echo "usage: proof-gate.sh contract \"<task description>\"" >&2; return 64; }
   class="$(proof_class "$desc")"
-  type="$(_classify_type "$desc")"; [ -n "$type" ] || type=spec-feature
+  type="$(_classify_type "$desc")"; [ -n "$type" ] || type="spec-feature"
   artifact="$(_registry_field "$type" 3)"
   skill="$(_registry_field "$type" 4)"
   [ -n "$artifact" ] || artifact="(no registry row for type '$type'; default: run the real primary flow + a negative control via lib/gate/negctl.sh)"

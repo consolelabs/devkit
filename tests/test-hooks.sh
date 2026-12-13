@@ -1,5 +1,5 @@
 #!/bin/bash
-# test-hooks.sh — Automated test suite for dwarves-kit hooks
+# test-hooks.sh -- Automated test suite for devkit hooks
 # Run: bash tests/test-hooks.sh
 # Each test: pipe sample JSON to hook, check exit code and output.
 #
@@ -2855,7 +2855,7 @@ while IFS= read -r _cmd; do
   case "$_rc" in 126|127) AN_BAD="$AN_BAD [$_rc] $_cmd" ;; esac
 done <<EOF
 $(jq -r '.hooks[][].hooks[].command' "$KIT_DIR/hooks/hooks.json" | sed 's|${CLAUDE_PLUGIN_ROOT}|'"$KIT_DIR"'|g')
-$(jq -r '.hooks[][].hooks[].command' "$KIT_DIR/settings.json" | sed 's|$HOME/.claude/dwarves-kit|'"$KIT_DIR"'|g')
+$(jq -r '.hooks[][].hooks[].command' "$KIT_DIR/settings.json" | sed 's|$HOME/.claude/devkit|'"$KIT_DIR"'|g')
 EOF
 assert_true "anchor: smoke exec, all $AN_N dispatch entries launch (no 126/127)${AN_BAD:+:$AN_BAD}" "$([ "$AN_N" -gt 0 ] && [ -z "$AN_BAD" ] && echo 0 || echo 1)"
 
@@ -2875,7 +2875,7 @@ _wired() {  # _wired <hook basename> <hooks.json|settings.json> : that entry's c
       | sed 's|${CLAUDE_PLUGIN_ROOT}|'"$KIT_DIR"'|g'
   else
     jq -r '.hooks[][].hooks[].command' "$KIT_DIR/settings.json" | grep -m1 "/hooks/$1\"\{0,1\}\$" \
-      | sed 's|$HOME/.claude/dwarves-kit|'"$KIT_DIR"'|g'
+      | sed 's|$HOME/.claude/devkit|'"$KIT_DIR"'|g'
   fi
 }
 _gate_rc() {  # _gate_rc <cwd> <payload> <hook> <table> [env assignments...] : exit code of the wired run

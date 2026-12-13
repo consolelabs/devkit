@@ -230,9 +230,9 @@ chk "settings.json registers hooks" "$(jq -e '.hooks | length > 0' "$HOME_DIR/.c
 eq "settings.json hook commands point at the fake HOME copy, never at the checkout" \
   "$(jq -r '[.hooks[][].hooks[].command] | .[]' "$HOME_DIR/.claude/settings.json" | grep -cF -- "$KIT_DIR/")" "0"
 # The commands carry a literal $HOME, so they resolve to the fake HOME at run time.
-eq "settings.json hook commands all run the copy under \$HOME/.claude/dwarves-kit/hooks" \
+eq "settings.json hook commands all run the copy under \$HOME/.claude/devkit/hooks" \
   "$(jq -r '[.hooks[][].hooks[].command] | .[]' "$HOME_DIR/.claude/settings.json" | grep -c 'hooks/')" \
-  "$(jq -r '[.hooks[][].hooks[].command] | .[]' "$HOME_DIR/.claude/settings.json" | grep -cF -- '$HOME/.claude/dwarves-kit/hooks/')"
+  "$(jq -r '[.hooks[][].hooks[].command] | .[]' "$HOME_DIR/.claude/settings.json" | grep -cF -- '$HOME/.claude/devkit/hooks/')"
 run bash "$KIT/lib/onboard-detect.sh" explain
 eq "onboard-detect exits 0" "$RC" "0"
 has "onboard-detect reports the bash install" "$OUT" "bash"

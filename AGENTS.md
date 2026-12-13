@@ -1,6 +1,6 @@
 # AGENTS.md: the operating layer
 
-Four-zone operate-contract. `$K` = `${DWARVES_KIT:-$HOME/.claude/dwarves-kit}`.
+Four-zone operate-contract. `$K` = `${DWARVES_KIT:-$HOME/.claude/devkit}`.
 
 ## Enforcement boundary
 
@@ -53,7 +53,7 @@ Stop before:
 ## Kit boundaries
 
 - `lib/<subsystem>/` modules, `<subsystem> <verb>`, `stats` read plane, `install.sh --with` (`docs/WORKFLOW.md`, `docs/reference/install.md`).
-- `dwarves-kit` (process), `learning-kit` (learning), `context-kit` (knowledge tree; ADR-0036).
+- `devkit` (process), `learning-kit` (learning), `context-kit` (knowledge tree; ADR-0036).
 - `/goal` (`commands/assign.md`): Context = Zone 1, Constraints = CLAUDE.md/AGENTS.md, Rules = Zone 2, Validation = Spec `## Verification`, Done-when = Zone 3 + `## After state`, Pause-if = Zone 4.
 
 ## Contributor harness

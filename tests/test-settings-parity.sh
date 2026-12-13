@@ -12,7 +12,7 @@ source "$(dirname "$0")/lib/gardener.sh"
 table() { # <json file> -> one sorted line per wired hook
   jq -r '.hooks | to_entries[] | .key as $event | .value[] | (.matcher // "-") as $matcher | .hooks[]
     | [$event, $matcher, .type,
-       (.command | gsub("\""; "") | gsub("\\$\\{CLAUDE_PLUGIN_ROOT\\}|(\\$HOME|~)/\\.claude/dwarves-kit"; "KIT") | sub("^bash "; "")),
+       (.command | gsub("\""; "") | gsub("\\$\\{CLAUDE_PLUGIN_ROOT\\}|(\\$HOME|~)/\\.claude/devkit"; "KIT") | sub("^bash "; "")),
        "timeout=\(.timeout)", "async=\(.async // false)"] | join(" ")' "$1" | env LC_ALL=C sort
 }
 

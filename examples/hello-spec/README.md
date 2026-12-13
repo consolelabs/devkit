@@ -1,10 +1,10 @@
 # examples/hello-spec
 
-A small, self-contained example showing what dwarves-kit produces when you run it on a real (tiny) feature.
+A small, self-contained example showing what devkit produces when you run it on a real (tiny) feature.
 
 ## What this shows
 
-A hypothetical Python CLI called `spm` ("simple package manager") needs a `--version` flag. This directory contains the files dwarves-kit would generate or rely on to ship that change end-to-end. Each is a normal output, not a mock.
+A hypothetical Python CLI called `spm` ("simple package manager") needs a `--version` flag. This directory contains the files devkit would generate or rely on to ship that change end-to-end. Each is a normal output, not a mock.
 
 The point: see what `docs/specs/SPEC-001-version-flag.md` actually looks like; see how `AGENTS.md` is the tool-agnostic front door a downstream repo inherits; see how `CLAUDE.md` anchors a contractor's session; see how the kit's commands chain.
 

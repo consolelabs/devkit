@@ -27,7 +27,7 @@ The agent needs the absolute path of the kit's own runner. Never use a path insi
 | Install | Runner path |
 |---|---|
 | Claude Code plugin | `~/.claude/plugins/cache/devkit/kit/<version>/lib/ui-verify/run.mjs` (find it with `ls -d ~/.claude/plugins/cache/devkit/kit/*/lib/ui-verify/run.mjs`) |
-| `install.sh` | `~/.claude/dwarves-kit/lib/ui-verify/run.mjs` |
+| `install.sh` | `~/.claude/devkit/lib/ui-verify/run.mjs` |
 | kit checkout | `lib/ui-verify/run.mjs` in the checkout (kit maintainers) |
 
 Where to run it: a scenario run refuses (exit 3) when the runner's own real path sits inside the git work tree of the current directory. A plugin or `install.sh` copy sits outside any work tree, so it runs from anywhere. The kit checkout is a work tree that holds its own runner, so run a checkout copy from another directory. `--doctor` skips that check and runs from any directory.

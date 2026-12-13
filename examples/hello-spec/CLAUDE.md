@@ -55,17 +55,17 @@ spm/
 
 ## Workflow
 
-This project uses dwarves-kit. The phases, the risk-tier lanes, and the gate at each boundary are defined in the [`WORKFLOW.md`](WORKFLOW.md) contract; read it after this file.
+This project uses devkit. The phases, the risk-tier lanes, and the gate at each boundary are defined in the [`WORKFLOW.md`](WORKFLOW.md) contract; read it after this file.
 
 ## Spec Location
 
 Development specs live in `docs/specs/` as `SPEC-NNN-<slug>.md`. Read the active spec before implementing any feature.
 
 <!-- kit:adopt -->
-## Operating layer (dwarves-kit)
+## Operating layer (devkit)
 
 @AGENTS.md
 
-Before touching code, classify the lane: `bash ~/.claude/dwarves-kit/bin/classify lane classify "<task>"`.
-A full-lane change records its gates via `~/.claude/dwarves-kit/bin/gate ledger` or the ship-gate blocks the push.
+Before touching code, classify the lane: `bash ~/.claude/devkit/bin/classify lane classify "<task>"`.
+A full-lane change records its gates via `~/.claude/devkit/bin/gate ledger` or the ship-gate blocks the push.
 <!-- /kit:adopt -->

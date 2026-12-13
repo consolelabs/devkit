@@ -3,11 +3,11 @@ description: Team rules for this repo, rendered from AGENTS.md
 alwaysApply: true
 ---
 
-<!-- Rendered by Repokit from AGENTS.md (sha256 311532b2482f). Edit AGENTS.md, then run repokit init: it renders this file again. -->
+<!-- Rendered by Repokit from AGENTS.md (sha256 73396e846d70). Edit AGENTS.md, then run repokit init: it renders this file again. -->
 
 # AGENTS.md: the operating layer
 
-Four-zone operate-contract. `$K` = `${DWARVES_KIT:-$HOME/.claude/dwarves-kit}`.
+Four-zone operate-contract. `$K` = `${DWARVES_KIT:-$HOME/.claude/devkit}`.
 
 ## Enforcement boundary
 
@@ -60,7 +60,7 @@ Stop before:
 ## Kit boundaries
 
 - `lib/<subsystem>/` modules, `<subsystem> <verb>`, `stats` read plane, `install.sh --with` (`docs/WORKFLOW.md`, `docs/reference/install.md`).
-- `dwarves-kit` (process), `learning-kit` (learning), `context-kit` (knowledge tree; ADR-0036).
+- `devkit` (process), `learning-kit` (learning), `context-kit` (knowledge tree; ADR-0036).
 - `/goal` (`commands/assign.md`): Context = Zone 1, Constraints = CLAUDE.md/AGENTS.md, Rules = Zone 2, Validation = Spec `## Verification`, Done-when = Zone 3 + `## After state`, Pause-if = Zone 4.
 
 ## Contributor harness

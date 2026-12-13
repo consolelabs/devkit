@@ -44,8 +44,9 @@ PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); printf "  ok   %s\n" "$1"; }
 bad() { FAIL=$((FAIL+1)); printf "  FAIL %s\n" "$1"; }
 eq()  { [ "$2" = "$3" ] && ok "$1" || bad "$1 (got '$2', want '$3')"; }
-has() { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || bad "$1 (missing '$3' in '$2')"; }
-lacks() { printf '%s' "$2" | grep -qF -- "$3" && bad "$1 (found '$3' in '$2')" || ok "$1"; }
+# Match in Bash: an early grep exit can give the writer SIGPIPE under pipefail.
+has() { [[ "$2" == *"$3"* ]] && ok "$1" || bad "$1 (missing '$3' in '$2')"; }
+lacks() { [[ "$2" == *"$3"* ]] && bad "$1 (found '$3' in '$2')" || ok "$1"; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'command rm -rf "$WORK"' EXIT

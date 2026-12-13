@@ -14,6 +14,7 @@ CONFORM="$HERE/lib/conform.sh"
 # (post-SG-01 subsystem path). Fall back to an installed copy for an out-of-tree run.
 REPO_ROOT="$(cd "$HERE/../../.." && pwd)"
 GATE_LEDGER="$REPO_ROOT/lib/gate/gate-ledger.sh"
+[ -f "$GATE_LEDGER" ] || GATE_LEDGER="${DWARVES_KIT:-$HOME/.claude/devkit}/lib/gate/gate-ledger.sh"
 [ -f "$GATE_LEDGER" ] || GATE_LEDGER="$HOME/.claude/dwarves-kit/lib/gate/gate-ledger.sh"
 [ -f "$GATE_LEDGER" ] || GATE_LEDGER="$HOME/.claude/dwarves-kit/lib/gate-ledger.sh"
 DOCS="$(cd "$HERE/.." && pwd)/docs"

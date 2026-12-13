@@ -689,7 +689,7 @@ echo ""
 echo "=== Registration parity: settings.json AND hooks/hooks.json ==="
 # ============================================================
 for NAME in backlog-stage citation-guard context-hints harvest; do
-  RC=0; grep -q "dwarves-kit/hooks/${NAME}.sh" "$KIT_DIR/settings.json" || RC=1
+  RC=0; grep -q "devkit/hooks/${NAME}.sh" "$KIT_DIR/settings.json" || RC=1
   assert_exit "settings.json registers $NAME" 0 $RC
   RC=0; grep -q "hooks/${NAME}.sh" "$KIT_DIR/hooks/hooks.json" || RC=1
   assert_exit "hooks/hooks.json registers $NAME" 0 $RC
@@ -733,7 +733,7 @@ if HOME="$INSTALL_HOME" bash "$KIT_DIR/install.sh" --with board,session,advisor 
   for NAME in backlog-stage citation-guard context-hints harvest; do
     RC=0
     jq -e --arg n "$NAME" \
-      '[.hooks | to_entries[] | .value[] | .hooks[].command] | any(contains("dwarves-kit/hooks/" + $n + ".sh"))' \
+      '[.hooks | to_entries[] | .value[] | .hooks[].command] | any(contains("devkit/hooks/" + $n + ".sh"))' \
       "$INSTALL_HOME/.claude/settings.json" >/dev/null 2>&1 || RC=1
     assert_exit "temp-HOME settings.json wires $NAME" 0 $RC
   done
