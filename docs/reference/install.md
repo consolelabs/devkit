@@ -170,7 +170,7 @@ Reader-facing docs refer to the product as **devkit** (one word, lowercase). Can
 | Project and kit config | `kit.toml` (unified), `.kit.toml`, `.kit/` |
 | Install and runtime paths | `~/.claude/devkit` (with `~/.claude/dwarves-kit` compat symlink), `~/.config/devkit` (fallback `~/.config/dwarves-kit`), `~/.local/state/devkit`, `~/.cache/devkit` |
 | Environment variables | `KIT_*`, `DEVKIT_ROOT`, `DWARVES_*` (compat) |
-| Hook banners and traces | `[devkit]` / `[dwarves-kit]` and `[dwarves-kit:<name>]` |
+| Hook banners and traces | `[devkit]` and `[devkit:<name>]` |
 | Historical records | Existing `CHANGELOG.md` entries, specs, ADRs, retros, research, and verification records |
 
 <!-- provenance: ADR-0024 -->

@@ -140,8 +140,8 @@ done
 # Part B: install.sh merge-with-existing-hooks regression (DEC-004).
 # The existing installer test runs into a HOME with NO settings.json, so it never
 # exercises the jq clean+merge path. This test pre-seeds settings.json with a
-# THIRD-PARTY hook (a command that does NOT contain "dwarves-kit") and asserts the
-# merge preserves it, yields valid JSON, and still pulls in a dwarves-kit hook.
+# THIRD-PARTY hook (a command that does NOT contain "devkit") and asserts the
+# merge preserves it, yields valid JSON, and still pulls in a devkit hook.
 MERGE_HOME=$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX") || exit 1
 mkdir -p "$MERGE_HOME/.claude"
 THIRD_PARTY_CMD="/opt/acme/hooks/audit-log.sh"
@@ -177,14 +177,14 @@ else
   FAIL=$((FAIL + 1))
 fi
 
-# (c) at least one dwarves-kit hook was merged in alongside the third-party one.
+# (c) at least one devkit hook was merged in alongside the third-party one.
 TOTAL=$((TOTAL + 1))
 KIT_HOOK_COUNT=$(jq '[.hooks | to_entries[] | .value[] | .hooks[] | select(.command | tostring | contains("/.claude/devkit/hooks/"))] | length' "$MERGED_SETTINGS" 2>/dev/null || echo 0)
 if [ "${KIT_HOOK_COUNT:-0}" -gt 0 ]; then
-  echo -e "  ${GREEN}PASS${NC} install merge added at least one dwarves-kit hook ($KIT_HOOK_COUNT)"
+  echo -e "  ${GREEN}PASS${NC} install merge added at least one devkit hook ($KIT_HOOK_COUNT)"
   PASS=$((PASS + 1))
 else
-  echo -e "  ${RED}FAIL${NC} install merge added no dwarves-kit hooks"
+  echo -e "  ${RED}FAIL${NC} install merge added no devkit hooks"
   FAIL=$((FAIL + 1))
 fi
 rm -rf "$MERGE_HOME"

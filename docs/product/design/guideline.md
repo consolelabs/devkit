@@ -1,6 +1,6 @@
 # Design guideline
 
-Terminal UI conventions for the Claude Code pane integrations under `integrations/claude-code/` (`board-pane`, `context-inspector`, `loop-detective`) (DSN-02). `dwarves-kit` has no standalone web or desktop GUI; these rules keep its terminal panes readable across narrow and wide terminals.
+Terminal UI conventions for the Claude Code pane integrations under `integrations/claude-code/` (`board-pane`, `context-inspector`, `loop-detective`) (DSN-02). `devkit` has no standalone web or desktop GUI; these rules keep its terminal panes readable across narrow and wide terminals.
 
 ## Color
 

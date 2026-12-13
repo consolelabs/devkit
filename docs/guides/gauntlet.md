@@ -29,8 +29,8 @@ Four slots configure a run. The engine does not change.
 
 **Path A: run the kit's own onboarding preset.** Zero building, about ten minutes of prep.
 
-1. Open the dwarves-kit checkout on a clean tree.
-2. Provide the probe key, a spend-capped Anthropic key. A local run (`runner_host = "local"`, the default) reads `ANTHROPIC_API_KEY` from your environment. A remote run resolves the key on the runner host from `probe_key_ref`, which you set under `[gauntlet]` in `~/.config/dwarves-kit/kit.toml`. The project `.kit.toml` cannot set it. This key is the only credential the room gets.
+1. Open the devkit checkout on a clean tree.
+2. Provide the probe key, a spend-capped Anthropic key. A local run (`runner_host = "local"`, the default) reads `ANTHROPIC_API_KEY` from your environment. A remote run resolves the key on the runner host from `probe_key_ref`, which you set under `[gauntlet]` in `~/.config/devkit/kit.toml`. The project `.kit.toml` cannot set it. This key is the only credential the room gets.
 3. Run `bash tests/gauntlet/tier1.sh`. It must be green before any paid round.
 4. Say `/kit:gauntlet onboarding`. Confirm the inputs table the kit fills from `tests/gauntlet/README.md`.
 5. Wait. When it stops, read `ROUNDS.md`.
@@ -115,7 +115,7 @@ A real `ROUNDS.md` from a campaign over the kit's onboarding surface ends its ve
 | You want a stronger model so it passes | Do not. Real consumers do not get frontier intuition. |
 | It passed once | Run again. One pass can be luck; SOLID needs two in a row. |
 | The kit stops before round 1 with a list of inputs | A designed outcome. Build the missing pieces in the order shown. |
-| A remote run exits 65 before any ssh | `probe_key_ref` is empty. Set your own reference under `[gauntlet]` in `~/.config/dwarves-kit/kit.toml`. |
+| A remote run exits 65 before any ssh | `probe_key_ref` is empty. Set your own reference under `[gauntlet]` in `~/.config/devkit/kit.toml`. |
 | The card is too big and the probe flails | Cut it to one bounded slice. "Implement the whole feature" mixes a bad artifact with a hard task. |
 | You answered the probe's question | The round is void. Rerun it. |
 

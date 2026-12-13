@@ -91,9 +91,9 @@ Branch: feat/retry | Dirty: 2 files | Spec: VALIDATED
 The classifier prints the lane. A risky task also prints one suggestion line (real output, run from the kit checkout as `bin/classify`):
 
 ```
-$ ~/.claude/dwarves-kit/bin/classify lane classify "fix typo in README"
+$ ~/.claude/devkit/bin/classify lane classify "fix typo in README"
 tiny
-$ ~/.claude/dwarves-kit/bin/classify lane classify "add a database migration for user auth"
+$ ~/.claude/devkit/bin/classify lane classify "add a database migration for user auth"
 LANE-SUGGEST: full (auth,data-model); default stays normal; the operator assigns full with: gate-ledger.sh start --amend <rid> full ...
 normal
 ```

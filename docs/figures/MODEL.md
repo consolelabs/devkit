@@ -1,4 +1,4 @@
-# dwarves-kit figures
+# devkit figures
 
 The figures in the README and the guides. Each one is a sheet below, drawn from this one file and saved as `<id>.png` beside it. Do not edit a PNG by hand: change the sheet, then run `bash lib/system-design/doc-figures render`. `bash lib/system-design/doc-figures check` fails when a sheet changed without a new render.
 

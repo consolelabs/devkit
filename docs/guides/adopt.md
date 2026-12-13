@@ -28,12 +28,12 @@ _Figure: adoption writes a few small pointer files. The engine stays in the kit 
    - Do you want a board in this repo? The kit offers it and never assumes it.
 
    It ends with a short tour of two ideas: the lane and the proof of done.
-3. To check first, run `bash ~/.claude/dwarves-kit/lib/adopt.sh --check .`. It exits 0 when adopted and 1 when not, and writes nothing.
+3. To check first, run `bash ~/.claude/devkit/lib/adopt.sh --check .`. It exits 0 when adopted and 1 when not, and writes nothing.
 4. To preview, add `--dry-run`. To seed modules in a fresh `.kit.toml`, add `--with board,session` (exactly the modules you name start on).
 5. Commit what adoption wrote. `lib/adopt.sh` does not commit. To adopt several repos and land one PR each, use `bin/wrap adopt <repo>...`; it is a dry run until you add `--apply`.
 6. Open a session in the adopted repo and say `/kit:start`.
 
-**Refresh.** After you edit `[dev.modules]` in `kit.toml`, run `/kit:adopt --refresh`. It re-syncs the `WORKFLOW.md` pointer and the `CLAUDE.md` block and re-wires the project settings file to match. If the repo still uses a legacy `.kit.toml`, `--refresh` migrates it into `kit.toml` under `[dev.*]` (preserving `[repo]` if present) and removes `.kit.toml`. The merge is per key: a key `kit.toml` already sets wins and every other legacy key is added. `extra_hard_paths` and `hard_path_canaries` are unioned, since both files were read before. Legacy entries that were not in effect (a lane `light` beside `kit.toml` `phases`, exemption tables beside `kit.toml` ones) are kept as comments. An existing `AGENTS.md` and proof marker are never touched. An old, unmodified kit `AGENTS.md` is replaced only with `--refresh --swap-agents`.
+**Refresh.** After you edit `[dev.modules]` in `kit.toml`, run `/kit:adopt --refresh`. It upgrades the managed heading to `## Operating layer (devkit)` in place. It re-syncs the `WORKFLOW.md` pointer and the `CLAUDE.md` block and re-wires the project settings file to match. If the repo still uses a legacy `.kit.toml`, `--refresh` migrates it into `kit.toml` under `[dev.*]` (preserving `[repo]` if present) and removes `.kit.toml`. The merge is per key: a key `kit.toml` already sets wins and every other legacy key is added. `extra_hard_paths` and `hard_path_canaries` are unioned, since both files were read before. Legacy entries that were not in effect (a lane `light` beside `kit.toml` `phases`, exemption tables beside `kit.toml` ones) are kept as comments. An existing `AGENTS.md` and proof marker are never touched. An old, unmodified kit `AGENTS.md` is replaced only with `--refresh --swap-agents`.
 
 **Undo.** Nothing removes adoption for you. Delete the files it created, or revert the commit that added them. Removing `docs/verification/README.md` takes the repo out of the ship gate. Remove the `kit:adopt` block from `CLAUDE.md` by hand.
 
@@ -55,14 +55,14 @@ This needs Claude Code v2.1.277 or later. From that version Claude Code reads `A
 A first run in a fresh repo, on a machine with the kit plugin installed:
 
 ```
-$ bash ~/.claude/dwarves-kit/lib/adopt.sh --check .
+$ bash ~/.claude/devkit/lib/adopt.sh --check .
 not adopted: .
-$ bash ~/.claude/dwarves-kit/lib/adopt.sh .
+$ bash ~/.claude/devkit/lib/adopt.sh .
 adopt: project hook-module wiring for . -> modules: board (project settings.json left alone, the kit plugin already registers every hook)
 adopt: . (updated)
-$ bash ~/.claude/dwarves-kit/lib/adopt.sh --check .
+$ bash ~/.claude/devkit/lib/adopt.sh --check .
 adopted: .
-$ bash ~/.claude/dwarves-kit/lib/adopt.sh .
+$ bash ~/.claude/devkit/lib/adopt.sh .
 adopt: project hook-module wiring for . -> modules: board (project settings.json left alone, the kit plugin already registers every hook)
 adopt: . (already adopted, no-op)
 ```

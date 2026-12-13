@@ -6,8 +6,8 @@
 |---|---|---|
 | `kit_config_get <section.key> [default]` | lib/config/kit-config.sh:63-73 | Resolves project > operator > kit-root > default (project may override for safety non-critical keys) |
 | `kit_config_get_root <section.key> [default]` | lib/config/kit-config.sh:82-90 | Resolves operator > kit-root > default (SKIPS project for security-bearing keys like gauntlet.runner_host, wrap.activity_log, wrap.before) |
-| `kit_config_operator()` | lib/config/kit-config.sh:32 | Returns `${KIT_CONFIG_OPERATOR:-${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit}/kit.toml` |
-| `kit_config_root()` | lib/config/kit-config.sh:31 | Returns `${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$HOME/.claude/dwarves-kit}}/kit.toml` |
+| `kit_config_operator()` | lib/config/kit-config.sh | Defaults to `${XDG_CONFIG_HOME:-$HOME/.config}/devkit/kit.toml` with a legacy `dwarves-kit/kit.toml` fallback. `KIT_CONFIG_OPERATOR` overrides the directory. |
+| `kit_config_root()` | lib/config/kit-config.sh | Reads defaults under `~/.claude/devkit` with a legacy `~/.claude/dwarves-kit` fallback. `KIT_CONFIG_ROOT` takes precedence over `DWARVES_KIT`. |
 | `kit_config_project()` | lib/config/kit-config.sh:33 | Returns `${KIT_PROJECT_ROOT:-$PWD}/.kit.toml` |
 | `plugin-check status [--no-refresh]` | lib/plugin-check/bin/plugin-check:199-281 | Lists installed plugins: status in {current, OUTDATED, unknown}, skips directory-source dev-trees |
 | `plugin-check update [name] [--apply]` | lib/plugin-check/bin/plugin-check:307-436 | Dry-run or apply bumps via official `claude plugin update` CLI; never runs twice per PR |

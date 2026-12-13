@@ -1,4 +1,4 @@
-# Pitfall Report: dwarves-kit Estate Seams
+# Pitfall Report: devkit Estate Seams
 
 ## Critical (will block implementation)
 
