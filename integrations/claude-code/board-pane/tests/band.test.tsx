@@ -28,6 +28,7 @@ const NOW_MS = 100 * DAY * 1000
 type Failing = 'board' | 'git' | 'gitStale' | 'gh' | 'fs'
 
 type Options = {
+  env?: Record<string, string>
   now?: number
   porcelain?: string
   merged?: string
@@ -54,7 +55,7 @@ const setup = async ($: Params[0], on: Params[1], failing: readonly Failing[] = 
   const closed: string[] = []
   const panes: { id: string; title: string; isShown: boolean; isFocused: boolean; isPlaced: boolean }[] = []
   const clock = mock.clock(on, { now: options.now ?? 0 })
-  mock.env(on, { DWARVES_KIT: '/opt/kit' })
+  mock.env(on, options.env ?? { DWARVES_KIT: '/opt/kit' })
   on('command.register', (_$, e) => ({ value: { command: e.name } }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/work/app-one' }))
@@ -123,6 +124,16 @@ const mountBand = ($: Params[0], props = BAND) =>
 
 const turnComplete = ($: Params[0], agentId?: string) =>
   $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer', agentId })
+
+test('without DWARVES_KIT the pane runs board under the primary home root', async ($, on) => {
+  const { calls } = await setup($, on, [], { env: { HOME: '/home/test' } })
+  expect(calls.includes('/home/test/.claude/devkit/bin/board')).toBe(true)
+})
+
+test('without HOME or DWARVES_KIT the pane uses the portable root', async ($, on) => {
+  const { calls } = await setup($, on, [], { env: {} })
+  expect(calls.includes('~/.claude/devkit/bin/board')).toBe(true)
+})
 
 test('the band shows every segment with the right counts', async ($, on) => {
   await setup($, on)

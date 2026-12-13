@@ -25,7 +25,7 @@ sync = false
          # review_verdict (on by default). true turns a gate on for this repo, false keeps it off
          # (a false counts once this file is committed). To turn one of the two seeded gates off,
          # set `proof_of_done = false` or `lane_gates = false` below and commit. The other values are
-         # what resolved at adopt time (operator ~/.config/dwarves-kit/kit.toml, else the kit default
+         # what resolved at adopt time (operator ~/.config/devkit/kit.toml, else the kit default
          # false); delete a line to follow the operator setting again. Detail: the installed kit's
          # lib/gate/README.md, 'Turning a gate on'. Safety gates have no key.
          #   proof_of_done      ship-gate: a load-bearing diff needs a proof-of-done record (seeded true)

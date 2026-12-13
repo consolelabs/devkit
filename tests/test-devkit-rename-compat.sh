@@ -25,6 +25,21 @@ ok()  { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 chk() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
+# Live examples and Hermes commands must work even without the old symlink.
+for consumer in integrations/hermes/skills/kit-{board,precedent}/SKILL.md \
+  examples/hello-spec/{.kit.toml,AGENTS.md,CLAUDE.md,WORKFLOW.md,docs/verification/README.md}; do
+  if grep -Fq '.claude/devkit/' "$KIT_DIR/$consumer" && ! grep -Fq '.claude/dwarves-kit/' "$KIT_DIR/$consumer"; then
+    ok "primary root in $consumer"
+  else
+    bad "primary root in $consumer"
+  fi
+done
+if grep -Fq '.config/devkit/kit.toml' "$KIT_DIR/examples/hello-spec/.kit.toml"; then
+  ok "example points to primary operator config"
+else
+  bad "example points to primary operator config"
+fi
+
 # run_install <home> [args] -- install.sh against a sandbox HOME, nothing inherited that points at
 # the real machine (CLAUDE_DIR, XDG dirs, ledger and data roots, a pinned kit root).
 run_install() {

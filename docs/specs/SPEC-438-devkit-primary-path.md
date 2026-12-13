@@ -39,6 +39,31 @@ Use the installed devkit root in new files. Keep the old symlink, operator file 
 | E | AC4 | Resolve the pane with HOME, no HOME and an override | Home path, tilde path and custom path |
 | F | AC4 | Check the shipped Hermes skills and example files | Commands use the primary root |
 
+## Grounding
+
+Read-only samples from the installed command templates and the pane source follow. The hook shape uses a literal home variable and both command paths share a root.
+
+```text
+$ jq -r '.hooks.PreToolUse[0].hooks[0].command' settings.json
+bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/safety-gate.sh
+$ sed -n '55,58p' integrations/claude-code/board-pane/hooks/register.tsx
+  const kit = await $.env.get('DWARVES_KIT')
+  if (kit) return `${kit}/bin/board`
+  const home = await $.env.get('HOME')
+  return `${home ?? '~'}/.claude/devkit/bin/board`
+$ grep -F 'board health run' integrations/hermes/skills/kit-board/SKILL.md
+ how are the boards / over limit    ~/.claude/devkit/bin/board health run --dry-run --force
+$ sed -n '28p' examples/hello-spec/.kit.toml
+         # what resolved at adopt time (operator ~/.config/devkit/kit.toml, else the kit default
+```
+
+| Mutation | Fixture and code path | Failing check |
+|---|---|---|
+| Restore the parent writer and settings | The stale hook and the local command enter the project merge together | test-adopt.sh rejects the old pointer and stale wiring |
+| Remove a stop hook or its argument | The normalized settings and plugin tables differ | test-settings-parity.sh reports the missing row |
+| Restore the parent pane resolver | The plugin starts with no override and records the board process argument | band.test.tsx fails the HOME and tilde cases |
+| Restore the old example or skill | The compatibility suite reads the shipped files directly | test-devkit-rename-compat.sh reports the stale consumer or config comment |
+
 ## Verification
 
 ```bash
@@ -46,6 +71,7 @@ bash tests/test-adopt.sh
 bash tests/test-settings-parity.sh
 bash tests/test-devkit-rename-compat.sh
 bash tests/test-wrap-adopt.sh
+claude plugin test integrations/claude-code/board-pane
 bash tests/test-board-hermes.sh
 bash tests/test-onboard-detect.sh
 bash tests/run-all.sh --changed --time
