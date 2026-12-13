@@ -50,12 +50,12 @@ jobs:
           trap 'rm -rf "$outdir"' EXIT
           export KIT_CONFIG_OPERATOR="$outdir/no-operator-config"
           unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME KIT_DATA_ROOT
-          export META_JOBS=2
+          export META_JOBS=3
           export OUTDIR="$outdir"
           checks=(
+            tests/test-meta.sh
             tests/test-registry-freshness-guard.sh
             tests/test-mktemp-template-guard.sh
-            tests/test-meta.sh
             tests/test-mktemp-cleanup.sh
             scripts/check-features-sync.sh
             tests/test-bash32-parse.sh
@@ -129,7 +129,7 @@ jobs:
       - name: Checkout repository for lane planning
         uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Select fast or sharded lane and OS matrix

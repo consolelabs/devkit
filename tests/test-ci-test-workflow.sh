@@ -440,6 +440,17 @@ check_workflow() {
 
   # 7. Planner + dynamic matrices + summary gates lint and selected mode.
   grep -qF 'tests/lib/ci-plan.sh' "$wf" || add_err "plan job missing ci-plan.sh"
+  if awk '!/^[[:space:]]*#/ && /&&[[:space:]]*0[[:space:]]*\|\|/ { f=1 } END { exit !f }' "$wf"; then
+    add_err "falsy zero expression (&& 0 ||) in workflow"
+  fi
+  if ! awk '
+    /^  plan:/ { in_plan=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { in_plan=0 }
+    in_plan && /^[[:space:]]*fetch-depth:[[:space:]]*0([[:space:]]|$)/ { ok=1 }
+    END { exit !ok }
+  ' "$wf"; then
+    add_err "plan job missing fetch-depth: 0"
+  fi
   grep -qF 'fromJson(needs.plan.outputs.matrix_os)' "$wf" || add_err "missing dynamic matrix_os"
   grep -qF 'fromJson(needs.plan.outputs.fast_shards)' "$wf" || add_err "missing dynamic fast_shards"
   grep -qF -- '--changed "$PR_BASE_SHA" --shard "${RUN_ALL_SHARD:-1/1}"' "$wf" || add_err "test-fast missing --changed + --shard"
@@ -504,6 +515,21 @@ neg_mut "test-summary missing lint gate" "$M4"
 M5="$TMP/mut-expr-inject.yml"
 awk '{ print } /Verify jq available/ { print "        run: echo ${{ github.event.pull_request.title }}" }' "$WF" > "$M5"
 neg_mut "expression injection inside run:" "$M5"
+
+M6="$TMP/mut-plan-shallow.yml"
+awk '
+  /^  plan:/ { in_plan=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  plan:/ { in_plan=0 }
+  in_plan && /fetch-depth: 0/ { print "          fetch-depth: ${{ github.event_name == '\''pull_request'\'' && 0 || 1 }}"; next }
+  { print }
+' "$WF" > "$M6"
+neg_mut "falsy-zero shallow fetch-depth in plan" "$M6"
+m6_err="$(check_workflow "$M6" || true)"
+if grep -qF "falsy zero expression" <<<"$m6_err" && grep -qF "plan job missing fetch-depth: 0" <<<"$m6_err"; then
+  ok "negative control M6 triggered both falsy-zero check and plan fetch-depth check"
+else
+  no "negative control M6 missing expected errors (got: $m6_err)"
+fi
 
 echo ""
 if [ "$FAIL" -gt 0 ]; then

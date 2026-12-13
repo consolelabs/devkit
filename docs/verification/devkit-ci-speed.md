@@ -45,8 +45,8 @@ Output:
   ok: negative control rejected: excess contents: write permission
   ok: negative control rejected: missing nightly schedule
   ok: negative control rejected: test-summary missing lint gate
-  ok: negative control rejected: expression injection inside run:
-test-ci-test-workflow: all 36 passed
+  ok: negative control rejected: falsy-zero shallow fetch-depth in plan
+test-ci-test-workflow: all 38 passed
 Verdict: PASS
 ```
 
@@ -87,11 +87,11 @@ Command: bash tests/test-ci-test-workflow.sh
 Exit: 1
 Output:
   FAIL: live .github/workflows/test.yml failed invariants: missing ready_for_review PR event type; missing schedule trigger; missing nightly cron 0 21 * * *; missing lint job; ... plan job missing ci-plan.sh; missing dynamic matrix_os; missing dynamic fast_shards; test-fast missing --changed + --shard; test-summary needs missing lint/plan/test-fast/test; test-summary does not gate LINT_RESULT;
-test-ci-test-workflow: 35 passed, 1 FAILED
+test-ci-test-workflow: 37 passed, 1 FAILED
 Verdict: RED, as expected
 ```
 
-Broke via `bash scripts/negctl.sh "bash tests/test-ci-test-workflow.sh" "git checkout origin/master -- .github/workflows/test.yml"` (changed: `.github/workflows/test.yml`). Restored with `git checkout`; the tree is clean and the test is green again (`36 passed`, exit 0).
+Broke via `bash scripts/negctl.sh "bash tests/test-ci-test-workflow.sh" "git checkout origin/master -- .github/workflows/test.yml"` (changed: `.github/workflows/test.yml`). Restored with `git checkout`; the tree is clean and the test is green again (`38 passed`, exit 0).
 
 ## Rollback
 
