@@ -18,6 +18,12 @@ NO_OPERATOR="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; export KIT_CO
 # The same for the Claude home: adopt reads $CLAUDE_DIR to see whether the kit plugin is installed, and a real machine
 # may have it. An empty home is the baseline here.
 NO_CLAUDE="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; export CLAUDE_DIR="$NO_CLAUDE"
+# And the host state: adopt and install.sh run lib/telemetry/kit-migrate.sh, which writes under
+# ${XDG_STATE_HOME:-$HOME/.local/state}. A real HOME or an exported XDG_STATE_HOME would take those writes
+# onto the developer's live state, so both point at a throwaway home that goes away on exit.
+NO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+trap 'rm -rf "$NO_HOME"' EXIT
+export HOME="$NO_HOME" XDG_STATE_HOME="$NO_HOME/.local/state" XDG_CACHE_HOME="$NO_HOME/.cache" XDG_CONFIG_HOME="$NO_HOME/.config"
 
 # 1. fresh adopt creates the 4 artifacts
 T1="$(newrepo)"

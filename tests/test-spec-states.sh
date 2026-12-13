@@ -18,7 +18,10 @@ pass() { printf 'PASS %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1"; FAILED=$((FAILED + 1)); }
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX") || exit 1
-trap 'rm -rf "$TMP"' EXIT
+# Host state: lib/ code logs under ${XDG_STATE_HOME:-$HOME/.local/state}; keep that in a throwaway home (tests/test-host-state-guard.sh).
+ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+export HOME="$ISO_HOME" XDG_STATE_HOME="$ISO_HOME/.local/state" XDG_CACHE_HOME="$ISO_HOME/.cache" XDG_CONFIG_HOME="$ISO_HOME/.config"
+trap 'rm -rf "$TMP" "$ISO_HOME"' EXIT
 
 rows() { awk -F'\t' '!/^#/ && NF' "$TSV"; }
 

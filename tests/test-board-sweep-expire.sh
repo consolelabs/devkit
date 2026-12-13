@@ -20,6 +20,8 @@ bad() { FAIL=$((FAIL+1)); printf "  FAIL %s\n" "$1"; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'command rm -rf "$WORK"' EXIT
+# The per-call HOME decides the state dir; an exported XDG_STATE_HOME would override it and reach the host (tests/test-host-state-guard.sh).
+unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME
 mkdir -p "$WORK/_meta" "$WORK/.local/bin"
 : > "$WORK/boards.txt"
 echo '[]' > "$WORK/kinds.json"

@@ -50,6 +50,14 @@
 #                                  each suite worker takes a slot, serial suites too). Default: cores / 2,
 #                                  minimum 2; 0 turns the gate off. RUN_ALL_JOBS only caps this one run.
 #        KIT_TEST_SLOT_DIR=<dir>  where the slots live (default dwarves-kit-test-slots under the per-user temp dir, else ${TMPDIR:-/tmp})
+#        KIT_HOST_STATE_GUARD=off  skip the host-state guard (tests/lib/host-state-guard.sh). By default the run
+#                                  snapshots the real <state>/{devkit,dwarves-kit} dirs (XDG_STATE_HOME and
+#                                  $HOME/.local/state) before and after, and fails, naming the suites running at
+#                                  the time, if anything there was created, removed or modified.
+#                                  A file that only grew, by bytes naming no temp path, is a live writer (a kit
+#                                  hook, another session, another run-all) and passes; KIT_HOST_STATE_GUARD_STRICT=1
+#                                  or CI set turns that off.
+#        KIT_HOST_STATE_GUARD_IGNORE=<ere>  drop guard findings whose path matches
 #        DWARVES_KIT_LOG_DIR / KIT_LEDGER_DIR  the kit log root (lib/telemetry/kit-log-dir.sh); a failed
 #                                  suite's full output is kept under <root>/run-all/<stamp>/<suite>.out
 # Exit:  0 all green, 1 one or more failed (every failure is listed at the end).
@@ -204,6 +212,7 @@ if [ "${1:-}" = "--run-one" ]; then
   # that variable nor the arithmetic to make sub-second numbers worth the trouble. The
   # stamp is written unconditionally; only the collate loop cares whether --time was given.
   _t0="$(date +%s)"
+  echo "$_t0" >"$outdir/$name.t0"
   _limit="$(suite_timeout "$name")"
   echo "$_limit" >"$outdir/$name.limit"
   # The host operator kit.toml never reaches a suite (tests/test-operator-pin.sh). A suite that needs
@@ -220,7 +229,9 @@ if [ "${1:-}" = "--run-one" ]; then
     echo "$?" >"$outdir/$name.status"
     mark="F"
   fi
-  echo "$(( $(date +%s) - _t0 ))" >"$outdir/$name.time"
+  _t1="$(date +%s)"
+  echo "$_t1" >"$outdir/$name.t1"
+  echo "$(( _t1 - _t0 ))" >"$outdir/$name.time"
   # Per-suite lines cannot stream: they are printed in glob order after the run.
   # Without this the terminal sits silent for the whole run. One character per
   # finished suite, on stderr so it never pollutes the parsable stdout report.
@@ -492,6 +503,14 @@ _load_start="$(sysctl -n vm.loadavg 2>/dev/null | tr -d '{}' | awk '{print $1}')
 while IFS= read -r t; do
   printf '%s %s\n' "$(wc -c <"$t" | tr -d ' ')" "$t"
 done <"$parallellist" | sort -rn | awk '{print $2}' >"$OUTDIR/schedule"
+# Host-state guard (tests/lib/host-state-guard.sh): snapshot the real ${XDG_STATE_HOME}/$HOME state
+# dirs before the suites run and compare after, so a suite that escapes its HOME fails the run by name.
+# A fixture kit without the helper, or KIT_HOST_STATE_GUARD=off, runs ungated.
+HSG=0
+if [ "${KIT_HOST_STATE_GUARD:-on}" != "off" ] && [ -f "$KIT_DIR/tests/lib/host-state-guard.sh" ]; then
+  source "$KIT_DIR/tests/lib/host-state-guard.sh"
+  hsg_snapshot "$OUTDIR/host-state.before" && HSG=1
+fi
 [ -s "$OUTDIR/schedule" ] && xargs -P "$JOBS" -I{} "$BASH" "$0" --run-one {} "$OUTDIR" <"$OUTDIR/schedule"
 
 # Serial lane, after the parallel batch has fully drained, so the box is quiet.
@@ -500,6 +519,7 @@ while IFS= read -r t; do
   "$BASH" "$0" --run-one "$t" "$OUTDIR"
 done <"$seriallist"
 echo "" >&2
+[ "$HSG" -eq 1 ] && hsg_snapshot "$OUTDIR/host-state.after"
 
 # --- phase 3: collate in glob order ------------------------------------------
 # A timeout and a red assertion are DIFFERENT facts and are accumulated separately. Both
@@ -568,11 +588,22 @@ while IFS= read -r t; do
   esac
 done <"$runlist"
 
+# A mutation of the real kit state is a failure of the run, named by the suites that were running.
+hostleak=0
+if [ "$HSG" -eq 1 ]; then
+  hsg_diff "$OUTDIR/host-state.before" "$OUTDIR/host-state.after" >"$OUTDIR/host-state.diff"
+  while IFS= read -r t; do
+    name="$(suite_id "$t")"
+    printf '%s %s %s\n' "$name" "$(cat "$OUTDIR/$name.t0" 2>/dev/null || echo 0)" "$(cat "$OUTDIR/$name.t1" 2>/dev/null || echo 0)"
+  done <"$runlist" >"$OUTDIR/host-state.windows"
+  hsg_report "this run-all run" "$OUTDIR/host-state.diff" "$OUTDIR/host-state.windows" || hostleak=1
+fi
+
 # Append this run to the per-host timing history. Best effort: any failure is swallowed so the
 # exit code below stays the suites' verdict.
 if [ -f "$KIT_DIR/tests/lib/suite-times.sh" ]; then
   _hist_sha="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
-  _hist_rc=0; { [ -z "$failed" ] && [ -z "$timedout" ]; } || _hist_rc=1
+  _hist_rc=0; { [ -z "$failed" ] && [ -z "$timedout" ] && [ "$hostleak" -eq 0 ]; } || _hist_rc=1
   bash "$KIT_DIR/tests/lib/suite-times.sh" append "$OUTDIR/times.tsv" "$_hist_sha" "$_load_start" >/dev/null 2>&1 || true
   bash "$KIT_DIR/tests/lib/suite-times.sh" append-run run-all "$count" "$(( $(date +%s) - _run_t0 ))" "$_hist_rc" "$_hist_sha" "$_load_start" >/dev/null 2>&1 || true
 fi
@@ -589,7 +620,8 @@ if [ "$TIME" = 1 ]; then
 fi
 
 echo ""
-if [ -n "$failed" ] || [ -n "$timedout" ]; then
+if [ -n "$failed" ] || [ -n "$timedout" ] || [ "$hostleak" -eq 1 ]; then
+  [ "$hostleak" -eq 1 ] && echo "run-all: HOST STATE MUTATED: a suite wrote to the real kit state (entries and suspects above)"
   [ -n "$failed" ] && echo "run-all: FAILED ->$failed"
   if [ -n "$timedout" ]; then
     echo "run-all: TIMED OUT at ${TIMEOUT_SECS}s ->$timedout"
