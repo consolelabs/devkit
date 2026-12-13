@@ -79,7 +79,7 @@ _resolve_root() {
 _keywords() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c '[:alnum:]-' '\n' \
     | grep -vE '^(the|a|an|and|or|to|of|in|on|for|with|into|from|that|this|it|is|are|be|as|at|by|we|our|all|any|via|per|the)$' \
-    | grep -vE '^-' | awk 'length($0) >= 4' | sort -u | head -8 || true   # empty after filtering is a valid result, not a pipeline failure
+    | grep -vE '^-' | awk 'length($0) >= 4' | sort -u | awk 'NR <= 8' || true   # empty after filtering is a valid result, not a pipeline failure
 }
 
 # _records_find: the original `records` body, unchanged. Byte-identical output to the
@@ -108,10 +108,11 @@ _records_find() {
         grep -lis -- "$kw" "$LOG_DIR/runs/"*.log 2>/dev/null || true
       done <<< "$kws"
     fi
-  } | sort | uniq -c | sort -rn | head -"$max" | while read -r hits file; do
+  } | sort | uniq -c | sort -rn | awk -v max="$max" 'NR <= (max + 0)' | while read -r hits file; do
     # one headline line per match: the file + its first heading or START line
     local head1
-    head1="$(grep -m1 -E '^# |^\| START' "$file" 2>/dev/null | head -c 100 || true)"
+    head1="$(grep -m1 -E '^# |^\| START' "$file" 2>/dev/null || true)"
+    head1="${head1:0:100}"
     printf '%2dx  %s\n      %s\n' "$hits" "${file#"$ROOT"/}" "${head1:-"(no heading)"}"
   done
   return 0

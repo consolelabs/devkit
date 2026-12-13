@@ -59,22 +59,22 @@ claim_wired() {
   local doc="$1" claim_re="$2" caller_re="$3"; shift 3
   grep -qE "$claim_re" "$doc" 2>/dev/null || return 2
 
-  local hit
+  local hit callers ctx
   for hit in "$@"; do
     if [ -f "$hit" ]; then
       [ "$(cd "$(dirname "$hit")" && pwd)/$(basename "$hit")" = "$doc" ] && continue
       grep -qE "$caller_re" "$hit" 2>/dev/null && return 0
     else
       # directory: search recursively, excluding the claim doc itself
-      if grep -rlE "$caller_re" "$hit" 2>/dev/null | grep -vF "$doc" | grep -q .; then
-        return 0
-      fi
+      # Capture, then test: a quiet grep that exits on the first hit would SIGPIPE the producer.
+      callers="$(grep -rlE "$caller_re" "$hit" 2>/dev/null | grep -vF "$doc" || true)"
+      [ -n "$callers" ] && return 0
     fi
   done
 
   # No live caller anywhere. Is the gap stated honestly in the claim's own neighborhood?
-  if grep -B4 -A4 -E "$claim_re" "$doc" 2>/dev/null \
-      | grep -qiE 'known wiring gap|no invoking command|not yet invoked|no live caller'; then
+  ctx="$(grep -B4 -A4 -E "$claim_re" "$doc" 2>/dev/null || true)"
+  if grep -qiE 'known wiring gap|no invoking command|not yet invoked|no live caller' <<<"$ctx"; then
     return 3
   fi
   return 1
@@ -85,15 +85,16 @@ echo "=== AC1: WORKFLOW.md + AGENTS.md declare the axis; MANUAL documents /kit:e
 RC=0; grep -qE '^## The understanding axis' "$WORKFLOW" || RC=1
 assert "WORKFLOW.md has a '## The understanding axis' section" $RC
 
-RC=0; grep -A60 -E '^## The understanding axis' "$WORKFLOW" | grep -qiE 'ADR-0031' || RC=1
+AXIS="$(grep -A60 -E '^## The understanding axis' "$WORKFLOW" || true)"
+RC=0; grep -qiE 'ADR-0031' <<<"$AXIS" || RC=1
 assert "the understanding-axis section names ADR-0031" $RC
 
 RC=0
-SECTION="$(grep -A60 -E '^## The understanding axis' "$WORKFLOW")"
-{ trap '' PIPE; echo "$SECTION" 2>/dev/null || :; } | grep -qiE 'design record'      || RC=1
-{ trap '' PIPE; echo "$SECTION" 2>/dev/null || :; } | grep -qiE 'explain'            || RC=1
-{ trap '' PIPE; echo "$SECTION" 2>/dev/null || :; } | grep -qiE 'quiz-gate|quiz'     || RC=1
-{ trap '' PIPE; echo "$SECTION" 2>/dev/null || :; } | grep -qiE 'weekend.?batch'     || RC=1
+SECTION="$AXIS"
+grep -qiE 'design record'   <<<"$SECTION" || RC=1
+grep -qiE 'explain'         <<<"$SECTION" || RC=1
+grep -qiE 'quiz-gate|quiz'  <<<"$SECTION" || RC=1
+grep -qiE 'weekend.?batch'  <<<"$SECTION" || RC=1
 assert "section covers design-record + explain + quiz-gate + weekend-batch (BEFORE + AFTER + debt-budget model)" $RC
 
 RC=0; grep -qiE 'ADR-0031' "$AGENTS" && grep -qiE 'advisory' "$AGENTS" || RC=1
@@ -159,8 +160,9 @@ grep -qE '^\s*mark-paid\)' "$KIT_DIR/lib/reflect/weekend-batch.sh" || RC=1
 assert "weekend-batch: lib/reflect/weekend-batch.sh exposes 'collect' + 'mark-paid' verbs" $RC
 
 RC=0
-grep -A60 -E '^## The understanding axis' "$WORKFLOW" | grep -qiE 'Han-invoked|Han invoked' || RC=1
-grep -A60 -E '^## The understanding axis' "$WORKFLOW" | grep -qiE 'weekend-debt-paydown' || RC=1
+AXIS="$(grep -A60 -E '^## The understanding axis' "$WORKFLOW" || true)"
+grep -qiE 'Han-invoked|Han invoked' <<<"$AXIS" || RC=1
+grep -qiE 'weekend-debt-paydown' <<<"$AXIS" || RC=1
 assert "weekend-batch: WORKFLOW.md honestly scopes it Han-invoked (no scheduled job), names the weekend-debt-paydown skill (not shipped)" $RC
 
 echo ""
@@ -171,7 +173,8 @@ echo "=== AC3: wiring check -- commands/ship.md now calls significance-classify.
 # assertion against the real command file (mirrors how quiz-gate's own "Step 8 invokes tap" claim
 # is asserted above), not a tautology restating claim_wired's own regex.
 RC=0
-if ! grep -rlE 'significance-classify\.sh"? *record' "$KIT_DIR/commands" "$KIT_DIR/hooks" 2>/dev/null | grep -q .; then
+SIG_HITS="$(grep -rlE 'significance-classify\.sh"? *record' "$KIT_DIR/commands" "$KIT_DIR/hooks" 2>/dev/null || true)"
+if [ -z "$SIG_HITS" ]; then
   RC=1  # no caller anywhere -- the gap would be back, and WORKFLOW.md's "wired" wording would be false
 fi
 assert "commands/*.md or hooks/*.sh calls significance-classify.sh record (live dispatch path)" $RC
@@ -208,8 +211,9 @@ EOF
 # would be testing nothing). Excludes this test script itself, which legitimately names the
 # fixture string once (in the heredoc above and in this comment) without calling it.
 RC=0
-if grep -rl 'kit-fixture-nonexistent-verb' "$KIT_DIR/commands" "$KIT_DIR/hooks" "$KIT_DIR/lib" \
-    "$WORKFLOW" "$AGENTS" "$README" 2>/dev/null | grep -q .; then
+FAKE_HITS="$(grep -rl 'kit-fixture-nonexistent-verb' "$KIT_DIR/commands" "$KIT_DIR/hooks" "$KIT_DIR/lib" \
+    "$WORKFLOW" "$AGENTS" "$README" 2>/dev/null || true)"
+if [ -n "$FAKE_HITS" ]; then
   RC=1
 fi
 assert "NC sanity: the fixture's fake artifact has zero real callers in the repo" $RC

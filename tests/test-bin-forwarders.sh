@@ -121,8 +121,16 @@ out="$("$KIT_DIR/bin/precedent" --help 2>&1)"; rc=$?
 assert_true "precedent forwarder reaches precedent.sh usage" "$rc"
 assert_true "precedent --help prints precedent.sh's own usage" "$(grep -q 'precedent.sh --' <<<"$out"; echo $?)"
 EMPTY_PRECEDENT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-out="$(cd "$EMPTY_PRECEDENT" && "$KIT_DIR/bin/precedent" find "spec drift" --surface records 2>&1)"; rc=$?
+mkdir -p "$EMPTY_PRECEDENT/logs" "$EMPTY_PRECEDENT/state" "$EMPTY_PRECEDENT/home"
+out="$(cd "$EMPTY_PRECEDENT" && \
+  KIT_LEDGER_DIR="$EMPTY_PRECEDENT/logs" \
+  XDG_STATE_HOME="$EMPTY_PRECEDENT/state" \
+  HOME="$EMPTY_PRECEDENT/home" \
+  REPO_ROOT="$EMPTY_PRECEDENT" \
+  "$KIT_DIR/bin/precedent" find "spec drift" --surface records 2>&1)"; rc=$?
 assert_true "precedent find --surface records dispatches end to end (empty repo, no hits)" "$rc"
+v=0; [ -z "$out" ] || v=1; assert_true "precedent find --surface records emits no hits in an isolated empty repo" "$v"
+rm -rf "$EMPTY_PRECEDENT"
 out="$("$KIT_DIR/bin/precedent" find x --surface bogus 2>&1)"; rc=$?
 v=0; [ $rc -eq 64 ] || v=1; assert_true "precedent find rejects an unknown surface (exit 64)" "$v"
 

@@ -207,7 +207,10 @@ rows=[h for h in d["hooks"] if h["hook"]=="real-hook.sh"]
 assert len(rows)==1 and rows[0]["count"]==1, ("real script hook label/count changed: "+str(rows))
 '; then ok "real-hook.sh unchanged (script-hook labelling preserved)"; else no "real script hook wrong: $gjson"; fi
 
-BURNFIX="${DIR}/tests/fixtures/burn"     # fake projects root: proj-a/<sid>.jsonl [+ subagents/], pids/<pid>.json
+# The burn, burn5 and prompts fixtures get their mtimes pinned below, so they are used from a copy:
+# a pin on the tracked file would touch the checkout.
+mkdir -p "$stub/fx" && cp -R "$DIR/tests/fixtures/burn" "$DIR/tests/fixtures/burn5" "$DIR/tests/fixtures/prompts" "$stub/fx/"
+BURNFIX="$stub/fx/burn"     # fake projects root: proj-a/<sid>.jsonl [+ subagents/], pids/<pid>.json
 BURNNOW="2026-09-10T08:00:00Z"           # fixed simulated clock (SESSION_OBSERVE_NOW), paired with fixed fixture timestamps
 # Pin every burn fixture's mtime safely after BURNNOW so the coarse file-mtime
 # skip (real disk time) never races the simulated clock above.
@@ -260,7 +263,7 @@ if ! grep -q '# burn' <<<"$out"; then ok "report has no burn section"; else no "
 BEDGE="${DIR}/tests/burn-edge"   # single-file edge-case fixtures for F1-F4/F6, deliberately OUTSIDE tests/fixtures/
                                   # (f1's non-dict top-level line would otherwise also break session-semantic's
                                   # own --root tests/fixtures walk, an unrelated tool with the same un-scoped bug)
-BURNFIX5="${DIR}/tests/fixtures/burn5"    # isolated root for the F5 mtime-skip case, kept apart from $BURNFIX's rank-order assertions above
+BURNFIX5="$stub/fx/burn5"    # isolated root for the F5 mtime-skip case, kept apart from $BURNFIX's rank-order assertions above
 
 echo "[50] burn F1: non-dict top-level JSONL line (\"[\\\"x\\\"]\") does not crash; valid session's row still printed"
 set +e
@@ -678,7 +681,7 @@ top = d["slowest"][0]
 assert (top["tool"], top["duration_s"], top["target"]) == ("Bash", 60, "sleep 30; sleep 30"), top
 ' && "$CC" timing --file "$TFIX" | grep -q 'sleep 30; sleep 30'; then ok "timing numbers and text view match"; else no "timing wrong: $tjson"; fi
 
-PFIX="${DIR}/tests/fixtures/prompts"  # synthetic: proj/main.jsonl (prompts + typed + model-loaded commands), proj/old.jsonl, proj/recent.jsonl
+PFIX="$stub/fx/prompts"  # synthetic: proj/main.jsonl (prompts + typed + model-loaded commands), proj/old.jsonl, proj/recent.jsonl
 # Pin the --days fixtures' mtimes: old.jsonl 60 days back, the rest now (the window is a coarse file-mtime cut).
 python3 -c "
 import os, time

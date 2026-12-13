@@ -785,7 +785,7 @@ _land_run() {
     echo "     pushed ${branch} ($(_short "$tip"))"
   fi
 
-  local created n pr_ref="" merge_title="" merge_body=""
+  local created created_diag="" n pr_ref="" merge_title="" merge_body=""
   _LAND_STEP="pr"
   if [ "$open_count" -gt 1 ]; then
     echo "     PR REFUSED: ${open_count} open PRs for ${branch}" >&2; return 2
@@ -842,17 +842,21 @@ _land_run() {
     merge_title="$title"
     if [ -n "$body_file" ]; then
       merge_body="$(cat "$body_file" 2>/dev/null || true)"
-      created="$(gh pr create --repo "$url" --head "$branch" ${draft_arg[@]+"${draft_arg[@]}"} --title "$title" --body-file "$body_file" 2>&1)"; rc=$?
+      _gh_pr_create --repo "$url" --head "$branch" ${draft_arg[@]+"${draft_arg[@]}"} --title "$title" --body-file "$body_file"; rc=$?
     else
       merge_body="${proof_body:-$title}"
-      created="$(gh pr create --repo "$url" --head "$branch" ${draft_arg[@]+"${draft_arg[@]}"} --title "$title" --body "${proof_body:-$title}" 2>&1)"; rc=$?
+      _gh_pr_create --repo "$url" --head "$branch" ${draft_arg[@]+"${draft_arg[@]}"} --title "$title" --body "${proof_body:-$title}"; rc=$?
     fi
+    created="$_GH_CREATE_OUT"
     if [ "$rc" -ne 0 ]; then
-      echo "     PR REFUSED: gh pr create exited ${rc}: ${created}" >&2; return 2
+      created_diag="$(_gh_join_out_err "$_GH_CREATE_OUT" "$_GH_CREATE_ERR")"
+      echo "     PR REFUSED: gh pr create exited ${rc}: ${created_diag}" >&2; return 2
     fi
     pr_ref="$(_pr_url_from_create "$created" || true)"; n="${pr_ref##*/}"
     case "$n" in
-      ''|*[!0-9]*) echo "     PR REFUSED: gh pr create named no PR number: ${created}" >&2; return 2 ;;
+      ''|*[!0-9]*)
+        created_diag="$(_gh_join_out_err "$_GH_CREATE_OUT" "$_GH_CREATE_ERR")"
+        echo "     PR REFUSED: gh pr create named no PR number: ${created_diag}" >&2; return 2 ;;
     esac
     if [ "$draft" -eq 1 ]; then
       # One read confirms the flag took: a ready PR left behind could be merged by a later plain land.

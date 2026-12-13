@@ -24,6 +24,7 @@
 | `scripts/pr-shape.sh` | PR shape check: title, proof, issue link, dashes, shellcheck, evidence links, changelog, rule mirror | @consolelabs | |
 | `scripts/release-notes.sh` | Print release notes for one CHANGELOG.md section from tagged lines | @consolelabs | |
 | `scripts/secret-scan.sh` | Grep scanner over tracked files for leaked keys, tokens, or secret files | @consolelabs | |
+| `scripts/sync-generated.sh` | Check or idempotently regenerate tracked generated files (FEATURES.md, codex pins, agent-skills, Cursor mirror) | @consolelabs | |
 
 ## Git hooks
 
