@@ -1,6 +1,6 @@
 # SSH identity operands in secret checks
 
-Status: VALIDATED (expanded operand checks pending final independent review)
+Status: SHIPPED
 Lane: full
 Depth: standard (a bounded change to two existing checks with inert command fixtures)
 Type: bug
@@ -60,3 +60,9 @@ Run `bash tests/test-ssh-identity.sh` with both Bash 3.2 and current Bash, using
 ## After state
 
 The hook still returns 2 on protected reads and 0 on permitted commands. Reverting this patch restores both previous checks. No state migration is needed.
+
+## Review
+
+Verdict: SHIP
+
+Independent review by Gemini (antigravity, gemini-4-neon, effort high), read-only, on each head in turn. Rounds one to four asked for changes: 11, 7, 6 and 1 blocking findings, all reproduced as fixture rows that fail on the reviewed revision and pass after the fix. Round five approved 711b649a with six nits. Round six approved e7181aae, the hook and fixtures this PR ships, with no findings. Evidence: `docs/verification/ssh-identity-arguments.md`.
