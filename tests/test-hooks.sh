@@ -2666,7 +2666,7 @@ run_offload "$IN_BIG"
 assert_output_contains "large output emits an offload pointer" "offload threshold" "$OFFLOAD_OUT"
 assert_output_contains "pointer names the saved file" "Full payload saved to" "$OFFLOAD_OUT"
 # reversibility: the offload file exists and holds the FULL 400-char payload (nothing dropped)
-OFFLOAD_FILE=$(find "$OFFLOAD_CACHE/dwarves-kit/offload" -type f 2>/dev/null | head -1)
+OFFLOAD_FILE=$(find "$OFFLOAD_CACHE/devkit/offload" -type f 2>/dev/null | head -1)
 assert_true "offload file was written" "$([ -s "$OFFLOAD_FILE" ] && echo 0 || echo 1)"
 SAVED_LEN=$(wc -c < "$OFFLOAD_FILE" 2>/dev/null | tr -d ' ')
 assert_true "offload file holds the full payload (400 chars + newline)" "$([ "$SAVED_LEN" = 401 ] && echo 0 || echo 1)"

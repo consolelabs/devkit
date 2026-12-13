@@ -186,7 +186,7 @@ exec "$REAL_JQ" "\$@"
 EOF
 chmod +x "$STUB_BIN/jq"
 
-DRIFT_LOG="$XDG_STATE_HOME/dwarves-kit/logs/hooks/spec-drift-guard.log"
+DRIFT_LOG="$XDG_STATE_HOME/devkit/logs/hooks/spec-drift-guard.log"
 
 printf '=== spec-drift-guard.sh ===\n'
 

@@ -81,8 +81,8 @@ run() { OUT="$(cd "$REPO" && cr "$@" 2>&1)"; RC=$?; printf '%s\n' "$OUT" >> "$OU
 # (~/.claude, the ~/.local/bin shims) and the kit's data dirs (XDG state, XDG cache and the
 # operator config dir, as lib/config/data-path.sh resolves them). A kit feature that writes
 # anywhere else in HOME, or a stranger's legacy ~/.claude/dwarves-kit/state, fails the run.
-ALLOWED_WRITE_DIRS=("$HOME_DIR/.claude" "$HOME_DIR/.local/bin" "$HOME_DIR/.local/state/dwarves-kit"
-                    "$HOME_DIR/.cache/dwarves-kit" "$HOME_DIR/.config/dwarves-kit" "$HOME_DIR/.agents/skills"
+ALLOWED_WRITE_DIRS=("$HOME_DIR/.claude" "$HOME_DIR/.local/bin" "$HOME_DIR/.local/state/devkit"
+                    "$HOME_DIR/.cache/devkit" "$HOME_DIR/.config/dwarves-kit" "$HOME_DIR/.agents/skills"
                     "$REPO" "$REMOTE" "$TMP_DIR" "$BIN_DIR")
 # The harness's own bookkeeping files in the sandbox root.
 HARNESS_PATHS=("$OUT_LOG" "$MARKER")
@@ -91,7 +91,7 @@ HARNESS_PATHS=("$OUT_LOG" "$MARKER")
 real_home_canaries() {
   [ -n "$REAL_HOME" ] && [ "$REAL_HOME" != "/" ] || return 0
   local d
-  for d in "$REAL_HOME/.config/dwarves-kit" "$REAL_HOME/.local/state/dwarves-kit" \
+  for d in "$REAL_HOME/.config/dwarves-kit" "$REAL_HOME/.local/state/dwarves-kit" "$REAL_HOME/.local/state/devkit" \
            "$REAL_HOME/.local/bin" "$REAL_HOME/.claude/dwarves-kit/logs" \
            "$REAL_HOME/.claude/commands" "$REAL_HOME/.claude/agents" \
            "$REAL_HOME/.claude/skills" "$REAL_HOME/.claude/output-styles"; do
@@ -323,13 +323,13 @@ eq "config list exits 0" "$RC" "0"
 # --- runtime data lands in the data dirs, never in the old ~/.claude paths ------------------------
 echo "== a stranger's runtime data: XDG dirs only =="
 run bash "$KIT/bin/config" data path state harvest
-eq "state resolves under the fake HOME's XDG state dir" "$OUT" "$HOME_DIR/.local/state/dwarves-kit/harvest"
+eq "state resolves under the fake HOME's XDG state dir" "$OUT" "$HOME_DIR/.local/state/devkit/harvest"
 run bash "$KIT/bin/config" data path cache context-hints
-eq "cache resolves under the fake HOME's XDG cache dir" "$OUT" "$HOME_DIR/.cache/dwarves-kit/context-hints"
+eq "cache resolves under the fake HOME's XDG cache dir" "$OUT" "$HOME_DIR/.cache/devkit/context-hints"
 run bash "$KIT/bin/config" data
 lacks "config data shows no legacy path for a stranger" "$OUT" " legacy "
 printf '%s' '{"prompt":"hello","session_id":"cr-ctx"}' | cr bash "$KIT/hooks/context-hints.sh" >/dev/null 2>&1
-eq "a hook writes its state under the XDG cache dir" "$([ -f "$HOME_DIR/.cache/dwarves-kit/context-hints/cr-ctx.json" ] && echo yes || echo no)" "yes"
+eq "a hook writes its state under the XDG cache dir" "$([ -f "$HOME_DIR/.cache/devkit/context-hints/cr-ctx.json" ] && echo yes || echo no)" "yes"
 eq "...and nothing appears under the old ~/.claude/dwarves-kit/state" "$([ -e "$HOME_DIR/.claude/dwarves-kit/state" ] && echo present || echo absent)" "absent"
 
 # --- the sandbox rules --------------------------------------------------------------------------

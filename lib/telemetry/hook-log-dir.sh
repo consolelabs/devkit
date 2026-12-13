@@ -6,7 +6,7 @@
 # ledgers moved to the durable root. A reinstall erased the BLOCKED and OFF-BY-CONFIG trail.
 # Hook logs now live under the resolved ledger root, in a hooks/ subdir:
 #   <kit_resolve_log_dir>/hooks/<name>.log
-# so $KIT_LEDGER_DIR, $DWARVES_KIT_LOG_DIR and [ledger].location move ledgers and hook logs
+# so $KIT_LEDGER_DIR, $DEVKIT_LOG_DIR, $DWARVES_KIT_LOG_DIR and [ledger].location move ledgers and hook logs
 # together (lib/telemetry/kit-log-dir.sh holds that precedence).
 #
 # Contract:
@@ -31,7 +31,7 @@ kit_hook_log_dir() {
   if . "$_KIT_HOOK_LOG_LIB/kit-log-dir.sh" 2>/dev/null; then
     root="$(kit_resolve_log_dir 2>/dev/null)" || root=""
   fi
-  [ -n "$root" ] || root="${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs"
+  [ -n "$root" ] || root="${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs"
   command -v kit_note_unmigrated >/dev/null 2>&1 && kit_note_unmigrated "$root"
   printf '%s' "$root/hooks"
 }

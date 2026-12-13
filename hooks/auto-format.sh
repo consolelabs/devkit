@@ -15,7 +15,7 @@ FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')
 [ ! -f "$FILE" ] && exit 0
 
 # Debug logging
-if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
+if [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ]; then
   echo "[devkit:auto-format] formatting $FILE" >&2
 fi
 

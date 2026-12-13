@@ -56,7 +56,9 @@ RESPONSE=$(printf '%s' "$INPUT" | jq -r '
 
 EST_TOKENS=$(( ${#RESPONSE} / 4 ))
 
-OFFLOAD_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dwarves-kit/offload"
+OFFLOAD_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/devkit/offload"
+# A host that ran before the rename keeps its old offload dir while the devkit one does not exist yet.
+[ -d "$OFFLOAD_DIR" ] || [ ! -d "${XDG_CACHE_HOME:-$HOME/.cache}/dwarves-kit/offload" ] || OFFLOAD_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dwarves-kit/offload"
 mkdir -p "$OFFLOAD_DIR" 2>/dev/null || exit 0
 
 # Filename: timestamp + tool + a short content hash, so repeated identical outputs do not pile up.

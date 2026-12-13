@@ -29,11 +29,11 @@ new_home() { local h; h=$(mktemp -d "$T/h.XXXXXX") || return 1; mkdir -p "$h/.cl
 
 # 1. precedence: default is the XDG root, the knobs move it, KIT_LEDGER_DIR beats the alias
 H=$(new_home)
-check "default is the XDG ledger root plus hooks" "$(resolve "$H")" "$H/xdg/dwarves-kit/logs/hooks"
+check "default is the XDG ledger root plus hooks" "$(resolve "$H")" "$H/xdg/devkit/logs/hooks"
 check "DWARVES_KIT_LOG_DIR moves it" "$(resolve "$H" DWARVES_KIT_LOG_DIR="$H/pin")" "$H/pin/hooks"
 check "KIT_LEDGER_DIR beats the alias" "$(resolve "$H" KIT_LEDGER_DIR="$H/led" DWARVES_KIT_LOG_DIR="$H/pin")" "$H/led/hooks"
 check "an empty KIT_LEDGER_DIR falls back to the XDG root, never a relative path" \
-  "$(resolve "$H" KIT_LEDGER_DIR= 2>/dev/null)" "$H/xdg/dwarves-kit/logs/hooks"
+  "$(resolve "$H" KIT_LEDGER_DIR= 2>/dev/null)" "$H/xdg/devkit/logs/hooks"
 
 # 2. runtime resolves only: no copy, no sentinel, a note names the missed install
 H=$(new_home); L="$H/.claude/dwarves-kit/logs"
@@ -60,7 +60,7 @@ printf 'later\n' > "$L/secrets-guard.log"; migrate "$H"
 check "one time only: a later legacy file is not pulled in" "$([ -e "$D/secrets-guard.log" ] && echo copied || echo no)" "no"
 
 # 3. no clobber: an existing new-dir log survives the copy
-H=$(new_home); L="$H/.claude/dwarves-kit/logs"; D="$H/xdg/dwarves-kit/logs/hooks"; mkdir -p "$D"
+H=$(new_home); L="$H/.claude/dwarves-kit/logs"; D="$H/xdg/devkit/logs/hooks"; mkdir -p "$D"
 printf 'new wins\n' > "$D/ship-gate.log"; printf 'old loses\n' > "$L/ship-gate.log"
 migrate "$H"
 check "cp -n never overwrites" "$(cat "$D/ship-gate.log")" "new wins"

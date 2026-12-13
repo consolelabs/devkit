@@ -16,7 +16,7 @@ STATE=""
 SUGGEST=""
 
 # Debug logging
-if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
+if [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ]; then
   echo "[devkit:context] running readiness check in $(pwd)" >&2
 fi
 

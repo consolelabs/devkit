@@ -12,7 +12,7 @@ API="${FORGE_API:-https://forge-api.infras.workers.dev}"
 KEYFILE="$HOME/.config/devkit/license"
 # A key stored before the rename stays where it is: read, refreshed and removed in the old dir.
 [ -f "$KEYFILE" ] || [ ! -f "$HOME/.config/dwarves-kit/license" ] || KEYFILE="$HOME/.config/dwarves-kit/license"
-KEYFILE="${DWARVES_KIT_LICENSE:-$KEYFILE}"
+KEYFILE="${DEVKIT_LICENSE:-${DWARVES_KIT_LICENSE:-$KEYFILE}}"
 UA="devkit-activate/1"
 
 doctor() { # doctor <key>

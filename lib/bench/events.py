@@ -11,9 +11,26 @@ adapter here; nothing downstream changes.
 
 import datetime
 import json
+import os
 import re
 import time
 from pathlib import Path
+
+
+def _holds(p):
+    return p.is_dir() and any(p.iterdir())
+
+
+def default_log_dir():
+    """The run-log root: DEVKIT_LOG_DIR, else DWARVES_KIT_LOG_DIR, else the XDG devkit dir.
+    A host that ran before the rename keeps the old dwarves-kit dir while the devkit one is empty,
+    so one corpus never splits across two dirs."""
+    for name in ("DEVKIT_LOG_DIR", "DWARVES_KIT_LOG_DIR"):
+        if os.environ.get(name):
+            return Path(os.environ[name])
+    xdg = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    new, old = xdg / "devkit" / "logs", xdg / "dwarves-kit" / "logs"
+    return old if not _holds(new) and _holds(old) else new
 
 class RunState:
     """Pure state machine over the event stream; renderers read it."""
@@ -139,7 +156,7 @@ def expected_plan(lane, kit_root=None):
     import os
     import re
     import subprocess
-    roots = [r for r in (kit_root, os.environ.get("DWARVES_KIT_ROOT"),
+    roots = [r for r in (kit_root, os.environ.get("DEVKIT_ROOT") or os.environ.get("DWARVES_KIT_ROOT"),
                          Path(__file__).resolve().parents[2]) if r]
     for r in roots:
         gs = Path(r) / "lib" / "gate" / "gate-ledger.sh"
@@ -297,8 +314,7 @@ def resolve_run(arg):
     p = Path(arg)
     if p.exists():
         return p
-    root = Path(os.environ.get("DWARVES_KIT_LOG_DIR",
-                               Path.home() / ".local/state/dwarves-kit/logs"))
+    root = default_log_dir()
     cand = root / "runs" / f"{arg}.log"
     if cand.exists():
         return cand

@@ -7,7 +7,7 @@
 # plane) is a stateless projection over it and persists nothing.
 #
 # Root resolution is delegated to lib/telemetry/kit-log-dir.sh (the ONE resolver): the
-# precedence is $KIT_LEDGER_DIR (canonical) -> $DWARVES_KIT_LOG_DIR (back-compat) -> XDG
+# precedence is $KIT_LEDGER_DIR (canonical) -> $DEVKIT_LOG_DIR -> $DWARVES_KIT_LOG_DIR (back-compat) -> XDG
 # default; a set-but-empty $KIT_LEDGER_DIR is a clean fatal error. Every stream lives under
 # that single root; a <stream> is a root-relative path (`runs/<rid>.log`, `proof-overrides.log`).
 #
@@ -77,7 +77,7 @@ ledger -- the kit append substrate (write plane, source of truth)
   ledger append <stream> <text...>   append one line to <root>/<stream>
   ledger read   <stream>             print <root>/<stream> (empty if absent)
   ledger root                        print the resolved ledger root
-Root: $KIT_LEDGER_DIR > $DWARVES_KIT_LOG_DIR > XDG state default.
+Root: $KIT_LEDGER_DIR > $DEVKIT_LOG_DIR > $DWARVES_KIT_LOG_DIR > XDG state default.
 USAGE
       [ -z "$cmd" ] && exit 64 || exit 0 ;;
     *) echo "ledger: unknown subcommand '$cmd' (append|read|root)" >&2; exit 64 ;;

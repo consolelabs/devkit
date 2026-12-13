@@ -478,7 +478,7 @@ out="$(decide_run ok "$IN1")"
 jqt "a non-empty deny list sends as before" "$out" '.error == "" and .answers.p1.choice == "enhance"'
 
 echo "== post-build fold: the log dir is root-only =="
-LOGHOME="$T/home/.local/state/dwarves-kit/logs"
+LOGHOME="$T/home/.local/state/devkit/logs"
 mkdir -p "$T/projlog" "$T/oplog"
 printf '[ledger]\nlocation = "%s"\n' "$T/projlog" > "$T/cwd/.kit.toml"
 rm -f "$LOGHOME/decide.jsonl" "$T/projlog/decide.jsonl"

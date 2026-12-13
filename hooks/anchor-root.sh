@@ -63,7 +63,7 @@ if [ "${1:-}" = --runtime ]; then
   [ -n "$NORM" ] && [ "$(printf '%s\n' "$NORM" | wc -l | tr -d ' ')" -eq 1 ] || _fail_closed 1
 
   CWD="$(printf '%s' "$NORM" | jq -r '.cwd // empty' 2>/dev/null)"; [ -n "$CWD" ] || CWD="$PWD"
-  export DWARVES_KIT_INVOCATION_CWD="$CWD" CLAUDE_PLUGIN_ROOT="$KIT_ROOT"
+  export DEVKIT_INVOCATION_CWD="$CWD" DWARVES_KIT_INVOCATION_CWD="$CWD" CLAUDE_PLUGIN_ROOT="$KIT_ROOT"
   PROJ_ROOT="$(git -C "$CWD" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$CWD")"
   export CLAUDE_PROJECT_DIR="$PROJ_ROOT"
   cd "$CWD" 2>/dev/null || true
@@ -120,6 +120,7 @@ if [ "${1:-}" = --runtime ]; then
         [ -n "$candidate" ] || continue
         case "$candidate" in cd|cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|\&\&|\|\||\||';'|-*) continue ;; esac
         if [ -n "$CD_BASE" ]; then
+          # shellcheck disable=SC2088 # the literal ~/ prefix is the pattern, not an expansion
           case "$candidate" in /*|'~/'*|'$HOME/'*|'${HOME}/'*) ;; *) candidate="$CD_BASE/$candidate" ;; esac
         else
           case "$candidate" in */*|.*) ;; *) continue ;; esac
@@ -143,7 +144,7 @@ if [ "${1:-}" = --runtime ]; then
   exit 0
 fi
 
-export DWARVES_KIT_INVOCATION_CWD="$PWD"
+export DEVKIT_INVOCATION_CWD="$PWD" DWARVES_KIT_INVOCATION_CWD="$PWD"
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")"
 case "$(pwd -P)/" in "$ROOT"/*) cd "$ROOT" 2>/dev/null || true ;; esac
 # Module gate. A plugin install registers every hook (hooks/hooks.json), so the module choice

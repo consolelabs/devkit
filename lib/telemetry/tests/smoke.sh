@@ -86,12 +86,12 @@ eq "P3b kit.toml location = isolated -> \$PWD/.kit/logs" \
 printf '[ledger]\nlocation = "shared"\n' > "$CFG_FX/kit.toml"
 eq "P4a location = shared -> XDG state default" \
    "$(resolve)" \
-   "$XDG_FX/dwarves-kit/logs"
+   "$XDG_FX/devkit/logs"
 
 : > "$CFG_FX/kit.toml"
 eq "P4b no [ledger] key at all -> XDG state default" \
    "$(resolve)" \
-   "$XDG_FX/dwarves-kit/logs"
+   "$XDG_FX/devkit/logs"
 
 # And the default is never inside the reinstall blast zone, whatever HOME is.
 case "$(resolve)" in

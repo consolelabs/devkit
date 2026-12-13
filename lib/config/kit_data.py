@@ -5,7 +5,7 @@ keeps a second copy of the rules. One call costs one bash start; a caller that a
 answer for its own process.
 
     import kit_data
-    kit_data.path("state", "harvest")   # -> "/home/me/.local/state/dwarves-kit/harvest"
+    kit_data.path("state", "harvest")   # -> "/home/me/.local/state/devkit/harvest"
 
 A caller that needs its own env override (HARVEST_STATE_DIR and the like) reads it first; the
 resolver also honors it. Raises KitDataError when bash or the resolver is unusable, or the entry is

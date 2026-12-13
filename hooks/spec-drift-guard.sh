@@ -9,13 +9,13 @@
 # "user_service.ts" in code. Document this, don't pretend it catches everything.
 
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
-[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
+[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DEVKIT_LOG_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs}}}/hooks"; }
 INPUT=$(cat)
 FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')
 [ -z "$FILE" ] && exit 0
 
 # Debug logging
-if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
+if [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ]; then
   echo "[devkit:spec-drift] checking file: $FILE" >&2
 fi
 
@@ -61,7 +61,7 @@ LOG_DIR="$(kit_hook_log_dir)"
 mkdir -p "$LOG_DIR"
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | DRIFT | $FILE | $(pwd)" >> "$LOG_DIR/spec-drift-guard.log"
 
-[ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[devkit:spec-drift] DRIFT detected: $FILE not in spec" >&2
+[ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ] && echo "[devkit:spec-drift] DRIFT detected: $FILE not in spec" >&2
 
 # File not found in spec: allow but inject a warning as context
 jq -n --arg ctx "[devkit] '${FILE}' is not in any active spec (${SPEC_SRCS}). Verify this file is needed." '{hookSpecificOutput: {hookEventName: "PreToolUse"}, additionalContext: $ctx}'

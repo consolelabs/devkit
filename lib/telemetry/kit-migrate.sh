@@ -27,7 +27,7 @@ source "$_KIT_MIGRATE_SELF/kit-log-dir.sh" || { echo "kit-migrate: lib/telemetry
 _KIT_HOOK_LOG_NAMES="anti-rationalization board-row-gate citation-guard commit-format safety-gate secrets-guard ship-gate slop-cleaner spec-drift-guard"
 
 # A knob pins the root: the caller owns that path.
-_kit_root_pinned() { [ "${KIT_LEDGER_DIR+set}" = "set" ] || [ -n "${DWARVES_KIT_LOG_DIR:-}" ]; }
+_kit_root_pinned() { [ "${KIT_LEDGER_DIR+set}" = "set" ] || [ -n "${DEVKIT_LOG_DIR:-}" ] || [ -n "${DWARVES_KIT_LOG_DIR:-}" ]; }
 
 # _kit_migrate_corpus <durable>: copy the legacy run corpus in. The sentinel lands only on cp
 # success, so a partial copy (permissions, disk) retries on the next install. A symlinked legacy dir

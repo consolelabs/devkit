@@ -77,7 +77,7 @@ def kit_lib_dir() -> Path:
     repo's OWN `lib/` (via `_kit_repo_root()`), not a separately-installed
     `~/.claude/devkit/lib` copy that could drift from the code actually running
     this CLI."""
-    return _env_path("DWARVES_KIT_LIB", str(_kit_repo_root() / "lib"))
+    return _env_path("DEVKIT_LIB" if os.environ.get("DEVKIT_LIB") else "DWARVES_KIT_LIB", str(_kit_repo_root() / "lib"))
 
 
 def kit_log_dir() -> Path:
@@ -118,7 +118,15 @@ def kit_log_dir() -> Path:
             )
         return Path(ledger_dir).expanduser()
     xdg = os.environ.get("XDG_STATE_HOME", "~/.local/state")
-    return _env_path("DWARVES_KIT_LOG_DIR", f"{xdg}/dwarves-kit/logs")
+    for name in ("DEVKIT_LOG_DIR", "DWARVES_KIT_LOG_DIR"):
+        if os.environ.get(name):
+            return _env_path(name, "")
+    new = Path(f"{xdg}/devkit/logs").expanduser()
+    old = Path(f"{xdg}/dwarves-kit/logs").expanduser()
+    # A host that ran before the rename keeps the old dir while the devkit one is empty.
+    if not (new.is_dir() and any(new.iterdir())) and old.is_dir() and any(old.iterdir()):
+        return old
+    return new
 
 
 def home_repo() -> str:
