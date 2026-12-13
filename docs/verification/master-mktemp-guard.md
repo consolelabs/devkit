@@ -8,13 +8,14 @@ The four old lines, restored in the working tree, fail G1.
 
 ```text
 Command: git apply -R <fix patch> && bash tests/test-mktemp-template-guard.sh
-Result: RED as expected
+Exit: 1
 Output:
   FAIL violations:
 R1 tests/test-ssh-identity.sh:5: tmp=$(mktemp -d) || exit 1
 R3 tests/test-state-legacy-ledger.sh:23: H="$(mktemp -d "$T/h.XXXXXX")"; S="$H/state"; OLD="$S/dwarves-kit/logs"; NEW="$S/devkit/logs"
 R3 tests/test-state-legacy-ledger.sh:83: H="$(mktemp -d "$T/h.XXXXXX")"; S="$H/state"; mkdir -p "$H/none"
 R3 tests/test-state-legacy-ledger.sh:92: H="$(mktemp -d "$T/h.XXXXXX")"; S="$H/state"
+Verdict: RED, as expected
 ```
 
 ## Green run
