@@ -176,7 +176,7 @@
 # CURRENT cwd, else cwd itself. The single-repo subcommands never need --repo-root; the shim that
 # calls them always passes an explicit --backlog-file instead.
 #
-# DWARVES_KIT overrides where lib/board/backlog.sh + lib/board/parse-board.sh are found
+# DEVKIT (or the older DWARVES_KIT) overrides where lib/board/backlog.sh + lib/board/parse-board.sh are found
 # relative to this file (they are always siblings in lib/, so this only matters if board.sh is
 # copied standalone).
 
@@ -517,7 +517,7 @@ cmd_init() {
 # THIS repo's own BACKLOG.md. Scaffolded by `board init`; logic lives in the kit.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-exec bash "${DWARVES_KIT:-$HOME/.claude/devkit}/bin/board" "${@:-board}" --backlog-file "$here/BACKLOG.md"
+exec bash "${DEVKIT:-${DEVKIT_HOME:-${DWARVES_KIT:-${DWARVES_KIT_HOME:-$HOME/.claude/devkit}}}}/bin/board" "${@:-board}" --backlog-file "$here/BACKLOG.md"
 SHIM
     chmod +x "$meta/board"
     echo "created _meta/board shim"

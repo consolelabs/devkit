@@ -56,7 +56,7 @@ TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null || true)
 CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null || true)
 
 debug() {
-  if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
+  if [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ]; then
     echo "[devkit:permission] $1" >&2
   fi
 }
@@ -66,7 +66,7 @@ approve() {
   exit 0
 }
 
-if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
+if [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ]; then
   debug "tool=$TOOL cmd=$(echo "$CMD" | head -c 80)"
 fi
 

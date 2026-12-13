@@ -22,7 +22,7 @@ set -uo pipefail
 # removes the crash.
 export OS_ACTIVITY_MODE=disable
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
-[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
+[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DEVKIT_LOG_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs}}}/hooks"; }
 # Preserve fail-open even on the pathological case (HOME unset under set -u): the lib
 # fallback below uses $HOME, so default it to empty rather than error-exit.
 HOME="${HOME:-}"
@@ -42,7 +42,7 @@ esac
 # The tool's real cwd: the payload .cwd, else the cwd anchor-root.sh saved before it cd'd
 # to the repo root, else $PWD (a direct invocation). A relative `cd` resolves against this.
 REAL_CWD="${PAYLOAD%%$'\x1f'*}"
-[ -n "$REAL_CWD" ] || REAL_CWD="${DWARVES_KIT_INVOCATION_CWD:-}"
+[ -n "$REAL_CWD" ] || REAL_CWD="${DEVKIT_INVOCATION_CWD:-${DWARVES_KIT_INVOCATION_CWD:-}}"
 [ -n "$REAL_CWD" ] || REAL_CWD="$PWD"
 CMD_RAW="$CMD"   # the heredoc stripper reads this one: a quoted body keeps its trailing backslashes
 # Join backslash-newline continuations: the shell reads them as one command line.
@@ -371,7 +371,7 @@ esac
 CDDIR="${CDDIR/#\~/$HOME}"
 case "$CDDIR" in ""|/*) ;; *) CDDIR="$REAL_CWD/$CDDIR" ;; esac
 # Test affordance: print the resolved cd-target and exit (never set outside tests).
-if [ "${DWARVES_KIT_PRINT_CDDIR:-0}" = "1" ]; then printf '%s\n' "$CDDIR"; exit 0; fi
+if [ "${DEVKIT_PRINT_CDDIR:-${DWARVES_KIT_PRINT_CDDIR:-0}}" = "1" ]; then printf '%s\n' "$CDDIR"; exit 0; fi
 if [ -n "$CDDIR" ] && [ -d "$CDDIR" ]; then
   ROOT=$(git -C "$CDDIR" rev-parse --show-toplevel 2>/dev/null || true)
 else
@@ -614,7 +614,7 @@ fi
 GATE_INSTALL="${CLAUDE_PLUGIN_ROOT:-$kit_home}"
 if [ -f "$ROOT/lib/gate/doc-projection-check.sh" ] && [ -f "$ROOT/tests/test-meta.sh" ] \
    && [ -f "$GATE_INSTALL/lib/gate/doc-projection-check.sh" ] \
-   && [ "${DWARVES_KIT_SKIP_DOC_PROJECTION:-0}" != "1" ]; then
+   && [ "${DEVKIT_SKIP_DOC_PROJECTION:-${DWARVES_KIT_SKIP_DOC_PROJECTION:-0}}" != "1" ]; then
   DPBASE="$MBASE"
   if [ -n "$DPBASE" ] && grep -qE '^(agents/|commands/|AGENTS\.md$|docs/(MANUAL|architecture|WORKFLOW)\.md$)' \
        < <(git -C "$ROOT" diff --name-only "$DPBASE" "$PHEAD" 2>/dev/null); then
@@ -623,7 +623,7 @@ if [ -f "$ROOT/lib/gate/doc-projection-check.sh" ] && [ -f "$ROOT/tests/test-met
       {
         echo "BLOCKED: doc-projection drift. This push touches a projection surface and the derived doc rows are out of sync:"
         printf '%s\n' "$DPMSG"
-        echo "Fix the named rows (or run 'bash tests/test-meta.sh' for the full picture). Escape: DWARVES_KIT_SKIP_DOC_PROJECTION=1."
+        echo "Fix the named rows (or run 'bash tests/test-meta.sh' for the full picture). Escape: DEVKIT_SKIP_DOC_PROJECTION=1 (DWARVES_KIT_SKIP_DOC_PROJECTION=1 still works)."
       } >&2
       exit 2
     fi
@@ -655,7 +655,7 @@ if [ "$GATE_REG_OK" = 0 ] && [ -f "$ROOT/lib/registry/feature-registry.sh" ] && 
 fi
 if [ -f "$ROOT/lib/registry/feature-registry.sh" ] && [ -f "$ROOT/docs/reference/FEATURES.md" ] \
    && [ "$GATE_REG_OK" = 1 ] \
-   && [ "${DWARVES_KIT_SKIP_REGISTRY_FRESHNESS:-0}" != "1" ]; then
+   && [ "${DEVKIT_SKIP_REGISTRY_FRESHNESS:-${DWARVES_KIT_SKIP_REGISTRY_FRESHNESS:-0}}" != "1" ]; then
   FRBASE="$MBASE"
   FRPAT=$(bash "$GATE_INSTALL/lib/registry/feature-registry.sh" input-pattern 2>/dev/null || true)
   FRDIFF=""
@@ -670,7 +670,7 @@ if [ -f "$ROOT/lib/registry/feature-registry.sh" ] && [ -f "$ROOT/docs/reference
         printf '%s\n' "$FRMSG" | head -40
         echo "Regenerate and commit it:"
         echo "  bash lib/registry/feature-registry.sh generate docs/reference/FEATURES.md"
-        echo "Escape: DWARVES_KIT_SKIP_REGISTRY_FRESHNESS=1."
+        echo "Escape: DEVKIT_SKIP_REGISTRY_FRESHNESS=1 (DWARVES_KIT_SKIP_REGISTRY_FRESHNESS=1 still works)."
       } >&2
       exit 2
     fi
@@ -687,7 +687,7 @@ fi
 # Escape hatch: DWARVES_KIT_SKIP_CODEX_PIN=1.
 GATE_PIN="$GATE_INSTALL/lib/codex/repin.sh"
 if [ -f "$ROOT/lib/codex/repin.sh" ] && [ -f "$ROOT/hooks/codex-hooks.json" ] && [ -f "$GATE_PIN" ] \
-   && [ "${DWARVES_KIT_SKIP_CODEX_PIN:-0}" != "1" ] && [ -n "${MBASE:-}" ] && [ -n "${PHEAD:-}" ] \
+   && [ "${DEVKIT_SKIP_CODEX_PIN:-${DWARVES_KIT_SKIP_CODEX_PIN:-0}}" != "1" ] && [ -n "${MBASE:-}" ] && [ -n "${PHEAD:-}" ] \
    && grep -qE '^hooks/[A-Za-z0-9._-]+\.(sh|json)$' < <(git -C "$ROOT" diff --name-only "$MBASE" "$PHEAD" 2>/dev/null); then
   PINTMP=""; trap '[ -z "$PINTMP" ] || rm -rf "$PINTMP"' EXIT   # a killed hook leaves no temp dir
   PINTMP=$(mktemp -d "${TMPDIR:-/tmp}/kit-pin.XXXXXX" 2>/dev/null || true)
@@ -702,7 +702,7 @@ if [ -f "$ROOT/lib/codex/repin.sh" ] && [ -f "$ROOT/hooks/codex-hooks.json" ] &&
       printf '%s\n' "$PINMSG" | head -20
       echo "Repin and commit it:"
       echo "  bash lib/codex/repin.sh"
-      echo "Escape: DWARVES_KIT_SKIP_CODEX_PIN=1."
+      echo "Escape: DEVKIT_SKIP_CODEX_PIN=1 (DWARVES_KIT_SKIP_CODEX_PIN=1 still works)."
     } >&2
     exit 2
   elif [ "$PINRC" != 0 ]; then

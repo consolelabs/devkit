@@ -33,14 +33,14 @@ trap cleanup EXIT
 new_env() {
   HH="$(_mk)"; XX="$(_mk)/state"
   LEGACY="$HH/.claude/dwarves-kit/logs"
-  DURABLE="$XX/dwarves-kit/logs"
+  DURABLE="$XX/devkit/logs"
   mkdir -p "$LEGACY/runs"
 }
 # a fresh environment with NO legacy dir at all (fresh install)
 fresh_env() {
   HH="$(_mk)"; XX="$(_mk)/state"
   LEGACY="$HH/.claude/dwarves-kit/logs"
-  DURABLE="$XX/dwarves-kit/logs"
+  DURABLE="$XX/devkit/logs"
 }
 # run a lib with the fake env and DWARVES_KIT_LOG_DIR unset
 run() { env -u DWARVES_KIT_LOG_DIR HOME="$HH" XDG_STATE_HOME="$XX" bash "$@"; }

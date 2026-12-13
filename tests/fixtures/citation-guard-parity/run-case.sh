@@ -34,7 +34,7 @@ err=$(cd "$ROOT" && printf '%s' "$payload" | env -i PATH="$PATH" HOME="$TMP/home
 out=$(cat "$TMP/stdout")
 # the log the hook was told to write: the harness default, the case's absolute path, or
 # the documented default under HOME when the case unsets it
-if [ "$unset_log" = 1 ]; then eff="$TMP/home/.local/state/dwarves-kit/logs/hooks/citation-guard.log"
+if [ "$unset_log" = 1 ]; then eff="$TMP/home/.local/state/devkit/logs/hooks/citation-guard.log"
 else eff=$(printf '%s\n' "${envs[@]}" | grep '^CITATION_GUARD_LOG=' | tail -1 | cut -d= -f2-); fi
 logn=""
 case "$eff" in /*) if [ -f "$eff" ]; then

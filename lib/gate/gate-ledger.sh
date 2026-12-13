@@ -815,8 +815,9 @@ plan() {
   # verb's output). Drop-in wins over "unknown lane", never over a kit.toml lane.
   local rows known=1; rows="$(lane_cells "$lane")" || known=0
   if [ "$known" = 0 ]; then
-    local dropin="${DWARVES_KIT_LANES_D:-$HOME/.config/devkit/lanes.d}/$lane.plan"
-    [ -f "$dropin" ] || [ -n "${DWARVES_KIT_LANES_D:-}" ] || dropin="$HOME/.config/dwarves-kit/lanes.d/$lane.plan"
+    local lanes_d="${DEVKIT_LANES_D:-${DWARVES_KIT_LANES_D:-}}"
+    local dropin="${lanes_d:-$HOME/.config/devkit/lanes.d}/$lane.plan"
+    [ -f "$dropin" ] || [ -n "$lanes_d" ] || dropin="$HOME/.config/dwarves-kit/lanes.d/$lane.plan"
     if [ -f "$dropin" ]; then
       grep -E '^[[:space:]]*[0-9]+\.[[:space:]]' "$dropin"
       return 0

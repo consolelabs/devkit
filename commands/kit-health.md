@@ -118,7 +118,7 @@ fi
 # symlink under the kit root is written by install.sh's compat-mode link step
 # (kit_symlink_hardened, `ln -sfn`), so re-running install.sh always repoints
 # it; this check only detects and reports, it never repairs.
-KIT_ROOT="${DWARVES_KIT:-$KIT_HOME}"
+KIT_ROOT="${DEVKIT:-${DWARVES_KIT:-$KIT_HOME}}"
 BROKEN=0
 if [ -d "$KIT_ROOT" ]; then
   while IFS= read -r LINK; do

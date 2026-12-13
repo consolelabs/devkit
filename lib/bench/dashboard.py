@@ -40,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "config"))
 import kit_data  # noqa: E402
 from report import run_summary  # noqa: E402
-from events import expected_plan, split_via  # noqa: E402
+from events import default_log_dir, expected_plan, split_via  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 UTC = dtm.timezone.utc
@@ -2802,8 +2802,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("export", help="emit the fleet data payload (sections.json) "
                                       "consumed by the forge dashboard SPA")
-    b.add_argument("--log-dir", default=os.environ.get(
-        "DWARVES_KIT_LOG_DIR", str(Path.home() / ".local/state/dwarves-kit/logs")))
+    b.add_argument("--log-dir", default=str(default_log_dir()))
     b.add_argument("--transcripts-dir", default=str(Path.home() / ".claude/projects"))
     b.add_argument("--max-transcripts", type=int, default=25)
     b.add_argument("--alerts", default=None, help="JSON rules file; default built-ins")
@@ -2827,8 +2826,7 @@ def main():
     s = sub.add_parser("stats", help="all dashboard numbers as JSON (agent surface)")
     d = sub.add_parser("debt", help="cognitive-debt score ( read side)")
     for x in (s, d):
-        x.add_argument("--log-dir", default=os.environ.get(
-            "DWARVES_KIT_LOG_DIR", str(Path.home() / ".local/state/dwarves-kit/logs")))
+        x.add_argument("--log-dir", default=str(default_log_dir()))
         x.add_argument("--format", choices=("text", "json"), default="text")
     s.add_argument("--transcripts-dir", default=str(Path.home() / ".claude/projects"))
     s.add_argument("--max-transcripts", type=int, default=25)
@@ -2859,8 +2857,7 @@ def main():
     sessa = sub.add_parser("sessions", help="render a session page per run + an index")
     sessa.add_argument("--out-dir", default="sessions")
     for x in (sess, sessa):
-        x.add_argument("--log-dir", default=os.environ.get(
-            "DWARVES_KIT_LOG_DIR", str(Path.home() / ".local/state/dwarves-kit/logs")))
+        x.add_argument("--log-dir", default=str(default_log_dir()))
         x.add_argument("--dashboard", default="../index.html",
                        help="href back to the control plane")
     a = ap.parse_args()

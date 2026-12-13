@@ -49,16 +49,16 @@ all_xdg=0
 while read -r kind name; do
   p="$(r -- path "$kind" "$name")"
   case "$kind" in
-    state) want="$H/.local/state/dwarves-kit/$name" ;;
-    cache) want="$H/.cache/dwarves-kit/$name" ;;
+    state) want="$H/.local/state/devkit/$name" ;;
+    cache) want="$H/.cache/devkit/$name" ;;
     config) want="$OP/$name" ;;
   esac
   [ "$p" = "$want" ] || { all_xdg=1; bad "fresh $kind $name -> $p (want $want)"; }
   [ "$(r -- source "$kind" "$name")" = default ] || { all_xdg=1; bad "fresh $kind $name source"; }
 done <<< "$ENTRIES"
 [ "$all_xdg" = 0 ] && ok "every entry resolves to the XDG layout on a fresh HOME"
-eq "XDG_STATE_HOME is honored" "$(r XDG_STATE_HOME="$T/xs" -- path state harvest)" "$T/xs/dwarves-kit/harvest"
-eq "XDG_CACHE_HOME is honored" "$(r XDG_CACHE_HOME="$T/xc" -- path cache context-hints)" "$T/xc/dwarves-kit/context-hints"
+eq "XDG_STATE_HOME is honored" "$(r XDG_STATE_HOME="$T/xs" -- path state harvest)" "$T/xs/devkit/harvest"
+eq "XDG_CACHE_HOME is honored" "$(r XDG_CACHE_HOME="$T/xc" -- path cache context-hints)" "$T/xc/devkit/context-hints"
 eq "an unknown entry fails" "$(r -- path state nope 2>/dev/null; echo "rc=$?")" "rc=1"
 
 echo "== 2 the entry's own env var wins =="
@@ -76,9 +76,9 @@ eq "state under the root" "$(r KIT_DATA_ROOT="$T/rt" -- path state intake-sweep)
 eq "cache under the root" "$(r KIT_DATA_ROOT="$T/rt" -- path cache backlog-stage)" "$T/rt/cache/backlog-stage"
 eq "config stays in the config dir" "$(r KIT_DATA_ROOT="$T/rt" -- path config board.json)" "$OP/board.json"
 eq "source says root-env" "$(r KIT_DATA_ROOT="$T/rt" -- source state intake-sweep)" root-env
-eq "a relative KIT_DATA_ROOT is ignored" "$(r KIT_DATA_ROOT=rel/dir -- path state intake-sweep)" "$H/.local/state/dwarves-kit/intake-sweep"
+eq "a relative KIT_DATA_ROOT is ignored" "$(r KIT_DATA_ROOT=rel/dir -- path state intake-sweep)" "$H/.local/state/devkit/intake-sweep"
 echo "$(d KIT_DATA_ROOT=rel/dir -- where)" | grep -F 'ignored: KIT_DATA_ROOT=rel/dir is not an absolute path' >/dev/null && ok "...and where says why" || bad "relative root note"
-eq "an empty KIT_DATA_ROOT is ignored" "$(r KIT_DATA_ROOT= -- path state intake-sweep)" "$H/.local/state/dwarves-kit/intake-sweep"
+eq "an empty KIT_DATA_ROOT is ignored" "$(r KIT_DATA_ROOT= -- path state intake-sweep)" "$H/.local/state/devkit/intake-sweep"
 mkdir -p "$H/.claude/dwarves-kit/state/intake-sweep"
 eq "the root beats legacy data (an explicit choice)" "$(r KIT_DATA_ROOT="$T/rt" -- path state intake-sweep)" "$T/rt/state/intake-sweep"
 rm -rf "$H/.claude"
@@ -114,13 +114,13 @@ eq "...source legacy" "$(r -- source state harvest)" legacy
 eq "intel -> legacy" "$(r -- path state intel)" "$H/.claude/intel"
 eq "backlog-sync (a ~/.cache path) -> legacy" "$(r -- path state backlog-sync)" "$H/.cache/backlog-sync"
 eq "a file entry -> legacy" "$(r -- path state money-gate.log)" "$H/.claude/logs/money-gate.log"
-eq "an entry with no legacy data -> default" "$(r -- path state skill-proposals)" "$H/.local/state/dwarves-kit/skill-proposals"
-mkdir -p "$H/.local/state/dwarves-kit/harvest"
+eq "an entry with no legacy data -> default" "$(r -- path state skill-proposals)" "$H/.local/state/devkit/skill-proposals"
+mkdir -p "$H/.local/state/devkit/harvest"
 eq "an empty dir at the new path does not hide old data" "$(r -- source state harvest)" legacy
-echo x > "$H/.local/state/dwarves-kit/harvest/cursor"
-eq "once the new path holds data it wins" "$(r -- path state harvest)" "$H/.local/state/dwarves-kit/harvest"
+echo x > "$H/.local/state/devkit/harvest/cursor"
+eq "once the new path holds data it wins" "$(r -- path state harvest)" "$H/.local/state/devkit/harvest"
 eq "...and says default" "$(r -- source state harvest)" default
-eq "resolving creates nothing" "$([ -e "$H/.local/state/dwarves-kit/intel" ] && echo yes || echo no)" no
+eq "resolving creates nothing" "$([ -e "$H/.local/state/devkit/intel" ] && echo yes || echo no)" no
 
 # A legacy symlink to an unmounted disk still counts as data: the cursor is not reset.
 H5="$H"; H="$T/home5b"; mkdir -p "$H/.claude/dwarves-kit/state"
@@ -160,20 +160,20 @@ eq "dry run changes nothing" "$(snap)" "$S0"
 echo "$OUT" | grep -F 'would move state/harvest' >/dev/null && ok "dry run lists the harvest move" || bad "dry run output: $OUT"
 echo "$OUT" | grep -F 'dry run' >/dev/null && ok "dry run says so" || bad "dry run banner"
 OUT="$(d -- move --apply)"
-eq "harvest cursor moved intact" "$(cat "$H/.local/state/dwarves-kit/harvest/sweep/cursor.json")" cursor
-eq "intake-sweep cursor moved intact" "$(cat "$H/.local/state/dwarves-kit/intake-sweep/swept-keys.txt")" keys
-eq "backlog-sync link state moved intact" "$(cat "$H/.local/state/dwarves-kit/backlog-sync/github.state.json")" link
-eq "a file entry moved" "$(cat "$H/.local/state/dwarves-kit/money-gate.log")" line
+eq "harvest cursor moved intact" "$(cat "$H/.local/state/devkit/harvest/sweep/cursor.json")" cursor
+eq "intake-sweep cursor moved intact" "$(cat "$H/.local/state/devkit/intake-sweep/swept-keys.txt")" keys
+eq "backlog-sync link state moved intact" "$(cat "$H/.local/state/devkit/backlog-sync/github.state.json")" link
+eq "a file entry moved" "$(cat "$H/.local/state/devkit/money-gate.log")" line
 eq "config dir moved" "$(cat "$OP/harvest-sweep/bridge")" br
 eq "legacy paths are gone" "$([ -e "$H/.claude/dwarves-kit/state/harvest" ] || [ -e "$H/.cache/backlog-sync" ] && echo left || echo gone)" gone
 S1="$(snap)"
 OUT2="$(d -- move --apply)"
 eq "a rerun moves nothing" "$(echo "$OUT2" | tail -1)" "moved 0"
 eq "...and changes nothing" "$(snap)" "$S1"
-eq "after the move, the resolver agrees" "$(r -- path state harvest)" "$H/.local/state/dwarves-kit/harvest"
+eq "after the move, the resolver agrees" "$(r -- path state harvest)" "$H/.local/state/devkit/harvest"
 # skips
-mkdir -p "$H/.claude/intel" "$H/.local/state/dwarves-kit/intel"
-echo old > "$H/.claude/intel/a"; echo new > "$H/.local/state/dwarves-kit/intel/b"
+mkdir -p "$H/.claude/intel" "$H/.local/state/devkit/intel"
+echo old > "$H/.claude/intel/a"; echo new > "$H/.local/state/devkit/intel/b"
 OUT="$(d -- move --apply)"
 echo "$OUT" | grep -F 'skip   state/intel: both' >/dev/null && ok "both paths exist: skipped, merge by hand" || bad "both-exist output: $OUT"
 eq "...legacy left alone" "$(cat "$H/.claude/intel/a")" old
@@ -203,11 +203,11 @@ OUT="$(d XDG_STATE_HOME="$T/xs7" KIT_DATA_ROOT="$T/pinroot" -- move --apply 2>&1
 eq "with a root pinned, XDG dirs do not matter" "$RC" 0
 eq "...and the move lands under the root" "$(cat "$T/pinroot/state/skill-curator/ledger" 2>/dev/null)" c
 # A leftover .part from an interrupted move is never mistaken for data, and never overwritten.
-mkdir -p "$H/.claude/intel" "$H/.local/state/dwarves-kit/intel.part"
-rm -rf "$H/.local/state/dwarves-kit/intel"
+mkdir -p "$H/.claude/intel" "$H/.local/state/devkit/intel.part"
+rm -rf "$H/.local/state/devkit/intel"
 OUT="$(d -- move --apply 2>&1)"
 echo "$OUT" | grep -F 'intel.part is left from an earlier move' >/dev/null && ok "a leftover .part is skipped, not clobbered" || bad "part output: $OUT"
-rm -rf "$H/.local/state/dwarves-kit/intel.part"
+rm -rf "$H/.local/state/devkit/intel.part"
 echo i2 > "$H/.claude/intel/a"
 OUT="$(d -- move --apply 2>&1)"
 echo "$OUT" | grep -F 're-run: bash deploy/macos/install' >/dev/null && ok "moving intel tells the operator to re-run the kit-weekly install" || bad "intel hint: $OUT"
@@ -239,12 +239,12 @@ H="$T/home9"; mkdir -p "$H"
 # context-hints keeps one JSON per session under its state dir.
 hint() { env -i PATH="$PATH" HOME="$H" KIT_CONFIG_OPERATOR="$OP" KIT_CONFIG_ROOT="$KR" "$@" bash "$KIT_DIR/hooks/context-hints.sh" <<< '{"session_id":"s1","prompt":"hello"}' >/dev/null 2>&1; }
 hint
-eq "context-hints: a new user's state lands in the XDG cache" "$([ -e "$H/.cache/dwarves-kit/context-hints/s1.json" ] && echo yes || echo no)" yes
+eq "context-hints: a new user's state lands in the XDG cache" "$([ -e "$H/.cache/devkit/context-hints/s1.json" ] && echo yes || echo no)" yes
 eq "context-hints: nothing under ~/.claude" "$([ -e "$H/.claude" ] && echo yes || echo no)" no
 rm -rf "$H"; mkdir -p "$H/.claude/dwarves-kit/state/context-hints"
 hint
 eq "context-hints: legacy dir keeps being used" "$([ -e "$H/.claude/dwarves-kit/state/context-hints/s1.json" ] && echo yes || echo no)" yes
-eq "context-hints: no new dir created beside it" "$([ -e "$H/.cache/dwarves-kit" ] && echo yes || echo no)" no
+eq "context-hints: no new dir created beside it" "$([ -e "$H/.cache/devkit" ] && echo yes || echo no)" no
 rm -rf "$H"; mkdir -p "$H"
 hint CONTEXT_HINTS_STATE="$T/pinned-hints"
 eq "context-hints: its own env var still wins" "$([ -e "$T/pinned-hints/s1.json" ] && echo yes || echo no)" yes

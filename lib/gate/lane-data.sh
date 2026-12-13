@@ -7,7 +7,7 @@
 # Layers, highest first: the project .kit.toml (only when tracked and clean against HEAD, the
 # same rule gate-policy.sh applies, so an agent cannot edit its own lane uncommitted), the
 # operator overlay, then the kit root. The kit root is PINNED to the install this script lives
-# in: KIT_CONFIG_ROOT and DWARVES_KIT in the environment cannot redirect it.
+# in: KIT_CONFIG_ROOT, DEVKIT and DWARVES_KIT in the environment cannot redirect it.
 #
 # Meaning of a lane block: a phase in `phases` and not in `light` is required; in both it is
 # light; absent it is skipped. Array order is plan order. The winning layer supplies both
@@ -69,9 +69,10 @@ lane_known() {
 # overlay lanes a vertical kit drops into lanes.d as <lane>.plan (the same directory `gate-ledger.sh plan` reads).
 # Overlay lanes carry a plan only: they have no gate data, so `check` still fails closed on them.
 lane_declared_names() {
-  local d="${DWARVES_KIT_LANES_D:-$HOME/.config/devkit/lanes.d}" f n out="$LANE_NAMES"
+  local lanes_d="${DEVKIT_LANES_D:-${DWARVES_KIT_LANES_D:-}}"
+  local d="${lanes_d:-$HOME/.config/devkit/lanes.d}" f n out="$LANE_NAMES"
   # A host whose drop-ins still sit in the old ~/.config/dwarves-kit/lanes.d keeps reading them there.
-  [ -d "$d" ] || [ -n "${DWARVES_KIT_LANES_D:-}" ] || d="$HOME/.config/dwarves-kit/lanes.d"
+  [ -d "$d" ] || [ -n "$lanes_d" ] || d="$HOME/.config/dwarves-kit/lanes.d"
   for f in "$d"/*.plan; do
     [ -f "$f" ] || continue
     n="${f##*/}"; n="${n%.plan}"

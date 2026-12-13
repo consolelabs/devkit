@@ -29,11 +29,11 @@
 set -euo pipefail
 set -f  # no globbing while we word-split segments
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
-[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
+[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DEVKIT_LOG_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs}}}/hooks"; }
 CMD=$(jq -r '.tool_input.command // empty')
 [ -z "$CMD" ] && exit 0
 # Debug logging
-if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
+if [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ]; then
   echo "[devkit:safety] checking command (${#CMD} chars)" >&2
 fi
 
@@ -54,7 +54,7 @@ fi
 log_block() {
   local LOG_DIR; LOG_DIR="$(kit_hook_log_dir)"
   mkdir -p "$LOG_DIR"
-  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED | $1 | ${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}" >> "$LOG_DIR/safety-gate.log"
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED | $1 | ${DEVKIT_INVOCATION_CWD:-${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}}" >> "$LOG_DIR/safety-gate.log"
 }
 
 block() {  # <rule> <message>

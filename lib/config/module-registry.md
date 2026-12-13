@@ -68,22 +68,29 @@ real reader consumes it today (all rows below are, except where noted).
 
 | Env var | kit.toml key | Default | Status | Module | Doc |
 |---|---|---|---|---|---|
-| DWARVES_KIT | env-only | `$HOME/.claude/devkit` | [impl] | config | The kit install root; `KIT_CONFIG_ROOT`'s own fallback. |
-| KIT_CONFIG_ROOT | env-only | `${DWARVES_KIT:-$HOME/.claude/devkit}` | [impl] | config | Override where the kit-root `kit.toml` itself is read from (this IS the resolver's own bootstrap knob; it cannot have a `kit.toml` key). |
+| DWARVES_KIT | env-only | `$HOME/.claude/devkit` | [impl] | config | The kit install root, legacy name; `DEVKIT` wins when both are set. `KIT_CONFIG_ROOT`'s own fallback. |
+| DEVKIT | env-only | `$HOME/.claude/devkit` | [impl] | config | The kit install root, preferred name. Order: `DEVKIT`, `DEVKIT_HOME`, `DWARVES_KIT`, `DWARVES_KIT_HOME`. |
+| DEVKIT_HOME | env-only | `$HOME/.claude/devkit` | [impl] | config | Same root as `DEVKIT`, read after it and before the legacy names. |
+| DWARVES_KIT_HOME | env-only | `$HOME/.claude/devkit` | [impl] | config | Legacy alias for the kit install root, read after `DWARVES_KIT`. |
+| KIT_CONFIG_ROOT | env-only | `${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devkit}}` | [impl] | config | Override where the kit-root `kit.toml` itself is read from (this IS the resolver's own bootstrap knob; it cannot have a `kit.toml` key). |
 | KIT_PROJECT_ROOT | env-only | `$PWD` | [impl] | config | Override which project's `.kit.toml` is consulted. |
 | KIT_CONFIG_OPERATOR | env-only | `${XDG_CONFIG_HOME:-$HOME/.config}/devkit` | [impl] | config | Override where the OPERATOR `kit.toml` is read from (the overlay between the project `.kit.toml` and the kit root; it is a bootstrap knob, so it cannot have a `kit.toml` key). The operator file carries per-operator paths across kit upgrades and is as trusted as the kit root, since it lives on the operator's own machine and never rides inside a pull request. |
 | DWARVES_KIT_DEBUG | env-only | `0` | [impl] | (none) | Verbose hook/command debug logging; cross-cutting, not config-subsystem-specific. |
+| DEVKIT_DEBUG | env-only | `0` | [impl] | (none) | Preferred name for `DWARVES_KIT_DEBUG`; it wins when both are set. |
 | DWARVES_KIT_LICENSE | env-only | `$HOME/.config/devkit/license` | [impl] | config | `bin/activate`: path to the license keyfile the activation check reads. |
+| DEVKIT_LICENSE | env-only | `$HOME/.config/devkit/license` | [impl] | config | Preferred name for `DWARVES_KIT_LICENSE`; it wins when both are set. |
 | KIT_TOOL_POLICY | env-only | `config data path config tool-policy.json` | [impl] | config | `hooks/tool-policy-guard.sh`: path to the tool-policy JSON the guard enforces. |
 | DWARVES_KIT_LANES_D | env-only | `$HOME/.config/devkit/lanes.d` | [impl] | config | `lib/gate/gate-ledger.sh`: dropin dir for per-lane `.plan` files. |
+| DEVKIT_LANES_D | env-only | `$HOME/.config/devkit/lanes.d` | [impl] | config | Preferred name for `DWARVES_KIT_LANES_D`; it wins when both are set. |
 
 ### Data-plane keys ([ledger] section + the durable telemetry root)
 
 | Env var | kit.toml key | Default | Status | Module | Doc |
 |---|---|---|---|---|---|
 | KIT_DATA_ROOT | data.root | (none; XDG state and cache dirs) | [impl] | config | `lib/config/data-path.sh`: one root for the kit's runtime state and cache (`<root>/state/<name>`, `<root>/cache/<name>`). Config files stay in the operator config dir. Beats the operator key; an entry's own env var beats both. `KIT_DATA_ROOT` beats old data on purpose (an env var is per process); the `[data] root` key does not, so old data keeps being used until `config data move` carries it over. |
-| KIT_LEDGER_DIR | ledger.location | (none; canonical) | [impl] | ledger | The durable run-telemetry/ledger root override; wins over `DWARVES_KIT_LOG_DIR` and the toml key. Set-but-empty is a FATAL error, never silent fall-through. Two-env special case (see `DWARVES_KIT_LOG_DIR` below); the authoritative precedence lives in `lib/telemetry/kit-log-dir.sh::kit_resolve_log_dir` , this row resolves independently under the generic 4-level model, it does not replay that function's exact tie-break. |
+| KIT_LEDGER_DIR | ledger.location | (none; canonical) | [impl] | ledger | The durable run-telemetry/ledger root override; wins over `DEVKIT_LOG_DIR`, `DWARVES_KIT_LOG_DIR` and the toml key. Set-but-empty is a FATAL error, never silent fall-through. Two-env special case (see `DWARVES_KIT_LOG_DIR` below); the authoritative precedence lives in `lib/telemetry/kit-log-dir.sh::kit_resolve_log_dir` , this row resolves independently under the generic 4-level model, it does not replay that function's exact tie-break. |
 | DWARVES_KIT_LOG_DIR | ledger.location | (none; alias) | [impl] | ledger | Back-compat alias, precedence #2 under `KIT_LEDGER_DIR`, over the toml key. Pre-SPEC-182 name for the same root; kept for every existing test pin + the live corpus. |
+| DEVKIT_LOG_DIR | ledger.location | (none; alias) | [impl] | ledger | Preferred name for `DWARVES_KIT_LOG_DIR`: precedence #2 under `KIT_LEDGER_DIR`, ahead of `DWARVES_KIT_LOG_DIR`. With neither set the default root is `${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs`; the old `dwarves-kit/logs` dir stays in use while it holds data and the devkit dir holds none. |
 | - | ledger.location | `"shared"` | [impl] | ledger | The toml-level default consulted only when neither env var above is set: `"shared"` -> XDG (`${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs`); `"isolated"` -> `$PWD/.kit/logs`; any other value = an explicit path. |
 | - | ledger.telemetry | `true` | [design] | ledger | Comment says `[impl]` in `kit.toml`, but no reader was found (grepped `ledger.telemetry` and `kit_config_get ledger` across lib/hooks; only the kit-config.sh selftest matches, not a real consumer) , retagged `[design]` here; flagged as a `kit.toml` status-tag drift for the lead, not fixed in this sub-goal (no kit.toml schema changes, no resolver changes, scope fence). |
 | KIT_DELIVERY_RATIO_WARN | ledger.delivery_ratio_warn | `3` | [impl] | gate | Proof-to-real line ratio that triggers a delivery (THIN-WARN) warning. |
@@ -143,12 +150,15 @@ real reader consumes it today (all rows below are, except where noted).
 | MEGA_BACKEND | env-only | `claude` | [impl] | queue | Runtime `orchestrate run` drives each sub-goal on: `claude` (one `claude -p` per sub-goal) or `orca`. The `--backend` flag wins. Any other value exits 64. No kit.toml key on purpose: a committed file must not switch a run onto another runtime. |
 | QUEUE_PUSH_ONLY | env-only | `0` | [impl] | queue | `1` pushes the branch and stops without opening the PR (draft or ready per the run's own rule). |
 | DWARVES_KIT_SKIP_DOC_PROJECTION | env-only | `0` | [impl] | gate | `1` skips the ship-gate's doc-projection check for a repo that has neither projection file; an escape hatch, never a default. |
+| DEVKIT_SKIP_DOC_PROJECTION | env-only | `0` | [impl] | gate | Preferred name for `DWARVES_KIT_SKIP_DOC_PROJECTION`; it wins when both are set. |
 | KIT_ALLOW_DEFAULT_PUSH | env-only | `0` | [impl] | gate | `1` in the environment of the Claude Code session (the hook's own env, set by a human at launch) lets the ship-gate pass a git push onto a default branch; a prefix on the command itself does not count. An escape hatch, never a default. |
 | KIT_LANE_PROJECT_AT | env-only | (unset) | [impl] | gate | A git rev; when set, `lane-data.sh` reads the project `.kit.toml` lanes from the blob committed at that rev. The ship gate and `mega-merge.sh gate` set it to the merge base so a PR cannot switch its own lane gates. |
 | KIT_FLOOR_CONFIG_AT | env-only | (unset) | [impl] | gate | A git rev; set only by `ship_rule_floor` from its optional 7th argument (the mega gate's PR-head mode passes the base-branch tip). `lane-classify.sh floor` then reads hard-path exemptions and `lane-data.sh` adds the `extra_hard_paths` committed at that rev, so a PR cannot pick an old base to loosen the floor. The hook path passes it empty. |
 | KIT_FLOOR_SQLI_CARVEOUT | env-only | (unset) | [impl] | gate | `1` turns on the data-loss scan's canonical SQL injection literal carve-out in `lane-classify.sh floor`. Set only by `ship_rule_floor`; `battery-gate.sh` and `proof-ledger.sh` pass `0` so they stay on the raw scan. |
 | DWARVES_KIT_SKIP_REGISTRY_FRESHNESS | env-only | `0` | [impl] | gate | `1` skips the ship-gate's `docs/reference/FEATURES.md` freshness arm, which regenerates the projection when a push edits one of its inputs; an escape hatch, never a default. |
+| DEVKIT_SKIP_REGISTRY_FRESHNESS | env-only | `0` | [impl] | gate | Preferred name for `DWARVES_KIT_SKIP_REGISTRY_FRESHNESS`; it wins when both are set. |
 | DWARVES_KIT_SKIP_CODEX_PIN | env-only | `0` | [impl] | gate | `1` skips the ship-gate's Codex hook-pin arm: a push that moves a hook script or `hooks/codex-hooks.json` runs `lib/codex/repin.sh check` against the pushed commit and blocks on a stale pin. |
+| DEVKIT_SKIP_CODEX_PIN | env-only | `0` | [impl] | gate | Preferred name for `DWARVES_KIT_SKIP_CODEX_PIN`; it wins when both are set. |
 | MEGA_MERGE_GH | env-only | `gh` | [impl] | mega | Override the `gh` binary/wrapper used for PR ops at merge. |
 | BACKLOG_LIB | env-only | `$LIB_ROOT/board/backlog.sh` | [impl] | mega | Which `backlog.sh` `orchestrate.sh` shells out to for wave admission reads. |
 | PANE_VIEWER | env-only | `auto` | [impl] | mega | Which terminal-viewer surface to push-open on wave spawn. |
@@ -284,6 +294,7 @@ single-reader fence). One env var, `KIT_ADAPTERS_DIR`; per-repo values live in `
 | SKILL_CURATOR_CURATOR_CMD | env-only | (real `claude -p`) | [impl] | session | Override the curator's model-invocation command (test injection point). |
 | SKILL_CURATOR_REVIEWER_CMD | env-only | (real `claude -p`) | [impl] | session | Override the async reviewer's model-invocation command. |
 | DWARVES_KIT_SESSION_MARKER | env-only | `/tmp/.dwarves-kit-session-start-<session_id>` (fallback `ppid<PPID>`) | [impl] | session | Path of the session-start marker file; markers older than a day are swept, an override skips the sweep. |
+| DEVKIT_SESSION_MARKER | env-only | (unset) | [impl] | session | Preferred name for `DWARVES_KIT_SESSION_MARKER`; it wins when both are set. |
 | KIT_CTX_WARN_TOKENS | env-only | `200000` | [impl] | session | Live-context token count at which the context-budget hook's advisory notice fires (SPEC-255). Ignored when a `KIT_CTX_*_PCT` variable is set. On a true 200k-window model, lower it (for example 130000) or the hook never speaks. |
 | KIT_CTX_STRONG_TOKENS | env-only | `250000` | [impl] | session | Live-context token count at which the context-budget hook escalates to a directive notice (SPEC-255). Ignored when a `KIT_CTX_*_PCT` variable is set. |
 | KIT_CTX_WARN_PCT | env-only | unset (`65` once legacy mode is on) | [impl] | session | Legacy, backward compatibility only: setting this or `KIT_CTX_STRONG_PCT` switches the context-budget hook to percent-of-window thresholds; the advisory notice fires at this percent (SPEC-255). |
@@ -319,8 +330,11 @@ single-reader fence). One env var, `KIT_ADAPTERS_DIR`; per-repo values live in `
 | - | lanes.default | `"normal"` | [impl] | gate | The lane `lib/classify/lane-classify.sh` returns when no rule picks another. A project value applies only when `.kit.toml` is committed and clean. |
 | - | lanes.extra_hard_paths | `""` | [impl] | gate | ERE over changed paths that ADDS to the built-in hard paths the ship-gate floor checks; never removes one. Read as the union of every layer, including the HEAD copy of the project file. |
 | DWARVES_KIT_SKIP_BOARD_ROW_GATE | env-only | `0` | [impl] | gate | `1` switches off `hooks/board-row-gate.sh`, the PreToolUse check that blocks a commit adding a new board row without a `board-row-ok: <reason>` line. Read from the session environment, so an inline command prefix cannot set it; an operator escape hatch, never a default. |
+| DEVKIT_SKIP_BOARD_ROW_GATE | env-only | `0` | [impl] | gate | Preferred name for `DWARVES_KIT_SKIP_BOARD_ROW_GATE`; it wins when both are set. |
 | DWARVES_KIT_PRINT_CDDIR | env-only | `0` | [impl] | gate | Debug: print the resolved cwd/repo-root and exit. |
+| DEVKIT_PRINT_CDDIR | env-only | `0` | [impl] | gate | Preferred name for `DWARVES_KIT_PRINT_CDDIR`; it wins when both are set. |
 | DWARVES_KIT_INVOCATION_CWD | env-only | (unset; `hooks/anchor-root.sh` exports it) | [impl] | gate | The hook's true invocation cwd, saved by `hooks/anchor-root.sh` before it cds to the repo root. `hooks/ship-gate.sh` reads it when the payload carries no `.cwd`, to resolve a relative embedded `cd`. Set by the wrapper, never by an operator. |
+| DEVKIT_INVOCATION_CWD | env-only | (unset; `hooks/anchor-root.sh` exports it) | [impl] | gate | Preferred name for `DWARVES_KIT_INVOCATION_CWD`; `hooks/anchor-root.sh` exports both, readers take this one first. |
 | KIT_ROOT | env-only | `$SCRIPT_ROOT` | [impl] | gate | Mixed usage: most files compute this internally from `BASH_SOURCE`, not the environment; `lib/gate/proof-table-gen.sh` alone treats it as an operator-settable override, defaulting to `$SCRIPT_ROOT`. |
 
 ### prose_rag / money_gate
@@ -542,7 +556,7 @@ against any of these bare tokens as covered without a registry row.
 | KIT_DIR | `lib/plugin-check/tests/smoke.sh`: test-fixture scratch dir. |
 | KIT_KNOWN_MODULES | `install.sh` and `lib/adopt.sh`: derived from `lib/config/modules.tsv` at run time, never read from the environment. |
 | KIT_MODULES_FILE | `lib/config/modules.sh`: a test seam that points the module-table readers at another file; the default is `modules.tsv` next to the script, and no shipped path sets it. |
-| KIT_LIB | Script-local computed dir in most readers (e.g. `lib/telemetry/lane-telemetry.sh`); the real env-overridable cousin is `DWARVES_KIT_LIB` (Python, `lib/stats/src/stats/config.py`), which the bash-oriented seed regex cannot see (no `$` sigil in Python source) , documented here rather than silently dropped: see `lib/stats/README.md`'s own env table for `DWARVES_KIT_LIB`'s default (this repo's own `lib/`, kit-internal). |
+| KIT_LIB | Script-local computed dir in most readers (e.g. `lib/telemetry/lane-telemetry.sh`); the real env-overridable cousin is `DEVKIT_LIB` (legacy `DWARVES_KIT_LIB`; Python, `lib/stats/src/stats/config.py`), which the bash-oriented seed regex cannot see (no `$` sigil in Python source) , documented here rather than silently dropped: see `lib/stats/README.md`'s own env table for `DWARVES_KIT_LIB`'s default (this repo's own `lib/`, kit-internal). |
 | MEGA_ROOT | `lib/board/work.sh`: script-local, set from `--megagoals-root` or `$REPO/_meta/megagoals`, never env-read. |
 | MEGA_SH | `lib/board/board.sh`: computed `$BOARD_DIR/../mega/mega.sh`. |
 | QUEUE_SH | `lib/queue/watch-board.sh`: computed `$WATCH_DIR/queue.sh`, script-local sibling path, never env-read (same shape as `MEGA_SH`). |

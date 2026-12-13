@@ -12,7 +12,7 @@
 
 set -euo pipefail
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
-[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
+[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DEVKIT_LOG_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs}}}/hooks"; }
 INPUT=$(cat)
 
 # Guard: prevent infinite Stop hook loop
@@ -33,13 +33,13 @@ if [ -f "$POLICY" ]; then
   if [ "$PRC" -eq 1 ]; then
     LOG_DIR="$(kit_hook_log_dir)"
     mkdir -p "$LOG_DIR" 2>/dev/null || true
-    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | OFF-BY-CONFIG | understanding_gate | ${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}" >> "$LOG_DIR/anti-rationalization.log" 2>/dev/null || true
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | OFF-BY-CONFIG | understanding_gate | ${DEVKIT_INVOCATION_CWD:-${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}}" >> "$LOG_DIR/anti-rationalization.log" 2>/dev/null || true
     exit 0
   fi
 fi
 
 # Debug logging
-if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
+if [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ]; then
   echo "[devkit:anti-rat] checking response (${#RESPONSE} chars)" >&2
 fi
 
@@ -59,9 +59,9 @@ for PATTERN in "${PATTERNS[@]}"; do
     # Log for future eval corpus
     LOG_DIR="$(kit_hook_log_dir)"
     mkdir -p "$LOG_DIR"
-    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED | $PATTERN | ${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}" >> "$LOG_DIR/anti-rationalization.log"
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED | $PATTERN | ${DEVKIT_INVOCATION_CWD:-${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}}" >> "$LOG_DIR/anti-rationalization.log"
 
-    [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[devkit:anti-rat] BLOCKED on pattern: $PATTERN" >&2
+    [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ] && echo "[devkit:anti-rat] BLOCKED on pattern: $PATTERN" >&2
 
     echo "{\"decision\":\"block\",\"reason\":\"Rationalization detected: your response contains '${PATTERN}'. If this work is genuinely out of scope, state why explicitly. Otherwise, finish what you started before stopping.\"}"
     exit 2
@@ -103,9 +103,9 @@ if [ -d ".claude/debug" ]; then
       if grep -qi "$PATTERN" < <(echo "$RESPONSE"); then
         LOG_DIR="$(kit_hook_log_dir)"
         mkdir -p "$LOG_DIR"
-        echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED-GUESSFIX | $PATTERN | ${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}" >> "$LOG_DIR/anti-rationalization.log"
+        echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED-GUESSFIX | $PATTERN | ${DEVKIT_INVOCATION_CWD:-${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}}" >> "$LOG_DIR/anti-rationalization.log"
 
-        [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[devkit:anti-rat] BLOCKED guess-fix: $PATTERN" >&2
+        [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ] && echo "[devkit:anti-rat] BLOCKED guess-fix: $PATTERN" >&2
 
         echo "{\"decision\":\"block\",\"reason\":\"Guess-fix detected during an open debug session: a .claude/debug ledger still has an empty '## Root cause'. Find and record the root cause first (debug Phase 1). No fix without a recorded root cause.\"}"
         exit 2
@@ -127,9 +127,9 @@ if grep -qiE '\b(all done|done\b|complete|completed|finished|ready for review|re
   if [ -n "$PHANTOM" ]; then
     LOG_DIR="$(kit_hook_log_dir)"
     mkdir -p "$LOG_DIR"
-    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED-PHANTOM | ${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}" >> "$LOG_DIR/anti-rationalization.log"
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED-PHANTOM | ${DEVKIT_INVOCATION_CWD:-${DWARVES_KIT_INVOCATION_CWD:-$(pwd)}}" >> "$LOG_DIR/anti-rationalization.log"
 
-    [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo "[devkit:anti-rat] BLOCKED phantom-impl" >&2
+    [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ] && echo "[devkit:anti-rat] BLOCKED phantom-impl" >&2
 
     echo "{\"decision\":\"block\",\"reason\":\"Completion claimed but the diff still adds an unimplemented stub (NotImplementedError / unimplemented!() / panic or throw 'not implemented'). Implement it for real or remove the claim before stopping.\"}"
     exit 2
