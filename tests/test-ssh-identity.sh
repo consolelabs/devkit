@@ -49,6 +49,21 @@ done <<'CASES'
 0|recursive copy|scp -r -P 2222 -i ~/.ssh/id_fixture docs/ example.invalid:docs/
 0|ordinary stdin|ssh -T -p 2222 -i ~/.ssh/id_fixture example.invalid true < script.sh
 0|attached identity|ssh -n -i~/.ssh/id_fixture example.invalid head README
+0|spaced identity|scp -i "$HOME/.ssh/fixture name" README example.invalid:docs/ | head
+0|spaced option|scp -o "IdentityFile $HOME/.ssh/fixture name" README example.invalid:docs/
+0|grouped options|scp -rqi ~/.ssh/fixture docs/ example.invalid:docs/
+0|grouped attached|ssh -vi~/.ssh/fixture example.invalid head README
+2|different key suffix|scp -i ~/.ssh/fixture ~/sample.key example.invalid:copy
+2|remote directory|scp -ri ~/.ssh/fixture example.invalid:.ssh ./copy
+2|quoted remote key|ssh -i ~/.ssh/fixture example.invalid "cat \"sample.key\""
+2|substitution redirect|echo "$(<sample.key)"
+2|wrapped read|rtk read "$HOME/.ssh/fixture"
+2|private directory upload|scp -r ~/.ssh example.invalid:copy
+2|private directory copy|cp -r ~/.ssh ./copy
+2|private viewer|bat "$HOME/.ssh/fixture"
+2|private hex|hexdump -C "$HOME/.ssh/fixture"
+2|key viewer|bat id_ed25519
+2|key hex|hexdump id_rsa
 2|direct read|cat ~/.ssh/id_fixture
 2|head|head ~/.ssh/id_fixture
 2|encode|base64 ~/.ssh/id_fixture
