@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# always: guards feature-registry freshness and codex trust pins across the repo
 # test-registry-freshness-guard.sh -- the registry check verb, and the pre-push arm
 # that calls it. Cases 1-3 drive lib/registry/feature-registry.sh directly; cases
 # 4-10 drive hooks/ship-gate.sh with crafted stdin, same harness shape as

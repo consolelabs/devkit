@@ -18,8 +18,10 @@
 
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$KIT_DIR/tests/lib/run-lock.sh"; run_lock_exec "$KIT_DIR/tests/test-meta.sh" "$@"
 
+# Intentionally decoupled from tests/lib/run-lock.sh: pre-push and scripts/check.sh
+# invoke this runner directly, so taking the global host lock would stall every local
+# push behind a long run-all.sh --all run. Concurrency stays bounded by META_JOBS.
 # Suites run concurrently (META_JOBS at a time, largest file first so the slow
 # ones start early). Each suite's output and exit code land in its own temp file;
 # printing follows the runner-suites order.

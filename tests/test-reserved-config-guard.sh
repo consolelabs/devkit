@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# always: scans lib, commands and hooks to keep reserved [features] and [team] config keys inert
 # shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-reserved-config-guard.sh -- harness-ops sub-goal 08 (reserved-keys-guard).
 #
