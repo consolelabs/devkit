@@ -1,15 +1,21 @@
 name: test
 
-# Pull requests run a fast diff-scoped lane (tests/run-all.sh --changed <base>)
-# with one job per OS; if the changed selection exceeds FAST_MAX_SUITES (80, the
-# measured crossover where a single job approaches the 5-shard wall time of ~10.5m),
-# the PR automatically falls back to the 5-shard matrix. Push to master, v* tags,
-# and manual workflow_dispatch always run the full 5-shard matrix on both OSes.
+# Pull requests run a fast lint job (~30s) alongside a weight-based plan job.
+# Plan sums recorded seconds from tests/run-all.timings (10s default if unlisted):
+#   <= 180s    -> test-fast (1 shard per OS)
+#   181..400s  -> test-fast (2 shards per OS)
+#   401..600s  -> test-fast (3 shards per OS)
+#   > 600s     -> full 5-shard matrix
+# Draft PRs run on ubuntu-latest only; ready PRs, master pushes, v* tags,
+# nightly schedule (04:00 ICT / 21:00 UTC), and workflow_dispatch run both OSes.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
     tags: ['v*']
+  schedule:
+    - cron: '0 21 * * *'
   workflow_dispatch:
 
 # Least-privilege token: workflow only reads code and runs tests; no writes,
@@ -18,80 +24,132 @@ permissions:
   contents: read
 
 # Cancel superseded runs of the same pull request; never cancel push to master,
-# release tag, or manual dispatch runs.
+# release tag, nightly schedule, or manual dispatch runs.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      # Pinned to release SHA to defend against tag-replay supply-chain attack.
+      - name: Checkout repository for fast static lints
+        uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify jq available
+        run: jq --version
+
+      - name: Run fast static lints and structural checks
+        run: |
+          outdir="$(mktemp -d "${TMPDIR:-/tmp}/ci-lint.XXXXXX")" || exit 1
+          trap 'rm -rf "$outdir"' EXIT
+          export KIT_CONFIG_OPERATOR="$outdir/no-operator-config"
+          unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME KIT_DATA_ROOT
+          export META_JOBS=2
+          export OUTDIR="$outdir"
+          checks=(
+            tests/test-registry-freshness-guard.sh
+            tests/test-mktemp-template-guard.sh
+            tests/test-meta.sh
+            tests/test-mktemp-cleanup.sh
+            scripts/check-features-sync.sh
+            tests/test-bash32-parse.sh
+            tests/test-boundary-lint.sh
+            tests/test-no-personal-paths.sh
+            tests/test-no-scattered-ids.sh
+            scripts/check-no-tenant-leak.sh
+            tests/test-desc-parity.sh
+            tests/test-hard-rules-enforcers.sh
+            tests/test-agent-text-links.sh
+            scripts/secret-scan.sh
+            tests/test-runtime-manifest-parity.sh
+            tests/test-locale-temp-env-lint.sh
+            tests/test-suppression-creep.sh
+            tests/test-pipefail-sigpipe-lint.sh
+            tests/test-listing-budget.sh
+            tests/test-settings-parity.sh
+            tests/test-count-claims.sh
+            scripts/check-owners.sh
+            tests/test-tmp-registry-subshell.sh
+          )
+          selected=()
+          for c in "${checks[@]}"; do
+            if [ -f "$c" ]; then
+              selected+=("$c")
+            fi
+          done
+          if [ "${#selected[@]}" -eq 0 ]; then
+            echo "lint: no checks found" >&2
+            exit 1
+          fi
+          cat >"$outdir/run-one.sh" <<'EOF'
+          #!/usr/bin/env bash
+          c="$1"
+          name="${c//\//-}"
+          t0="$(date +%s)"
+          rc=0
+          bash "$c" >"$OUTDIR/$name.log" 2>&1 || rc=$?
+          printf '%s\n' "$rc" >"$OUTDIR/$name.rc"
+          printf '%s\n' "$(( $(date +%s) - t0 ))" >"$OUTDIR/$name.time"
+          EOF
+          printf '%s\n' "${selected[@]}" | xargs -n1 -P 4 bash "$outdir/run-one.sh"
+          fails=0
+          for c in "${selected[@]}"; do
+            name="${c//\//-}"
+            rc="$(cat "$outdir/$name.rc" 2>/dev/null || echo 1)"
+            dt="$(cat "$outdir/$name.time" 2>/dev/null || echo 0)"
+            if [ "$rc" -eq 0 ]; then
+              printf '%-48s ok (%ss)\n' "$c" "$dt"
+            else
+              fails=$((fails + 1))
+              printf '%-48s FAIL (rc=%s, %ss)\n' "$c" "$rc" "$dt"
+              sed 's/^/  | /' "$outdir/$name.log" 2>/dev/null || true
+            fi
+          done
+          [ "$fails" -eq 0 ] || { echo "lint: $fails check(s) failed" >&2; exit 1; }
+          echo "lint: all ${#selected[@]} checks passed"
+
   plan:
     name: plan
     runs-on: ubuntu-latest
     outputs:
       mode: ${{ steps.decide.outputs.mode }}
       suite_count: ${{ steps.decide.outputs.suite_count }}
+      total_weight: ${{ steps.decide.outputs.total_weight }}
+      fast_shards: ${{ steps.decide.outputs.fast_shards }}
+      fast_shard_total: ${{ steps.decide.outputs.fast_shard_total }}
+      matrix_os: ${{ steps.decide.outputs.matrix_os }}
     steps:
       # Pinned to release SHA to defend against tag-replay supply-chain attack.
-      - name: Checkout repository for PR diff planning
-        if: github.event_name == 'pull_request'
+      - name: Checkout repository for lane planning
         uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
           persist-credentials: false
 
-      - name: Select fast or sharded lane
+      - name: Select fast or sharded lane and OS matrix
         id: decide
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          FAST_MAX_SUITES: '80'
-        run: |
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            {
-              echo "mode=sharded"
-              echo "suite_count=0"
-            } >> "$GITHUB_OUTPUT"
-            echo "Non-PR event ($EVENT_NAME): using full 5-shard matrix."
-            exit 0
-          fi
-
-          if [ -z "$BASE_SHA" ] || ! git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
-            {
-              echo "mode=sharded"
-              echo "suite_count=0"
-            } >> "$GITHUB_OUTPUT"
-            echo "PR base sha unavailable ($BASE_SHA): falling back to full 5-shard matrix."
-            exit 0
-          fi
-
-          if suites="$(bash tests/run-all.sh --changed "$BASE_SHA" --list)"; then
-            count="$(printf '%s\n' "$suites" | awk 'NF { n++ } END { print n + 0 }')"
-          else
-            echo "run-all.sh --changed --list failed: falling back to full 5-shard matrix."
-            count=9999
-          fi
-
-          if [ "$count" -gt 0 ] && [ "$count" -le "$FAST_MAX_SUITES" ]; then
-            mode="fast"
-          else
-            mode="sharded"
-          fi
-
-          {
-            echo "mode=$mode"
-            echo "suite_count=$count"
-          } >> "$GITHUB_OUTPUT"
-          echo "PR diff against $BASE_SHA selected $count suites (threshold $FAST_MAX_SUITES): mode=$mode"
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+        run: bash tests/lib/ci-plan.sh
 
   test-fast:
-    name: test (${{ matrix.os }}, fast)
+    name: test (${{ matrix.os }}, fast ${{ matrix.shard }}/${{ needs.plan.outputs.fast_shard_total }})
     needs: [plan]
     if: needs.plan.outputs.mode == 'fast'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJson(needs.plan.outputs.matrix_os) }}
+        shard: ${{ fromJson(needs.plan.outputs.fast_shards) }}
     steps:
       # Pinned to release SHA to defend against tag-replay supply-chain attack.
       - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
@@ -119,13 +177,14 @@ jobs:
           major="$(bash -c 'echo ${BASH_VERSINFO[0]}')"
           [ "$major" -ge 4 ] || { echo "bash $major is too old; the kit needs 4+"; exit 1; }
 
-      # PR_BASE_SHA is passed through env (not interpolated into run:) so shell injection
-      # via expressions is impossible.
-      - name: Run affected tests (tests/run-all.sh --changed)
+      # PR_BASE_SHA and RUN_ALL_SHARD are passed through env (not interpolated into run:) so
+      # shell injection via expressions is impossible.
+      - name: Run affected tests shard ${{ matrix.shard }}/${{ needs.plan.outputs.fast_shard_total }} (tests/run-all.sh --changed)
         env:
           RUN_ALL_TIMEOUT_FLOOR_SECS: ${{ matrix.os == 'macos-latest' && '300' || '' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: bash tests/run-all.sh --changed "$PR_BASE_SHA" --time
+          RUN_ALL_SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.fast_shard_total }}
+        run: bash tests/run-all.sh --changed "$PR_BASE_SHA" --shard "${RUN_ALL_SHARD:-1/1}" --time
 
   test:
     name: test (${{ matrix.os }}, shard ${{ matrix.shard }}/5)
@@ -135,7 +194,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJson(needs.plan.outputs.matrix_os) }}
         # Five shards split a ~46m ubuntu / ~91m macOS suite-sum run to ~10m per OS while
         # staying within GitHub Actions' 5-concurrent-macOS-job limit on standard hosted runners.
         shard: [1, 2, 3, 4, 5]
@@ -191,21 +250,26 @@ jobs:
 
   test-summary:
     name: test (summary)
-    needs: [plan, test-fast, test]
+    needs: [plan, lint, test-fast, test]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Verify selected test lane passed
+      - name: Verify lint and selected test lane passed
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
           LANE_MODE: ${{ needs.plan.outputs.mode }}
           FAST_RESULT: ${{ needs.test-fast.result }}
           SHARD_RESULT: ${{ needs.test.result }}
+          MATRIX_OS: ${{ needs.plan.outputs.matrix_os }}
+          FAST_SHARD_TOTAL: ${{ needs.plan.outputs.fast_shard_total }}
         run: |
-          echo "plan: $PLAN_RESULT (mode=${LANE_MODE:-none})"
+          echo "plan: $PLAN_RESULT (mode=${LANE_MODE:-none}, os=${MATRIX_OS:-none}, fast_shards=${FAST_SHARD_TOTAL:-none})"
+          echo "lint: $LINT_RESULT"
           echo "test-fast: $FAST_RESULT"
           echo "test (sharded): $SHARD_RESULT"
           [ "$PLAN_RESULT" = "success" ] || exit 1
+          [ "$LINT_RESULT" = "success" ] || exit 1
           case "$LANE_MODE" in
             fast)    [ "$FAST_RESULT" = "success" ] ;;
             sharded) [ "$SHARD_RESULT" = "success" ] ;;
