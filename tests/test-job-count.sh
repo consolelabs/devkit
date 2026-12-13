@@ -4,9 +4,10 @@
 #   1. job_count (tests/lib/job-count.sh): an empty or `auto` request is the core count capped
 #      at 4 on Linux, as on macOS; an explicit number is used as is. Platform and core count are
 #      faked with uname and nproc shims, so the result does not depend on this host.
-#   2. The suite that used to stage a planted file into the real index no longer touches the
-#      repo: no mutating git call lands in this checkout, and the tracked files, the untracked
-#      files and the index come out as they went in.
+#   2. The suites that used to write into the checkout no longer do: one staged a planted file
+#      into the real index, one pinned the mtimes of tracked fixtures. No mutating git call
+#      lands in this checkout, and the tracked files (content and mtime), the untracked files
+#      and the index come out as they went in.
 #   3. The suite that flaked on ubuntu has no early-exit pipe left: a producer piped into a
 #      quiet grep under pipefail dies of SIGPIPE when the grep exits on its first match.
 #
@@ -117,6 +118,14 @@ fingerprint() {
   git -C "$KIT_DIR" status --porcelain=v1 -uall
   git -C "$KIT_DIR" ls-files -s | cksum
 }
+# mtimes: "<seconds> <path>" for every tracked file, so a pin to an older time shows up too.
+mtimes() {
+  local fmt='%Y %n'
+  stat -c "$fmt" / >/dev/null 2>&1 || fmt=''
+  if [ -n "$fmt" ]; then git -C "$KIT_DIR" ls-files -z | (cd "$KIT_DIR" && xargs -0 stat -c "$fmt" 2>/dev/null)
+  else git -C "$KIT_DIR" ls-files -z | (cd "$KIT_DIR" && xargs -0 stat -f '%m %N' 2>/dev/null)
+  fi
+}
 # touched <marker>: tracked files written since <marker> was made, plus the index itself.
 touched() {
   local f
@@ -130,23 +139,26 @@ touched() {
 
 # leaves_repo_alone <suite>: runs the suite and prints how it disturbed this checkout, if it did.
 leaves_repo_alone() {
-  local suite="$1" marker log before after
+  local suite="$1" marker log before after times_before times_after
   marker="$(mktemp "$TMP/marker.XXXXXX")"; log="$TMP/git-calls.$$.$RANDOM"; : >"$log"
-  fingerprint >/dev/null; before="$(fingerprint)"
+  fingerprint >/dev/null; before="$(fingerprint)"; times_before="$(mtimes)"
   touch "$marker"; sleep 1
   PATH="$SHIM:$PATH" GIT_CALL_LOG="$log" bash "$suite" >/dev/null 2>&1
-  after="$(fingerprint)"
+  after="$(fingerprint)"; times_after="$(mtimes)"
+  [ "$times_before" = "$times_after" ] || echo "mtime changed: $(diff <(echo "$times_before") <(echo "$times_after") | grep '^>' | head -3 | tr '\n' ' ')"
   repo_writes "$log" "$KIT_DIR"
   [ "$before" = "$after" ] || echo "tree changed: $(diff <(echo "$before") <(echo "$after") | head -5 | tr '\n' ' ')"
   touched "$marker" | sed 's/^/written: /'
 }
 
-DISTURBED="$(leaves_repo_alone "$KIT_DIR/tests/test-lint-scattered-ids.sh")"
-if [ -z "$DISTURBED" ]; then
-  ok "the planted-citation suite leaves the repo tree and index alone"
-else
-  no "the planted-citation suite disturbed the repo: $DISTURBED"
-fi
+for suite in tests/test-lint-scattered-ids.sh lib/session/observe/tests/smoke.sh; do
+  DISTURBED="$(leaves_repo_alone "$KIT_DIR/$suite")"
+  if [ -z "$DISTURBED" ]; then
+    ok "$suite leaves the repo tree and index alone"
+  else
+    no "$suite disturbed the repo: $DISTURBED"
+  fi
+done
 
 # NC: a stand-in that stages a file into the real index the way the old suite did is flagged.
 cat >"$TMP/plant.sh" <<SH
@@ -166,19 +178,15 @@ fi
 [ -z "$(git -C "$KIT_DIR" ls-files -- hooks/zzz-job-count-nc-fixture.sh)" ] && [ ! -e "$KIT_DIR/hooks/zzz-job-count-nc-fixture.sh" ] \
   || no "NC cleanup left the planted fixture behind"
 
-# NC: an in-place rewrite of a tracked file, restored afterwards, is flagged by its mtime.
-cat >"$TMP/rewrite.sh" <<SH
-#!/usr/bin/env bash
-cp "$KIT_DIR/VERSION" "$TMP/VERSION.saved"
-printf 'x\n' >>"$KIT_DIR/VERSION"
-cp "$TMP/VERSION.saved" "$KIT_DIR/VERSION"
-SH
-if leaves_repo_alone "$TMP/rewrite.sh" | grep -q 'written: .*VERSION'; then
-  ok "NC: a tracked file rewritten in place and restored is flagged"
+# NC: pinning the mtime of a tracked file, as the old fixture setup did, is flagged.
+printf '#!/usr/bin/env bash\ntouch -t 202001010000 "%s/VERSION"\n' "$KIT_DIR" >"$TMP/pin.sh"
+PIN_OUT="$(leaves_repo_alone "$TMP/pin.sh")"
+if printf '%s\n' "$PIN_OUT" | grep -q 'mtime changed: .*VERSION'; then
+  ok "NC: a tracked file with a pinned mtime is flagged"
 else
-  no "NC: the in-place rewrite stand-in went unnoticed"
+  no "NC: the mtime pin stand-in went unnoticed"
 fi
-git -C "$KIT_DIR" diff --quiet -- VERSION || no "NC cleanup left VERSION modified"
+touch "$KIT_DIR/VERSION"   # NC cleanup: the pin set VERSION to an older mtime
 
 # ---- 3. early-exit pipes in the suite that flaked ---------------------------------------------
 # early_exit_sites <file>: lines that pipe a producer other than printf or echo into a quiet grep.
