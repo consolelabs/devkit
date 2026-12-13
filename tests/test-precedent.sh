@@ -1549,6 +1549,110 @@ else
   echo "rc=$RC got=$GOT" | sed 's/^/      /'
 fi
 
+# ---------------------------------------------------------------------------
+# SIGPIPE regression: large records surface (> 64 KiB pipe buffer) under set -euo pipefail
+# must never exit 141 when slicing to max results, truncating long headlines, or slicing
+# keywords; negative control proves the pre-fix `head -"$max"` pipeline reproduces rc=141.
+# ---------------------------------------------------------------------------
+SIGPIPE_ROOT="$TMPDIR_T/sigpipe-fixture"
+SIGPIPE_REPO="$SIGPIPE_ROOT/repo"
+SIGPIPE_LEDGER="$SIGPIPE_ROOT/ledger"
+SIGPIPE_HOME="$SIGPIPE_ROOT/home"
+SIGPIPE_STATE="$SIGPIPE_ROOT/state"
+mkdir -p "$SIGPIPE_REPO/docs/specs" "$SIGPIPE_LEDGER/runs" "$SIGPIPE_HOME" "$SIGPIPE_STATE"
+git -C "$SIGPIPE_REPO" init -q
+
+python3 -c '
+import os, sys
+repo, runs = sys.argv[1], sys.argv[2]
+pad = "p" * 110
+for i in range(100):
+    with open(os.path.join(repo, "docs", "specs", f"sigpipe-fixture-{pad}-{i:04d}.md"), "w") as f:
+        f.write(f"# Spec {i}\nsigpipefixture\n")
+for i in range(700):
+    with open(os.path.join(runs, f"sigpipe-ledger-{pad}-{i:04d}.log"), "w") as f:
+        f.write(f"| START | sigpipefixture {i}\n")
+with open(os.path.join(repo, "docs", "specs", "sigpipe-top-heading.md"), "w") as f:
+    f.write("# " + ("h" * 80000) + "\nsigpipefixture drift\n")
+' "$SIGPIPE_REPO" "$SIGPIPE_LEDGER/runs"
+
+SIGPIPE_FAILS=0
+SIGPIPE_BAD_RC=""
+SIGPIPE_LAST_OUT=""
+for _i in 1 2 3 4 5 6 7 8 9 10; do
+  SIGPIPE_OUT="$(
+    KIT_LEDGER_DIR="$SIGPIPE_LEDGER" \
+    HOME="$SIGPIPE_HOME" \
+    XDG_STATE_HOME="$SIGPIPE_STATE" \
+    REPO_ROOT="$SIGPIPE_REPO" \
+    bash -c 'set -euo pipefail; "$1" find "sigpipefixture drift" --surface records' _ "$PRECEDENT_BIN" 2>&1
+  )"
+  SIGPIPE_RC=$?
+  if [ "$SIGPIPE_RC" -ne 0 ]; then
+    SIGPIPE_FAILS=$((SIGPIPE_FAILS + 1))
+    SIGPIPE_BAD_RC="$SIGPIPE_BAD_RC $SIGPIPE_RC"
+  fi
+  SIGPIPE_LAST_OUT="$SIGPIPE_OUT"
+done
+SIGPIPE_HITS="$(printf '%s\n' "$SIGPIPE_LAST_OUT" | grep -cE '^[[:space:]]*[0-9]+x[[:space:]]' || true)"
+SIGPIPE_TOP="$(printf '%s\n' "$SIGPIPE_LAST_OUT" | sed -n '1p')"
+SIGPIPE_HEAD="$(printf '%s\n' "$SIGPIPE_LAST_OUT" | sed -n '2p')"
+SIGPIPE_HEAD_TEXT="${SIGPIPE_HEAD#      }"
+if [ "$SIGPIPE_FAILS" -eq 0 ] \
+   && [ "$SIGPIPE_HITS" -eq 5 ] \
+   && printf '%s' "$SIGPIPE_TOP" | grep -qE '^ *2x  docs/specs/sigpipe-top-heading\.md$' \
+   && [ "${#SIGPIPE_HEAD_TEXT}" -eq 100 ]; then
+  assert "SIGPIPE regression: 10/10 runs exit 0 on >64 KiB records output and long headline truncates to 100 chars" 0
+else
+  assert "SIGPIPE regression: 10/10 runs exit 0 on >64 KiB records output and long headline truncates to 100 chars" 1
+  echo "fails=$SIGPIPE_FAILS bad_rc=$SIGPIPE_BAD_RC hits=$SIGPIPE_HITS top=$SIGPIPE_TOP head_len=${#SIGPIPE_HEAD_TEXT}" | sed 's/^/      /'
+fi
+
+LONG_DESC="$(python3 -c 'print("sigpipefixture " + " ".join(f"word{i:05d}" for i in range(7000)))')"
+LONG_OUT="$(
+  KIT_LEDGER_DIR="$SIGPIPE_LEDGER" \
+  HOME="$SIGPIPE_HOME" \
+  XDG_STATE_HOME="$SIGPIPE_STATE" \
+  REPO_ROOT="$SIGPIPE_REPO" \
+  bash -c 'set -euo pipefail; "$1" find "$2" --surface records' _ "$PRECEDENT_BIN" "$LONG_DESC" 2>&1
+)"; LONG_RC=$?
+LONG_HITS="$(printf '%s\n' "$LONG_OUT" | grep -cE '^[[:space:]]*[0-9]+x[[:space:]]' || true)"
+if [ "$LONG_RC" -eq 0 ] && [ "$LONG_HITS" -eq 5 ]; then
+  assert "SIGPIPE regression: >64 KiB keyword stream exits 0 and returns 5 hits" 0
+else
+  assert "SIGPIPE regression: >64 KiB keyword stream exits 0 and returns 5 hits" 1
+  echo "rc=$LONG_RC hits=$LONG_HITS" | sed 's/^/      /'
+fi
+
+PRE_FIX_LIB="$TMPDIR_T/pre-fix-lib"
+mkdir -p "$PRE_FIX_LIB"
+ln -s "$KIT_DIR/lib/telemetry" "$PRE_FIX_LIB/telemetry"
+ln -s "$KIT_DIR/lib/config" "$PRE_FIX_LIB/config"
+cp "$KIT_DIR/tests/fixtures/precedent/precedent-pre-move.sh" "$PRE_FIX_LIB/precedent.sh"
+NC_141_COUNT=0
+NC_RCS=""
+for _i in 1 2 3 4 5 6 7 8 9 10; do
+  (
+    cd "$SIGPIPE_REPO" && \
+    env -u REPO_ROOT \
+      KIT_LEDGER_DIR="$SIGPIPE_LEDGER" \
+      HOME="$SIGPIPE_HOME" \
+      XDG_STATE_HOME="$SIGPIPE_STATE" \
+      bash "$PRE_FIX_LIB/precedent.sh" find "sigpipefixture drift" 5 >/dev/null 2>&1
+  )
+  NC_RC=$?
+  NC_RCS="$NC_RCS $NC_RC"
+  if [ "$NC_RC" -eq 141 ]; then
+    NC_141_COUNT=$((NC_141_COUNT + 1))
+  fi
+done
+if [ "$NC_141_COUNT" -ge 1 ]; then
+  assert "SIGPIPE negative control: pre-fix head -max pipeline reproduces rc=141 ($NC_141_COUNT/10 runs)" 0
+else
+  assert "SIGPIPE negative control: pre-fix head -max pipeline reproduces rc=141 ($NC_141_COUNT/10 runs)" 1
+  echo "rcs=$NC_RCS" | sed 's/^/      /'
+fi
+
 echo
 echo "== summary =="
 echo "  $PASS/$TOTAL passed"
