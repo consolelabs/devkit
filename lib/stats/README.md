@@ -90,9 +90,11 @@ was already host-generic (Claude Code's own dirs, XDG state) and is unaffected.
 
 | Env | Default | Family |
 |---|---|---|
-| `KIT_LEDGER_DIR` | (canonical ledger root; wins over `DWARVES_KIT_LOG_DIR`) | host-generic |
-| `DWARVES_KIT_LOG_DIR` | `~/.local/state/dwarves-kit/logs` (back-compat alias of the above) | host-generic |
-| `DWARVES_KIT_LIB` | this repo's own `lib/` | kit-internal |
+| `KIT_LEDGER_DIR` | (canonical ledger root; wins over `DEVKIT_LOG_DIR` and `DWARVES_KIT_LOG_DIR`) | host-generic |
+| `DEVKIT_LOG_DIR` | `~/.local/state/devkit/logs` (the old `dwarves-kit/logs` dir stays in use while it holds data and the devkit dir holds none) | host-generic |
+| `DWARVES_KIT_LOG_DIR` | back-compat alias of `DEVKIT_LOG_DIR`; `DEVKIT_LOG_DIR` wins when both are set | host-generic |
+| `DEVKIT_LIB` | this repo's own `lib/` (wins over `DWARVES_KIT_LIB`) | kit-internal |
+| `DWARVES_KIT_LIB` | back-compat alias of `DEVKIT_LIB` | kit-internal |
 | `STATS_GIT_REPO_DIR` | this repo's own root | kit-internal |
 | `STATS_MEMORY_REPO_DIR` | this repo's own root | kit-internal |
 | `STATS_TIDE_DB` | none (was `~/.local/state/tide/state.sqlite`) | ops-toolkit-specific |

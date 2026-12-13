@@ -25,8 +25,8 @@
 
 set -uo pipefail
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
-[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
-[ "${DWARVES_KIT_SKIP_BOARD_ROW_GATE:-0}" = "1" ] && exit 0
+[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DEVKIT_LOG_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs}}}/hooks"; }
+[ "${DEVKIT_SKIP_BOARD_ROW_GATE:-${DWARVES_KIT_SKIP_BOARD_ROW_GATE:-0}}" = "1" ] && exit 0
 INPUT=$(cat 2>/dev/null) || exit 0
 case "$INPUT" in *git*commit*) ;; *) exit 0 ;; esac   # fast path: no jq fork for most commands
 command -v jq >/dev/null 2>&1 || exit 0
@@ -265,6 +265,6 @@ If this row meets that bar, pass the marker as its own message line, then retry:
 or as a line of the heredoc body:  board-row-ok: <reason>
 Otherwise unstage the row and put the follow-up in your final report instead.
 Repo opt-out: [gate] board_row_gate = false in the committed project kit config (lib/gate/README.md).
-Operator kill switch: DWARVES_KIT_SKIP_BOARD_ROW_GATE=1 in the session environment.
+Operator kill switch: DEVKIT_SKIP_BOARD_ROW_GATE=1 (or the older DWARVES_KIT_SKIP_BOARD_ROW_GATE=1) in the session environment.
 BANNER
 exit 2

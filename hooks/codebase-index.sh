@@ -20,7 +20,7 @@ set -euo pipefail
 
 # OPT-IN: only act when the tool is on PATH.
 if ! command -v codebase-memory-mcp >/dev/null 2>&1; then
-  [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && \
+  [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ] && \
     echo "[devkit:index] codebase-memory-mcp not installed; commands will grep. Install it for index-aware kit." >&2
   exit 0
 fi
@@ -37,6 +37,6 @@ nohup codebase-memory-mcp cli index_repository "{\"repo_path\":\"$REPO\"}" \
   >/dev/null 2>&1 &
 disown 2>/dev/null || true
 
-[ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && \
+[ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ] && \
   echo "[devkit:index] refreshing codebase-memory index for $(basename "$REPO") in background" >&2
 exit 0

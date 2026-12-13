@@ -1595,11 +1595,14 @@ def log_dir() -> str:
     d = os.environ.get("KIT_LEDGER_DIR")
     if d:
         return d
-    d = os.environ.get("DWARVES_KIT_LOG_DIR")
+    d = os.environ.get("DEVKIT_LOG_DIR") or os.environ.get("DWARVES_KIT_LOG_DIR")
     if d:
         return d
     xdg = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-    return os.path.join(xdg, "dwarves-kit", "logs")
+    new = os.path.join(xdg, "devkit", "logs")
+    old = os.path.join(xdg, "dwarves-kit", "logs")
+    # A host that ran before the rename keeps the old dir while the devkit one is empty.
+    return old if not (os.path.isdir(new) and os.listdir(new)) and os.path.isdir(old) and os.listdir(old) else new
 
 
 def append_log(words_str: str, total_hits: int, top_section: str):

@@ -559,12 +559,16 @@ LOG_BODY='(
 log_target() {
   local dir loc
   if [ "${KIT_LEDGER_DIR+set}" = set ]; then dir="$KIT_LEDGER_DIR"
+  elif [ -n "${DEVKIT_LOG_DIR:-}" ]; then dir="$DEVKIT_LOG_DIR"
   elif [ -n "${DWARVES_KIT_LOG_DIR:-}" ]; then dir="$DWARVES_KIT_LOG_DIR"
   else
     loc="$(kit_config_get_root ledger.location shared 2>/dev/null)"
     case "$loc" in
       isolated) dir="$PWD/.kit/logs" ;;
-      shared|"") dir="${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs" ;;
+      shared|"")
+        dir="${XDG_STATE_HOME:-$HOME/.local/state}"
+        # The old dwarves-kit dir stays in use while the devkit one holds nothing (one corpus, never two).
+        if [ -d "$dir/dwarves-kit/logs" ] && [ -z "$(ls -A "$dir/devkit/logs" 2>/dev/null)" ]; then dir="$dir/dwarves-kit/logs"; else dir="$dir/devkit/logs"; fi ;;
       *) dir="$loc" ;;
     esac
   fi

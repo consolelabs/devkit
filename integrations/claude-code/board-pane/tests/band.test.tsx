@@ -130,6 +130,16 @@ test('without DWARVES_KIT the pane runs board under the primary home root', asyn
   expect(calls.includes('/home/test/.claude/devkit/bin/board')).toBe(true)
 })
 
+test('DEVKIT wins over DWARVES_KIT when both are set', async ($, on) => {
+  const { calls } = await setup($, on, [], { env: { DEVKIT: '/opt/kit', DWARVES_KIT: '/opt/old' } })
+  expect(calls.includes('board')).toBe(true)
+})
+
+test('the older DWARVES_KIT still resolves the pane when DEVKIT is unset', async ($, on) => {
+  const { calls } = await setup($, on, [], { env: { DWARVES_KIT: '/opt/kit' } })
+  expect(calls.includes('board')).toBe(true)
+})
+
 test('without HOME or DWARVES_KIT the pane uses the portable root', async ($, on) => {
   const { calls } = await setup($, on, [], { env: {} })
   expect(calls.includes('~/.claude/devkit/bin/board')).toBe(true)

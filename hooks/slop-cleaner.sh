@@ -11,7 +11,7 @@
 
 set -euo pipefail
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
-[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs}}/hooks"; }
+[ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DEVKIT_LOG_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs}}}/hooks"; }
 INPUT=$(cat)
 
 # Guard: prevent infinite Stop hook loop.
@@ -24,7 +24,7 @@ STOP_ACTIVE=$(printf '%s' "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/n
 [ "$STOP_ACTIVE" = "true" ] && exit 0
 
 # Debug logging
-if [ "${DWARVES_KIT_DEBUG:-0}" = "1" ]; then
+if [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ]; then
   echo "[devkit:slop-cleaner] checking recently modified files" >&2
 fi
 
@@ -35,8 +35,8 @@ if [ "$SESSION_ID" = "default" ] || [ -z "$SESSION_ID" ]; then SESSION_ID="ppid$
 # Session-start marker, one per session so concurrent sessions never share a baseline. Path is
 # overridable for tests. Default markers older than a day are swept so /tmp does not grow.
 MARKER_PREFIX="/tmp/.dwarves-kit-session-start"
-if [ -n "${DWARVES_KIT_SESSION_MARKER:-}" ]; then
-  MARKER="$DWARVES_KIT_SESSION_MARKER"
+if [ -n "${DEVKIT_SESSION_MARKER:-${DWARVES_KIT_SESSION_MARKER:-}}" ]; then
+  MARKER="${DEVKIT_SESSION_MARKER:-$DWARVES_KIT_SESSION_MARKER}"
 else
   MARKER="${MARKER_PREFIX}-${SESSION_ID//[^A-Za-z0-9._-]/_}"
   find -H /tmp -maxdepth 1 -name '.dwarves-kit-session-start*' -type f -mmin +1440 -delete 2>/dev/null || true
@@ -143,7 +143,7 @@ if [ -n "$BLOAT_FILES" ]; then
   mkdir -p "$LOG_DIR"
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | SLOP | $(echo -e "$BLOAT_FILES" | wc -l | tr -d ' ') files | $(pwd)" >> "$LOG_DIR/slop-cleaner.log"
 
-  [ "${DWARVES_KIT_DEBUG:-0}" = "1" ] && echo -e "[devkit:slop-cleaner] DETECTED:\n$BLOAT_FILES" >&2
+  [ "${DEVKIT_DEBUG:-${DWARVES_KIT_DEBUG:-0}}" = "1" ] && echo -e "[devkit:slop-cleaner] DETECTED:\n$BLOAT_FILES" >&2
 
   # Nudge via additionalContext (does NOT block)
   ESCAPED=$(echo -e "$BLOAT_FILES" | tr '\n' ' ' | sed 's/"/\\"/g')

@@ -19,7 +19,7 @@
 #   project : $KIT_PROJECT_ROOT/.kit.toml   (default: $PWD/.kit.toml)
 #   operator: $KIT_CONFIG_OPERATOR/kit.toml (default: ${XDG_CONFIG_HOME:-$HOME/.config}/devkit/kit.toml,
 #             or the old .../dwarves-kit/kit.toml while only that one exists)
-#   kit-root: $KIT_CONFIG_ROOT/kit.toml     (default: ${DWARVES_KIT:-$HOME/.claude/devkit}/kit.toml,
+#   kit-root: $KIT_CONFIG_ROOT/kit.toml     (default: ${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devkit}}/kit.toml,
 #             or the old ~/.claude/dwarves-kit root until install.sh re-runs)
 #             A kit checkout keeps its shipped defaults in defaults/kit.toml, which wins there
 #             (its root kit.toml is that repo's own project config).
@@ -45,7 +45,7 @@ kit_config_defaults_file() {
 kit_config_root() {
   local r="$HOME/.claude/devkit"
   [ -d "$r/lib" ] || [ ! -d "$HOME/.claude/dwarves-kit" ] || r="$HOME/.claude/dwarves-kit"
-  kit_config_defaults_file "${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$r}}"
+  kit_config_defaults_file "${KIT_CONFIG_ROOT:-${DEVKIT:-${DEVKIT_HOME:-${DWARVES_KIT:-${DWARVES_KIT_HOME:-$r}}}}}"
 }
 # The operator file is ~/.config/devkit/kit.toml. A host whose file still sits in the old
 # ~/.config/dwarves-kit keeps reading it there until a devkit one exists.

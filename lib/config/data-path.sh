@@ -18,12 +18,13 @@
 #      real host's state. `config data where` warns about old data it hides.
 #   3. the LEGACY path, when it exists (a dangling symlink counts) and the path from step 4 or 5
 #      holds nothing (missing, or an empty dir). A live host keeps its cursors and link state exactly where
-#      they are; nothing moves until the operator runs `config data move --apply`.
+#      they are; nothing moves until the operator runs `config data move --apply`. For the default of
+#      step 5 the old XDG dir (<xdg>/dwarves-kit/<name>) is tried first, then the entry's legacy path.
 #   4. state and cache only: the operator kit.toml key [data] root -> the same <root>/... path.
 #      The key is read from the operator file only, and only when it has a [data] section. It sits
 #      BELOW step 3: writing the key ahead of the move must not hide a cursor and reset it.
-#   5. the default: ${XDG_STATE_HOME:-~/.local/state}/dwarves-kit/<name> (state),
-#      ${XDG_CACHE_HOME:-~/.cache}/dwarves-kit/<name> (cache),
+#   5. the default: ${XDG_STATE_HOME:-~/.local/state}/devkit/<name> (state),
+#      ${XDG_CACHE_HOME:-~/.cache}/devkit/<name> (cache),
 #      <operator config dir>/<name> (config; the dir is KIT_CONFIG_OPERATOR or ~/.config/devkit, or the
 #      old ~/.config/dwarves-kit for a file only that dir holds)
 # Config entries skip steps 2 and 4: a root moves state and cache, never the files you edit. A root
@@ -199,12 +200,14 @@ _kit_data_opdir() {
   if [ ! -e "$b/devkit/$1" ] && [ -e "$b/dwarves-kit/$1" ]; then _KD_OPDIR="$b/dwarves-kit"; fi
 }
 
-# _kit_data_default <kind> <name> -- sets _KD_DEF, the path a user with no legacy data gets.
+# _kit_data_default <kind> <name> -- sets _KD_DEF, the path a user with no legacy data gets, and
+# _KD_OLDDEF, the same path under the pre-rename dir name (state and cache only).
 _kit_data_default() {
   _kit_data_sethome
+  _KD_OLDDEF=""
   case "$1" in
-    state) _KD_DEF="${XDG_STATE_HOME:-$_KD_HOME/.local/state}/dwarves-kit/$2" ;;
-    cache) _KD_DEF="${XDG_CACHE_HOME:-$_KD_HOME/.cache}/dwarves-kit/$2" ;;
+    state) _KD_DEF="${XDG_STATE_HOME:-$_KD_HOME/.local/state}/devkit/$2"; _KD_OLDDEF="${XDG_STATE_HOME:-$_KD_HOME/.local/state}/dwarves-kit/$2" ;;
+    cache) _KD_DEF="${XDG_CACHE_HOME:-$_KD_HOME/.cache}/devkit/$2"; _KD_OLDDEF="${XDG_CACHE_HOME:-$_KD_HOME/.cache}/dwarves-kit/$2" ;;
     config) _kit_data_opdir "$2"; _KD_DEF="$_KD_OPDIR/$2" ;;
   esac
 }
@@ -225,7 +228,14 @@ _kit_data_resolve() {
     _kit_data_root_key
     if [ -n "$_KD_ROOT" ]; then target="$_KD_ROOT/$kind/$name"; tsrc=root-key; fi
   fi
-  if [ -z "$target" ]; then _kit_data_default "$kind" "$name"; target="$_KD_DEF"; fi
+  if [ -z "$target" ]; then
+    _kit_data_default "$kind" "$name"; target="$_KD_DEF"
+    # A host that ran before the rename keeps its data in <xdg>/dwarves-kit: use it while the devkit
+    # dir holds nothing, so one ledger never splits across two dirs.
+    if [ -n "$_KD_OLDDEF" ] && ! _kit_data_holds "$target" && _kit_data_holds "$_KD_OLDDEF"; then
+      _KD_PATH="$_KD_OLDDEF"; _KD_SRC=legacy; return 0
+    fi
+  fi
   # The old path wins while it holds data and the target does not (a dangling symlink counts).
   if [ "$_KD_LEGACY" != "$target" ] && { [ -e "$_KD_LEGACY" ] || [ -L "$_KD_LEGACY" ]; } && ! _kit_data_holds "$target"; then
     _KD_PATH="$_KD_LEGACY"; _KD_SRC=legacy; return 0

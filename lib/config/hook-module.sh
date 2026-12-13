@@ -29,7 +29,7 @@ _tsv="${KIT_MODULES_FILE:-${0%/*}/modules.tsv}"
 _files=("$_tsv"); _layers="t"
 # The kit-root file: the same pick as kit_config_defaults_file in kit-config.sh.
 _r="$HOME/.claude/devkit"; [ -d "$_r/lib" ] || [ ! -d "$HOME/.claude/dwarves-kit" ] || _r="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
-_r="${KIT_CONFIG_ROOT:-${DWARVES_KIT:-$_r}}"
+_r="${KIT_CONFIG_ROOT:-${DEVKIT:-${DEVKIT_HOME:-${DWARVES_KIT:-${DWARVES_KIT_HOME:-$_r}}}}}"
 # The operator file: KIT_CONFIG_OPERATOR, else ~/.config/devkit, else the old ~/.config/dwarves-kit.
 _o="${XDG_CONFIG_HOME:-$HOME/.config}/devkit"
 [ -f "$_o/kit.toml" ] || [ ! -f "${_o%/devkit}/dwarves-kit/kit.toml" ] || _o="${_o%/devkit}/dwarves-kit"

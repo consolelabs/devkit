@@ -2468,7 +2468,7 @@ _wave_join_interrupted() {  # exit-code
 # background and is waited on, so a signal reaches the trap at once.
 _join_run() {
   local dir="$1" cmd="$2" log="$3" jbase="$4" v unset_args=() rc=0
-  for v in $(env | sed -n 's/^\(KIT_CONFIG_[A-Za-z0-9_]*\)=.*/\1/p') KIT_PROJECT_ROOT KIT_LEDGER_DIR DWARVES_KIT_LOG_DIR DWARVES_KIT; do
+  for v in $(env | sed -n 's/^\(KIT_CONFIG_[A-Za-z0-9_]*\)=.*/\1/p') KIT_PROJECT_ROOT KIT_LEDGER_DIR DEVKIT_LOG_DIR DWARVES_KIT_LOG_DIR DEVKIT DEVKIT_HOME DWARVES_KIT DWARVES_KIT_HOME; do
     unset_args+=(-u "$v")
   done
   ( cd "$dir" && exec env "${unset_args[@]}" KIT_JOIN_BASE="$jbase" bash -c "$cmd" ) >| "$log" 2>&1 &
