@@ -25,9 +25,11 @@ The pinned guard computes one view for both layers. The adapter requests the exi
 
 Recognize ssh and scp at the start of a command and in a remote command. Parse separate and attached -i and -o IdentityFile arguments, including quoted spaces. Allow simple options, ports, grouped switches, and literal socket selectors. Stop at the first positional argument or unsupported option. Reject parent traversal and protected credential directories. Keep private directories, keys with key or PEM extensions, and every later use of a key visible.
 
-End a remote command at the first unquoted local operator and check the rest as local commands. Join continued lines, and ignore a document marker inside an open quote.
+The literal options before an identity are `-4 -6 -q -v -T -n` and `-p` with a port for ssh, and `-4 -6 -q -v -r -p` and `-P` with a port for scp, separate or grouped, plus `-o`. Any other option before the identity, such as `-t`, `-N`, `-C`, `-A`, `-l`, `-J` or scp `-O`, leaves the key visible, so the command is blocked. Leading variable assignments before the command are skipped.
 
-Distinguish public keys, a client configuration copy and a nonrecursive destination from private sources. A long recursive or target directory option makes the last operand a source. A public-looking path must fail closed when it passes through any symlink, and a relative one stays visible after a directory change. Quoted jq selectors and search patterns are data. Treat literal print arguments and quoted data documents as text. Keep substitutions and interpreter input subject to inspection. This is a best-effort check on shell text. It does not interpret arbitrary shell programs.
+End a remote command at the first unquoted local operator or redirection and check the rest as local commands. Never treat text inside a remote command as a literal, because its quotes have already been removed once. Join a line that ends in an odd number of backslashes outside single quotes, with nothing inserted. Keep a line that starts inside an open quote whole. Ignore quotes in comments, and ignore a document marker inside an open quote.
+
+Distinguish public keys, a client configuration copy and a nonrecursive destination from private sources. Any cp option outside `-f -H -i -l -L -n -p -P -s -u -v -x` makes the last operand a possible source. A public-looking path fails closed when the file or any directory on its path is a symlink. The home and working directories and their parents are trusted, because macOS links `/var`. The check is local only: a remote scp path cannot be checked for links. A relative public path stays visible after any `cd`, `pushd` or `popd`. Only the first operand of jq, grep or rg is a pattern, and only a quoted one without a slash is dropped as data. Treat literal print arguments and quoted data documents as text. Keep substitutions and interpreter input subject to inspection. This is a best-effort check on shell text. It does not interpret arbitrary shell programs.
 
 A command-wide exemption would hide a remote read. A global path replacement would hide a transfer that reused the same name. The small literal grammar deliberately leaves complex shell expressions subject to existing checks. Direct Read and Edit rules stay unchanged.
 
@@ -40,7 +42,7 @@ A command-wide exemption would hide a remote read. A global path replacement wou
 
 - AC1: Harmless readers, ordinary copies and literal data pass.
 - AC2: Private reads, payloads, redirects, active substitutions and extraction block even when the key also selects an identity.
-- AC3: Both paths agree on shared fixtures. Runtime replay still catches a link to a protected file. No new runtime dependencies or live operations.
+- AC3: The direct path and the Codex, Devin and Antigravity adapters agree on shared fixtures. Runtime replay still catches a link to a protected file. No new runtime dependencies or live operations.
 
 ## Test plan
 
