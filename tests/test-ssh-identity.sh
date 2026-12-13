@@ -2,7 +2,7 @@
 # Inert command strings only. No key, host, or SSH client is needed.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
-tmp=$(mktemp -d) || exit 1
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX") || exit 1
 trap 'rm -rf "${tmp:?}"' EXIT
 export HOME="$tmp" TMPDIR="$tmp" KIT_LEDGER_DIR="$tmp" DWARVES_KIT_LOG_DIR="$tmp"
 export KIT_CONFIG_OPERATOR="$PWD/tests/fixtures/gates-on"
