@@ -100,6 +100,11 @@ if [ "$timeout_set" -eq 1 ] && [ "$wait" -eq 0 ]; then
     exit 2
 fi
 
+_errf="$(mktemp "${TMPDIR:-/tmp}/pr-merge-err.XXXXXX")"
+trap 'rm -f "$_errf"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 view() { gh pr view "$number" --json "$1" --jq "$2"; }
 
 # read_settings <home>: a settings file on stdin -> one "<key><TAB><value>" line per
@@ -246,7 +251,24 @@ ref=""
 [ -z "$base" ] || ref="?ref=$base"
 cfg="kit.toml"
 read_rc=0
-base_file() { gh api "repos/{owner}/{repo}/contents/$1$ref" -H 'Accept: application/vnd.github.raw' 2>&1; }
+base_file() {
+    local out="" err="" rc=0
+    : >|"$_errf"
+    out="$(gh api "repos/{owner}/{repo}/contents/$1$ref" -H 'Accept: application/vnd.github.raw' 2>|"$_errf")" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+        printf '%s\n' "$out"
+        return 0
+    fi
+    err="$(cat "$_errf")"
+    if [ -n "$out" ] && [ -n "$err" ]; then
+        printf '%s\n%s\n' "$out" "$err"
+    elif [ -n "$err" ]; then
+        printf '%s\n' "$err"
+    else
+        printf '%s\n' "$out"
+    fi
+    return "$rc"
+}
 absent() { case "$toml" in *404* | *"Not Found"*) return 0 ;; *) return 1 ;; esac; }
 if toml="$(base_file kit.toml)"; then
     settings="$(printf '%s\n' "$toml" | read_settings repo)" || read_rc=$?
@@ -325,7 +347,8 @@ author=""
 if [ -n "$harness_hits" ] || [ -n "$door_hits" ]; then
     author="$(lower "$(view author '.author.login')")"
     listed_json="$(printf '%s' "$maintainers" | jq -Rs 'split("\n") | map(select(. != ""))')"
-    if reviews_raw="$(gh api "repos/{owner}/{repo}/pulls/$number/reviews" --paginate 2>&1)"; then
+    : >|"$_errf"
+    if reviews_raw="$(gh api "repos/{owner}/{repo}/pulls/$number/reviews" --paginate 2>|"$_errf")"; then
         # The latest decision of each reviewer counts; a comment does not change it.
         # shellcheck disable=SC2016
         head_approvers="$(printf '%s\n' "$reviews_raw" | jq -rs --arg head "$head" --arg author "$author" --argjson listed "$listed_json" '
@@ -339,7 +362,14 @@ if [ -n "$harness_hits" ] || [ -n "$door_hits" ]; then
             | join(" ")
         ')"
     else
-        reviews_error="$reviews_raw"
+        reviews_err="$(cat "$_errf")"
+        if [ -n "$reviews_raw" ] && [ -n "$reviews_err" ]; then
+            reviews_error="${reviews_raw}"$'\n'"${reviews_err}"
+        elif [ -n "$reviews_err" ]; then
+            reviews_error="$reviews_err"
+        else
+            reviews_error="$reviews_raw"
+        fi
     fi
     if [ -n "$maintainers" ] && [ -n "$author" ] && { [ "$author" = "$solo" ] || [ "$author" = "$agent_author" ]; }; then
         owner_fix=", or a maintainer reads the diff (gh pr diff $number) and comments on the PR: Second yes: $head"

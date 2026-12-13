@@ -585,15 +585,19 @@ _squash_fallback() {
 
   # `--head`, never `--base`, for the same reason land names only the head: with --repo,
   # gh targets the repository's own default branch.
-  local created rc new_n
-  created="$(gh pr create --repo "$url" --head "$sq_branch" --title "$title" --body "$body" 2>&1)"; rc=$?
+  local created created_diag rc new_n
+  _gh_pr_create --repo "$url" --head "$sq_branch" --title "$title" --body "$body"; rc=$?
+  created="$_GH_CREATE_OUT"
   if [ "$rc" -ne 0 ]; then
-    echo "     PR REFUSED: gh pr create for ${sq_branch} exited ${rc}: ${created}" >&2
+    created_diag="$(_gh_join_out_err "$_GH_CREATE_OUT" "$_GH_CREATE_ERR")"
+    echo "     PR REFUSED: gh pr create for ${sq_branch} exited ${rc}: ${created_diag}" >&2
     return 1
   fi
   new_n="$(_pr_url_from_create "$created" || true)"; new_n="${new_n##*/}"
   case "$new_n" in
-    ''|*[!0-9]*) echo "     PR REFUSED: gh pr create named no PR number: ${created}" >&2; return 1 ;;
+    ''|*[!0-9]*)
+      created_diag="$(_gh_join_out_err "$_GH_CREATE_OUT" "$_GH_CREATE_ERR")"
+      echo "     PR REFUSED: gh pr create named no PR number: ${created_diag}" >&2; return 1 ;;
   esac
   echo "     opened replacement PR #${new_n} on ${sq_branch} (supersedes #${n})"
 
