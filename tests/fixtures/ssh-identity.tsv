@@ -161,7 +161,7 @@
 2	popd	popd && cat .ssh/alias.pub
 0	safe search flags	grep -in 'obj.key' source.txt | head
 2	pipe inside print substitution	echo "$(echo 'cat ~/.ssh/id_fixture' | sh)"
-2	pipe inside printf substitution	printf '%s\n' "$(echo 'cat ~/.ssh/id_fixture' | sh)"
+2	pipe inside printf substitution	printf '%s' "$(echo 'cat ~/.ssh/id_fixture' | sh)"
 2	local quote after ssh	ssh -i ~/.ssh/id_fixture example.invalid true; cat '; ssh -i' ~/.ssh/id_fixture
 2	local quote after ssh or	ssh -i ~/.ssh/id_fixture example.invalid true || head '; scp -i' ~/.ssh/id_fixture
 2	rg replacement output	echo x | rg -r 'id_rsa' x | xargs cat
