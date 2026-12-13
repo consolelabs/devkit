@@ -101,12 +101,16 @@ ssh_guard_view() {
   local space='[[:blank:]]+' end='([[:blank:]]+|$)'
   # Match HOME literally. Never expand it on the operator's machine.
   local path='(~/|[$]HOME/|[$][{]HOME[}]/)?[[:alnum:]_./+-]+'
-  local arg opt safe
+  local arg opt safe flags port
   arg="($path|\"$path\"|'$path')"
   opt="(IdentityFile=$arg|\"IdentityFile[= ]$path\"|'IdentityFile[= ]$path')"
-  safe="^(-[46qv]+|-o[[:blank:]]*[[:alnum:]]+=[[:alnum:]._-]+)$space"
   if ! [[ "$rest" =~ $start ]]; then printf '%s' "$rest"; return; fi
   prefix=${BASH_REMATCH[0]}
+  case "${BASH_REMATCH[2]}" in
+    ssh) flags='46qvTn'; port=p ;;
+    scp) flags='46qvrp'; port=P ;;
+  esac
+  safe="^(-[$flags]+|-${port}[[:blank:]]*[0-9]+|-o[[:blank:]]*[[:alnum:]]+=[[:alnum:]._-]+)$space"
   rest=${rest#"$prefix"}
   # Stop at the first positional operand or unknown option. In particular,
   # neither a remote command nor an SCP source may supply a local -i.
@@ -120,9 +124,10 @@ ssh_guard_view() {
       value=${value//\'/}
       [[ "$value" =~ $operand ]] || break
       value=${BASH_REMATCH[2]}
-      case "$value" in
-        ../*|*/../*|*/.ssh/*/*|*/.ssh/..|*/.ssh/.) break ;;
-        .ssh/*|*/.ssh/*|*.pem|id_rsa|id_ed25519|*/id_rsa|*/id_ed25519) ;;
+      case "/$value" in
+        */../*|*/..|*/.ssh/*/*|*/.ssh/.|*/.ssh/) break ;;
+        */.aws/*|*/.gnupg/*|*/.cloudflared/*|*/.config/cloudflared/*|*/.config/gh/*|*/.codex/*|*/Library/Keychains/*) break ;;
+        */.ssh/*|*.pem|*/id_rsa|*/id_ed25519) ;;
         *) break ;;
       esac
       prefix="${prefix}IDENTITY "
@@ -151,10 +156,14 @@ case "$TOOL" in
   Bash)
     CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
     [ -z "$CMD" ] && exit 0
-    CMD=$(ssh_guard_view "$CMD") || exit 2
+    if ! CMD=$(ssh_guard_view "$CMD"); then
+      log_block "Bash" "identity check failed"
+      jq -cn '{decision:"block",reason:"secrets-guard: could not inspect the command."}'
+      exit 2
+    fi
     # Check the remaining operands, including copies, key extraction and stdin.
-    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|scp|ssh-keygen)\b|<' <<<"$CMD" \
-       && grep -qE '(\.ssh/|id_rsa|id_ed25519|\.aws/credentials|\.gnupg/|\.git-credentials|\.pem\b|\.p12\b|\.kube/config|\.npmrc)' <<<"$CMD"; then
+    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|scp|ssh-keygen)\b|^[[:blank:]]*(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD" \
+       && grep -qE '(\.ssh/|id_rsa|id_ed25519|\.aws/credentials|\.gnupg/|\.git-credentials|\.pem\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json)' <<<"$CMD"; then
       log_block "Bash" "secret-read command"
       jq -cn '{decision:"block",reason:"secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead."}'
       exit 2
