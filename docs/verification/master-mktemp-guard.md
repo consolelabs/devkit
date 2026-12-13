@@ -7,7 +7,7 @@ Four test lines broke `tests/test-mktemp-template-guard.sh` G1 on master after t
 The four old lines, restored in the working tree, fail G1.
 
 ```text
-Command: git apply -R <fix patch> && bash tests/test-mktemp-template-guard.sh
+Command: git diff origin/master HEAD -- tests | git apply -R && bash tests/test-mktemp-template-guard.sh
 Exit: 1
 Output:
   FAIL violations:
@@ -39,7 +39,7 @@ Command: bash tests/test-proof-verdict-hint.sh
 Exit: 0
 Output:
 ALL PASS (10/10)
-Command: each suite of bash tests/run-all.sh --shard 5/5 --list, run one by one
+Command: for s in $(bash tests/run-all.sh --shard 5/5 --list); do bash "$s"; done
 Exit: 0 for all six
 Output:
 test-board-registry-env: all 13 passed

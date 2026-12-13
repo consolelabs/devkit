@@ -20,7 +20,7 @@ trap 'chmod -R u+rwx "$T" 2>/dev/null; case "$T" in /*/*) command rm -rf -- "$T"
 
 # fx: a fresh HOME + state dir with a legacy corpus of two in-flight runs. Sets H, S, OLD, NEW.
 fx() {
-  H="$(mktemp -d "$T/h.XXXXXX")" || return 1; S="$H/state"; OLD="$S/dwarves-kit/logs"; NEW="$S/devkit/logs"
+  H="$(mktemp -d "$T/h.XXXXXX")" || exit 1; S="$H/state"; OLD="$S/dwarves-kit/logs"; NEW="$S/devkit/logs"
   mkdir -p "$OLD/runs" "$H/none"
   run() { env -i PATH="$PATH" HOME="$H" XDG_STATE_HOME="$S" KIT_CONFIG_OPERATOR="$H/none" KIT_CONFIG_ROOT="$H/none" "$@"; }
   run env KIT_LEDGER_DIR="$OLD" bash "$GL" record run-a think ran "legacy gate a" >/dev/null
@@ -89,7 +89,7 @@ echo "== 5 a symlink anywhere refuses the state move, nothing is written through
 # evil/logs/runs/p.log is the planted old corpus; sink is an empty dir a destination link points at.
 snap() { (cd "$1" && find . | env LC_ALL=C sort; sums "$1"); }
 sym_case() {   # <name> <setup function> <expected root, relative to S>
-  H="$(mktemp -d "$T/h.XXXXXX")" || return 1; S="$H/state"
+  H="$(mktemp -d "$T/h.XXXXXX")" || exit 1; S="$H/state"
   mkdir -p "$H/none" "$S" "$H/evil/logs/runs" "$H/sink"; echo planted > "$H/evil/logs/runs/p.log"
   run() { env -i PATH="$PATH" HOME="$H" XDG_STATE_HOME="$S" KIT_CONFIG_OPERATOR="$H/none" KIT_CONFIG_ROOT="$H/none" "$@"; }
   "$2"
