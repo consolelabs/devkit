@@ -24,7 +24,7 @@ OVERRIDE_REASON="written by wrap adopt --apply: adoption scaffold only, every pa
 # newline, which ^ and $ would let past. Matches the two command shapes the kit's
 # settings.json ships (bare hook, or behind anchor-root.sh), each with optional
 # --flag arguments. $HOME is literal text in the file, never expanded.
-ADOPT_HOOK_RE='\Abash \$HOME/\.claude/dwarves-kit/hooks/(anchor-root\.sh \$HOME/\.claude/dwarves-kit/hooks/)?[A-Za-z0-9_-]+\.sh( --[a-z][a-z-]*)*\z'
+ADOPT_HOOK_RE='\Abash \$HOME/\.claude/(devkit|dwarves-kit)/hooks/(anchor-root\.sh \$HOME/\.claude/\1/hooks/)?[A-Za-z0-9_-]+\.sh( --[a-z][a-z-]*)*\z'
 
 # The file writer preflight always runs. WRAP_ADOPT_SH replaces it for the apply
 # path's R5 call alone, and only under WRAP_ADOPT_TEST=1 (an unflagged inherited
@@ -160,7 +160,7 @@ _adopt_settings_diff() {
 
   # What remains after the kit's own entries are stripped must be unchanged: on
   # the staged side the kit entries adopt just wired, on the base side every
-  # entry whose command names dwarves-kit/hooks/ (what adopt strips before its
+  # entry whose command names either install root (what adopt strips before its
   # merge, stale kit hooks included). Emptied groups, events and the hooks
   # object itself drop out on both sides, and arrays sort by their own text.
   if ! miss="$(jq -nr --argjson s "$staged" --argjson b "$base" --arg re "$ADOPT_HOOK_RE" '
@@ -170,7 +170,7 @@ _adopt_settings_diff() {
       and ((.type // "") == "command")
       and (((keys - ["type", "command", "timeout", "async"]) | length) == 0)
       and (((.command // "") | tostring) | test($re));
-    def kitc: ((.command // "") | tostring) | contains("dwarves-kit/hooks/");
+    def kitc: ((.command // "") | tostring) | test("/[.]claude/(devkit|dwarves-kit)/hooks/");
     def norm(drop):
       hooksobj
       | to_entries

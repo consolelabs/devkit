@@ -39,7 +39,7 @@ source "$_KIT_LOG_DIR_SELF/../config/kit-config.sh" || { echo "kit-log-dir: lib/
 #      "isolated" -> $PWD/.kit/logs; "shared" (or unset/empty) -> the XDG default below;
 #      any other value is treated as an explicit path.
 #   4. ${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs -- the hardcoded default,
-#      outside ~/.claude entirely, so no ~/.claude/dwarves-kit* reinstall can touch it.
+#      outside ~/.claude entirely, so no ~/.claude/devkit reinstall can touch it.
 # A set-but-EMPTY $KIT_LEDGER_DIR is a FATAL clean error, never a silent fall-through: an
 # empty root would make every writer append to a relative `runs/...` path in the caller's cwd
 # (the "silent-wrong-path" footgun 's NC guards). Returns 1 so a caller using

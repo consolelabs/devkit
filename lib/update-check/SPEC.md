@@ -13,7 +13,7 @@ A kit install goes stale without any sign. Nothing tells the user a newer releas
 | Item | Rule |
 |---|---|
 | Event | `SessionStart`, matcher `startup` only (resume and compact do not repeat it) |
-| Installed version | `${CLAUDE_PLUGIN_ROOT}/VERSION`, else `${DWARVES_KIT:-~/.claude/dwarves-kit}/VERSION` |
+| Installed version | `${CLAUDE_PLUGIN_ROOT}/VERSION`, else `${DWARVES_KIT:-~/.claude/devkit}/VERSION` |
 | Latest version | `curl -fsS --max-time 2 $KIT_UPDATE_CHECK_URL` (default: raw.githubusercontent.com, `consolelabs/devkit`, `master`, `VERSION`) |
 | Version shape | strict `major.minor.patch`, digits only; anything else is "unknown" |
 | Throttle | at most one fetch per 24h; `{checked_at, latest}` cached in `${KIT_UPDATE_STATE_DIR:-<config data path cache update-notice>}/cache.json`; between fetches the cached latest is compared |

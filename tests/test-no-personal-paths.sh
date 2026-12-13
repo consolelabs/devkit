@@ -38,7 +38,7 @@ fi
 # The rendered kit references must still be resolvable, not merely home-free: a
 # consumer shell expands ~ / $HOME itself, so both forms are portable and either
 # one satisfies this check.
-if grep -rq 'dwarves-kit' "$T/CLAUDE.md" "$T/docs/verification/README.md" 2>/dev/null; then
+if grep -Fq '.claude/devkit/' "$T/CLAUDE.md" "$T/docs/verification/README.md" 2>/dev/null; then
   ok "rendered files still point at the kit (portable ~ or \$HOME form)"
 else
   no "rendered files lost their kit reference"

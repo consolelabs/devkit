@@ -75,7 +75,7 @@ def kit_lib_dir() -> Path:
     """dwarves-kit lib dir (holds lane-telemetry.sh, the mandated kit reader).
     Kit-internal (05K): now that this tool lives INSIDE the kit, the default is this
     repo's OWN `lib/` (via `_kit_repo_root()`), not a separately-installed
-    `~/.claude/dwarves-kit/lib` copy that could drift from the code actually running
+    `~/.claude/devkit/lib` copy that could drift from the code actually running
     this CLI."""
     return _env_path("DWARVES_KIT_LIB", str(_kit_repo_root() / "lib"))
 

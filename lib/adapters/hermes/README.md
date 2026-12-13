@@ -64,7 +64,7 @@ board mirror-cleanup [--registry <path>] [--snapshot <path>] [--hermes-home <dir
                      [--kinds-file <path>] [--expire-only] [--apply]
 ```
 
-`mirror` projects the opt-in boards and one card per active mega-goal onto a Hermes kanban, idempotently. `--dry-run` prints the plan and applies nothing (no Hermes calls, no snapshot write). `--remote` ships the plan over one `ssh` call to a remote host's own `lib/adapters/hermes/board-mirror.sh apply-plan` (argv vectors, never a templated shell string); the remote host needs a kit checkout of the same version at `--remote-kit-path` (default `$HOME/.claude/dwarves-kit`). A registry row opts in with a third column, exactly the token `on`; absent, `off` or any other value stays out.
+`mirror` projects the opt-in boards and one card per active mega-goal onto a Hermes kanban, idempotently. `--dry-run` prints the plan and applies nothing (no Hermes calls, no snapshot write). `--remote` ships the plan over one `ssh` call to a remote host's own `lib/adapters/hermes/board-mirror.sh apply-plan` (argv vectors, never a templated shell string); the remote host needs a kit checkout of the same version at `--remote-kit-path` (default `$HOME/.claude/devkit`). A registry row opts in with a third column, exactly the token `on`; absent, `off` or any other value stays out.
 
 The board keyword maps to the reachable card states `{triage, ready, blocked}`, and a card leaves the board by archive:
 

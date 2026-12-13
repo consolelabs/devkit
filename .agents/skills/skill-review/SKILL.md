@@ -6,7 +6,7 @@ disable-model-invocation: false
 
 # skill-review (the promote gate)
 
-skill-curator's background reviewer stages skill drafts in the proposals dir (print it with `bash "${DWARVES_KIT:-$HOME/.claude/dwarves-kit}/bin/config" data path state skill-proposals`). It
+skill-curator's background reviewer stages skill drafts in the proposals dir (print it with `bash "${DWARVES_KIT:-$HOME/.claude/devkit}/bin/config" data path state skill-proposals`). It
 NEVER writes `~/.claude/skills/`. This skill is the human gate that promotes a vetted draft into the
 live library. `bin/skill-review` (from `lib/skill-curator/`, put it on PATH or invoke by its full
 path) is the only writer of `~/.claude/skills/`.

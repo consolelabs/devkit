@@ -517,7 +517,7 @@ cmd_init() {
 # THIS repo's own BACKLOG.md. Scaffolded by `board init`; logic lives in the kit.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-exec bash "${DWARVES_KIT:-$HOME/.claude/dwarves-kit}/bin/board" "${@:-board}" --backlog-file "$here/BACKLOG.md"
+exec bash "${DWARVES_KIT:-$HOME/.claude/devkit}/bin/board" "${@:-board}" --backlog-file "$here/BACKLOG.md"
 SHIM
     chmod +x "$meta/board"
     echo "created _meta/board shim"

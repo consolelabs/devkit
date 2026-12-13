@@ -13,7 +13,7 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | Command | Trigger | Description | Specs | Tests |
 |---|---|---|---|---|
 | `/kit:absorb` | `[H/I]` | Maintainer-only: audit the kit's upstream sources (Credits drift + seed-rescan) and draft a dated, proposal-only absorption report. Does no… | SPEC-004, SPEC-007, SPEC-009 +7 | test-command-emit-sweep.sh, test-hooks.sh, test-meta-spec-depth.sh +1 |
-| `/kit:adopt` | `[H/I]` | Adopt a repo into the dwarves-kit operate-contract: write the AGENTS.md pointer (never over a repo's own file), CLAUDE.md loader, WORKFLOW … | SPEC-004, SPEC-013, SPEC-014 +45 | test-adopt.sh, test-clean-room.sh, test-command-emit-sweep.sh +26 |
+| `/kit:adopt` | `[H/I]` | Adopt a repo into the dwarves-kit operate-contract: write the AGENTS.md pointer (never over a repo's own file), CLAUDE.md loader, WORKFLOW … | SPEC-004, SPEC-013, SPEC-014 +46 | test-adopt.sh, test-clean-room.sh, test-command-emit-sweep.sh +26 |
 | `/kit:assign` | `[H/I]` | Turn a backlog item (ID-NNN) into a scoped goal draft and route it into the right WORKFLOW lane. Writes .claude/goals/, never executes. | SPEC-006, SPEC-007, SPEC-024 +36 | test-context-note-shape.sh, test-hooks.sh, test-meta-contract.sh +5 |
 | `/kit:battery` | `[H/I]` | The full independent-verification battery for a finished branch: a fresh-context acceptance verifier that RE-EXECUTES the verification comm… | SPEC-239, SPEC-244, SPEC-245 +12 | test-battery-gate.sh, test-board-work.sh, test-boundary-lint.sh +12 |
 | `/kit:debug` | `[H/I]` | Systematic debug loop: root cause before any fix. Four phases, an evidence ledger, the 3-fix architecture wall. Use for any bug, defect, re… | SPEC-006, SPEC-013, SPEC-014 +20 | test-agent-skills.sh, test-command-triggers.sh, test-config-registry.sh +9 |
@@ -47,10 +47,10 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `/kit:test-write` | `[H/I]` | Turn a SOLID-verdict `## Test plan critique` into real, executing test code via `kit:test-writer`, one case per matrix row. Never dispatche… | SPEC-203, SPEC-227, SPEC-237 +2 | test-test-writer-contract.sh |
 | `/kit:think` | `[H/I]` | Challenge an idea before writing any spec. 6 forcing questions that reframe the product. Use when the operator brings a new idea, feature, … | SPEC-003, SPEC-004, SPEC-005 +41 | test-agent-skills.sh, test-command-emit-sweep.sh, test-command-triggers.sh +18 |
 | `/kit:ui-design` | `[H/I]` | Downstream UI-design loop: write a structured ## UI design brief, delegate generation to the external frontend-design skill, critique via /… | SPEC-020, SPEC-023, SPEC-102 +10 | test-anomalies-advisor.sh, test-command-emit-sweep.sh, test-gate-ledger-inherit.sh +6 |
-| `/kit:verify` | `[H/I]` | Re-run the test levels (kit:task-verifier + kit:integration-verifier + kit:acceptance-verifier, + kit:system-verifier with --full) on the c… | SPEC-002, SPEC-003, SPEC-006 +58 | test-agent-skills.sh, test-board-digest.sh, test-board-hermes.sh +37 |
+| `/kit:verify` | `[H/I]` | Re-run the test levels (kit:task-verifier + kit:integration-verifier + kit:acceptance-verifier, + kit:system-verifier with --full) on the c… | SPEC-002, SPEC-003, SPEC-006 +59 | test-agent-skills.sh, test-board-digest.sh, test-board-hermes.sh +37 |
 | `/kit:visual-team` | `[H/I]` | Parallel multi-lens critique of a visual/UI design. Dispatches 5 design lenses, merges findings, reports a verdict. Report-only, downstream… | SPEC-016, SPEC-018, SPEC-019 +12 | test-command-emit-sweep.sh, test-meta-review-verifiers.sh, test-meta-spec-depth.sh +1 |
 | `/kit:wayfind` | `[H]` | Plan work too big for one session as a shared decision map: map.md + typed decision tickets in the mega-goal folder, resolved one per sessi… | SPEC-206, SPEC-207, SPEC-217 +2 | - |
-| `/kit:wrap` | `[H/I]` | The session-scoped landing step after ship: flips board rows, merges green PRs, checks deploys, tidies worktrees, prints the skim-first rep… | SPEC-020, SPEC-060, SPEC-072 +79 | test-agent-skills.sh, test-bash32-parse.sh, test-bin-forwarders.sh +68 |
+| `/kit:wrap` | `[H/I]` | The session-scoped landing step after ship: flips board rows, merges green PRs, checks deploys, tidies worktrees, prints the skim-first rep… | SPEC-020, SPEC-060, SPEC-072 +80 | test-agent-skills.sh, test-bash32-parse.sh, test-bin-forwarders.sh +68 |
 
 ## Agents
 

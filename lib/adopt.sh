@@ -63,17 +63,13 @@
 # wired set from its CURRENT .kit.toml; nothing reads .kit.toml at hook-fire time.
 set -uo pipefail
 
-KIT_ROOT="$HOME/.claude/devkit"; [ -d "$KIT_ROOT/lib" ] || KIT_ROOT="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
+KIT_ROOT="$HOME/.claude/devkit"; [ -d "$KIT_ROOT/lib" ] || [ ! -d "$HOME/.claude/dwarves-kit" ] || KIT_ROOT="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
 KIT_ROOT="${CLAUDE_PLUGIN_ROOT:-$KIT_ROOT}"
 # KIT_ROOT is THIS machine's absolute install path. Never render it into a consumer repo:
 # those files get committed, so an expanded /Users/<operator> leaks a personal home to every
-# reader of that repo. KIT_REF is the portable form the consumer's own shell expands, and it
-# resolves for every install mode because install.sh keeps ~/.claude/dwarves-kit pointing at
-# the install (the compat link to ~/.claude/devkit, or a checkout cloned there). It stays the old
-# name on purpose: a committed file must resolve on a teammate's host that has not re-run install.sh. settings.json already writes its
-# hook commands as $HOME/.claude/dwarves-kit/hooks/*.sh for the same reason.
+# reader of that repo. KIT_REF names the portable root shared with settings.json.
 # shellcheck disable=SC2088 # intentional literal tilde rendered into committed consumer files
-KIT_REF="~/.claude/dwarves-kit"
+KIT_REF="~/.claude/devkit"
 CLAUDE_DIR="${CLAUDE_DIR:-$HOME/.claude}"   # overridable for fixtures, like install.sh
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_ROOT="$(cd "$SELF_DIR/.." && pwd)"   # the dwarves-kit repo root when run from its lib/
@@ -715,7 +711,7 @@ fi
 # override, else the kit-root default -- the resolver from goal 01), so a hand-edited .kit.toml
 # is picked up the next time adopt runs. Never on hook-fire (Not: runtime per-call module
 # toggling). A jq MERGE, never a settings.json rewrite: only kit-module hook entries
-# (dwarves-kit/hooks/*) are added/removed; every other entry in the file is preserved untouched.
+# (both Claude install roots) are added/removed; every other entry in the file is preserved untouched.
 # Modules with no hook in the table never touch settings.json regardless of their .kit.toml value.
 if [ -n "$kit_root_toml" ] && [ "$RESOLVER_OK" -eq 1 ] && command -v jq >/dev/null 2>&1; then
   enabled_list="" wired_hook_names=""
@@ -767,8 +763,9 @@ if [ -n "$kit_root_toml" ] && [ "$RESOLVER_OK" -eq 1 ] && command -v jq >/dev/nu
 
     # Whole kit command strings, not hook basenames: a rewrite that keeps the same hooks but
     # changes how they are invoked (the anchor-root.sh prefix) is still a change to report.
+    kit_hook_re='/[.]claude/(devkit|dwarves-kit)/hooks/'
     before_wired=""
-    [ -f "$project_settings" ] && before_wired="$(jq -r '[.hooks // {} | to_entries[]? | .value[]? | .hooks[]? | .command] | .[]' "$project_settings" 2>/dev/null | grep -F 'dwarves-kit/hooks/' | sort -u)"
+    [ -f "$project_settings" ] && before_wired="$(jq -r '[.hooks // {} | to_entries[]? | .value[]? | .hooks[]? | .command] | .[]' "$project_settings" 2>/dev/null | grep -E "$kit_hook_re" | sort -u)"
 
     filtered="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
     if [ -n "$hook_re" ]; then
@@ -787,27 +784,26 @@ if [ -n "$kit_root_toml" ] && [ "$RESOLVER_OK" -eq 1 ] && command -v jq >/dev/nu
 
     mkdir -p "$(dirname "$project_settings")"
     # One code path for both "no project settings.json yet" and "re-wiring an existing
-    # one" (a missing file reads as {}): strip any prior kit-module hook (dwarves-kit/
-    # hooks/*, added by an earlier adopt run), then union in the currently-enabled set.
-    # Canonicalized (jq -S, arrays sorted by their own JSON text) so a re-run over an
-    # UNCHANGED .kit.toml reproduces byte-identical output -- adopt's own idempotency
-    # invariant (test-adopt.sh), not just "the same hook names, any order".
+    # one" (a missing file reads as {}): strip prior hooks from either install root,
+    # then union in the currently-enabled set.
+    # Compare objects directly. Sorting their JSON text before jq -S rewrites key order
+    # can move a local hook on the second refresh even when the commands are unchanged.
     existing_json='{}'
     [ -f "$project_settings" ] && existing_json="$(cat "$project_settings")"
-    merged="$(jq -n --argjson existing "$existing_json" --slurpfile kit "$filtered" '
+    merged="$(jq -n --arg kit_hook_re "$kit_hook_re" --argjson existing "$existing_json" --slurpfile kit "$filtered" '
       $existing as $ex | ($kit[0].hooks // {}) as $kh
       | $ex
       | .hooks = (
           ((($ex.hooks // {}) | to_entries
             | map(.value |= (
-                map(.hooks |= map(select(.command | tostring | contains("dwarves-kit/hooks/") | not)))
+                map(.hooks |= map(select(.command | tostring | test($kit_hook_re) | not)))
                 | map(select(.hooks | length > 0))
               ))
            ) + ($kh | to_entries))
           | group_by(.key)
           | map({
               key: .[0].key,
-              value: ([.[].value[]] | unique_by(tostring) | sort_by(tostring))
+              value: ([.[].value[]] | unique)
             })
           | sort_by(.key)
           | from_entries
@@ -821,7 +817,7 @@ if [ -n "$kit_root_toml" ] && [ "$RESOLVER_OK" -eq 1 ] && command -v jq >/dev/nu
     rm -f "$filtered"
 
     after_wired=""
-    [ -f "$project_settings" ] && after_wired="$(jq -r '[.hooks // {} | to_entries[]? | .value[]? | .hooks[]? | .command] | .[]' "$project_settings" 2>/dev/null | grep -F 'dwarves-kit/hooks/' | sort -u)"
+    [ -f "$project_settings" ] && after_wired="$(jq -r '[.hooks // {} | to_entries[]? | .value[]? | .hooks[]? | .command] | .[]' "$project_settings" 2>/dev/null | grep -E "$kit_hook_re" | sort -u)"
     [ "$before_wired" != "$after_wired" ] && did=1
     echo "adopt: project hook-module wiring for $TARGET -> modules:${enabled_list:-<none>}"
   fi

@@ -179,7 +179,7 @@ fi
 
 # (c) at least one dwarves-kit hook was merged in alongside the third-party one.
 TOTAL=$((TOTAL + 1))
-KIT_HOOK_COUNT=$(jq '[.hooks | to_entries[] | .value[] | .hooks[] | select(.command | tostring | contains("dwarves-kit"))] | length' "$MERGED_SETTINGS" 2>/dev/null || echo 0)
+KIT_HOOK_COUNT=$(jq '[.hooks | to_entries[] | .value[] | .hooks[] | select(.command | tostring | contains("/.claude/devkit/hooks/"))] | length' "$MERGED_SETTINGS" 2>/dev/null || echo 0)
 if [ "${KIT_HOOK_COUNT:-0}" -gt 0 ]; then
   echo -e "  ${GREEN}PASS${NC} install merge added at least one dwarves-kit hook ($KIT_HOOK_COUNT)"
   PASS=$((PASS + 1))

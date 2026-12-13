@@ -112,7 +112,7 @@ if git -C "$T1" diff --quiet; then ok "--dry-run on an adopted repo writes nothi
 # and the currently-enabled hook-modules (per lib/config/modules.tsv) are wired into
 # <project>/.claude/settings.json at adopt time.
 # ------------------------------------------------------------------------------------------
-wired_hooks() { jq -r '[.hooks // {} | to_entries[]? | .value[]? | .hooks[]? | .command] | .[]' "$1" 2>/dev/null | grep -oE 'dwarves-kit/hooks/[A-Za-z0-9._-]+\.sh' | sed 's#dwarves-kit/hooks/##' | sort -u; }
+wired_hooks() { jq -r '[.hooks // {} | to_entries[]? | .value[]? | .hooks[]? | .command] | .[]' "$1" 2>/dev/null | grep -oE 'devkit/hooks/[A-Za-z0-9._-]+\.sh' | sed 's#devkit/hooks/##' | sort -u; }
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "skip - SPEC-192 module-wiring tests need jq; not found on PATH"
@@ -190,7 +190,7 @@ fi
 # rewrite, so adopt reports "updated", never "already adopted, no-op". A second run is the no-op.
 T10B="$(newrepo)"
 bash lib/adopt.sh "$T10B" >/dev/null
-sed -i.bak 's#\$HOME/\.claude/dwarves-kit/hooks/anchor-root\.sh ##' "$T10B/.claude/settings.json" && rm -f "$T10B/.claude/settings.json.bak"
+sed -i.bak 's#\$HOME/\.claude/devkit/hooks/anchor-root\.sh ##' "$T10B/.claude/settings.json" && rm -f "$T10B/.claude/settings.json.bak"
 grep -q 'anchor-root' "$T10B/.claude/settings.json" && no "test setup: could not strip the anchor prefix in $T10B"
 OUT15B="$(bash lib/adopt.sh "$T10B" 2>&1 | tail -1)"
 if grep -q 'anchor-root' "$T10B/.claude/settings.json" && printf '%s\n' "$OUT15B" | grep -q '(updated)$'; then
@@ -203,6 +203,29 @@ if bash lib/adopt.sh "$T10B" 2>&1 | tail -1 | grep -q 'already adopted, no-op'; 
 else
   no "a re-run after the anchor migration was not a no-op"
 fi
+
+# Refresh both generations of kit wiring without claiming another project's hooks.
+for root in dwarves-kit devkit; do
+  target="$(newrepo)"
+  bash lib/adopt.sh "$target" >/dev/null || exit 1
+  settings="$target/.claude/settings.json"
+  jq --arg root "$root" '
+    .hooks.PreToolUse += [{matcher:"Bash",hooks:[
+      {type:"command",command:("bash $HOME/.claude/" + $root + "/hooks/obsolete.sh")},
+      {type:"command",command:"bash tools/devkit/hooks/local.sh"}]}]
+  ' "$settings" > "$target/seed" && mv "$target/seed" "$settings" || exit 1
+  if bash lib/adopt.sh --refresh "$target" | tail -1 | grep -q '(updated)$' \
+    && ! grep -qE 'obsolete.sh|dwarves-kit/hooks/' "$settings" \
+    && grep -qF 'tools/devkit/hooks/local.sh' "$settings" \
+    && grep -qF '$HOME/.claude/devkit/hooks/board-row-gate.sh' "$settings" \
+    && cp "$settings" "$target/once" \
+    && bash lib/adopt.sh --refresh "$target" | tail -1 | grep -q 'already adopted, no-op' \
+    && cmp -s "$settings" "$target/once"; then
+    ok "refresh strips stale $root hooks, preserves local hooks and stabilizes"
+  else
+    no "refresh failed to reconcile $root hooks"
+  fi
+done
 
 # 16. THE Done= proof, second clause: a [dev.ledger] override in the project kit.toml is honored
 # by a command reading it (the resolver from goal 01, exercised end-to-end through a real
@@ -495,7 +518,7 @@ seed_old() { local d; d="$(newrepo)"; old_kit_copy > "$d/AGENTS.md"; echo "$d"; 
 # T1 / AC-1 / AC-2: a fresh adopt writes a pointer at or under the cap that names the contract.
 P1="$(newrepo)"; bash lib/adopt.sh "$P1" >/dev/null
 # shellcheck disable=SC2088 # pointer text intentionally carries a literal tilde path
-if [ "$(wc -c < "$P1/AGENTS.md")" -le 1200 ] && grep -qF '~/.claude/dwarves-kit/AGENTS.md' "$P1/AGENTS.md" \
+if [ "$(wc -c < "$P1/AGENTS.md")" -le 1200 ] && grep -qF '~/.claude/devkit/AGENTS.md' "$P1/AGENTS.md" \
   && head -n 1 "$P1/AGENTS.md" | grep -qF 'kit:agents-pointer' && cmp -s "$P1/AGENTS.md" "$POINTER"; then
   ok "fresh adopt writes the pointer: at or under 1200 bytes, names the installed contract, has the marker"
 else
@@ -683,7 +706,7 @@ fi
 OPD="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; printf '[adopt]\nsingle_source = true\n' > "$OPD/kit.toml"
 P11="$(newrepo)"; KIT_CONFIG_OPERATOR="$OPD" bash lib/adopt.sh "$P11" >/dev/null 2>&1; r12=$?
 # shellcheck disable=SC2088 # pointer text intentionally carries a literal tilde path
-if [ "$r12" -eq 0 ] && [ "$(wc -c < "$P11/AGENTS.md")" -le 1200 ] && grep -qF '~/.claude/dwarves-kit/AGENTS.md' "$P11/AGENTS.md" \
+if [ "$r12" -eq 0 ] && [ "$(wc -c < "$P11/AGENTS.md")" -le 1200 ] && grep -qF '~/.claude/devkit/AGENTS.md' "$P11/AGENTS.md" \
   && head -n 1 "$P11/AGENTS.md" | grep -qF 'kit:agents-pointer' && [ "$(cat "$P11/CLAUDE.md")" = "@AGENTS.md" ] \
   && KIT_CONFIG_OPERATOR="$OPD" bash lib/adopt.sh --check "$P11" >/dev/null; then
   ok "operator single_source=true: fresh adopt succeeds, pointer under the cap, CLAUDE.md one-line import"

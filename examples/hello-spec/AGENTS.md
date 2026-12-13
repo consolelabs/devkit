@@ -1,7 +1,7 @@
 <!-- kit:agents-pointer v1 -->
 # AGENTS.md
 
-This repo uses dwarves-kit. Full contract, advisory (nothing forces you to read it, read it before your first task): ~/.claude/dwarves-kit/AGENTS.md or https://github.com/consolelabs/devkit/blob/master/AGENTS.md
+This repo uses dwarves-kit. Full contract, advisory (nothing forces you to read it, read it before your first task): ~/.claude/devkit/AGENTS.md or https://github.com/consolelabs/devkit/blob/master/AGENTS.md
 
 ## Kit defaults (apply only where this repo states no rule of its own)
 

@@ -77,7 +77,7 @@ chk "fresh: devkit is a real dir" "[ -d '$C1/devkit' ] && [ ! -L '$C1/devkit' ]"
 chk "fresh: devkit holds the stamp, lib and hooks" "[ -f '$C1/devkit/INSTALL-STAMP' ] && [ -d '$C1/devkit/lib' ] && [ -f '$C1/devkit/hooks/$HK' ]"
 chk "fresh: dwarves-kit is the compat link to devkit" "[ -L '$C1/dwarves-kit' ] && [ \"\$(readlink '$C1/dwarves-kit')\" = devkit ]"
 chk "fresh: a hook path under the old name resolves" "[ -f '$C1/dwarves-kit/hooks/$HK' ] && [ '$C1/dwarves-kit/hooks/$HK' -ef '$C1/devkit/hooks/$HK' ]"
-chk "fresh: settings.json hook commands resolve through the old name" "jq -r '.. | .command? // empty' '$C1/settings.json' | grep -q 'dwarves-kit/hooks/'"
+chk "fresh: settings.json hook commands use the primary root" "jq -r '.. | .command? // empty' '$C1/settings.json' | grep -q 'devkit/hooks/'"
 if run_install "$H1" > "$T/fresh.2.log" 2>&1; then ok "fresh: second run exits 0"; else bad "fresh: second run exits 0"; fi
 chk "fresh: second run keeps the link" "[ \"\$(readlink '$C1/dwarves-kit')\" = devkit ]"
 chk "fresh: second run adds no hook twice" "[ \"\$(jq -r '.. | .command? // empty' '$C1/settings.json' | sort | uniq -d | wc -l | tr -d ' ')\" = 0 ]"
@@ -127,6 +127,16 @@ cfg() {
   env -u KIT_CONFIG_OPERATOR -u XDG_CONFIG_HOME -u KIT_CONFIG_ROOT -u DWARVES_KIT -u DWARVES_BOARD_CONFIG \
     HOME="$H4" bash -c ". '$KIT_DIR/lib/config/kit-config.sh'; . '$KIT_DIR/lib/config/data-path.sh'; $1"
 }
+if [ "$(cfg 'HOME="$HOME/empty" kit_config_root')" = "$H4/empty/.claude/devkit/kit.toml" ]; then
+  ok "no install: kit root defaults to devkit"
+else
+  bad "no install: kit root defaults to devkit"
+fi
+if [ "$(cfg 'DWARVES_KIT="$HOME/custom" kit_config_root')" = "$H4/custom/kit.toml" ]; then
+  ok "explicit DWARVES_KIT wins over the installed roots"
+else
+  bad "explicit DWARVES_KIT wins over the installed roots"
+fi
 chk "before: kit root falls back to dwarves-kit" "[ \"\$(cfg kit_config_root)\" = '$H4/.claude/dwarves-kit/kit.toml' ]"
 chk "before: operator kit.toml falls back to dwarves-kit" "[ \"\$(cfg kit_config_operator)\" = '$H4/.config/dwarves-kit/kit.toml' ]"
 chk "before: an operator key reads from the old file" "[ \"\$(cfg 'kit_config_get_root compat.probe none')\" = legacy-value ]"
@@ -141,6 +151,7 @@ mkdir -p "$H4/.claude/devkit"
 chk "before: an empty devkit dir does not win over the old root" "[ \"\$(cfg kit_config_root)\" = '$H4/.claude/dwarves-kit/kit.toml' ]"
 mkdir -p "$H4/.claude/devkit/lib" "$H4/.config/devkit"
 printf '[compat]\nprobe = "devkit-value"\n[modules]\nupdate_check = true\n' > "$H4/.config/devkit/kit.toml"
+chk "mixed: board.json falls back per file after kit.toml moves" "[ \"\$(cfg 'kit_data_path config board.json')\" = '$H4/.config/dwarves-kit/board.json' ]"
 printf '{"from": "devkit"}\n' > "$H4/.config/devkit/board.json"
 chk "after: kit root prefers devkit" "[ \"\$(cfg kit_config_root)\" = '$H4/.claude/devkit/kit.toml' ]"
 chk "after: operator kit.toml prefers devkit" "[ \"\$(cfg kit_config_operator)\" = '$H4/.config/devkit/kit.toml' ]"
