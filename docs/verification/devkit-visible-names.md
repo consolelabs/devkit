@@ -62,6 +62,24 @@ Output:
 feature-registry: docs/reference/FEATURES.md is fresh
 ```
 
+## Runner findings and rechecks
+
+The local runner selected 129 suites. The contributor contract caught a stale Cursor mirror. Regenerating its body and digest from AGENTS.md fixed it. The installer suite saw the host settings checksum change during the run. It passed again with an isolated home and with the original home. The installer is unchanged.
+
+```text
+Command: env -u NO_COLOR bash tests/test-contributor-contract.sh
+Exit: 0
+Output:
+=== contributor-contract: 16 passed, 0 failed ===
+
+Command: env -u NO_COLOR bash tests/test-install-state-machine.sh
+Exit: 0
+Output:
+ok - the real settings.json is untouched
+---
+PASS=79 FAIL=0
+```
+
 ## Rollback
 
 Revert the PR. Restore any refreshed consumer files from the commit before adoption. No installer or runtime data migration is involved.
