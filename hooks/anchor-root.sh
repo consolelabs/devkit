@@ -76,7 +76,7 @@ if [ "${1:-}" = --runtime ]; then
   _run_guard() {
     local payload="$1" rc=0 gpid wpid reason dec note
     printf '%s' "$payload" > "$WD/in"
-    bash "$GUARD" <"$WD/in" >"$WD/out" 2>"$WD/err" &
+    bash "$GUARD" "${@:2}" <"$WD/in" >"$WD/out" 2>"$WD/err" &
     gpid=$!
     (
       t="${DEVKIT_ENTRY_TIMEOUT:-28}"; spid=""
@@ -113,20 +113,7 @@ if [ "${1:-}" = --runtime ]; then
   if [ "$EV" = "PreToolUse" ] && [ "$GBASE" = "secrets-guard.sh" ]; then
     TOOL_NAME=$(printf '%s' "$NORM" | jq -r '.tool_name // empty')
     if [ "$TOOL_NAME" = "Bash" ]; then
-      _run_guard "$NORM"
-      COMMAND=$(printf '%s' "$NORM" | jq -r '.tool_input.command // empty')
-      CD_BASE=$(printf '%s\n' "$COMMAND" | sed -nE 's/(^|.*[;&|][[:space:]]*)cd[[:space:]]+([^;&|[:space:]]+).*/\2/p' | head -1)
-      while IFS= read -r candidate; do
-        [ -n "$candidate" ] || continue
-        case "$candidate" in cd|cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|\&\&|\|\||\||';'|-*) continue ;; esac
-        if [ -n "$CD_BASE" ]; then
-          case "$candidate" in /*|'~/'*|'$HOME/'*|'${HOME}/'*) ;; *) candidate="$CD_BASE/$candidate" ;; esac
-        else
-          case "$candidate" in */*|.*) ;; *) continue ;; esac
-        fi
-        PATH_PAYLOAD=$(jq -cn --arg path "$candidate" '{tool_name:"Read",tool_input:{file_path:$path}}')
-        _run_guard "$PATH_PAYLOAD"
-      done < <(printf '%s\n' "$COMMAND" | tr '[:space:]' '\n' | tr -d '"'"'"'`' | sed -E 's/^[()<>{},;]+//; s/[()<>{},;]+$//')
+      _run_guard "$NORM" --check-paths
       exit 0
     fi
     if [ "$TOOL_NAME" = "apply_patch" ]; then

@@ -92,6 +92,51 @@ is_secret() {  # $1 = raw path; returns 0 if secret
   return 1
 }
 
+# Both the command check and the runtime's path replay see this same view.
+# Mask only literal SSH identity operands. Never evaluate command text or
+# replace a path globally: the same key may also be a transfer operand.
+ssh_guard_view() {
+  local rest="$1" prefix word value
+  local start='^[[:blank:]]*(/usr/bin/)?(ssh|scp)[[:blank:]]+'
+  local space='[[:blank:]]+' end='([[:blank:]]+|$)'
+  # Match HOME literally. Never expand it on the operator's machine.
+  local path='(~/|[$]HOME/|[$][{]HOME[}]/)?[[:alnum:]_./+-]+'
+  local arg opt safe
+  arg="($path|\"$path\"|'$path')"
+  opt="(IdentityFile=$arg|\"IdentityFile[= ]$path\"|'IdentityFile[= ]$path')"
+  safe="^(-[46qv]+|-o[[:blank:]]*[[:alnum:]]+=[[:alnum:]._-]+)$space"
+  if ! [[ "$rest" =~ $start ]]; then printf '%s' "$rest"; return; fi
+  prefix=${BASH_REMATCH[0]}
+  rest=${rest#"$prefix"}
+  # Stop at the first positional operand or unknown option. In particular,
+  # neither a remote command nor an SCP source may supply a local -i.
+  local identity="^(-i[[:blank:]]*$arg|-o[[:blank:]]*$opt)$end"
+  local operand='^(-i|-o[[:blank:]]*IdentityFile[= ])[[:blank:]]*(.+)$'
+  while [ -n "$rest" ]; do
+    if [[ "$rest" =~ $identity ]]; then
+      word=${BASH_REMATCH[0]}
+      value=${BASH_REMATCH[1]}
+      value=${value//\"/}
+      value=${value//\'/}
+      [[ "$value" =~ $operand ]] || break
+      value=${BASH_REMATCH[2]}
+      case "$value" in
+        ../*|*/../*|*/.ssh/*/*|*/.ssh/..|*/.ssh/.) break ;;
+        .ssh/*|*/.ssh/*|*.pem|id_rsa|id_ed25519|*/id_rsa|*/id_ed25519) ;;
+        *) break ;;
+      esac
+      prefix="${prefix}IDENTITY "
+    elif [[ "$rest" =~ $safe ]]; then
+      word=${BASH_REMATCH[0]}
+      prefix="$prefix$word"
+    else
+      break
+    fi
+    rest=${rest#"$word"}
+  done
+  printf '%s%s' "$prefix" "$rest"
+}
+
 case "$TOOL" in
   Read|Edit)
     FP=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.path // empty' 2>/dev/null) || exit 0
@@ -106,12 +151,32 @@ case "$TOOL" in
   Bash)
     CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
     [ -z "$CMD" ] && exit 0
-    # Best-effort: a reader/redirect touching a clear secret token.
-    if printf '%s' "$CMD" | grep -qE '(\bcat\b|\bless\b|\bmore\b|\bhead\b|\btail\b|\bxxd\b|\bstrings\b|\bod\b|\btac\b|\bnl\b|\bbase64\b|\bcp\b)' \
-       && printf '%s' "$CMD" | grep -qE '(\.ssh/id_|id_rsa|id_ed25519|\.aws/credentials|\.gnupg/|\.git-credentials|\.pem\b|\.p12\b|\.kube/config|\.npmrc)'; then
+    CMD=$(ssh_guard_view "$CMD") || exit 2
+    # Check the remaining operands, including copies, key extraction and stdin.
+    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|scp|ssh-keygen)\b|<' <<<"$CMD" \
+       && grep -qE '(\.ssh/|id_rsa|id_ed25519|\.aws/credentials|\.gnupg/|\.git-credentials|\.pem\b|\.p12\b|\.kube/config|\.npmrc)' <<<"$CMD"; then
       log_block "Bash" "secret-read command"
       jq -cn '{decision:"block",reason:"secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead."}'
       exit 2
+    fi
+    # Runtime adapters also check individual file operands as Read requests.
+    # Reuse the exact view above so option parsing never differs by runtime.
+    if [ "${1:-}" = --check-paths ]; then
+      CD_BASE=$(printf '%s\n' "$CMD" | sed -nE 's/(^|.*[;&|][[:space:]]*)cd[[:space:]]+([^;&|[:space:]]+).*/\2/p' | head -1)
+      while IFS= read -r candidate; do
+        [ -n "$candidate" ] || continue
+        case "$candidate" in cd|cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|\&\&|\|\||\||';'|-*) continue ;; esac
+        if [ -n "$CD_BASE" ]; then
+          case "$candidate" in /*|\~/*|"\$HOME/"*|"\${HOME}/"*) ;; *) candidate="$CD_BASE/$candidate" ;; esac
+        else
+          case "$candidate" in */*|.*) ;; *) continue ;; esac
+        fi
+        if is_secret "$candidate"; then
+          log_block "Read" "secret-file path"
+          jq -cn '{decision:"block",reason:"secrets-guard: this command targets a secret file."}'
+          exit 2
+        fi
+      done < <(printf '%s\n' "$CMD" | tr '[:space:]' '\n' | tr -d '"'"'"'`' | sed -E 's/^[()<>{},;]+//; s/[()<>{},;]+$//')
     fi
     ;;
 esac
