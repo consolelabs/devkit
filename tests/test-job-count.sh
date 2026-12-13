@@ -39,6 +39,7 @@ platform() {
   printf '%s\n' "$d"
 }
 # jobs <job-count.sh> <os> <cores> <request>
+# shellcheck source=/dev/null
 jobs() ( PATH="$(platform "$2" "$3"):$PATH"; source "$1"; job_count "$4" )
 
 # default_misses <job-count.sh>: one line per expectation the file does not meet.
