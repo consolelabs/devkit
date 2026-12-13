@@ -11,7 +11,7 @@ The loader below came from running `bash lib/adopt.sh --refresh` on a marked leg
 
 ## Negative control
 
-The loader matches the surrounding `kit:adopt` markers regardless of the heading. The mutation excludes the legacy heading from that match. Run on a clean checkout with `bash lib/gate/negctl.sh . 'bash tests/test-adopt-heading.sh' "$mutation"`, setting `mutation` to the command below. For the backup, set `backup=$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")` and append ` && mv lib/adopt.sh.bak "$backup"` to the mutation.
+The loader matches the surrounding `kit:adopt` markers regardless of the heading. The mutation excludes the legacy heading from that match. Run on a clean checkout with `bash lib/gate/negctl.sh . 'bash tests/test-adopt-heading.sh' "$mutation"`, setting `mutation` to the command below.
 
 ```text
 Command: bash tests/test-adopt-heading.sh
@@ -21,7 +21,7 @@ Output:
   ok - legacy refresh replaces one heading in place
   ok - devkit refresh is byte-identical
 
-Mutation: sed -i.bak '/^elif .*REFRESH.*then$/s/; then/ \&\& ! grep -Fxq "## Operating layer (dwarves-kit)" "$block_target"; then/' lib/adopt.sh
+Mutation: perl -pi -e 's/; then/ \&\& ! grep -Fxq "## Operating layer (dwarves-kit)" "\$block_target"; then/ if /^elif .*REFRESH.*then$/' lib/adopt.sh
 Changed: lib/adopt.sh
 Exit: 1 (under mutation, RED expected)
 Output:
@@ -64,9 +64,19 @@ feature-registry: docs/reference/FEATURES.md is fresh
 
 ## Runner findings and rechecks
 
-The local runner selected 129 suites. The contributor contract caught a stale Cursor mirror. Regenerating its body and digest from AGENTS.md fixed it. The installer suite saw the host settings checksum change during the run. It passed again with an isolated home and with the original home. The installer is unchanged.
+The local runner passed all 129 suites on rerun. The CI guard also required an explicit temporary directory template in the new test. The heading test passed again on both shells after that fix. The contributor contract caught a stale Cursor mirror. Regenerating its body and digest from AGENTS.md fixed it. The installer suite saw the host settings checksum change during the run. It passed again with an isolated home and with the original home. The installer is unchanged.
 
 ```text
+Command: env -u NO_COLOR bash tests/run-all.sh --changed origin/master --time
+Exit: 0
+Output:
+run-all: all 129 suites passed, 0 skipped for missing tooling
+
+Command: bash tests/test-mktemp-template-guard.sh
+Exit: 0
+Output:
+=== 11 passed, 0 failed ===
+
 Command: env -u NO_COLOR bash tests/test-contributor-contract.sh
 Exit: 0
 Output:
