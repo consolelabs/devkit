@@ -5,7 +5,8 @@
 #      at 4 on Linux, as on macOS; an explicit number is used as is. Platform and core count are
 #      faked with uname and nproc shims, so the result does not depend on this host.
 #   2. The suites that used to write into the checkout no longer do: one staged a planted file
-#      into the real index, one pinned the mtimes of tracked fixtures. No mutating git call
+#      into the real index, one pinned the mtimes of tracked fixtures. The negative controls for
+#      this write, so they run in a throwaway repo, never in this checkout. No mutating git call
 #      lands in this checkout, and the tracked files (content and mtime), the untracked files
 #      and the index come out as they went in.
 #   3. The suite that flaked on ubuntu has no early-exit pipe left: a producer piped into a
@@ -81,7 +82,7 @@ else
   no "NC: a Linux default of 1 passed the table"
 fi
 
-# ---- 2. the suite that used to plant a file in the real index ---------------------------------
+# ---- 2. the suites that used to write into the checkout ---------------------------------------
 # A shim ahead of git on PATH logs every call as "<cwd>|<args>" and runs the real one.
 REAL_GIT="$(command -v git)"
 SHIM="$TMP/shim"; mkdir -p "$SHIM"
@@ -113,46 +114,47 @@ repo_writes() {
   done <"$1"
 }
 
-# fingerprint: what a suite must leave as it found it (tracked and untracked files, the index).
+# fingerprint <repo>: what a suite must leave as it found it (tracked and untracked files, the index).
 fingerprint() {
-  git -C "$KIT_DIR" status --porcelain=v1 -uall
-  git -C "$KIT_DIR" ls-files -s | cksum
+  git -C "$1" status --porcelain=v1 -uall
+  git -C "$1" ls-files -s | cksum
 }
-# mtimes: "<seconds> <path>" for every tracked file, so a pin to an older time shows up too.
+# mtimes <repo>: "<seconds> <path>" for every tracked file, so a pin to an older time shows up too.
 mtimes() {
   local fmt='%Y %n'
   stat -c "$fmt" / >/dev/null 2>&1 || fmt=''
-  if [ -n "$fmt" ]; then git -C "$KIT_DIR" ls-files -z | (cd "$KIT_DIR" && xargs -0 stat -c "$fmt" 2>/dev/null)
-  else git -C "$KIT_DIR" ls-files -z | (cd "$KIT_DIR" && xargs -0 stat -f '%m %N' 2>/dev/null)
+  if [ -n "$fmt" ]; then git -C "$1" ls-files -z | (cd "$1" && xargs -0 stat -c "$fmt" 2>/dev/null)
+  else git -C "$1" ls-files -z | (cd "$1" && xargs -0 stat -f '%m %N' 2>/dev/null)
   fi
 }
-# touched <marker>: tracked files written since <marker> was made, plus the index itself.
+# touched <repo> <marker>: tracked files written since <marker> was made, plus the index itself.
 touched() {
   local f
   while IFS= read -r -d '' f; do
-    [ "$KIT_DIR/$f" -nt "$1" ] && printf '%s\n' "$f"
-  done < <(git -C "$KIT_DIR" ls-files -z)
-  f="$(git -C "$KIT_DIR" rev-parse --absolute-git-dir)/index"
-  [ "$f" -nt "$1" ] && printf '%s\n' "$f"
+    [ "$1/$f" -nt "$2" ] && printf '%s\n' "$f"
+  done < <(git -C "$1" ls-files -z)
+  f="$(git -C "$1" rev-parse --absolute-git-dir)/index"
+  [ "$f" -nt "$2" ] && printf '%s\n' "$f"
   return 0
 }
 
-# leaves_repo_alone <suite>: runs the suite and prints how it disturbed this checkout, if it did.
+# leaves_repo_alone <repo> <suite>: runs the suite and prints how it disturbed <repo>, if it did.
 leaves_repo_alone() {
-  local suite="$1" marker log before after times_before times_after
+  local repo="$1" suite="$2" marker log before after times_before times_after
   marker="$(mktemp "$TMP/marker.XXXXXX")"; log="$TMP/git-calls.$$.$RANDOM"; : >"$log"
-  fingerprint >/dev/null; before="$(fingerprint)"; times_before="$(mtimes)"
+  fingerprint "$repo" >/dev/null; before="$(fingerprint "$repo")"; times_before="$(mtimes "$repo")"
   touch "$marker"; sleep 1
   PATH="$SHIM:$PATH" GIT_CALL_LOG="$log" bash "$suite" >/dev/null 2>&1
-  after="$(fingerprint)"; times_after="$(mtimes)"
+  after="$(fingerprint "$repo")"; times_after="$(mtimes "$repo")"
   [ "$times_before" = "$times_after" ] || echo "mtime changed: $(diff <(echo "$times_before") <(echo "$times_after") | grep '^>' | head -3 | tr '\n' ' ')"
-  repo_writes "$log" "$KIT_DIR"
+  repo_writes "$log" "$repo"
   [ "$before" = "$after" ] || echo "tree changed: $(diff <(echo "$before") <(echo "$after") | head -5 | tr '\n' ' ')"
-  touched "$marker" | sed 's/^/written: /'
+  touched "$repo" "$marker" | sed 's/^/written: /'
 }
 
+# The real suites only read this checkout, so they run against it.
 for suite in tests/test-lint-scattered-ids.sh lib/session/observe/tests/smoke.sh; do
-  DISTURBED="$(leaves_repo_alone "$KIT_DIR/$suite")"
+  DISTURBED="$(leaves_repo_alone "$KIT_DIR" "$KIT_DIR/$suite")"
   if [ -z "$DISTURBED" ]; then
     ok "$suite leaves the repo tree and index alone"
   else
@@ -160,33 +162,37 @@ for suite in tests/test-lint-scattered-ids.sh lib/session/observe/tests/smoke.sh
   fi
 done
 
-# NC: a stand-in that stages a file into the real index the way the old suite did is flagged.
+# The negative controls write, so they run against a throwaway repo and never touch this checkout.
+NC_REPO="$TMP/nc-repo"
+mkdir -p "$NC_REPO/hooks"
+git -C "$NC_REPO" init -q 2>/dev/null
+printf '1\n' >"$NC_REPO/VERSION"
+git -C "$NC_REPO" add VERSION
+
+# NC: a stand-in that stages a file into the index the way the old suite did is flagged.
 cat >"$TMP/plant.sh" <<SH
 #!/usr/bin/env bash
-cd "$KIT_DIR" || exit 1
+cd "$NC_REPO" || exit 1
 printf '# planted\n' >hooks/zzz-job-count-nc-fixture.sh
 git add hooks/zzz-job-count-nc-fixture.sh
 git rm --cached -q hooks/zzz-job-count-nc-fixture.sh
 rm -f hooks/zzz-job-count-nc-fixture.sh
 SH
-NC_OUT="$(leaves_repo_alone "$TMP/plant.sh")"
+NC_OUT="$(leaves_repo_alone "$NC_REPO" "$TMP/plant.sh")"
 if printf '%s\n' "$NC_OUT" | grep -q 'git add'; then
-  ok "NC: staging a file into the real index is flagged"
+  ok "NC: staging a file into the index is flagged"
 else
   no "NC: the planting stand-in went unnoticed: $NC_OUT"
 fi
-[ -z "$(git -C "$KIT_DIR" ls-files -- hooks/zzz-job-count-nc-fixture.sh)" ] && [ ! -e "$KIT_DIR/hooks/zzz-job-count-nc-fixture.sh" ] \
-  || no "NC cleanup left the planted fixture behind"
 
 # NC: pinning the mtime of a tracked file, as the old fixture setup did, is flagged.
-printf '#!/usr/bin/env bash\ntouch -t 202001010000 "%s/VERSION"\n' "$KIT_DIR" >"$TMP/pin.sh"
-PIN_OUT="$(leaves_repo_alone "$TMP/pin.sh")"
+printf '#!/usr/bin/env bash\ntouch -t 202001010000 "%s/VERSION"\n' "$NC_REPO" >"$TMP/pin.sh"
+PIN_OUT="$(leaves_repo_alone "$NC_REPO" "$TMP/pin.sh")"
 if printf '%s\n' "$PIN_OUT" | grep -q 'mtime changed: .*VERSION'; then
   ok "NC: a tracked file with a pinned mtime is flagged"
 else
-  no "NC: the mtime pin stand-in went unnoticed"
+  no "NC: the mtime pin stand-in went unnoticed: $PIN_OUT"
 fi
-touch "$KIT_DIR/VERSION"   # NC cleanup: the pin set VERSION to an older mtime
 
 # ---- 3. early-exit pipes in the suite that flaked ---------------------------------------------
 # early_exit_sites <file>: lines that pipe a producer other than printf or echo into a quiet grep.
@@ -198,6 +204,12 @@ if [ -z "$SITES" ]; then
   ok "the wiring suite captures producer output before a quiet grep reads it"
 else
   no "the wiring suite pipes a producer into a quiet grep: $SITES"
+fi
+SELF_SITES="$(early_exit_sites "${BASH_SOURCE[0]}")"
+if [ -z "$SELF_SITES" ]; then
+  ok "this suite has no producer piped into a quiet grep"
+else
+  no "this suite pipes a producer into a quiet grep: $SELF_SITES"
 fi
 printf 'x="$(cat f)"\ngrep -A9 head f | grep -qi tail || RC=1\n' >"$TMP/old-site.sh"
 if [ -n "$(early_exit_sites "$TMP/old-site.sh")" ]; then
