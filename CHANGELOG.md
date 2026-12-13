@@ -5,6 +5,7 @@ All notable changes to devkit are documented here.
 ## [Unreleased]
 
 ### Fixed
+- Secrets guard (`hooks/secrets-guard.sh`): ssh and scp with supported flags may pass a literal key path by `-i` or `-o IdentityFile` without a false block. Reads, copies, scp transfers, input redirects, `ssh-keygen` extraction and later occurrences of that key stay visible to the best-effort Bash check on the direct path and to the path replay in the Codex, Devin and Antigravity adapters; the adapters also resolve symlinks and catch key paths given to commands without a reader word. Literal print text, search patterns and quoted documents are exempt only in narrow shapes. See [verification](docs/verification/ssh-identity-arguments.md).
 - Codex surface (`lib/codex/approve.sh`): a Git index refresh could invalidate all 12 hook approvals. Approval now verifies and saves the copied Git metadata outside the plugin, then checks the remaining bundle again. See [verification](docs/verification/codex-hook-stability.md).
 
 ### Added
