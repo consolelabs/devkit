@@ -129,23 +129,19 @@ ssh_guard_view() {
     }
     # Track quotes from the state q; "$" is an ANSI-C quote, where a
     # backslash escapes a quote. Return the quote still open. Set STOP to
-    # a comment, with stop set to the first unquoted ; | & < or >, or past
-    # the end. Set BARE when an unquoted pipe, parenthesis or backtick occurs.
+    # a comment, with stop set to the first unquoted ; | & < > ) or
+    # backtick, or past the end.
     function walk(s,q,stop,    i,c) {
-      BARE = 0
       for (i = 1; i <= length(s); i++) {
         c = substr(s, i, 1)
         if (q == "\047") { if (c == q) q = ""; continue }
         if (q == "$") { if (c == "\\") i++; else if (c == "\047") q = ""; continue }
         if (c == "\\") { i++; continue }
         if (q) { if (c == q) q = ""; continue }
-        if (c == "\047") q = (i > 1 && substr(s, i - 1, 1) == "$") ? "$" : c
-        else if (c == "\"") q = c
+        if (c == "$" && substr(s, i + 1, 1) == "\047") { q = "$"; i++ }
+        else if (c == "\047" || c == "\"") q = c
         else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:];|&()]/)) break
-        else {
-          if (c ~ /[|()\140]/) BARE = 1
-          if (stop && c ~ /[;|&<>]/) break
-        }
+        else if (stop && c ~ /[;|&<>)\140]/) break
       }
       STOP = i
       return q
@@ -184,6 +180,7 @@ ssh_guard_view() {
         # A relative path after any directory change can name another file.
         ww = w
         gsub(/\\/, "", ww)
+        sub(/^\$/, "", ww)
         if (ww ~ /^(cd|pushd|popd)$/) moved = 1
         if (raw ~ /^[;|&()<>\140]/) {
           verb = arg = ""
@@ -273,8 +270,9 @@ ssh_guard_view() {
     }
     # A quoted document is literal data only when cat writes it to a file,
     # or when it is a commit message in the exact -m "$(cat <<EOF" shape,
-    # and no line outside a document has an unquoted pipe, parenthesis or
-    # backtick. That is known only at the end, so bodies are held until then.
+    # and the command holds nothing else: every other line is blank, a
+    # comment or the closing )" of the commit form. Any other line could run
+    # the document. That is known only at the end, so bodies are held.
     delimiter {
       if ($0 == delimiter) delimiter = ""
       body = body "C:" $0 "\n"
@@ -296,9 +294,8 @@ ssh_guard_view() {
         delimiter = $0
         sub(/^.*<<[[:blank:]]*["\047]/,"",delimiter)
         sub(/["\047].*$/,"",delimiter)
-      }
+      } else if ($0 !~ /^[[:blank:]]*\)"[[:blank:]]*$/ && (start != "" || $0 !~ /^[[:blank:]]*(#.*)?$/)) other = 1
       open = walk($0, open, 0)
-      if (BARE) piped = 1
       PLAIN = simple($0)
       # A line that starts inside a quote continues a word: keep it whole.
       print "C:" (start == "" ? scan($0,0,1) : $0)
@@ -306,7 +303,7 @@ ssh_guard_view() {
     END {
       PLAIN = simple(pending)
       if (pending != "") print "C:" (open == "" ? scan(pending,0,1) : pending)
-      if (piped) printf "%s", body
+      if (other) printf "%s", body
       if (delimiter) exit 2
     }
   ') || return 1

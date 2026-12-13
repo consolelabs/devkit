@@ -173,3 +173,12 @@
 2	printf variable expansion	printf -v x 'cat %s/.ssh/id_fixture' "$HOME"; $x
 2	ANSI-C quote	echo $'\'\ncat <<'EOF' >guide.txt\n'; cat ~/.ssh/id_fixture #\nEOF
 2	mid-word escaped cd	c\d ~ && cat .ssh/alias.pub
+2	document then shell	cat <<'EOF' >run.sh\ncat ~/.ssh/id_fixture\nEOF\nsh run.sh
+2	document then source	cat <<'EOF' >run.sh\ncat ~/.ssh/id_fixture\nEOF\n. ./run.sh
+2	document then input	cat <<'EOF' >run.sh\ncat ~/.ssh/id_fixture\nEOF\nsh <run.sh
+2	document then run	cat <<'EOF' >run.sh\ncat ~/.ssh/id_fixture\nEOF\nchmod +x run.sh && ./run.sh
+2	split at substitution end	cat $(ssh -i ~/.ssh/id_fixture example.invalid true) '; ssh -i' ~/.ssh/id_fixture
+2	split at backtick	cat `ssh -i ~/.ssh/id_fixture example.invalid true` '; ssh -i' ~/.ssh/id_fixture
+2	escaped ANSI-C marker	echo \$'\''\ncat <<'EOF' >guide.txt\n'; cat ~/.ssh/id_fixture #\nEOF
+2	ANSI-C cd	$'cd' ~ && cat .ssh/alias.pub
+0	two documents	cat <<'A' >one.txt\ncat ~/.ssh/fixture\nA\ncat <<'B' >two.txt\nhead ~/.ssh/fixture\nB
