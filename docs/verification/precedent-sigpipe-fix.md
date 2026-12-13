@@ -1,12 +1,12 @@
 # Precedent records SIGPIPE fix
 
-Replaces early-closing `head` pipelines in `lib/precedent/precedent.sh` (`_keywords`, `_records_find`, and headline truncation) with draining `awk` filters and Bash slicing so `precedent find --surface records` never fails with `rc=141` under `set -euo pipefail`. Also isolates `KIT_LEDGER_DIR`, `XDG_STATE_HOME`, `HOME`, and `REPO_ROOT` in `tests/test-bin-forwarders.sh` so the empty-repo dispatch check never scans host run ledgers.
+Replaces early-closing `head` pipelines in `lib/precedent/precedent.sh` (`_keywords`, `_records_find`, and headline truncation) with draining `awk` filters and Bash slicing so `precedent find --surface records` never fails with `rc=141` under `set -euo pipefail`. Also isolates `KIT_LEDGER_DIR`, `XDG_STATE_HOME`, `HOME`, and `REPO_ROOT` in `tests/test-bin-forwarders.sh` so the empty-repo dispatch check never scans host run ledgers, and wraps the SIGPIPE tests in `tests/test-precedent.sh` with `run_with_sigpipe_dfl` so CI runners inheriting `SIGPIPE=SIG_IGN` still test POSIX `SIGPIPE` (`rc=141`) rather than `EPIPE`.
 
 Surface: CLI text (`precedent find --surface records`, headless/text run-tables below).
 
 ## Negative control
 
-Restoring `lib/precedent/precedent.sh` to `origin/master` fails both new SIGPIPE regression assertions in `tests/test-precedent.sh` with `rc=141`, and the in-suite negative control reproduces `rc=141` on 10/10 runs against the 801-file synthetic fixture.
+Restoring `lib/precedent/precedent.sh` to `origin/master` fails both new SIGPIPE regression assertions in `tests/test-precedent.sh` with `rc=141`, and the in-suite negative control reproduces `rc=141` on 10/10 runs against the 801-file synthetic fixture. Under simulated GitHub Actions `SIG_IGN` before adding `run_with_sigpipe_dfl`, the negative control also fails RED with `EPIPE` (`rcs= 2 2 2 2 2 2 2 2 2 2`) instead of `rc=141`.
 
 ```text
 Command: git checkout origin/master -- lib/precedent/precedent.sh && bash tests/test-precedent.sh
@@ -20,12 +20,23 @@ Output:
 
 == summary ==
   91/93 passed
+
+Command: python3 -c 'import signal, subprocess, sys; signal.signal(signal.SIGPIPE, signal.SIG_IGN); sys.exit(subprocess.run(["bash", "tests/test-precedent.sh"], restore_signals=False).returncode)'   # pre-wrapper commit 7659ff40
+Exit: 1
+Output:
+  PASS SIGPIPE regression: 10/10 runs exit 0 on >64 KiB records output and long headline truncates to 100 chars
+  PASS SIGPIPE regression: >64 KiB keyword stream exits 0 and returns 5 hits
+  FAIL SIGPIPE negative control: pre-fix head -max pipeline reproduces rc=141 (0/10 runs)
+      rcs= 2 2 2 2 2 2 2 2 2 2
+
+== summary ==
+  92/93 passed
 Verdict: RED, as expected
 ```
 
 ## Green run
 
-All targeted suites, lints, features sync, and `shellcheck -S warning` pass on the fixed tree.
+All targeted suites, both `SIG_DFL` and simulated CI `SIG_IGN` runs, lints, features sync, and `shellcheck -S warning` pass on the fixed tree.
 
 ```text
 Command: bash tests/test-bin-forwarders.sh
@@ -40,6 +51,17 @@ Output:
 test-bin-forwarders: all 48 passed, 0 skipped
 
 Command: bash tests/test-precedent.sh
+Exit: 0
+Output:
+  PASS records surface byte-parity with the pre-move script
+  PASS SIGPIPE regression: 10/10 runs exit 0 on >64 KiB records output and long headline truncates to 100 chars
+  PASS SIGPIPE regression: >64 KiB keyword stream exits 0 and returns 5 hits
+  PASS SIGPIPE negative control: pre-fix head -max pipeline reproduces rc=141 (10/10 runs)
+
+== summary ==
+  93/93 passed
+
+Command: python3 -c 'import signal, subprocess, sys; signal.signal(signal.SIGPIPE, signal.SIG_IGN); sys.exit(subprocess.run(["bash", "tests/test-precedent.sh"], restore_signals=False).returncode)'
 Exit: 0
 Output:
   PASS records surface byte-parity with the pre-move script

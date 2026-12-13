@@ -1576,6 +1576,12 @@ with open(os.path.join(repo, "docs", "specs", "sigpipe-top-heading.md"), "w") as
     f.write("# " + ("h" * 80000) + "\nsigpipefixture drift\n")
 ' "$SIGPIPE_REPO" "$SIGPIPE_LEDGER/runs"
 
+# Restore SIGPIPE to SIG_DFL before exec so CI runners that spawn steps with SIGPIPE=SIG_IGN
+# (GitHub Actions .NET runner) still test real POSIX SIGPIPE behavior rather than EPIPE.
+run_with_sigpipe_dfl() {
+  python3 -c 'import os, signal, sys; signal.signal(signal.SIGPIPE, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' "$@"
+}
+
 SIGPIPE_FAILS=0
 SIGPIPE_BAD_RC=""
 SIGPIPE_LAST_OUT=""
@@ -1585,7 +1591,7 @@ for _i in 1 2 3 4 5 6 7 8 9 10; do
     HOME="$SIGPIPE_HOME" \
     XDG_STATE_HOME="$SIGPIPE_STATE" \
     REPO_ROOT="$SIGPIPE_REPO" \
-    bash -c 'set -euo pipefail; "$1" find "sigpipefixture drift" --surface records' _ "$PRECEDENT_BIN" 2>&1
+    run_with_sigpipe_dfl bash -c 'set -euo pipefail; "$1" find "sigpipefixture drift" --surface records' _ "$PRECEDENT_BIN" 2>&1
   )"
   SIGPIPE_RC=$?
   if [ "$SIGPIPE_RC" -ne 0 ]; then
@@ -1614,7 +1620,7 @@ LONG_OUT="$(
   HOME="$SIGPIPE_HOME" \
   XDG_STATE_HOME="$SIGPIPE_STATE" \
   REPO_ROOT="$SIGPIPE_REPO" \
-  bash -c 'set -euo pipefail; "$1" find "$2" --surface records' _ "$PRECEDENT_BIN" "$LONG_DESC" 2>&1
+  run_with_sigpipe_dfl bash -c 'set -euo pipefail; "$1" find "$2" --surface records' _ "$PRECEDENT_BIN" "$LONG_DESC" 2>&1
 )"; LONG_RC=$?
 LONG_HITS="$(printf '%s\n' "$LONG_OUT" | grep -cE '^[[:space:]]*[0-9]+x[[:space:]]' || true)"
 if [ "$LONG_RC" -eq 0 ] && [ "$LONG_HITS" -eq 5 ]; then
@@ -1634,11 +1640,11 @@ NC_RCS=""
 for _i in 1 2 3 4 5 6 7 8 9 10; do
   (
     cd "$SIGPIPE_REPO" && \
-    env -u REPO_ROOT \
-      KIT_LEDGER_DIR="$SIGPIPE_LEDGER" \
-      HOME="$SIGPIPE_HOME" \
-      XDG_STATE_HOME="$SIGPIPE_STATE" \
-      bash "$PRE_FIX_LIB/precedent.sh" find "sigpipefixture drift" 5 >/dev/null 2>&1
+    unset REPO_ROOT && \
+    KIT_LEDGER_DIR="$SIGPIPE_LEDGER" \
+    HOME="$SIGPIPE_HOME" \
+    XDG_STATE_HOME="$SIGPIPE_STATE" \
+    run_with_sigpipe_dfl bash "$PRE_FIX_LIB/precedent.sh" find "sigpipefixture drift" 5 >/dev/null 2>&1
   )
   NC_RC=$?
   NC_RCS="$NC_RCS $NC_RC"
