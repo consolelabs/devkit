@@ -16,7 +16,7 @@ pass=0; fail=0
 check() { if [ "$2" = "$3" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "  FAIL $1: want '$3' got '$2'"; fi; }
 T="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 T="$(cd "$T" && pwd -P)" || exit 1
-trap 'case "$T" in /*/*) command rm -rf -- "$T" ;; esac 2>/dev/null' EXIT
+trap 'chmod -R u+rwx "$T" 2>/dev/null; case "$T" in /*/*) command rm -rf -- "$T" ;; esac 2>/dev/null' EXIT
 
 # fx: a fresh HOME + state dir with a legacy corpus of two in-flight runs. Sets H, S, OLD, NEW.
 fx() {
@@ -36,7 +36,7 @@ hook_writes() {
 }
 root() { run bash -c '. "$1"; kit_resolve_log_dir' _ "$KLD"; }
 show() { run bash "$GL" show "$1" 2>/dev/null | head -1 | awk -F' [|] ' '{print $5}'; }
-sums() { (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s\n' "$(cksum < "$f")" "$f"; done); }
+sums() { (cd "$1" && find . -type f | env LC_ALL=C sort | while IFS= read -r f; do printf '%s %s\n' "$(cksum < "$f")" "$f"; done); }
 
 echo "== 1 hook writes in devkit/logs never hide the legacy run ledgers =="
 fx; hook_writes
@@ -79,14 +79,72 @@ check "a pinned root never triggers the state migration" "$([ -e "$NEW/.state-mi
 : > "$NEW/.state-migrated"
 check "KIT_LEDGER_DIR still wins after the flip" "$(run env KIT_LEDGER_DIR="$H/led" bash -c '. "$1"; kit_resolve_log_dir' _ "$KLD")" "$H/led"
 
-echo "== 4 fresh host and symlinked legacy =="
+echo "== 4 fresh host =="
 H="$(mktemp -d "$T/h.XXXXXX")"; S="$H/state"; mkdir -p "$H/none"
 run() { env -i PATH="$PATH" HOME="$H" XDG_STATE_HOME="$S" KIT_CONFIG_OPERATOR="$H/none" KIT_CONFIG_ROOT="$H/none" "$@"; }
 check "fresh host defaults to devkit" "$(root)" "$S/devkit/logs"
-mkdir -p "$H/evil/runs" "$S"; echo planted > "$H/evil/runs/p.log"; ln -s "$H/evil" "$S/dwarves-kit"
-mkdir -p "$S/devkit/logs"; : > "$S/devkit/logs/ship-gate.log"
-run bash "$KM" >/dev/null 2>&1
-check "a symlinked old state dir is never copied through" "$([ -e "$S/devkit/logs/runs/p.log" ] && echo y || echo n)" n
+
+echo "== 5 a symlink anywhere refuses the state move, nothing is written through it =="
+# Every case plants a real corpus behind (or beside) the link, so a write through it would show.
+# evil/logs/runs/p.log is the planted old corpus; sink is an empty dir a destination link points at.
+snap() { (cd "$1" && find . | env LC_ALL=C sort; sums "$1"); }
+sym_case() {   # <name> <setup function> <expected root, relative to S>
+  H="$(mktemp -d "$T/h.XXXXXX")"; S="$H/state"
+  mkdir -p "$H/none" "$S" "$H/evil/logs/runs" "$H/sink"; echo planted > "$H/evil/logs/runs/p.log"
+  run() { env -i PATH="$PATH" HOME="$H" XDG_STATE_HOME="$S" KIT_CONFIG_OPERATOR="$H/none" KIT_CONFIG_ROOT="$H/none" "$@"; }
+  "$2"
+  snap "$H/evil" > "$T/evil.0"; snap "$H/sink" > "$T/sink.0"
+  run bash "$KM" >/dev/null 2>"$T/err.txt"
+  snap "$H/evil" > "$T/evil.1"; snap "$H/sink" > "$T/sink.1"
+  check "$1: nothing written into the link target (old corpus)" "$(cmp -s "$T/evil.0" "$T/evil.1" && echo same)" same
+  check "$1: nothing written into the link target (sink)" "$(cmp -s "$T/sink.0" "$T/sink.1" && echo same)" same
+  check "$1: no .state-migrated anywhere" "$(find "$H" -name .state-migrated | wc -l | tr -d ' ')" 0
+  check "$1: no .migrated anywhere" "$(find "$H" -name .migrated | wc -l | tr -d ' ')" 0
+  check "$1: the refusal is announced" "$(grep -c 'state move refused' "$T/err.txt")" 1
+  check "$1: planted file never reaches devkit" "$(find "$S/devkit" -name p.log 2>/dev/null | wc -l | tr -d ' ')" 0
+}
+real_old() { mkdir -p "$S/dwarves-kit/logs/runs"; echo real > "$S/dwarves-kit/logs/runs/r.log"; }
+real_new() { mkdir -p "$S/devkit/logs"; : > "$S/devkit/logs/ship-gate.log"; }
+setup_parent()   { ln -s "$H/evil" "$S/dwarves-kit"; real_new; }                                   # dwarves-kit -> evil
+setup_leaf()     { mkdir -p "$S/dwarves-kit"; ln -s "$H/evil/logs" "$S/dwarves-kit/logs"; real_new; }   # dwarves-kit/logs -> evil/logs
+setup_dst_top()  { real_old; ln -s "$H/sink" "$S/devkit"; }                                          # devkit -> sink
+setup_dst_leaf() { real_old; mkdir -p "$S/devkit"; ln -s "$H/sink" "$S/devkit/logs"; }               # devkit/logs -> sink
+setup_dst_sub()  { real_old; real_new; ln -s "$H/sink" "$S/devkit/logs/runs"; }                       # devkit/logs/runs -> sink
+setup_src_inner() { real_old; real_new; ln -s "$H/evil" "$S/dwarves-kit/logs/runs/link"; }           # a link inside the old corpus
+sym_case "parent symlink (dwarves-kit -> evil)" setup_parent
+check "parent symlink: resolver keeps the old path" "$(root)" "$S/dwarves-kit/logs"
+sym_case "leaf symlink (dwarves-kit/logs -> evil)" setup_leaf
+check "leaf symlink: resolver keeps the old path" "$(root)" "$S/dwarves-kit/logs"
+sym_case "destination symlink (devkit -> sink)" setup_dst_top
+sym_case "destination symlink (devkit/logs -> sink)" setup_dst_leaf
+sym_case "intermediate symlink (devkit/logs/runs -> sink)" setup_dst_sub
+sym_case "symlink inside the old corpus" setup_src_inner
+check "inner symlink: the old corpus is still the root" "$(root)" "$S/dwarves-kit/logs"
+check "inner symlink: run-a style ledger stays readable" "$(cat "$S/dwarves-kit/logs/runs/r.log")" real
+
+echo "== 6 a partial copy never writes the sentinel =="
+# Needs a user who cannot read a chmod 000 entry; root can, so the cases are skipped there.
+part() {   # <name> <path to lock, relative to the old logs dir> <dir|file>
+  local restore
+  fx; hook_writes
+  mkdir -p "$OLD/runs/sub"; echo locked > "$OLD/runs/sub/x.log"; echo locked > "$OLD/runs/locked.log"
+  chmod 000 "$OLD/$2"
+  restore="600"; [ "$3" = dir ] && restore="700"
+  if [ "$3" = dir ] && ls "$OLD/$2" >/dev/null 2>&1; then echo "  SKIP $1: this user can read a chmod 000 dir"; chmod "$restore" "$OLD/$2"; return 0; fi
+  if [ "$3" = file ] && cat "$OLD/$2" >/dev/null 2>&1; then echo "  SKIP $1: this user can read a chmod 000 file"; chmod "$restore" "$OLD/$2"; return 0; fi
+  run bash "$KM" >/dev/null 2>"$T/err.txt"
+  check "$1: no .state-migrated" "$([ -e "$NEW/.state-migrated" ] && echo y || echo n)" n
+  check "$1: the resolver keeps reading the old dir" "$(root)" "$OLD"
+  check "$1: the old ledgers stay visible" "$(show run-a)" "legacy gate a"
+  check "$1: the refusal is announced" "$(grep -c 'state move refused' "$T/err.txt")" 1
+  check "$1: no .migrated written into the old dir" "$([ -e "$OLD/.migrated" ] && echo y || echo n)" n
+  chmod "$restore" "$OLD/$2"
+  run bash "$KM" >/dev/null 2>&1
+  check "$1: once readable, the next run completes the move" "$([ -e "$NEW/.state-migrated" ] && echo y || echo n)" y
+  check "$1: ...and the root flips with every file present" "$(root):$(cat "$NEW/runs/sub/x.log" 2>/dev/null)" "$NEW:locked"
+}
+part "unreadable subdir" runs/sub dir
+part "unreadable file" runs/locked.log file
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
