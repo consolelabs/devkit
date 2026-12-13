@@ -120,6 +120,7 @@ if [ "${1:-}" = --runtime ]; then
         [ -n "$candidate" ] || continue
         case "$candidate" in cd|cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|\&\&|\|\||\||';'|-*) continue ;; esac
         if [ -n "$CD_BASE" ]; then
+          # shellcheck disable=SC2088 # the literal ~/ prefix is the pattern, not an expansion
           case "$candidate" in /*|'~/'*|'$HOME/'*|'${HOME}/'*) ;; *) candidate="$CD_BASE/$candidate" ;; esac
         else
           case "$candidate" in */*|.*) ;; *) continue ;; esac

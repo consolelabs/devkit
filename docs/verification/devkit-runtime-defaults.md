@@ -116,6 +116,7 @@ Output:
 Restore: git checkout HEAD -- lib/config/data-path.sh
 Exit: 0 (green after restore)
 Verdict: PASS
+Verdict: RED (the broken fallback failed the section; the restore passed it)
 ```
 
 ### 2 Old run-log dir fallback broken (section 3)
@@ -146,6 +147,7 @@ Output:
 Restore: git checkout HEAD -- lib/telemetry/kit-log-dir.sh
 Exit: 0 (green after restore)
 Verdict: PASS
+Verdict: RED (the broken fallback failed the section; the restore passed it)
 ```
 
 ### 3 Legacy `DWARVES_KIT*` fallback broken (sections 3 and 4)
@@ -179,6 +181,7 @@ Output:
 Restore: git checkout HEAD -- hooks/ship-gate.sh lib/config/kit-config.sh lib/gate/lane-data.sh lib/telemetry/kit-log-dir.sh
 Exit: 0 (green after restore)
 Verdict: PASS
+Verdict: RED (the broken fallback failed the section; the restore passed it)
 ```
 
 ### 4 Precedence flipped (section 4)
@@ -208,6 +211,7 @@ Output:
 Restore: git checkout HEAD -- hooks/ship-gate.sh lib/gate/lane-data.sh
 Exit: 0 (green after restore)
 Verdict: PASS
+Verdict: RED (the broken fallback failed the section; the restore passed it)
 ```
 
 ## Proof: full suite
