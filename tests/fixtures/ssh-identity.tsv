@@ -182,3 +182,6 @@
 2	escaped ANSI-C marker	echo \$'\''\ncat <<'EOF' >guide.txt\n'; cat ~/.ssh/id_fixture #\nEOF
 2	ANSI-C cd	$'cd' ~ && cat .ssh/alias.pub
 0	two documents	cat <<'A' >one.txt\ncat ~/.ssh/fixture\nA\ncat <<'B' >two.txt\nhead ~/.ssh/fixture\nB
+2	document then continued line	cat <<'EOF' >run.sh\ncat ~/.ssh/id_fixture\nEOF\nsh run.sh \
+2	inner dollar quote cd	c$'d' ~ && cat .ssh/alias.pub
+2	document then commit	cat <<'A' >notes.txt\ncat ~/.ssh/id_fixture\nA\ngit commit -m "$(cat <<'B'\nmsg\nB\n)"

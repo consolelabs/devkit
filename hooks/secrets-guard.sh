@@ -180,7 +180,7 @@ ssh_guard_view() {
         # A relative path after any directory change can name another file.
         ww = w
         gsub(/\\/, "", ww)
-        sub(/^\$/, "", ww)
+        gsub(/\$/, "", ww)
         if (ww ~ /^(cd|pushd|popd)$/) moved = 1
         if (raw ~ /^[;|&()<>\140]/) {
           verb = arg = ""
@@ -246,8 +246,9 @@ ssh_guard_view() {
           }
           if (w ~ ("^-[" flags "]+$") || w ~ ("^-" port "[0-9]+$")) { out = out raw; continue }
           if (w == "-" port) { arg = "port"; out = out raw; continue }
-          # The ssh arguments end at the first unquoted ; | & < or >. The
-          # rest is local and keeps its quotes. Neither part drops literals.
+          # The ssh arguments end at the first unquoted ; | & < > ) or
+          # backtick. The rest is local and keeps its quotes. Neither part
+          # drops literals.
           if (verb == "ssh" && w !~ /^-/) {
             walk(text, "", 1)
             return out raw " " scan(remote(substr(text,1,STOP-1)),depth+1,0) scan(substr(text,STOP),depth,0)
@@ -272,7 +273,8 @@ ssh_guard_view() {
     # or when it is a commit message in the exact -m "$(cat <<EOF" shape,
     # and the command holds nothing else: every other line is blank, a
     # comment or the closing )" of the commit form. Any other line could run
-    # the document. That is known only at the end, so bodies are held.
+    # the document, and so could a commit after a file document, through a
+    # hook it wrote. That is known only at the end, so bodies are held.
     delimiter {
       if ($0 == delimiter) delimiter = ""
       body = body "C:" $0 "\n"
@@ -291,6 +293,7 @@ ssh_guard_view() {
       # A document marker inside an open quote is quoted text.
       if (start == "" && ($0 ~ /^[[:blank:]]*cat[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+[[:blank:]]*$/ ||
           $0 ~ /^[[:blank:]]*git[[:blank:]]+commit([[:blank:]]+-[A-Za-z-]+)*[[:blank:]]+-m[[:blank:]]+"\$\(cat[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*$/)) {
+        if ($0 ~ /^[[:blank:]]*git/) commits = 1; else files = 1
         delimiter = $0
         sub(/^.*<<[[:blank:]]*["\047]/,"",delimiter)
         sub(/["\047].*$/,"",delimiter)
@@ -303,7 +306,7 @@ ssh_guard_view() {
     END {
       PLAIN = simple(pending)
       if (pending != "") print "C:" (open == "" ? scan(pending,0,1) : pending)
-      if (other) printf "%s", body
+      if (other || pending != "" || (files && commits)) printf "%s", body
       if (delimiter) exit 2
     }
   ') || return 1
