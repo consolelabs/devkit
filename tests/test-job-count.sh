@@ -141,7 +141,7 @@ touched() {
 # leaves_repo_alone <repo> <suite>: runs the suite and prints how it disturbed <repo>, if it did.
 leaves_repo_alone() {
   local repo="$1" suite="$2" marker log before after times_before times_after
-  marker="$(mktemp "$TMP/marker.XXXXXX")"; log="$TMP/git-calls.$$.$RANDOM"; : >"$log"
+  marker="$TMP/marker.$$.$RANDOM"; log="$TMP/git-calls.$$.$RANDOM"; : >"$log"
   fingerprint "$repo" >/dev/null; before="$(fingerprint "$repo")"; times_before="$(mtimes "$repo")"
   touch "$marker"; sleep 1
   PATH="$SHIM:$PATH" GIT_CALL_LOG="$log" bash "$suite" >/dev/null 2>&1
