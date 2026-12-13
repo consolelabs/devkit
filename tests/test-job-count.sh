@@ -97,7 +97,7 @@ repo_writes() {
   local cwd args dir verb tok skip
   while IFS='|' read -r cwd args; do
     dir="$cwd"; verb=""; skip=0
-    # shellcheck disable=SC2086
+    # shellcheck disable=SC2086  # reason: split the logged args on spaces
     set -- $args
     for tok in "$@"; do
       if [ "$skip" = c ]; then dir="$(cd "$cwd" && cd "$tok" 2>/dev/null && pwd -P)"; skip=0; continue; fi
