@@ -8,11 +8,11 @@ export HOME="$tmp" TMPDIR="$tmp" KIT_LEDGER_DIR="$tmp" DWARVES_KIT_LOG_DIR="$tmp
 export KIT_CONFIG_OPERATOR="$PWD/tests/fixtures/gates-on"
 pass=0 fail=0
 denied() {
-  if [ "$1" = direct ]; then
-    jq -e '.decision == "block" and (.reason | startswith("secrets-guard:"))' "$tmp/out" >/dev/null
-  else
-    grep -q '^secrets-guard:' "$tmp/out"
-  fi
+  case "$1" in
+    direct) jq -e '.decision == "block" and (.reason | startswith("secrets-guard:"))' "$tmp/out" >/dev/null ;;
+    agy) jq -e '.decision == "deny" and (.reason | startswith("secrets-guard:"))' "$tmp/out" >/dev/null ;;
+    *) grep -q '^secrets-guard:' "$tmp/out" ;;
+  esac
 }
 mkdir "$tmp/.ssh" || exit 1
 : > "$tmp/.ssh/id_fixture"
@@ -23,18 +23,21 @@ ln -s "$tmp" "$tmp/link" || exit 1
 while IFS=$'\t' read -r want label cmd; do
   cmd=${cmd//\\n/$'\n'}
   payload=$(jq -cn --arg cmd "$cmd" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$cmd}}') || exit 1
-  for path in direct adapter; do
+  # Antigravity signals a denial with JSON and exit 0.
+  for path in direct codex devin agy; do
     hook=(hooks/secrets-guard.sh)
-    if [ "$path" = adapter ]; then
-      hook=(hooks/anchor-root.sh --runtime codex --event PreToolUse hooks/secrets-guard.sh)
-    fi
+    [ "$path" = direct ] || hook=(hooks/anchor-root.sh --runtime "$path" --event PreToolUse hooks/secrets-guard.sh)
     rc=0
     bash "${hook[@]}" <<<"$payload" >"$tmp/out" 2>&1 || rc=$?
-    if [ "$rc" = "$want" ] && { [ "$rc" = 0 ] || denied "$path"; }; then
-      printf 'PASS %s %s (exit %s)\n' "$path" "$label" "$rc"
+    got=$rc
+    if [ "$path" = agy ] && [ "$rc" = 0 ] && denied agy; then got=2
+    elif [ "$path" = agy ] && [ "$rc" != 0 ]; then got="crash $rc"
+    fi
+    if [ "$got" = "$want" ] && { [ "$got" = 0 ] || [ "$path" = agy ] || denied "$path"; }; then
+      printf 'PASS %s %s (exit %s)\n' "$path" "$label" "$got"
       pass=$((pass+1))
     else
-      printf 'FAIL %s %s (expected %s, got %s)\n' "$path" "$label" "$want" "$rc"
+      printf 'FAIL %s %s (expected %s, got %s)\n' "$path" "$label" "$want" "$got"
       fail=$((fail+1))
     fi
   done

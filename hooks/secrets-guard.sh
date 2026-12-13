@@ -135,23 +135,27 @@ ssh_guard_view() {
         if (c == "\\") { i++; continue }
         if (q) { if (c == q) q = ""; continue }
         if (c == "\047" || c == "\"") q = c
-        else if (stop && c ~ /[;|&()\140]/) break
+        else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:];|&()]/)) break
+        else if (stop && c ~ /[;|&()<>\140]/) break
       }
       STOP = i
       return q
     }
-    # SSH joins its remaining arguments into a remote command.
+    # SSH joins its remaining arguments into a remote command. Inside double
+    # quotes, a backslash only escapes a quote, backslash, dollar or backtick.
     function remote(s,    i,c,q,out) {
       for (i = 1; i <= length(s); i++) {
         c = substr(s, i, 1)
-        if (q != "\047" && c == "\\" && i < length(s)) c = substr(s, ++i, 1)
+        if (c == "\\" && i < length(s) && (!q || (q == "\"" && substr(s, i + 1, 1) ~ /["\\$\140]/))) c = substr(s, ++i, 1)
         else if (q && c == q) { q = ""; continue }
         else if (!q && (c == "\047" || c == "\"")) { q = c; continue }
         out = out c
       }
       return out
     }
-    function scan(text,depth,    raw,w,verb,out,arg,flags,val,q,path,recursive,port,pre) {
+    # Literal text is dropped only where inert is set: never in a remote
+    # command, whose quotes this scanner has already removed once.
+    function scan(text,depth,inert,    raw,w,verb,out,arg,flags,val,q,path,recursive,port,pre,pattern) {
       if (depth > 8) return text
       while (match(text, /([^[:space:]\047"<>;|&()\140]|"([^"\\]|\\.)*"|\047[^\047]*\047)+|<+|>+|[;|&]+|[()\140]/)) {
         pre = substr(text,1,RSTART-1)
@@ -160,38 +164,46 @@ ssh_guard_view() {
         out = out pre
         w = raw
         gsub(/[\047"]/, "", w)
+        # A relative path after any directory change can name another file.
+        if (w ~ /^\\?(cd|pushd|popd)$/) moved = 1
         if (raw ~ /^[;|&()<>\140]/) {
           verb = arg = ""
           out = out raw
           continue
         }
         if (!verb) {
+          out = out raw
+          if (w ~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue
           verb = w
           sub(/^\/usr\/bin\//, "", verb)
-          # A relative path after a directory change can name another file.
-          if (verb ~ /^(cd|pushd)$/) moved = 1
           flags = verb == "ssh" ? "46qvTn" : "46qvrp"
           port = verb == "ssh" ? "p" : "P"
-          recursive = 0
-          out = out raw
+          recursive = pattern = 0
           continue
         }
         # Only literal data in print commands can be ignored. Keep active
         # substitutions and redirection targets visible.
         q = substr(raw,1,1)
-        if (verb ~ /^(echo|printf)$/ && (q == "\047" || q == "\"") && substr(raw,length(raw)) == q && text !~ /\|/) {
+        if (inert && verb ~ /^(echo|printf)$/ && (q == "\047" || q == "\"") && substr(raw,length(raw)) == q && text !~ /\||>\(/) {
           if (q == "\047" && raw ~ /^\047[^\047]*\047$/) continue
           if (raw ~ /^"[^"$\140]*"$/) continue
           if (raw ~ /^"[^"$\140]*\$\([^()]*\)[^"$\140]*"$/) {
             sub(/^[^$]*\$\(/, "", raw)
             sub(/\)[^)]*$/, "", raw)
-            out = out " $(" scan(raw,depth+1) ") "
+            out = out " $(" scan(raw,depth+1,inert) ") "
             continue
           }
         }
-        # A quoted search pattern or JSON selector is data. A jq string
+        # The first operand of a search or JSON tool is a pattern, which is
+        # data. Later operands and pattern files are inputs. A jq string
         # literal can become output, so it stays visible.
-        if (verb ~ /^(jq|grep|egrep|fgrep|rg)$/ && raw ~ /^(\047[^\047\/"]*\047|"[^"$\140\/\\]*")$/) continue
+        if (verb ~ /^(jq|grep|egrep|fgrep|rg)$/) {
+          if (w ~ /^-(f|-file|-rawfile|-slurpfile|-argfile|-from-file)/) pattern = 1
+          else if (w !~ /^-/ && !pattern) {
+            pattern = 1
+            if (inert && raw ~ /^(\047[^\047\/"]*\047|"[^"$\140\/\\]*")$/) continue
+          }
+        }
         if (verb == "ssh" || verb == "scp") {
           if (verb == "scp" && !arg && w ~ /^-[46qvp]*[rR]/) recursive = 1
           if (arg || w ~ ("^-[" flags "]*[io]")) {
@@ -202,8 +214,8 @@ ssh_guard_view() {
               val = substr(val,2)
               if (!length(val)) { out = out raw; continue }
             }
-            if (arg == "o" && val ~ /^ControlPath=/) {
-              sub(/^ControlPath=/, "", val)
+            if (arg == "o" && val ~ /^ControlPath[= ]/) {
+              sub(/^ControlPath[= ]/, "", val)
               if (val ~ /(^|\/)\.ssh\/[^\/]+$/ && val !~ /[;$\140<>|&]|\.\./) raw = "SOCKET"
             } else if (arg == "i" || val ~ /^IdentityFile[= ]/) {
               if (arg == "o") sub(/^IdentityFile[= ]/, "", val)
@@ -217,19 +229,20 @@ ssh_guard_view() {
           if (w == "-" port) { arg = "port"; out = out raw; continue }
           if (verb == "ssh" && w !~ /^-/) {
             walk(text, "", 1)
-            return out raw " " scan(remote(substr(text,1,STOP-1)),depth+1) scan(substr(text,STOP),depth)
+            return out raw " " scan(remote(substr(text,1,STOP-1)),depth+1,0) scan(substr(text,STOP),depth,inert)
           }
           verb = verb == "scp" ? "payload" : "unknown"
         }
-        # With a target directory option, the last operand is a source.
-        if (verb == "cp" && w ~ /^(-[a-zA-Z]*[arRt]|--(recursive|archive|target-directory)(=|$))/) recursive = 1
+        # A recursive or target directory option, or one not known to be
+        # safe, can make the last operand a source.
+        if (verb == "cp" && w ~ /^-/ && w !~ /^-[fHilLnpPsuvx]+$/) recursive = 1
         path = w
-        sub(/^[[:alnum:]_.@-]+:/,"",path)
+        if (verb == "payload") sub(/^[[:alnum:]_.@-]+:/,"",path)
         if (public_path(path) && (!moved || path ~ /^(\/|~|\$HOME|\$\{HOME\})/) && (path ~ /\.pub$/ || (verb == "cp" && path ~ /\/config$/))) {
           print "P:" path
           raw = "PUBLIC"
         }
-        if ((verb == "payload" || verb == "cp") && !recursive && path ~ /(^|\/)\.ssh\/?$/ && text ~ /^[[:space:]]*$/) raw = "DIRECTORY"
+        if ((verb == "payload" || verb == "cp") && !recursive && path ~ /(^|\/)\.ssh\/?$/ && text ~ /^[[:space:]]*($|[;|&])/) raw = "DIRECTORY"
         out = out raw
       }
       return out text
@@ -239,25 +252,27 @@ ssh_guard_view() {
       if ($0 == delimiter) delimiter = ""
       next
     }
-    # Join a continued line so the command reads as one.
-    /\\$/ {
-      pending = pending substr($0, 1, length($0) - 1) " "
-      next
-    }
     {
       $0 = pending $0
       pending = ""
+      # An odd trailing backslash outside single quotes joins the next line.
+      if ($0 ~ /(^|[^\\])(\\\\)*\\$/ && walk($0, open, 0) != "\047") {
+        pending = substr($0, 1, length($0) - 1)
+        next
+      }
+      start = open
       # A document marker inside an open quote is quoted text.
-      if (open == "" && $0 ~ /^[[:blank:]]*(cat|git[[:blank:]]+commit[[:blank:]][^;|&\140]*\$\(cat)[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*(>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+)?[[:blank:]]*$/) {
+      if (start == "" && $0 ~ /^[[:blank:]]*(cat|git[[:blank:]]+commit[[:blank:]][^;|&\140]*\$\(cat)[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*(>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+)?[[:blank:]]*$/) {
         delimiter = $0
         sub(/^.*<<[[:blank:]]*["\047]/,"",delimiter)
         sub(/["\047].*$/,"",delimiter)
       }
       open = walk($0, open, 0)
-      print "C:" scan($0,0)
+      # A line that starts inside a quote continues a word: keep it whole.
+      print "C:" (start == "" ? scan($0,0,1) : $0)
     }
     END {
-      if (pending != "") print "C:" scan(pending,0)
+      if (pending != "") print "C:" scan(pending,0,1)
       if (delimiter) exit 2
     }
   ') || return 1
@@ -292,8 +307,8 @@ case "$TOOL" in
       exit 2
     fi
     # Check the remaining operands, including copies, key extraction and stdin.
-    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[;&|(][[:blank:]]*)(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD" \
-       && grep -qE '(\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/credentials|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.key\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json)' <<<"$CMD"; then
+    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[^[:alnum:]_./-])(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD" \
+       && grep -qE '(\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.key\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json)' <<<"$CMD"; then
       log_block "Bash" "secret-read command"
       jq -cn '{decision:"block",reason:"secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead."}'
       exit 2
