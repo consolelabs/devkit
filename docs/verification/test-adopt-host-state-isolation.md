@@ -53,7 +53,7 @@ HOST STATE MUTATED: unpatched-test-adopt changed the real kit state (7 entries)
   CREATED	<FAKE_HOME>/.local/state/devkit/logs/hooks	-
   CREATED	<FAKE_HOME>/.local/state/devkit/logs/hooks/.migrated	1797202898
   CREATED	<FAKE_HOME>/.local/state/devkit/logs/hooks/ship-gate.log	1797202898
-Verdict: PASS (the guard catches the exact leak: the suite's own assertions are green, the guard is red)
+Verdict: RED, as expected (the guard catches the exact leak: the suite's own assertions are green, the guard is red)
 ```
 
 ```text
@@ -102,7 +102,7 @@ Output:
   ok: the clean fixture alone passes
   ok: KIT_HOST_STATE_GUARD=off skips the guard
 
-host-state-guard: 23 passed, 0 failed
+host-state-guard: 30 passed, 0 failed
 Verdict: PASS
 ```
 
@@ -160,27 +160,49 @@ Verdict: PASS
 ```
 
 ```text
-Command: shellcheck -x -S warning tests/lib/host-state-guard.sh tests/test-host-state-guard.sh
+Command: bash -c 'mapfile -t F < <(git diff --name-only origin/master -- "*.sh"); shellcheck -x -S warning "${F[@]}"'
 Exit: 0
 Output:
-Verdict: PASS (no warnings). The 25 edited suites and `tests/run-all.sh` have no more warnings at -S warning than at HEAD; the ones they carry were already there.
+(no output: every changed shell file is clean at -S warning)
+Verdict: PASS
 ```
 
 ```text
 Command: bash tests/test-mktemp-template-guard.sh
+Exit: 0
+Output:
+=== 11 passed, 0 failed ===
+Verdict: PASS (11 passed, 0 failed)
+```
+
+## Review blockers: RED against 76265e36, green after
+
+Independent review found two false negatives in `tests/lib/host-state-guard.sh`, and CI found one test bug. Each has a regression case in `tests/test-host-state-guard.sh`. The cases were first run against the helper at commit 76265e36 and failed there.
+
+```text
+Command: env -u CI bash tests/test-host-state-guard.sh    (new cases 11 to 13 against the helper at 76265e36)
 Exit: 1
 Output:
-  FAIL violations:
-R1 tests/test-ssh-identity.sh:5: tmp=$(mktemp -d) || exit 1
-=== 10 passed, 1 failed ===
-Verdict: PASS for this change (the only violation is tests/test-ssh-identity.sh, a file another worker is fixing; no file touched here violates)
+  FAIL: large append rc=0 out=
+  FAIL: custom TMPDIR rc=0 out=
+  FAIL: spaced HOME rc=0 out=
+  FAIL: spaced XDG rc=0 out=
+host-state-guard: 26 passed, 4 failed
+Verdict: RED, as expected (each case is a leak the old helper let through)
 ```
+
+- Blocker 1a: a 200KB append whose first line names `/tmp/` made `grep -q` exit early, `tail` died of SIGPIPE, `pipefail` returned 141 and `!` turned that into "live write". The match now drains its input (`grep -aF ... >/dev/null`) and reads `PIPESTATUS`, and a failed `tail` is never waved through.
+- Blocker 1b: `[$]TMPDIR` matched the literal text. The expanded `${TMPDIR}` is now one of the fixed-string patterns (only when non-empty).
+- Blocker 2: `for base in $(_hsg_bases)` split a HOME or `XDG_STATE_HOME` with spaces, so no dir was watched. It is now `while IFS= read -r base ... done < <(_hsg_bases)`. The size lookups pass the path through `ENVIRON`, not `awk -v`, so a backslash in a path is not an escape.
+- CI, ubuntu: case 8 compared two trees with `stat -f`, which on GNU `stat` means "filesystem status" and prints free-block counts that drift. It now probes `stat -c` first. The suite is green under both `CI=true` and `env -u CI`.
+- CI, locale lint: both `LC_ALL=C sort` calls are now `env LC_ALL=C sort`.
+- CI, shellcheck: `test-board-sweep-mirror.sh` (`ls | grep`, unused `fail`), `test-install-plugin-detect.sh` (`cd` without `|| exit`) and 27 older warnings in `test-mega-merge.sh` are fixed, so every changed shell file is clean.
 
 ## Design notes
 
 - Watched paths: `<base>/devkit` and `<base>/dwarves-kit` for `base` in `$XDG_STATE_HOME` (when set) and `$HOME/.local/state`. run-all unsets `XDG_STATE_HOME` for every suite, so a suite then writes to `$HOME/.local/state`; both bases are watched.
 - Read-only: `find` plus `stat`. Case 8 of the unit test checks the watched tree is byte-identical after snapshot and diff.
-- Live writers: a kit hook appends to `hooks/*.log` on every tool call, another session appends to `proof-overrides.log`, another `run-all` appends to `suite-times.tsv`. All three tripped the first strict guard during this task. A pre-existing file that only grew is judged by the bytes it gained: a temp path (`/tmp/`, `/var/folders/`, `/private/var/`, `$TMPDIR`) means a test wrote it and fails; anything else is a live write and passes. Created and removed entries, and files that shrank or changed in place, always fail. `CI` set or `KIT_HOST_STATE_GUARD_STRICT=1` turns the tolerance off.
+- Live writers: a kit hook appends to `hooks/*.log` on every tool call, another session appends to `proof-overrides.log`, another `run-all` appends to `suite-times.tsv`. All three tripped the first strict guard during this task. A pre-existing file that only grew is judged by the bytes it gained: a temp path (`/tmp/`, `/var/folders/`, `/private/var/`, the expanded `$TMPDIR`) means a test wrote it and fails; anything else is a live write and passes. Created and removed entries, and files that shrank or changed in place, always fail. `CI` set or `KIT_HOST_STATE_GUARD_STRICT=1` turns the tolerance off.
 - Attribution: a worker records each suite's start and end second; the report lists the suites whose window holds a changed file's mtime. Parallel suites can share a window, so the list is a suspect list, not a verdict.
 - Knobs: `KIT_HOST_STATE_GUARD=off`, `KIT_HOST_STATE_GUARD_IGNORE=<ere>`, `KIT_HOST_STATE_GUARD_STRICT=1`.
 

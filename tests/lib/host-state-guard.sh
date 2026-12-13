@@ -26,7 +26,7 @@
 # call, a concurrent real session appends to proof-overrides.log, a parallel run-all appends to
 # suite-times.tsv. The snapshots cannot tell those from a suite, so a pre-existing file that only
 # GREW is judged by the bytes it gained: bytes that carry a temp path (/tmp/, /var/folders/,
-# /private/var/, $TMPDIR) came from a test fixture and fail; bytes that do not are a live write and
+# /private/var/, the expanded $TMPDIR) came from a test fixture and fail; bytes that do not are a live write and
 # pass. Created and removed entries, and a file that shrank or changed in place, always fail.
 # Strict (no tolerance) when CI is set or KIT_HOST_STATE_GUARD_STRICT=1. Two more knobs:
 #   KIT_HOST_STATE_GUARD=off            skip the guard entirely
@@ -51,11 +51,12 @@ _hsg_stat_files() {
 hsg_snapshot() {
   local out="$1" base name dirs=() tmp
   [ -n "$out" ] || return 2
-  for base in $(_hsg_bases); do
+  # read, not word-splitting: a HOME or XDG_STATE_HOME with spaces stays one path.
+  while IFS= read -r base; do
     for name in devkit dwarves-kit; do
       if [ -e "$base/$name" ] || [ -L "$base/$name" ]; then dirs+=("$base/$name"); fi
     done
-  done
+  done < <(_hsg_bases)
   tmp="$out.tmp.$$"
   : >"$tmp" || return 2
   if [ "${#dirs[@]}" -gt 0 ]; then
@@ -63,9 +64,22 @@ hsg_snapshot() {
       find "${dirs[@]}" -type d 2>/dev/null | awk '{ print "d\t" $0 "\t-\t-" }'
       find "${dirs[@]}" -type l 2>/dev/null | awk '{ print "l\t" $0 "\t-\t-" }'
       _hsg_stat_files "${dirs[@]}"
-    } | LC_ALL=C sort -t "	" -k2,2 >"$tmp"
+    } | env LC_ALL=C sort -t "	" -k2,2 >"$tmp"
   fi
   mv "$tmp" "$out"
+}
+
+# _hsg_gained_names_temp <file> <old-size>: 0 when the bytes after <old-size> name a temp path
+# (/tmp/, /var/folders/, /private/var/, or the expanded $TMPDIR), or when they cannot be read, so
+# an unreadable file is never waved through. grep drains its whole input (no -q): an early exit
+# would SIGPIPE tail, and under pipefail that failure would flip the verdict to "live write".
+_hsg_gained_names_temp() {
+  local pats=(-e /tmp/ -e /var/folders/ -e /private/var/) st
+  [ -z "${TMPDIR:-}" ] || pats+=(-e "$TMPDIR")
+  tail -c +$(( $2 + 1 )) "$1" 2>/dev/null | grep -aF "${pats[@]}" >/dev/null
+  st=("${PIPESTATUS[@]}")
+  [ "${st[0]}" -eq 0 ] || return 0
+  [ "${st[1]}" -eq 0 ]
 }
 
 hsg_diff() {
@@ -78,14 +92,14 @@ hsg_diff() {
       if (!($2 in b)) print "CREATED\t" $2 "\t" $4
       else if (b[$2] != v) print "MODIFIED\t" $2 "\t" $4 }
     END { for (k in b) if (!(k in a)) print "REMOVED\t" k "\t-" }
-  ' "$before" "$after" | LC_ALL=C sort -t "	" -k2,2 | while IFS="	" read -r kind path mtime; do
+  ' "$before" "$after" | env LC_ALL=C sort -t "	" -k2,2 | while IFS="	" read -r kind path mtime; do
     if [ -n "$ignore" ] && [[ "$path" =~ $ignore ]]; then continue; fi
     if [ "$tolerate" -eq 1 ] && [ "$kind" = MODIFIED ]; then
-      oldsize="$(awk -F'\t' -v p="$path" '$2 == p && $1 == "f" { print $3; exit }' "$before")"
-      newsize="$(awk -F'\t' -v p="$path" '$2 == p && $1 == "f" { print $3; exit }' "$after")"
+      oldsize="$(HSG_P="$path" awk -F'\t' '$2 == ENVIRON["HSG_P"] && $1 == "f" { print $3; exit }' "$before")"
+      newsize="$(HSG_P="$path" awk -F'\t' '$2 == ENVIRON["HSG_P"] && $1 == "f" { print $3; exit }' "$after")"
       # Grew, and the gained bytes name no temp path: a live write, not a suite.
       if [[ "$oldsize" =~ ^[0-9]+$ ]] && [[ "$newsize" =~ ^[0-9]+$ ]] && [ "$newsize" -gt "$oldsize" ] \
-         && ! tail -c +$((oldsize + 1)) "$path" 2>/dev/null | grep -qE "/tmp/|/var/folders/|/private/var/|[$]TMPDIR"; then
+         && ! _hsg_gained_names_temp "$path" "$oldsize"; then
         continue
       fi
     fi

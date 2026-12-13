@@ -4,7 +4,7 @@
 # installed as a Claude Code plugin. Runs the full installer with HOME and
 # CLAUDE_DIR sandboxed so nothing touches the real ~/.claude or ~/.local/bin.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 KIT_DIR="$(pwd)"
 # Per-case HOME decides where install.sh and adopt write state; an exported XDG_STATE_HOME would override it and reach the host (tests/test-host-state-guard.sh).
 unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME

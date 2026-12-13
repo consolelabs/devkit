@@ -25,6 +25,13 @@ fakehost() {
   echo log > "$1/.local/state/dwarves-kit/logs/hooks/ship-gate.log"
   echo run > "$1/.local/state/dwarves-kit/logs/run-1.jsonl"
   echo st > "$1/.claude/dwarves-kit/state/s"
+  touch -t 202001010000 "$1/.local/state/dwarves-kit/logs/hooks/ship-gate.log" "$1/.local/state/dwarves-kit/logs/run-1.jsonl"
+}
+# tree_sig <dir>: names, mtimes and sizes of a tree. `stat -f` is BSD-only: on GNU it means "filesystem
+# status" and prints free-block counts that drift between two calls, so probe `stat -c` first.
+tree_sig() {
+  if stat -c '%Y' / >/dev/null 2>&1; then (cd "$1" && find . -exec stat -c '%n %Y %s' {} + | sort)
+  else (cd "$1" && find . -exec stat -f '%N %m %z' {} + | sort); fi
 }
 # guard_run <home> <label> -- cmd: run the guard as the host user would, with HOME at the fake host.
 guard_run() { local h="$1"; shift; HOME="$h" bash "$GUARD" run "$@"; }
@@ -101,9 +108,9 @@ if [ "$RC" -eq 1 ] && grep -q 'CREATED.*/.migrated' <<<"$OUT" && ! grep -q 'run-
 
 echo "[8] the guard itself is read-only: the watched tree is byte-identical after snapshots"
 H="$TMP/h8"; fakehost "$H"
-before="$(cd "$H" && find . -exec stat -f '%N %m %z' {} + 2>/dev/null || find . -exec stat -c '%n %Y %s' {} +)"
+before="$(tree_sig "$H")"
 HOME="$H" bash "$GUARD" snapshot "$TMP/snap8" && cp "$TMP/snap8" "$TMP/snap8b" && HOME="$H" bash "$GUARD" diff "$TMP/snap8" "$TMP/snap8b"; RC=$?
-after="$(cd "$H" && find . -exec stat -f '%N %m %z' {} + 2>/dev/null || find . -exec stat -c '%n %Y %s' {} +)"
+after="$(tree_sig "$H")"
 if [ "$RC" -eq 0 ] && [ "$before" = "$after" ] && [ -s "$TMP/snap8" ]; then ok "snapshot and diff write nothing under the host"; else no "rc=$RC"; fi
 
 # The real adopt path: lib/adopt.sh runs lib/telemetry/kit-migrate.sh (adopt.sh line 215). A fixture
@@ -148,6 +155,39 @@ OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_TEST_LOCK=0 RUN_ALL_JOBS=1 DWARVES_KIT_LOG_DI
 if [ "$RC" -eq 0 ] && grep -q 'all 1 suites passed' <<<"$OUT"; then ok "the clean fixture alone passes"; else no "clean rc=$RC out=$OUT"; fi
 OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_TEST_LOCK=0 RUN_ALL_JOBS=1 KIT_HOST_STATE_GUARD=off DWARVES_KIT_LOG_DIR="$TMP/k10logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
 if [ "$RC" -eq 0 ]; then ok "KIT_HOST_STATE_GUARD=off skips the guard"; else no "off rc=$RC out=$OUT"; fi
+
+echo "[11] a large append that names a temp path early still fails (no SIGPIPE hole)"
+H="$TMP/h11"; fakehost "$H"
+HOME="$H" bash "$GUARD" snapshot "$TMP/s11a"
+{ echo "line 1 /tmp/leaked-fixture"; head -c 200000 /dev/zero | tr '\0' 'x'; echo; } >> "$H/.local/state/dwarves-kit/logs/run-1.jsonl"
+HOME="$H" bash "$GUARD" snapshot "$TMP/s11b"
+OUT="$(HOME="$H" bash "$GUARD" diff "$TMP/s11a" "$TMP/s11b")"; RC=$?
+if [ "$RC" -eq 1 ] && grep -q 'MODIFIED.*run-1.jsonl' <<<"$OUT"; then ok "200KB append, /tmp/ on line 1: exit 1"; else no "large append rc=$RC out=$OUT"; fi
+HOME="$H" bash "$GUARD" snapshot "$TMP/s11c"
+{ head -c 200000 /dev/zero | tr '\0' 'y'; echo; } >> "$H/.local/state/dwarves-kit/logs/hooks/ship-gate.log"
+HOME="$H" bash "$GUARD" snapshot "$TMP/s11d"
+OUT="$(HOME="$H" bash "$GUARD" diff "$TMP/s11c" "$TMP/s11d")"; RC=$?
+if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then ok "200KB append with no temp path is a live writer: exit 0"; else no "large live append rc=$RC out=$OUT"; fi
+
+echo "[12] the expanded \$TMPDIR counts as a temp path, not the literal text"
+H="$TMP/h12"; fakehost "$H"
+HOME="$H" bash "$GUARD" snapshot "$TMP/s12a"
+echo "row | /scratch-9f3a/fixture-repo | x" >> "$H/.local/state/dwarves-kit/logs/run-1.jsonl"
+HOME="$H" bash "$GUARD" snapshot "$TMP/s12b"
+OUT="$(TMPDIR=/scratch-9f3a HOME="$H" bash "$GUARD" diff "$TMP/s12a" "$TMP/s12b")"; RC=$?
+if [ "$RC" -eq 1 ] && grep -q 'MODIFIED.*run-1.jsonl' <<<"$OUT"; then ok "an append naming the custom TMPDIR fails"; else no "custom TMPDIR rc=$RC out=$OUT"; fi
+OUT="$(env -u TMPDIR HOME="$H" bash "$GUARD" diff "$TMP/s12a" "$TMP/s12b")"; RC=$?
+if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then ok "the same append passes when TMPDIR is not that path"; else no "no TMPDIR rc=$RC out=$OUT"; fi
+
+echo "[13] a HOME or XDG_STATE_HOME with spaces is watched whole"
+H="$TMP/h13 with space"; fakehost "$H"
+OUT="$(HOME="$H" CI=1 bash "$GUARD" run spaced -- bash -c ': > "$HOME/.local/state/dwarves-kit/logs/created.log"' 2>&1)"; RC=$?
+if [ "$RC" -eq 1 ] && grep -q 'CREATED.*h13 with space/.local/state/dwarves-kit/logs/created.log' <<<"$OUT"; then ok "CI=1, HOME with spaces: a created file fails"; else no "spaced HOME rc=$RC out=$OUT"; fi
+OUT="$(HOME="$H" CI=1 bash "$GUARD" run spaced-idle -- true 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then ok "an idle run with a spaced HOME passes silently"; else no "spaced idle rc=$RC out=$OUT"; fi
+X="$TMP/xdg 13 dir"; mkdir -p "$X/devkit/logs"; echo a > "$X/devkit/logs/f"
+OUT="$(HOME="$TMP/h13b" XDG_STATE_HOME="$X" CI=1 bash "$GUARD" run spaced-xdg -- bash -c ': > "$XDG_STATE_HOME/devkit/logs/new.log"' 2>&1)"; RC=$?
+if [ "$RC" -eq 1 ] && grep -q 'CREATED.*xdg 13 dir/devkit/logs/new.log' <<<"$OUT"; then ok "XDG_STATE_HOME with spaces: a created file fails"; else no "spaced XDG rc=$RC out=$OUT"; fi
 
 echo
 echo "host-state-guard: $pass passed, $fail failed"
