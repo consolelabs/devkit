@@ -164,7 +164,7 @@
 2	pipe inside printf substitution	printf '%s' "$(echo 'cat ~/.ssh/id_fixture' | sh)"
 2	local quote after ssh	ssh -i ~/.ssh/id_fixture example.invalid true; cat '; ssh -i' ~/.ssh/id_fixture
 2	local quote after ssh or	ssh -i ~/.ssh/id_fixture example.invalid true || head '; scp -i' ~/.ssh/id_fixture
-2	rg replacement output	echo x | rg -r 'id_rsa' x | xargs cat
+2	rg replacement output	rg -r 'id_rsa' x notes.txt | xargs cat
 2	jq path output	cat $(jq -rn 'path(.id_rsa)[]')
 2	jq keys output	jq -rn '{id_rsa:0}|keys[]' | xargs cat
 2	double slash device document	(\ncat <<'EOF' >//dev/stdout\ncat ~/.ssh/id_fixture\nEOF\n) | sh
