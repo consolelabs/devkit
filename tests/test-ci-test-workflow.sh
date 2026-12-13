@@ -18,6 +18,7 @@ trap 'rm -rf "$TMP"' EXIT
 export KIT_CONFIG_OPERATOR="$TMP/no-operator-config"
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_SYSTEM=/dev/null
+unset GITHUB_OUTPUT
 
 # Build a throwaway git repo with a stub tests/run-all.sh and a fixture run-all.timings.
 REPO="$TMP/repo"
