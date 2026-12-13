@@ -1,44 +1,28 @@
 # SSH identity arguments and key disclosure
 
-All commands in the fixtures are strings sent to the hooks. The tests use a temporary home and an empty file for symlink checks. No SSH client runs and no real keys are involved. A block requires an explicit guard reason. A runtime crash fails the test.
+All commands in the fixtures are strings sent to the hooks. The tests use a temporary home and an empty file for symlink checks. No SSH client runs and no real keys are involved. Each of the 144 fixture rows runs on the direct path and through the Codex, Devin and Antigravity adapters, plus three runtime path replays. A block requires an explicit guard reason. A runtime crash fails the test.
 
 ## Green run
 
 ```text
-Command: env PATH="/bin:$PATH" nice -n 10 bash tests/test-ssh-identity.sh
+Command: env PATH="/bin:$PATH" bash tests/test-ssh-identity.sh
 Exit: 0
 Output:
-PASS direct remote reader (exit 0)
-PASS adapter remote reader (exit 0)
-PASS direct identity reused as payload (exit 2)
-PASS adapter identity reused as payload (exit 2)
-PASS direct stdin with identity (exit 2)
-PASS adapter stdin with identity (exit 2)
-PASS direct extract public key (exit 2)
-PASS adapter extract public key (exit 2)
-PASS direct remote same key (exit 2)
-PASS adapter remote same key (exit 2)
+GNU bash, version 3.2.57(1)-release (arm64-apple-darwin26)
 PASS codex path replay
 PASS agy path replay
 PASS devin path replay
-ssh identity: 217 passed, 0 failed
-Command: env PATH="/opt/homebrew/bin:$PATH" nice -n 10 bash tests/test-ssh-identity.sh
+ssh identity: 579 passed, 0 failed
+Command: env PATH="/opt/homebrew/bin:$PATH" bash tests/test-ssh-identity.sh
 Exit: 0
 Output:
-PASS direct remote reader (exit 0)
-PASS adapter remote reader (exit 0)
-PASS direct identity reused as payload (exit 2)
-PASS adapter identity reused as payload (exit 2)
-PASS direct stdin with identity (exit 2)
-PASS adapter stdin with identity (exit 2)
-PASS direct extract public key (exit 2)
-PASS adapter extract public key (exit 2)
-PASS direct remote same key (exit 2)
-PASS adapter remote same key (exit 2)
-PASS codex path replay
-PASS agy path replay
-PASS devin path replay
-ssh identity: 217 passed, 0 failed
+GNU bash, version 5.3.20(1)-release (aarch64-apple-darwin27.0.0)
+ssh identity: 579 passed, 0 failed
+Command: bash tests/test-ssh-identity.sh, with awk linked to gawk, then to mawk
+Exit: 0
+Output:
+gawk: ssh identity: 579 passed, 0 failed
+mawk: ssh identity: 579 passed, 0 failed
 Command: bash lib/codex/repin.sh check
 Exit: 0
 Output:
@@ -60,72 +44,59 @@ Verdict: PASS
 
 ## Negative controls
 
-Run each mutation separately in a clean checkout with `bash lib/gate/negctl.sh "$PWD" "bash tests/test-ssh-identity.sh" "$mutation"`. Set `mutation` to the corresponding Mutation line below, excluding the label. The four changes disable identity handling, remove transfer detection, disconnect the adapter path check and let a remote command run past a local operator. The third control uses a harmless symlink name that only the path check can resolve.
+Each control ran with `bash lib/gate/negctl.sh "$PWD" "bash tests/test-ssh-identity.sh" "$mutation"` on a clean tree, with `mutation` set to the Mutation line. Every control was green before, red under the mutation, and green after `git checkout HEAD --` restored the file. The third control uses a harmless symlink name that only the adapter path check can resolve. The last control runs the new fixtures against the hook as it was at the first independent review.
 
 ```text
 Command: bash tests/test-ssh-identity.sh
-Exit: 0 (green before mutation)
+Exit: 0 (green before each mutation)
 Output:
-  ssh identity: 217 passed, 0 failed
+  ssh identity: 579 passed, 0 failed
+
 Mutation: perl -pi -e 's/if \(arg != "port" && identity\(val\)/if (0 \&\& identity(val)/' hooks/secrets-guard.sh
-Changed: hooks/secrets-guard.sh
 Exit: 1 (under mutation, RED expected)
 Output:
-  ssh identity: 171 passed, 46 failed
-Verdict: RED
-Restore: git checkout HEAD -- hooks/secrets-guard.sh
-Exit: 0 (green after restore)
-Verdict: PASS
+  ssh identity: 483 passed, 96 failed
+Verdict: RED, restored green
 
-Command: bash tests/test-ssh-identity.sh
-Exit: 0 (green before mutation)
-Output:
-  ssh identity: 217 passed, 0 failed
 Mutation: perl -pi -e 's/\|scp\|ssh-keygen/|ssh-keygen/' hooks/secrets-guard.sh
-Changed: hooks/secrets-guard.sh
 Exit: 1 (under mutation, RED expected)
 Output:
-  ssh identity: 198 passed, 19 failed
-Verdict: RED
-Restore: git checkout HEAD -- hooks/secrets-guard.sh
-Exit: 0 (green after restore)
-Verdict: PASS
+  ssh identity: 548 passed, 31 failed
+Verdict: RED, restored green
 
-Command: bash tests/test-ssh-identity.sh
-Exit: 0 (green before mutation)
-Output:
-  ssh identity: 217 passed, 0 failed
 Mutation: perl -pi -e 's/--check-paths/--no-paths/' hooks/anchor-root.sh
-Changed: hooks/anchor-root.sh
 Exit: 1 (under mutation, RED expected)
 Output:
   FAIL codex path replay
   FAIL agy path replay
   FAIL devin path replay
-  ssh identity: 214 passed, 3 failed
-Verdict: RED
-Restore: git checkout HEAD -- hooks/anchor-root.sh
-Exit: 0 (green after restore)
-Verdict: PASS
+  ssh identity: 576 passed, 3 failed
+Verdict: RED, restored green
 
-Command: bash tests/test-ssh-identity.sh
-Exit: 0 (green before mutation)
-Output:
-  ssh identity: 217 passed, 0 failed
-Mutation: perl -pi -e 's/scan\(remote\(substr\(text,1,STOP-1\)\),depth\+1\) scan\(substr\(text,STOP\),depth\)/scan(remote(text),depth+1)/' hooks/secrets-guard.sh
-Changed: hooks/secrets-guard.sh
+Mutation: perl -pi -e 's/scan\(remote\(substr\(text,1,STOP-1\)\),depth\+1,0\) scan\(substr\(text,STOP\),depth,inert\)/scan(remote(text),depth+1,inert)/' hooks/secrets-guard.sh
 Exit: 1 (under mutation, RED expected)
 Output:
-  ssh identity: 215 passed, 2 failed
-Verdict: RED
-Restore: git checkout HEAD -- hooks/secrets-guard.sh
-Exit: 0 (green after restore)
-Verdict: PASS
+  ssh identity: 563 passed, 16 failed
+Verdict: RED, restored green
+
+Mutation: perl -pi -e 's/scan\(remote\(substr\(text,1,STOP-1\)\),depth\+1,0\)/scan(remote(substr(text,1,STOP-1)),depth+1,1)/' hooks/secrets-guard.sh
+Exit: 1 (under mutation, RED expected)
+Output:
+  ssh identity: 571 passed, 8 failed
+Verdict: RED, restored green
+
+Mutation: git show 841e007e:hooks/secrets-guard.sh > hooks/secrets-guard.sh
+Exit: 1 (under mutation, RED expected)
+Output:
+  ssh identity: 481 passed, 98 failed
+Verdict: RED, restored green
 ```
+
+The reviewed hook failed every row added for the review: each remote, open-quote, comment, search operand, directory change, continuation, host prefix, ssh position, process substitution and cp option bypass, plus the four false positives. Rows that block on only one path there (assigned, grouped, conditional and env ssh, the cloud config identity and the split reader) were the cases where the direct and adapter paths disagreed.
 
 ## Test plan coverage
 
-T1 and T2 run through the same table of allowed and denied inputs. T3 uses the three runtime path replay checks. T4 checks the pinned entry scripts with the repository manifest.
+T1 and T2 run through the same table of allowed and denied inputs on all four paths. T3 uses the three runtime path replay checks. T4 checks the pinned entry scripts with the repository manifest.
 
 ## Rollback
 
