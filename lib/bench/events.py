@@ -23,14 +23,15 @@ def _holds(p):
 
 def default_log_dir():
     """The run-log root: DEVKIT_LOG_DIR, else DWARVES_KIT_LOG_DIR, else the XDG devkit dir.
-    A host that ran before the rename keeps the old dwarves-kit dir while the devkit one is empty,
-    so one corpus never splits across two dirs."""
+    A host that ran before the rename keeps the old dwarves-kit dir while it holds data and kit-migrate
+    has not moved it (the .state-migrated sentinel), so one corpus never splits across two dirs and a
+    hook log in the devkit dir never hides the old run ledgers."""
     for name in ("DEVKIT_LOG_DIR", "DWARVES_KIT_LOG_DIR"):
         if os.environ.get(name):
             return Path(os.environ[name])
     xdg = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     new, old = xdg / "devkit" / "logs", xdg / "dwarves-kit" / "logs"
-    return old if not _holds(new) and _holds(old) else new
+    return old if not (new / ".state-migrated").is_file() and _holds(old) else new
 
 class RunState:
     """Pure state machine over the event stream; renderers read it."""

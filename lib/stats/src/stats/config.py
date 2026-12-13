@@ -123,8 +123,9 @@ def kit_log_dir() -> Path:
             return _env_path(name, "")
     new = Path(f"{xdg}/devkit/logs").expanduser()
     old = Path(f"{xdg}/dwarves-kit/logs").expanduser()
-    # A host that ran before the rename keeps the old dir while the devkit one is empty.
-    if not (new.is_dir() and any(new.iterdir())) and old.is_dir() and any(old.iterdir()):
+    # A host that ran before the rename keeps the old dir while it holds data and kit-migrate has not
+    # moved it (the .state-migrated sentinel); a hook log in the devkit dir must not flip this.
+    if not (new / ".state-migrated").is_file() and old.is_dir() and any(old.iterdir()):
         return old
     return new
 

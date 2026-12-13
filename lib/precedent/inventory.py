@@ -1601,8 +1601,9 @@ def log_dir() -> str:
     xdg = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
     new = os.path.join(xdg, "devkit", "logs")
     old = os.path.join(xdg, "dwarves-kit", "logs")
-    # A host that ran before the rename keeps the old dir while the devkit one is empty.
-    return old if not (os.path.isdir(new) and os.listdir(new)) and os.path.isdir(old) and os.listdir(old) else new
+    # A host that ran before the rename keeps the old dir while it holds data and kit-migrate has not
+    # moved it (the .state-migrated sentinel); a hook log in the devkit dir must not flip this.
+    return old if not os.path.isfile(os.path.join(new, ".state-migrated")) and os.path.isdir(old) and os.listdir(old) else new
 
 
 def append_log(words_str: str, total_hits: int, top_section: str):
