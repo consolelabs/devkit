@@ -92,55 +92,136 @@ is_secret() {  # $1 = raw path; returns 0 if secret
   return 1
 }
 
-# Both the command check and the runtime's path replay see this same view.
-# Mask only literal SSH identity operands. Never evaluate command text or
-# replace a path globally: the same key may also be a transfer operand.
+# Adapt the key operand scanner to return the text both Devkit checks need.
+# Never evaluate words. Every occurrence has its own role, including in a
+# nested command. Unrecognized syntax stays visible to the existing checks.
 ssh_guard_view() {
-  local rest="$1" prefix word value
-  local start='^[[:blank:]]*(/usr/bin/)?(ssh|scp)[[:blank:]]+'
-  local space='[[:blank:]]+' end='([[:blank:]]+|$)'
-  # Match HOME literally. Never expand it on the operator's machine.
-  local path='(~/|[$]HOME/|[$][{]HOME[}]/)?[[:alnum:]_./+-]+'
-  local arg opt safe flags port quoted
-  quoted="$path( +[[:alnum:]_./+-]+)*"
-  arg="($path|\"$quoted\"|'$quoted')"
-  opt="(IdentityFile=$arg|\"IdentityFile[= ]$quoted\"|'IdentityFile[= ]$quoted')"
-  if ! [[ "$rest" =~ $start ]]; then printf '%s' "$rest"; return; fi
-  prefix=${BASH_REMATCH[0]}
-  case "${BASH_REMATCH[2]}" in
-    ssh) flags='46qvTn'; port=p ;;
-    scp) flags='46qvrp'; port=P ;;
+  case "$1" in
+    *".ssh"*|*id_*|*.pem*|*.key*) ;;
+    *) printf '%s' "$1"; return ;;
   esac
-  safe="^(-[$flags]+|-${port}[[:blank:]]*[0-9]+|-o[[:blank:]]*[[:alnum:]]+=[[:alnum:]._-]+)$space"
-  rest=${rest#"$prefix"}
-  # Stop at the first positional operand or unknown option. In particular,
-  # neither a remote command nor an SCP source may supply a local -i.
-  local identity="^(-[$flags]*i[[:blank:]]*$arg|-o[[:blank:]]*$opt)$end"
-  local operand="^(-[$flags]*i|-o[[:blank:]]*IdentityFile[= ])[[:blank:]]*(.+)$"
-  while [ -n "$rest" ]; do
-    if [[ "$rest" =~ $identity ]]; then
-      word=${BASH_REMATCH[0]}
-      value=${BASH_REMATCH[1]}
-      value=${value//\"/}
-      value=${value//\'/}
-      [[ "$value" =~ $operand ]] || break
-      value=${BASH_REMATCH[2]}
-      case "/$value" in
-        */../*|*/..|*/.ssh/*/*|*/.ssh/.|*/.ssh/) break ;;
-        */.aws/*|*/.gnupg/*|*/.cloudflared/*|*/.config/cloudflared/*|*/.config/gh/*|*/.codex/*|*/Library/Keychains/*) break ;;
-        */.ssh/*|*.pem|*.key|*/id_rsa|*/id_ed25519) ;;
-        *) break ;;
-      esac
-      prefix="${prefix}IDENTITY "
-    elif [[ "$rest" =~ $safe ]]; then
-      word=${BASH_REMATCH[0]}
-      prefix="$prefix$word"
-    else
-      break
-    fi
-    rest=${rest#"$word"}
-  done
-  printf '%s%s' "$prefix" "$rest"
+  local rows line candidate
+  rows=$(printf '%s\n' "$1" | awk '
+    function literal(s) {
+      return s ~ /^(~\/|\$HOME\/|\$\{HOME\}\/)?[[:alnum:]_.+\/ -]+$/ &&
+        s !~ /(^|\/)\.\.(\/|$)|(^|\/)\.(aws|gnupg|cloudflared|codex|config\/(cloudflared|gh))\/|Library\/Keychains\//
+    }
+    function identity(s) {
+      if (!literal(s) || s ~ /(^|\/)\.ssh\/($|\.($|\/)|.*\/)/) return 0
+      return s ~ /(^|\/)(\.ssh\/[^\/]+|id_(rsa|ed25519|ecdsa|dsa)(_sk)?)$|\.(pem|key)$/
+    }
+    function public_path(s) {
+      return literal(s) && s ~ /(^|\/)(\.ssh\/(config|[^\/]+\.pub)|id_(rsa|ed25519|ecdsa|dsa)(_sk)?\.pub)$/
+    }
+    # SSH joins its remaining arguments into a remote command.
+    function remote(s,    i,c,q,out) {
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (q != "\047" && c == "\\" && i < length(s)) c = substr(s, ++i, 1)
+        else if (q && c == q) { q = ""; continue }
+        else if (!q && (c == "\047" || c == "\"")) { q = c; continue }
+        out = out c
+      }
+      return out
+    }
+    function scan(text,depth,    raw,w,verb,out,arg,flags,val,q,path,recursive,port,pre) {
+      if (depth > 8) return text
+      while (match(text, /([^[:space:]\047"<>;|&()\140]|"([^"\\]|\\.)*"|\047[^\047]*\047)+|<+|>+|[;|&]+|[()\140]/)) {
+        pre = substr(text,1,RSTART-1)
+        raw = substr(text,RSTART,RLENGTH)
+        text = substr(text,RSTART+RLENGTH)
+        out = out pre
+        w = raw
+        gsub(/[\047"]/, "", w)
+        if (raw ~ /^[;|&()<>\140]/) {
+          verb = arg = ""
+          out = out raw
+          continue
+        }
+        if (!verb) {
+          verb = w
+          sub(/^\/usr\/bin\//, "", verb)
+          flags = verb == "ssh" ? "46qvTn" : "46qvrp"
+          port = verb == "ssh" ? "p" : "P"
+          recursive = 0
+          out = out raw
+          continue
+        }
+        # Only literal data in print commands can be ignored. Keep active
+        # substitutions and redirection targets visible.
+        q = substr(raw,1,1)
+        if (verb ~ /^(echo|printf)$/ && (q == "\047" || q == "\"") && substr(raw,length(raw)) == q && text !~ /\|/) {
+          if (q == "\047" && raw ~ /^\047[^\047]*\047$/) continue
+          if (raw ~ /^"[^"$\140]*"$/) continue
+          if (raw ~ /^"[^"$\140]*\$\([^()]*\)[^"$\140]*"$/) {
+            sub(/^[^$]*\$\(/, "", raw)
+            sub(/\)[^)]*$/, "", raw)
+            out = out " $(" scan(raw,depth+1) ") "
+            continue
+          }
+        }
+        if (verb == "ssh" || verb == "scp") {
+          if (verb == "scp" && !arg && w ~ /^-[46qvp]*[rR]/) recursive = 1
+          if (arg || w ~ ("^-[" flags "]*[io]")) {
+            val = w
+            if (!arg) {
+              sub("^-[" flags "]*", "", val)
+              arg = substr(val,1,1)
+              val = substr(val,2)
+              if (!length(val)) { out = out raw; continue }
+            }
+            if (arg == "o" && val ~ /^ControlPath=/) {
+              sub(/^ControlPath=/, "", val)
+              if (val ~ /(^|\/)\.ssh\/[^\/]+$/ && val !~ /[;$\140<>|&]|\.\./) raw = "SOCKET"
+            } else if (arg == "i" || val ~ /^IdentityFile[= ]/) {
+              if (arg == "o") sub(/^IdentityFile[= ]/, "", val)
+              if (arg != "port" && identity(val) && text !~ /^[<>()\140]/) raw = "IDENTITY"
+            }
+            arg = ""
+            out = out raw
+            continue
+          }
+          if (w ~ ("^-[" flags "]+$") || w ~ ("^-" port "[0-9]+$")) { out = out raw; continue }
+          if (w == "-" port) { arg = "port"; out = out raw; continue }
+          if (verb == "ssh" && w !~ /^-/) return out raw " " scan(remote(text),depth+1)
+          verb = verb == "scp" ? "payload" : "unknown"
+        }
+        if (verb == "cp" && w ~ /^-[a-zA-Z]*[arR]/) recursive = 1
+        path = w
+        sub(/^[[:alnum:]_.@-]+:/,"",path)
+        if (public_path(path) && (path ~ /\.pub$/ || (verb == "cp" && path ~ /\/config$/))) {
+          print "P:" path
+          raw = "PUBLIC"
+        }
+        if ((verb == "payload" || verb == "cp") && !recursive && path ~ /(^|\/)\.ssh\/?$/ && text ~ /^[[:space:]]*$/) raw = "DIRECTORY"
+        out = out raw
+      }
+      return out text
+    }
+    # Only a quoted document piped to no interpreter is literal data.
+    delimiter {
+      if ($0 == delimiter) delimiter = ""
+      next
+    }
+    {
+      if ($0 ~ /^[[:blank:]]*(cat|git[[:blank:]]+commit[[:blank:]][^;|&\140]*\$\(cat)[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*(>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+)?[[:blank:]]*$/) {
+        delimiter = $0
+        sub(/^.*<<[[:blank:]]*["\047]/,"",delimiter)
+        sub(/["\047].*$/,"",delimiter)
+      }
+      print "C:" scan($0,0)
+    }
+    END { if (delimiter) exit 2 }
+  ') || return 1
+  # A public-looking link must never hide a private file.
+  while IFS= read -r line; do
+    case "$line" in
+      P:*) candidate=$(normpath "${line#P:}") || return 1
+           [ ! -L "$candidate" ] || return 1 ;;
+      C:*) printf '%s\n' "${line#C:}" ;;
+      *) return 1 ;;
+    esac
+  done <<<"$rows"
 }
 
 case "$TOOL" in
