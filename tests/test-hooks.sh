@@ -1,5 +1,5 @@
 #!/bin/bash
-# test-hooks.sh — Automated test suite for dwarves-kit hooks
+# test-hooks.sh — Automated test suite for devkit hooks
 # Run: bash tests/test-hooks.sh
 # Each test: pipe sample JSON to hook, check exit code and output.
 #

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # kit-verb: adopt pointer | inject the small AGENTS.md pointer, proof marker and CLAUDE.md loader into a target repo, hash-safe and idempotent
-# adopt.sh -- idempotently inject the dwarves-kit operate-contract into a target repo.
+# adopt.sh -- idempotently inject the devkit operate-contract into a target repo.
 #
 # Adoption = the per-repo trigger that makes an agent classify + pick a lane and that makes the
 # ship-gate engage. It injects a small AGENTS.md POINTER (lib/adopt/AGENTS.pointer.md: four default rules
@@ -72,7 +72,7 @@ KIT_ROOT="${CLAUDE_PLUGIN_ROOT:-$KIT_ROOT}"
 KIT_REF="~/.claude/devkit"
 CLAUDE_DIR="${CLAUDE_DIR:-$HOME/.claude}"   # overridable for fixtures, like install.sh
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SRC_ROOT="$(cd "$SELF_DIR/.." && pwd)"   # the dwarves-kit repo root when run from its lib/
+SRC_ROOT="$(cd "$SELF_DIR/.." && pwd)"   # the devkit repo root when run from its lib/
 # The one module table (names, hooks, defaults), shared with install.sh.
 # shellcheck source=lib/config/modules.sh
 source "$SELF_DIR/config/modules.sh" || { echo "adopt: module table missing: $SELF_DIR/config/modules.sh" >&2; exit 1; }
@@ -270,7 +270,7 @@ workflow_block() {
   cat <<EOF
 # WORKFLOW.md (pointer)
 
-This repo is adopted into the dwarves-kit. The canonical lanes and the lane x phase gate matrix
+This repo uses devkit. The canonical lanes and the lane x phase gate matrix
 live in the installed kit: \`$KIT_REF/WORKFLOW.md\`. Read that for the lanes and the gate at each
 phase boundary. The gate machinery (gate-ledger, ship-gate) parses that copy, not this file.
 EOF
@@ -281,7 +281,7 @@ EOF
 # normal case, writing into CLAUDE.md) keeps the import.
 claude_block() {
   printf '%s\n' "$START"
-  printf '## Operating layer (dwarves-kit)\n\n'
+  printf '## Operating layer (devkit)\n\n'
   [ "${1:-}" = "self" ] || printf '@AGENTS.md\n\n'
   printf 'Before touching code, classify the lane: `bash %s/bin/classify lane classify "<task>"`.\n' "$KIT_REF"
   printf 'A full-lane change records its gates via `%s/bin/gate ledger` or the ship-gate blocks the push.\n' "$KIT_REF"
@@ -361,7 +361,7 @@ if [ ! -f "$block_target" ] || ! grep -qxF "$START" "$block_target" 2>/dev/null;
   fi
   [ "$pointer_is_block" -eq 1 ] || did=1
 elif [ "$REFRESH" -eq 1 ]; then
-  # Refuse to refresh a block with a START but no END: the awk strip would drop everything from
+  # Refuse to refresh a block with a START but no END: a partial replacement would drop everything from
   # START to EOF and mv would install the truncated file (silent data loss; review CRITICAL #1).
   # This is exactly the legacy single-sentinel shape, so the operator migrates it by hand.
   if ! grep -qxF "$END" "$block_target" 2>/dev/null; then
@@ -369,24 +369,25 @@ elif [ "$REFRESH" -eq 1 ]; then
     echo "adopt: add an '$END' line after the managed block, or delete the block, then re-run." >&2
     exit 1
   fi
-  # The strip below drops everything between a START line and the next END line. Two STARTs, two
+  # The replacement below drops everything between a START line and the next END line. Two STARTs, two
   # ENDs, or an END before the START (a quoted example in a consumer file) would drop text outside
   # the block, so refuse unless the file holds exactly one block in order.
+  first="$(grep -nxF "$START" "$block_target" | cut -d: -f1)" || exit 1
+  last="$(grep -nxF "$END" "$block_target" | cut -d: -f1)" || exit 1
   if [ "$(grep -cxF "$START" "$block_target")" -ne 1 ] || [ "$(grep -cxF "$END" "$block_target")" -ne 1 ] \
-    || [ "$(grep -nxF "$START" "$block_target" | cut -d: -f1)" -gt "$(grep -nxF "$END" "$block_target" | cut -d: -f1)" ]; then
+    || [ "$first" -gt "$last" ]; then
     echo "adopt: $block_target holds more than one '$START' / '$END' line, or an '$END' before the '$START'; refusing --refresh (would drop text outside the block)." >&2
     echo "adopt: leave exactly one block, then re-run." >&2
     exit 1
   fi
   if [ "$DRY" -eq 1 ]; then note "refresh the operate-contract block in $block_target"; did=1; else
     tmp="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
-    # END{if(drop)exit 3}: belt-and-suspenders against an unterminated block slipping past the
-    # guard above; the `|| exit` stops us from mv-ing a truncated file when awk bails.
-    awk -v s="$START" -v e="$END" '
-      $0==s{drop=1; next} drop&&$0==e{drop=0; next} !drop{print}
-      END{if(drop) exit 3}' "$block_target" > "$tmp" \
-      || { echo "adopt: failed to strip the managed block from $block_target (unterminated?)" >&2; exit 1; }
-    claude_block "$block_mode" >> "$tmp"
+    # Match by markers so both dwarves-kit and devkit headings refresh in place.
+    # Copy the suffix verbatim, including a missing final newline.
+    { { [ "$first" -eq 1 ] || head -n "$((first - 1))" "$block_target"; } &&
+      claude_block "$block_mode" &&
+      tail -n "+$((last + 1))" "$block_target"
+    } > "$tmp" || { echo "adopt: failed to refresh $block_target" >&2; exit 1; }
     if cmp -s "$tmp" "$block_target"; then rm -f "$tmp"; else keep_mode "$block_target" "$tmp"; mv "$tmp" "$block_target"; did=1; fi
   fi
 fi
@@ -422,7 +423,7 @@ if [ ! -f "$marker" ]; then
     cat > "$marker" <<EOF
 # Verification (proof-of-done marker)
 
-Presence of this file opts this repo into the dwarves-kit proof-of-done ship-gate. A
+Presence of this file opts this repo into the devkit proof-of-done ship-gate. A
 behavioral/stateful change owes a recorded run here; the shape per loop type comes from the
 install: \`bash $KIT_REF/lib/gate/proof-gate.sh contract "<task>"\`.
 EOF

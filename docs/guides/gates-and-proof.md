@@ -33,7 +33,7 @@ The spec-drift guard is different. It only warns when the build drifts from the 
 2. **Docs-only or scratch change?** Log an audited override with a reason. Overrides are visible and reviewed. Honest skips beat fake proofs.
 
    ```
-   ~/.claude/dwarves-kit/bin/gate proof-ledger override <branch-slug> "<why>"
+   ~/.claude/devkit/bin/gate proof-ledger override <branch-slug> "<why>"
    ```
 
 3. **A behavioral change needs a proof file.** The ship gate wants a file in `docs/verification/` added by your branch, with three parts:

@@ -1,4 +1,4 @@
-# Stack Report: dwarves-kit
+# Stack Report: devkit
 
 ## Languages
 - **Bash**: 3.2+ (primary; macOS /bin/bash, Linux /bin/bash or later)
@@ -26,7 +26,7 @@
 ## Infrastructure
 - **Build**: Bash install.sh (idempotent, merges hooks into ~/.claude/settings.json, symlinks commands + skills)
 - **Test**: Bash test suite; 70+ test files (test-*.sh) covering hooks, specs, proofs, classified workflows; CI runs on Ubuntu + macOS (pinned checkout@v4.1.1, setup-uv@v8.3.2)
-- **Deploy**: Claude Code plugin (Raymond marketplace integration); manual `bash install.sh` or plugin marketplace (`/plugin marketplace add dwarvesf/dwarves-kit`)
+- **Deploy**: Claude Code plugin (Raymond marketplace integration); manual `bash install.sh` or plugin marketplace (`/plugin marketplace add consolelabs/devkit`)
 - **Ledger**: append-only log (XDG shared or project-isolated per kit.toml [ledger] location)
 - **No DB/cache/queue**: Stateless; one-way file reads (transcripts, configs, ledgers)
 

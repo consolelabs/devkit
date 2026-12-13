@@ -45,7 +45,7 @@ What you now have:
 Run `/kit:start` at the top of every session. It reads the repo and names the next command. On a repo with no spec it says:
 
 ```
-[dwarves-kit] | next: no spec found; state the task (the kit routes it), or /kit:think then /kit:spec
+[devkit] | next: no spec found; state the task (the kit routes it), or /kit:think then /kit:spec
 ```
 
 ## 4. Make a tiny change
