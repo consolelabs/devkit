@@ -439,7 +439,15 @@ check_workflow() {
     grep -qF "$req_lint" "$wf" || add_err "lint job missing $req_lint"
   done
 
-  # 7. Planner + dynamic matrices + summary gates lint and selected mode.
+  # 7. Planner + lint unconditionality + dynamic matrices + summary decision gates.
+  if awk '
+    /^  lint:/ { in_lint=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { in_lint=0 }
+    in_lint && /^    if:/ { f=1 }
+    END { exit !f }
+  ' "$wf"; then
+    add_err "lint job must not have a job-level if: condition"
+  fi
   grep -qF 'tests/lib/ci-plan.sh' "$wf" || add_err "plan job missing ci-plan.sh"
   if awk '!/^[[:space:]]*#/ && /&&[[:space:]]*0[[:space:]]*\|\|/ { f=1 } END { exit !f }' "$wf"; then
     add_err "falsy zero expression (&& 0 ||) in workflow"
@@ -455,8 +463,26 @@ check_workflow() {
   grep -qF 'fromJson(needs.plan.outputs.matrix_os)' "$wf" || add_err "missing dynamic matrix_os"
   grep -qF 'fromJson(needs.plan.outputs.fast_shards)' "$wf" || add_err "missing dynamic fast_shards"
   grep -qF -- '--changed "$PR_BASE_SHA" --shard "${RUN_ALL_SHARD:-1/1}"' "$wf" || add_err "test-fast missing --changed + --shard"
-  grep -qF 'needs: [plan, lint, test-fast, test]' "$wf" || add_err "test-summary needs missing lint/plan/test-fast/test"
-  grep -qF '[ "$LINT_RESULT" = "success" ]' "$wf" || add_err "test-summary does not gate LINT_RESULT"
+
+  if ! awk '
+    /^  test-summary:/ { in_sum=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { in_sum=0 }
+    in_sum && /^    if:[[:space:]]*always\(\)([[:space:]]*(#.*)?)?$/ { ok=1 }
+    END { exit !ok }
+  ' "$wf"; then
+    add_err "test-summary job missing if: always()"
+  fi
+  local sum_body
+  sum_body="$(awk '
+    /^  test-summary:/ { in_sum=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { in_sum=0 }
+    in_sum && !/^[[:space:]]*#/ { print }
+  ' "$wf")"
+  grep -qF 'needs: [plan, lint, test-fast, test]' <<<"$sum_body" || add_err "test-summary needs missing lint/plan/test-fast/test"
+  grep -qF '[ "$PLAN_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate PLAN_RESULT"
+  grep -qF '[ "$LINT_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate LINT_RESULT"
+  grep -qE 'fast\)[[:space:]]*\[ "\$FAST_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary fast arm does not gate FAST_RESULT"
+  grep -qE 'sharded\)[[:space:]]*\[ "\$SHARD_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary sharded arm does not gate SHARD_RESULT"
 
   if [ -n "$errs" ]; then
     printf '%s\n' "$errs"
@@ -531,6 +557,146 @@ if grep -qF "falsy zero expression" <<<"$m6_err" && grep -qF "plan job missing f
 else
   no "negative control M6 missing expected errors (got: $m6_err)"
 fi
+
+M7="$TMP/mut-summary-no-always.yml"
+awk '
+  /^  test-summary:/ { in_sum=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  test-summary:/ { in_sum=0 }
+  in_sum && /^    if:[[:space:]]*always\(\)/ { next }
+  { print }
+' "$WF" > "$M7"
+neg_mut "test-summary missing if: always()" "$M7"
+m7_err="$(check_workflow "$M7" || true)"
+if grep -qF "test-summary job missing if: always()" <<<"$m7_err"; then
+  ok "negative control M7 specifically triggered missing if: always()"
+else
+  no "negative control M7 missing expected error (got: $m7_err)"
+fi
+
+M8="$TMP/mut-summary-no-plan.yml"
+awk '
+  /^  test-summary:/ { in_sum=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  test-summary:/ { in_sum=0 }
+  in_sum { gsub(/\[ "\$PLAN_RESULT" = "success" \]/, "true") }
+  { print }
+' "$WF" > "$M8"
+neg_mut "test-summary PLAN_RESULT gate bypassed" "$M8"
+m8_err="$(check_workflow "$M8" || true)"
+if grep -qF "test-summary does not gate PLAN_RESULT" <<<"$m8_err"; then
+  ok "negative control M8 specifically triggered PLAN_RESULT gate check"
+else
+  no "negative control M8 missing expected error (got: $m8_err)"
+fi
+
+M9="$TMP/mut-summary-no-fast.yml"
+awk '
+  /^  test-summary:/ { in_sum=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  test-summary:/ { in_sum=0 }
+  in_sum { gsub(/\[ "\$FAST_RESULT" = "success" \]/, "true") }
+  { print }
+' "$WF" > "$M9"
+neg_mut "test-summary fast arm bypassed" "$M9"
+m9_err="$(check_workflow "$M9" || true)"
+if grep -qF "test-summary fast arm does not gate FAST_RESULT" <<<"$m9_err"; then
+  ok "negative control M9 specifically triggered fast arm check"
+else
+  no "negative control M9 missing expected error (got: $m9_err)"
+fi
+
+M10="$TMP/mut-summary-no-sharded.yml"
+awk '
+  /^  test-summary:/ { in_sum=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  test-summary:/ { in_sum=0 }
+  in_sum { gsub(/\[ "\$SHARD_RESULT" = "success" \]/, "true") }
+  { print }
+' "$WF" > "$M10"
+neg_mut "test-summary sharded arm bypassed" "$M10"
+m10_err="$(check_workflow "$M10" || true)"
+if grep -qF "test-summary sharded arm does not gate SHARD_RESULT" <<<"$m10_err"; then
+  ok "negative control M10 specifically triggered sharded arm check"
+else
+  no "negative control M10 missing expected error (got: $m10_err)"
+fi
+
+M11="$TMP/mut-lint-conditional.yml"
+awk '
+  { print }
+  /^  lint:/ { print "    if: github.event_name == '\''pull_request'\''" }
+' "$WF" > "$M11"
+neg_mut "lint job gated by if: condition" "$M11"
+m11_err="$(check_workflow "$M11" || true)"
+if grep -qF "lint job must not have a job-level if: condition" <<<"$m11_err"; then
+  ok "negative control M11 specifically triggered unconditional lint check"
+else
+  no "negative control M11 missing expected error (got: $m11_err)"
+fi
+
+echo "[7] Behavioral test of extracted test-summary run: block"
+SUM_SCRIPT="$TMP/test-summary.sh"
+awk '
+  /^  test-summary:/ { in_sum=1; next }
+  /^  [a-zA-Z0-9_-]+:/ { in_sum=0; in_run=0 }
+  in_sum && /^[[:space:]]*run:[[:space:]]*\|/ {
+    match($0, /^[ ]*/)
+    run_indent = RLENGTH
+    in_run = 1
+    next
+  }
+  in_sum && in_run {
+    if ($0 ~ /^[[:space:]]*$/) { print ""; next }
+    match($0, /^[ ]*/)
+    if (RLENGTH <= run_indent) { in_run = 0; next }
+    if (min_ind == 0) min_ind = RLENGTH
+    print substr($0, min_ind + 1)
+  }
+' "$WF" > "$SUM_SCRIPT"
+
+if [ -s "$SUM_SCRIPT" ]; then
+  ok "extracted test-summary run: script from .github/workflows/test.yml"
+else
+  no "failed to extract test-summary run: script"
+fi
+
+run_summary_case() {
+  local label="$1" want_zero="$2" plan_r="$3" lint_r="$4" mode="$5" fast_r="$6" shard_r="$7"
+  local rc=0 out
+  out="$(
+    env \
+      PLAN_RESULT="$plan_r" \
+      LINT_RESULT="$lint_r" \
+      LANE_MODE="$mode" \
+      FAST_RESULT="$fast_r" \
+      SHARD_RESULT="$shard_r" \
+      MATRIX_OS='["ubuntu-latest","macos-latest"]' \
+      FAST_SHARD_TOTAL="2" \
+      bash -eo pipefail "$SUM_SCRIPT" 2>&1
+  )" || rc=$?
+  if [ "$want_zero" = "0" ]; then
+    if [ "$rc" -eq 0 ]; then
+      ok "summary matrix ($label) -> exit 0"
+    else
+      no "summary matrix ($label) expected exit 0, got rc=$rc ($out)"
+    fi
+  else
+    if [ "$rc" -ne 0 ]; then
+      ok "summary matrix ($label) -> exit $rc (rejected)"
+    else
+      no "summary matrix ($label) expected non-zero, got rc=0 ($out)"
+    fi
+  fi
+}
+
+run_summary_case "fast pass"           0 "success" "success" "fast"    "success" "skipped"
+run_summary_case "sharded pass"        0 "success" "success" "sharded" "skipped" "success"
+run_summary_case "lint fail (fast)"    1 "success" "failure" "fast"    "success" "skipped"
+run_summary_case "lint fail (sharded)" 1 "success" "failure" "sharded" "skipped" "success"
+run_summary_case "plan fail"           1 "failure" "success" "fast"    "success" "skipped"
+run_summary_case "fast fail"           1 "success" "success" "fast"    "failure" "skipped"
+run_summary_case "fast skipped"        1 "success" "success" "fast"    "skipped" "success"
+run_summary_case "sharded fail"        1 "success" "success" "sharded" "skipped" "failure"
+run_summary_case "sharded skipped"     1 "success" "success" "sharded" "success" "skipped"
+run_summary_case "empty mode"          1 "success" "success" ""        "success" "success"
+run_summary_case "unknown mode"        1 "success" "success" "bogus"   "success" "success"
 
 echo ""
 if [ "$FAIL" -gt 0 ]; then
