@@ -137,6 +137,38 @@ _pr_url_from_create() {
   printf '%s\n' "$url"
 }
 
+# _gh_join_out_err <stdout> <stderr> -- combine captured stdout and stderr for failure diagnostics
+# without emitting a blank separator when either side is empty.
+_gh_join_out_err() {
+  if [ -n "$1" ] && [ -n "$2" ]; then
+    printf '%s\n%s\n' "$1" "$2"
+  elif [ -n "$2" ]; then
+    printf '%s\n' "$2"
+  elif [ -n "$1" ]; then
+    printf '%s\n' "$1"
+  fi
+}
+
+# _gh_pr_create <args...> -- run `gh pr create <args...>` with stderr separated into a temp file
+# so gh 2.105+ agent hints on stderr never enter the stdout parsed by `_pr_url_from_create`.
+# Sets _GH_CREATE_OUT (stdout) and _GH_CREATE_ERR (stderr) and returns gh's exit code.
+_GH_CREATE_OUT=""
+_GH_CREATE_ERR=""
+_gh_pr_create() {
+  local errf rc=0
+  _GH_CREATE_OUT=""
+  _GH_CREATE_ERR=""
+  errf="$(mktemp "${TMPDIR:-/tmp}/wrap-gh-create.XXXXXX")" || {
+    _GH_CREATE_ERR="mktemp failed"
+    return 1
+  }
+  _GH_CREATE_OUT="$(gh pr create "$@" 2>|"$errf")"; rc=$?
+  _GH_CREATE_ERR="$(cat "$errf" 2>/dev/null || true)"
+  rm -f "$errf"
+  : "$_GH_CREATE_OUT" "$_GH_CREATE_ERR"
+  return "$rc"
+}
+
 # _wrap_strip_ai_coauthors [text] -- remove AI/bot Co-Authored-By: trailer lines
 # (case-insensitive) while strictly preserving human Co-Authored-By: lines
 # (including humans named Claude/Devin/Gemini) and trimming redundant trailing
@@ -295,17 +327,27 @@ _gh_merge_retry() {
     return 2
   fi
   clean_body="$(_wrap_strip_ai_coauthors "$body")"
-  local attempt=1 out rc
+  local attempt=1 out err diag errf rc
   while :; do
+    errf="$(mktemp "${TMPDIR:-/tmp}/wrap-gh-merge.XXXXXX")" || {
+      echo "merge #${n}: mktemp failed" >&2
+      return 2
+    }
     out="$(gh pr merge "$n" --repo "$url" --squash --match-head-commit "$head_oid" \
-      --subject "$clean_subject" --body "$clean_body" 2>&1)"; rc=$?
-    if [ "$rc" -eq 0 ]; then printf '%s\n' "$out"; return 0; fi
+      --subject "$clean_subject" --body "$clean_body" 2>|"$errf")"; rc=$?
+    err="$(cat "$errf" 2>/dev/null || true)"
+    rm -f "$errf"
+    if [ "$rc" -eq 0 ]; then
+      [ -z "$out" ] || printf '%s\n' "$out"
+      return 0
+    fi
+    diag="$(_gh_join_out_err "$out" "$err")"
     # A merge that landed but whose answer 5xx'd reads "already merged" on the
     # retry: treat it as the success it is. The caller still verifies MERGED.
-    printf '%s' "$out" | grep -qi 'already merged' && { printf '%s\n' "$out"; return 0; }
+    printf '%s' "$diag" | grep -qi 'already merged' && { [ -z "$out" ] || printf '%s\n' "$out"; return 0; }
     if [ "$attempt" -ge "$WRAP_MERGE_RETRY_MAX" ] || \
-       ! printf '%s' "$out" | _gh_merge_transient; then
-      printf '%s\n' "$out" >&2; return "$rc"
+       ! printf '%s' "$diag" | _gh_merge_transient; then
+      printf '%s\n' "$diag" >&2; return "$rc"
     fi
     echo "merge #${n}: transient GitHub error (attempt ${attempt}/${WRAP_MERGE_RETRY_MAX})," \
       "retrying in $((attempt * WRAP_MERGE_RETRY_SLEEP))s" >&2

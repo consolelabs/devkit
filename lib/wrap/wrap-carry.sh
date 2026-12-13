@@ -87,7 +87,7 @@ _checks_secs_for() {
   KIT_WRAP_CARRY_CHECKS_SECS="$v"
 }
 _autoland_carry() {
-  local repo="$1" def="$2" branch="$3" want="$4" ghs url tip verdict sibling open cnt n title created out rc waited=0 pending
+  local repo="$1" def="$2" branch="$3" want="$4" ghs url tip verdict sibling open cnt n title created created_diag out rc waited=0 pending
   ghs="$(_gh_state)"
   if [ "$ghs" != "ok" ]; then
     echo "     SKIP land ${branch}: $(_gh_note "$ghs")"
@@ -111,11 +111,13 @@ _autoland_carry() {
       title="$(git -C "$repo" log -1 --format=%s "$tip" 2>/dev/null)"
       [ -n "$title" ] || title="chore: land ${branch}"
       # `--head`, never `--base`: with --repo, gh targets the repository's own default branch.
-      created="$(gh pr create --repo "$url" --head "$branch" --title "$title" \
-        --body "Carried by \`wrap apply\` from a shared checkout; wrap.autoland_carry lands it." 2>&1)"; rc=$?
+      _gh_pr_create --repo "$url" --head "$branch" --title "$title" \
+        --body "Carried by \`wrap apply\` from a shared checkout; wrap.autoland_carry lands it."; rc=$?
+      created="$_GH_CREATE_OUT"
       n="$(_pr_url_from_create "$created" || true)"; n="${n##*/}"
       if [ "$rc" -ne 0 ] || ! [ "$n" -gt 0 ] 2>/dev/null; then
-        echo "     FAILED land ${branch}: gh pr create exited ${rc}: ${created}"; FAILURES=1; return 1
+        created_diag="$(_gh_join_out_err "$_GH_CREATE_OUT" "$_GH_CREATE_ERR")"
+        echo "     FAILED land ${branch}: gh pr create exited ${rc}: ${created_diag}"; FAILURES=1; return 1
       fi
       echo "     opened PR #${n} for ${branch}" ;;
     1)
