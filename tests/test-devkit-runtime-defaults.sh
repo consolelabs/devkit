@@ -7,6 +7,8 @@
 #   paths: explicit env > devkit dir holding data > old dwarves-kit dir holding data > devkit default
 # Sections: 1 fresh host, 2 old state and cache, 3 run-log root, 4 env names, 5 install.sh shims.
 # Every case runs under `env -i` with a temp HOME, so a real host's dirs and vars never leak in.
+# Run: bash tests/test-devkit-runtime-defaults.sh [section ...]   (no args = every section; the
+# negative controls in docs/verification/devkit-runtime-defaults.md run one section at a time)
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DP="$KIT_DIR/lib/config/data-path.sh"
@@ -32,6 +34,7 @@ logdir() {
     bash -c '. "$1"; kit_resolve_log_dir' _ "$KLD" 2>/dev/null
 }
 
+sec1() {
 echo "== 1 fresh host: devkit names =="
 H="$(new_home)"
 check "state harvest -> .local/state/devkit" "$(dp "$H" path state harvest)" "$H/.local/state/devkit/harvest"
@@ -49,6 +52,9 @@ check "no state or cache entry defaults to dwarves-kit" "$leak" ""
 check "resolving creates nothing" "$([ -e "$H/.local/state" ] && echo yes || echo no)" no
 check "fresh log root -> devkit/logs" "$(logdir "$H")" "$H/.local/state/devkit/logs"
 
+}
+
+sec2() {
 echo "== 2 existing host: old state and cache keep working =="
 H="$(new_home)"; mkdir -p "$H/.local/state/dwarves-kit/harvest/sweep" "$H/.cache/dwarves-kit/context-hints"
 echo cursor > "$H/.local/state/dwarves-kit/harvest/sweep/cursor.json"; echo timer > "$H/.cache/dwarves-kit/context-hints/s1.json"
@@ -74,6 +80,9 @@ check "the ~/.claude legacy path still resolves" "$(dp "$H" path state intake-sw
 mkdir -p "$H/.local/state/dwarves-kit/intake-sweep"; echo k2 > "$H/.local/state/dwarves-kit/intake-sweep/keys"
 check "old XDG data wins over the ~/.claude legacy path" "$(dp "$H" path state intake-sweep)" "$H/.local/state/dwarves-kit/intake-sweep"
 
+}
+
+sec3() {
 echo "== 3 run-log root =="
 H="$(new_home)"
 mkdir -p "$H/.local/state/dwarves-kit/logs/runs"; echo run > "$H/.local/state/dwarves-kit/logs/runs/r1.log"
@@ -96,6 +105,9 @@ check "bench default_log_dir: old dir with data is kept" "$PYD" "$H/.local/state
 PYD="$(PYTHONDONTWRITEBYTECODE=1 env -i PATH="$PATH" HOME="$H" DEVKIT_LOG_DIR="$H/n" DWARVES_KIT_LOG_DIR="$H/o" python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import events; print(events.default_log_dir())' "$KIT_DIR/lib/bench")"
 check "bench default_log_dir: DEVKIT_LOG_DIR beats the legacy var" "$PYD" "$H/n"
 
+}
+
+sec4() {
 echo "== 4 env names =="
 H="$(new_home)"
 root() { local h="$1"; shift; env -i PATH="$PATH" HOME="$h" "$@" bash -c '. "$1"; kit_config_root' _ "$KCFG" 2>/dev/null; }
@@ -125,13 +137,19 @@ G="$H/guard.sh"; printf '#!/bin/bash\nprintf "%%s|%%s" "${DEVKIT_INVOCATION_CWD:
 out="$(cd "$H" && env -i PATH="$PATH" HOME="$H" bash "$KIT_DIR/hooks/anchor-root.sh" "$G" 2>/dev/null)"
 check "anchor-root exports both invocation-cwd names" "$out" "$(cd "$H" && pwd)|$(cd "$H" && pwd)"
 
+}
+
+sec5() {
 echo "== 5 install.sh compat shims stay =="
 check "install.sh still names the legacy home" "$(grep -c 'KIT_LEGACY_HOME="\$CLAUDE_DIR/dwarves-kit"' "$KIT_DIR/install.sh" || true)" 1
 check "install.sh still drops a root link for the old name" "$(grep -c 'kit_drop_root_link "\$CLAUDE_DIR/devkit" dwarves-kit' "$KIT_DIR/install.sh" || true)" 1
 check "install.sh still recognizes old CLI shims" "$(grep -c 'devkit|dwarves-kit) CLI shim' "$KIT_DIR/install.sh" || true)" 2
 rc=0; bash "$KIT_DIR/tests/test-devkit-rename-compat.sh" >/dev/null 2>&1 || rc=$?
 check "the install rename-compat suite is green" "$rc" 0
+}
 
+sections=("$@"); [ "$#" -gt 0 ] || sections=(1 2 3 4 5)
+for n in "${sections[@]}"; do "sec$n"; done
 echo
 echo "test-devkit-runtime-defaults: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
