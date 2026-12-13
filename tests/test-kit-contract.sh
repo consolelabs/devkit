@@ -389,10 +389,25 @@ printf '#!/usr/bin/env bash\necho hi\n' > "$TMP/nc/bin/totally-unwired"; chmod +
 if ! c2_wired "totally-unwired" bin lib/*/*.sh hooks; then ok "C2 would catch an unwired module executable"; else bad "C2 is vacuous"; fi
 mkdir -p "$TMP/nc/c2/lib/m/bin" "$TMP/nc/c2/bin" "$TMP/nc/c2/hooks"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/nc/c2/lib/m/bin/c2-whole"; chmod +x "$TMP/nc/c2/lib/m/bin/c2-whole"
-printf '# c2-whole\necho ok # c2-trail\nexec bar-c2-pre\nexec c2-post-bar\nexec "$DIR/c2-dir/sub"\nexec c2Xdot # c2.dot\necho "\303\251c2-real"\nexec "$DIR/c2-real" "$@"\n' > "$TMP/nc/c2/bin/disp"
+printf '# c2-whole\necho ok # c2-trail\nexec bar-c2-pre\nexec c2-post-bar\nexec "$DIR/c2-dir/sub"\nexec c2Xdot # c2.dot\necho "\303\251c2-utf8"\nexec "$DIR/c2-real" "$@"\n' > "$TMP/nc/c2/bin/disp"
 [ "$(c2_unwired "$TMP/nc/c2")" = "lib/m/bin/c2-whole" ] && ok "C2 loop catches comment-only exe" || bad "C2 loop missed comment-only exe"
 for n in c2-whole c2-trail c2-pre c2-post c2-dir c2.dot; do ! c2_wired "$n" "$TMP/nc/c2/bin" && ok "C2 rejects $n" || bad "C2 accepted $n"; done
-(export LC_ALL='' LC_CTYPE='' LANG=en_US.UTF-8; c2_wired "c2-real" "$TMP/nc/c2/bin") && (export LC_ALL='' LC_CTYPE='' LANG=C; c2_wired "c2-real" "$TMP/nc/c2/bin") && ok "C2 accepts real call under UTF-8 and C" || bad "C2 rejected real call"
+# Changing locale in a forked Bash can crash macOS before the scan starts.
+# Start the same Bash in each locale with the function defined above.
+c2_in_locale() {
+  {
+    declare -f c2_wired || exit 1
+    # shellcheck disable=SC2016 # The child expands its own fixture path.
+    printf '%s\n' 'c2_wired c2-utf8 "$1" && c2_wired c2-real "$1"'
+  } | env LC_ALL= LC_CTYPE= LANG="$1" "$BASH" -uo pipefail -s -- "$TMP/nc/c2/bin"
+}
+for lang in en_US.UTF-8 C; do
+  if c2_in_locale "$lang"; then
+    ok "C2 accepts real call under $lang"
+  else
+    bad "C2 rejected real call under $lang" "(exit $?)"
+  fi
+done
 
 # C5: a bespoke writer that name-drops the renderer IN A COMMENT (the evasion that passed)
 printf '# uses staging-format.py conventions\nprint("## [staged] forged")\n' > "$TMP/nc/lib/bespoke.py"
