@@ -128,8 +128,8 @@ ssh_guard_view() {
       return literal(s) && s ~ /(^|\/)(\.ssh\/(config|[^\/]+\.pub)|id_(rsa|ed25519|ecdsa|dsa)(_sk)?\.pub)$/
     }
     # Track quotes from the state q. Return the quote still open and set
-    # STOP to the end, or with stop set, to the first unquoted operator.
-    function walk(s,q,stop,    i,c) {
+    # STOP past the end, or to the start of a comment.
+    function walk(s,q,    i,c) {
       for (i = 1; i <= length(s); i++) {
         c = substr(s, i, 1)
         if (q == "\047") { if (c == q) q = ""; continue }
@@ -137,7 +137,6 @@ ssh_guard_view() {
         if (q) { if (c == q) q = ""; continue }
         if (c == "\047" || c == "\"") q = c
         else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:];|&()]/)) break
-        else if (stop && c ~ /[;|&()<>\140]/) break
       }
       STOP = i
       return q
@@ -236,11 +235,7 @@ ssh_guard_view() {
           }
           if (w ~ ("^-[" flags "]+$") || w ~ ("^-" port "[0-9]+$")) { out = out raw; continue }
           if (w == "-" port) { arg = "port"; out = out raw; continue }
-          if (verb == "ssh" && w !~ /^-/) {
-            walk(text, "", 1)
-            # Only a command separator ends the ssh arguments.
-            return out raw " " scan(remote(substr(text,1,STOP-1)),depth+1,0) scan(substr(text,STOP),depth,((substr(text,STOP,1) ~ /[;|&]/) ? inert : 0))
-          }
+          if (verb == "ssh" && w !~ /^-/) return out raw " " scan(remote(text),depth+1,0)
           verb = verb == "scp" ? "payload" : "unknown"
         }
         # A recursive or target directory option, or one not known to be
@@ -268,7 +263,7 @@ ssh_guard_view() {
       pending = ""
       # An odd trailing backslash outside single quotes and comments joins
       # the next line.
-      if ($0 ~ /(^|[^\\])(\\\\)*\\$/ && walk($0, open, 0) != "\047" && STOP > length($0)) {
+      if ($0 ~ /(^|[^\\])(\\\\)*\\$/ && walk($0, open) != "\047" && STOP > length($0)) {
         pending = substr($0, 1, length($0) - 1)
         next
       }
@@ -280,7 +275,7 @@ ssh_guard_view() {
         sub(/^.*<<[[:blank:]]*["\047]/,"",delimiter)
         sub(/["\047].*$/,"",delimiter)
       }
-      open = walk($0, open, 0)
+      open = walk($0, open)
       PLAIN = simple($0)
       # A line that starts inside a quote continues a word: keep it whole.
       print "C:" (start == "" ? scan($0,0,1) : $0)
