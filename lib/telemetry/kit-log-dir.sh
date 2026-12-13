@@ -14,7 +14,8 @@
 # Contract (all functions, no output on load, safe under set -euo pipefail):
 #   kit_resolve_log_dir   -> the durable log dir ($DEVKIT_LOG_DIR, then $DWARVES_KIT_LOG_DIR, win if set)
 #   kit_default_log_dir   -> the XDG default: <state>/devkit/logs, or the old <state>/dwarves-kit/logs
-#                            while only that one holds data (one corpus, never two)
+#                            while that one holds data and kit-migrate has not yet moved it (one corpus,
+#                            never two; a hook writing into devkit/logs never flips the choice)
 #   kit_legacy_log_dir    -> the original default (~/.claude/dwarves-kit/logs)
 #   kit_note_unmigrated [root] -> one stderr line when a legacy dir still exists and kit-migrate never ran
 #   kit_migrate_log_dir   -> kept for the corpus libs that call it at load; now only kit_note_unmigrated
@@ -42,8 +43,10 @@ source "$_KIT_LOG_DIR_SELF/../config/kit-config.sh" || { echo "kit-log-dir: lib/
 #      any other value is treated as an explicit path.
 #   4. ${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs -- the hardcoded default,
 #      outside ~/.claude entirely, so no ~/.claude/devkit reinstall can touch it. A host that ran
-#      before the rename keeps ${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs while the devkit
-#      dir holds nothing.
+#      before the rename keeps ${XDG_STATE_HOME:-$HOME/.local/state}/dwarves-kit/logs while it holds
+#      data and devkit/logs has no .state-migrated sentinel. Only kit-migrate.sh writes that sentinel,
+#      after a no-clobber copy that leaves the old dir untouched. Never key the choice on devkit/logs
+#      holding a file: hook logs and markers land there and would hide the old run ledgers.
 # A set-but-EMPTY $KIT_LEDGER_DIR is a FATAL clean error, never a silent fall-through: an
 # empty root would make every writer append to a relative `runs/...` path in the caller's cwd
 # (the "silent-wrong-path" footgun 's NC guards). Returns 1 so a caller using
@@ -59,7 +62,7 @@ _kit_logs_holds() {
 
 kit_default_log_dir() {
   local b="${XDG_STATE_HOME:-$HOME/.local/state}"
-  if ! _kit_logs_holds "$b/devkit/logs" && _kit_logs_holds "$b/dwarves-kit/logs"; then
+  if [ ! -f "$b/devkit/logs/.state-migrated" ] && _kit_logs_holds "$b/dwarves-kit/logs"; then
     printf '%s' "$b/dwarves-kit/logs"
   else
     printf '%s' "$b/devkit/logs"
