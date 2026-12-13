@@ -567,8 +567,9 @@ log_target() {
       isolated) dir="$PWD/.kit/logs" ;;
       shared|"")
         dir="${XDG_STATE_HOME:-$HOME/.local/state}"
-        # The old dwarves-kit dir stays in use while the devkit one holds nothing (one corpus, never two).
-        if [ -d "$dir/dwarves-kit/logs" ] && [ -z "$(ls -A "$dir/devkit/logs" 2>/dev/null)" ]; then dir="$dir/dwarves-kit/logs"; else dir="$dir/devkit/logs"; fi ;;
+        # The old dwarves-kit dir stays in use while it holds data and kit-migrate has not moved it
+        # (one corpus, never two; a hook log in devkit/logs must not flip this).
+        if [ ! -f "$dir/devkit/logs/.state-migrated" ] && [ -n "$(ls -A "$dir/dwarves-kit/logs" 2>/dev/null)" ]; then dir="$dir/dwarves-kit/logs"; else dir="$dir/devkit/logs"; fi ;;
       *) dir="$loc" ;;
     esac
   fi

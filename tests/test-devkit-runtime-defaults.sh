@@ -4,7 +4,7 @@
 #
 # Precedence pinned here:
 #   env:   DEVKIT_* > DWARVES_KIT_* > default
-#   paths: explicit env > devkit dir holding data > old dwarves-kit dir holding data > devkit default
+#   paths: explicit env > devkit dir (run-log root: once .state-migrated is set) > old dwarves-kit dir holding data > devkit default
 # Sections: 1 fresh host, 2 old state and cache, 3 run-log root, 4 env names, 5 install.sh shims.
 # Every case runs under `env -i` with a temp HOME, so a real host's dirs and vars never leak in.
 # Run: bash tests/test-devkit-runtime-defaults.sh [section ...]   (no args = every section; the
@@ -91,7 +91,9 @@ check "the old corpus is readable at the resolved root" "$(cat "$(logdir "$H")/r
 mkdir -p "$H/.local/state/devkit/logs"
 check "an empty devkit logs dir does not hide the corpus" "$(logdir "$H")" "$H/.local/state/dwarves-kit/logs"
 echo new > "$H/.local/state/devkit/logs/x"
-check "devkit logs dir wins once it holds data" "$(logdir "$H")" "$H/.local/state/devkit/logs"
+check "a hook log in devkit logs does not hide the old corpus" "$(logdir "$H")" "$H/.local/state/dwarves-kit/logs"
+: > "$H/.local/state/devkit/logs/.state-migrated"
+check "devkit logs dir wins once kit-migrate marked the move" "$(logdir "$H")" "$H/.local/state/devkit/logs"
 H="$(new_home)"
 check "DWARVES_KIT_LOG_DIR still pins the root" "$(logdir "$H" DWARVES_KIT_LOG_DIR="$H/old")" "$H/old"
 check "DEVKIT_LOG_DIR pins the root" "$(logdir "$H" DEVKIT_LOG_DIR="$H/new")" "$H/new"
