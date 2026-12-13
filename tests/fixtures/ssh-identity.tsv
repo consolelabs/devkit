@@ -88,3 +88,20 @@
 0	document data	cat <<'SAMPLE' >guide.txt\ncat ~/.ssh/fixture\nSAMPLE
 2	interpreter input	sh <<'SAMPLE'\ncat ~/.ssh/fixture\nSAMPLE
 2	active document	cat <<SAMPLE\n$(cat ~/.ssh/fixture)\nSAMPLE
+2	remote local separation	ssh -i ~/.ssh/fixture build.invalid 'echo "' ; cat ~/.ssh/fixture ; echo '"'
+2	continued pipe	echo 'cat ~/.ssh/fixture' \\n| sh
+2	long recursive	cp --recursive -t backup ~/.ssh
+2	long archive	cp --archive --target-directory=backup ~/.ssh/
+2	relative public after cd	cd ~ && cat .ssh/alias.pub
+2	linked parent	cat "$HOME/link/.ssh/fixture.pub"
+2	nonleading credential	true && ssh -i ~/.aws/credentials build.invalid true
+2	nonleading alternate config	true; ssh -i ~/.config/gh/fixture build.invalid true
+2	other directory	ssh -i ~/.cloudflared/fixture build.invalid true
+2	other private key	scp id_ecdsa example.invalid:copy
+2	alternate private key	cat id_dsa
+2	document inside open quote	printf 'start\ncat <<'SAMPLE'\n' ; cat ~/.ssh/fixture ; echo '\nSAMPLE\n'
+2	interpreter pipeline	cat <<'SAMPLE' | sh\ncat ~/.ssh/fixture\nSAMPLE
+0	JSON selector	jq -r '.key' package.json | head
+0	JSON property	cat package.json | jq '.items[].key'
+0	JSON redirected	jq -r '.key' < package.json
+0	search property	grep 'obj.key' source.txt | head

@@ -18,6 +18,8 @@ mkdir "$tmp/.ssh" || exit 1
 : > "$tmp/.ssh/id_fixture"
 ln -s "$tmp/.ssh/id_fixture" "$tmp/notes" || exit 1
 ln -s "$tmp/.ssh/id_fixture" "$tmp/.ssh/alias.pub" || exit 1
+ln -s "$tmp" "$tmp/link" || exit 1
+: > "$tmp/.ssh/fixture.pub"
 while IFS=$'\t' read -r want label cmd; do
   cmd=${cmd//\\n/$'\n'}
   payload=$(jq -cn --arg cmd "$cmd" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$cmd}}') || exit 1

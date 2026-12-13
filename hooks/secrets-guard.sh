@@ -39,7 +39,7 @@ log_block() {  # $1=tool  $2=block class (never user-controlled text)
 ALLOW_GLOBS=( '*/.env.example' '*/.env.sample' '*/.env.template' )
 SECRET_GLOBS=(
   '*/.env' '*/.env.local' '*/.env.*.local' '*/.env.production' '*/.env.development'
-  "$HOME/.ssh/"'*' '*/.ssh/id_'* '*/id_rsa' '*/id_ed25519'
+  "$HOME/.ssh/"'*' '*/.ssh/id_'* '*/id_rsa' '*/id_ed25519' '*/id_ecdsa' '*/id_dsa'
   "$HOME/.aws/"'*' "$HOME/.gnupg/"'*' "$HOME/.config/gh/"'*'
   "$HOME/.git-credentials" "$HOME/.docker/config.json"
   "$HOME/.kube/config" "$HOME/.npmrc"
@@ -92,6 +92,19 @@ is_secret() {  # $1 = raw path; returns 0 if secret
   return 1
 }
 
+# True when the file or a directory on its path is a symlink. The home and
+# working directories and their parents are trusted, as macOS links /var.
+linked() {
+  local p="" seg IFS=/
+  for seg in ${1#/}; do
+    p="$p/$seg"
+    case "$HOME/" in "$p/"*) continue ;; esac
+    case "$PWD/" in "$p/"*) continue ;; esac
+    [ -L "$p" ] && return 0
+  done
+  return 1
+}
+
 # Adapt the key operand scanner to return the text both Devkit checks need.
 # Never evaluate words. Every occurrence has its own role, including in a
 # nested command. Unrecognized syntax stays visible to the existing checks.
@@ -112,6 +125,20 @@ ssh_guard_view() {
     }
     function public_path(s) {
       return literal(s) && s ~ /(^|\/)(\.ssh\/(config|[^\/]+\.pub)|id_(rsa|ed25519|ecdsa|dsa)(_sk)?\.pub)$/
+    }
+    # Track quotes from the state q. Return the quote still open and set
+    # STOP to the end, or with stop set, to the first unquoted operator.
+    function walk(s,q,stop,    i,c) {
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (q == "\047") { if (c == q) q = ""; continue }
+        if (c == "\\") { i++; continue }
+        if (q) { if (c == q) q = ""; continue }
+        if (c == "\047" || c == "\"") q = c
+        else if (stop && c ~ /[;|&()\140]/) break
+      }
+      STOP = i
+      return q
     }
     # SSH joins its remaining arguments into a remote command.
     function remote(s,    i,c,q,out) {
@@ -141,6 +168,8 @@ ssh_guard_view() {
         if (!verb) {
           verb = w
           sub(/^\/usr\/bin\//, "", verb)
+          # A relative path after a directory change can name another file.
+          if (verb ~ /^(cd|pushd)$/) moved = 1
           flags = verb == "ssh" ? "46qvTn" : "46qvrp"
           port = verb == "ssh" ? "p" : "P"
           recursive = 0
@@ -160,6 +189,9 @@ ssh_guard_view() {
             continue
           }
         }
+        # A quoted search pattern or JSON selector is data. A jq string
+        # literal can become output, so it stays visible.
+        if (verb ~ /^(jq|grep|egrep|fgrep|rg)$/ && raw ~ /^(\047[^\047\/"]*\047|"[^"$\140\/\\]*")$/) continue
         if (verb == "ssh" || verb == "scp") {
           if (verb == "scp" && !arg && w ~ /^-[46qvp]*[rR]/) recursive = 1
           if (arg || w ~ ("^-[" flags "]*[io]")) {
@@ -183,13 +215,17 @@ ssh_guard_view() {
           }
           if (w ~ ("^-[" flags "]+$") || w ~ ("^-" port "[0-9]+$")) { out = out raw; continue }
           if (w == "-" port) { arg = "port"; out = out raw; continue }
-          if (verb == "ssh" && w !~ /^-/) return out raw " " scan(remote(text),depth+1)
+          if (verb == "ssh" && w !~ /^-/) {
+            walk(text, "", 1)
+            return out raw " " scan(remote(substr(text,1,STOP-1)),depth+1) scan(substr(text,STOP),depth)
+          }
           verb = verb == "scp" ? "payload" : "unknown"
         }
-        if (verb == "cp" && w ~ /^-[a-zA-Z]*[arR]/) recursive = 1
+        # With a target directory option, the last operand is a source.
+        if (verb == "cp" && w ~ /^(-[a-zA-Z]*[arRt]|--(recursive|archive|target-directory)(=|$))/) recursive = 1
         path = w
         sub(/^[[:alnum:]_.@-]+:/,"",path)
-        if (public_path(path) && (path ~ /\.pub$/ || (verb == "cp" && path ~ /\/config$/))) {
+        if (public_path(path) && (!moved || path ~ /^(\/|~|\$HOME|\$\{HOME\})/) && (path ~ /\.pub$/ || (verb == "cp" && path ~ /\/config$/))) {
           print "P:" path
           raw = "PUBLIC"
         }
@@ -203,21 +239,33 @@ ssh_guard_view() {
       if ($0 == delimiter) delimiter = ""
       next
     }
+    # Join a continued line so the command reads as one.
+    /\\$/ {
+      pending = pending substr($0, 1, length($0) - 1) " "
+      next
+    }
     {
-      if ($0 ~ /^[[:blank:]]*(cat|git[[:blank:]]+commit[[:blank:]][^;|&\140]*\$\(cat)[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*(>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+)?[[:blank:]]*$/) {
+      $0 = pending $0
+      pending = ""
+      # A document marker inside an open quote is quoted text.
+      if (open == "" && $0 ~ /^[[:blank:]]*(cat|git[[:blank:]]+commit[[:blank:]][^;|&\140]*\$\(cat)[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*(>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+)?[[:blank:]]*$/) {
         delimiter = $0
         sub(/^.*<<[[:blank:]]*["\047]/,"",delimiter)
         sub(/["\047].*$/,"",delimiter)
       }
+      open = walk($0, open, 0)
       print "C:" scan($0,0)
     }
-    END { if (delimiter) exit 2 }
+    END {
+      if (pending != "") print "C:" scan(pending,0)
+      if (delimiter) exit 2
+    }
   ') || return 1
-  # A public-looking link must never hide a private file.
+  # A public-looking path must never pass through a link to a private file.
   while IFS= read -r line; do
     case "$line" in
       P:*) candidate=$(normpath "${line#P:}") || return 1
-           [ ! -L "$candidate" ] || return 1 ;;
+           ! linked "$candidate" || return 1 ;;
       C:*) printf '%s\n' "${line#C:}" ;;
       *) return 1 ;;
     esac
@@ -244,8 +292,8 @@ case "$TOOL" in
       exit 2
     fi
     # Check the remaining operands, including copies, key extraction and stdin.
-    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|^[[:blank:]]*(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD" \
-       && grep -qE '(\.ssh\b|id_rsa|id_ed25519|\.aws/credentials|\.gnupg/|\.git-credentials|\.pem\b|\.key\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json)' <<<"$CMD"; then
+    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[;&|(][[:blank:]]*)(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD" \
+       && grep -qE '(\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/credentials|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.key\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json)' <<<"$CMD"; then
       log_block "Bash" "secret-read command"
       jq -cn '{decision:"block",reason:"secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead."}'
       exit 2
