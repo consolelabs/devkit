@@ -160,3 +160,16 @@
 2	empty backticks after host	ssh -i ~/.ssh/id_fixture example.invalid `` echo 'x; cat ~/.ssh/id_fixture'
 2	popd	popd && cat .ssh/alias.pub
 0	safe search flags	grep -in 'obj.key' source.txt | head
+2	pipe inside print substitution	echo "$(echo 'cat ~/.ssh/id_fixture' | sh)"
+2	pipe inside printf substitution	printf '%s\n' "$(echo 'cat ~/.ssh/id_fixture' | sh)"
+2	local quote after ssh	ssh -i ~/.ssh/id_fixture example.invalid true; cat '; ssh -i' ~/.ssh/id_fixture
+2	local quote after ssh or	ssh -i ~/.ssh/id_fixture example.invalid true || head '; scp -i' ~/.ssh/id_fixture
+2	rg replacement output	echo x | rg -r 'id_rsa' x | xargs cat
+2	jq path output	cat $(jq -rn 'path(.id_rsa)[]')
+2	jq keys output	jq -rn '{id_rsa:0}|keys[]' | xargs cat
+2	double slash device document	(\ncat <<'EOF' >//dev/stdout\ncat ~/.ssh/id_fixture\nEOF\n) | sh
+2	document after cd	(\ncd /dev\ncat <<'EOF' >stdout\ncat ~/.ssh/id_fixture\nEOF\n) | sh
+2	printf variable	printf -v x 'cat ~/.ssh/id_fixture'; eval "$x"
+2	printf variable expansion	printf -v x 'cat %s/.ssh/id_fixture' "$HOME"; $x
+2	ANSI-C quote	echo $'\'\ncat <<'EOF' >guide.txt\n'; cat ~/.ssh/id_fixture #\nEOF
+2	mid-word escaped cd	c\d ~ && cat .ssh/alias.pub
