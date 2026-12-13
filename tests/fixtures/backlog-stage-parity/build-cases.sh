@@ -205,6 +205,7 @@ add staged-run-missing-key "$(e "$EJ")" 'RAW:' "$(S home/pf.json '{"text":"x","d
 add staged-run-dedups "$(e "$EJ")" 'RAW:' "$(S home/pf.json "$PF" cwd/_meta/BACKLOG.md "$BOARD")" '["cwd/_meta/backlog-staging.md","home/pf.json"]' '["--staged-run","@HOME@/pf.json"]'
 
 # --- --surface, the SessionStart count line ---
+# shellcheck disable=SC2034 # left from the first case list; nothing uses it now
 SURF='"BACKLOG_STAGE_STAGING":"@CWD@/_meta/backlog-staging.md"'
 add surface-no-staging-file "$(E)" 'RAW:' '{}' '[]' '["--surface"]'
 add surface-zero-staged "$(E)" 'RAW:' "$(S cwd/_meta/backlog-staging.md $'# Backlog staging\n\n## [rejected] x\n## [promoted ID-1] y\n')" '[]' '["--surface"]'
