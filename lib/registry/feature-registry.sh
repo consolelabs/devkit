@@ -90,7 +90,7 @@ function cap(arr, n,   i, s) {
   if (n == 0) return "-"
   s = ""
   for (i = 1; i <= n && i <= 3; i++) s = s (i > 1 ? ", " : "") arr[i]
-  if (n > 3) s = s " +" (n - 3)
+  if (n > 3) s = s " +more"
   return s
 }
 function sort_str(arr, n,   i, j, v) {
