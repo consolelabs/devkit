@@ -3,7 +3,7 @@
 # The generator answers every feature's Specs, Tests and Dispatched-by cell from one awk pass
 # over the corpus. These cases pin the exact-token semantics that pass must keep (hyphen is a
 # token character, case matters, the boundary is the line start or any non-token character),
-# the cell formatting (alphabetical, `+N` past three, SPEC numbers in version order), and that
+# the cell formatting (alphabetical, `+more` past three, SPEC numbers in version order), and that
 # a regex-bearing token (`foo.sh`, `foo run`) still matches. Each case drives a COPY of the
 # generator in a throwaway tree, so the whole suite stays well under a second.
 set -uo pipefail
@@ -49,15 +49,15 @@ row '`/kit:review` ' | grep -qF '| SPEC-6 | - |' \
 # 3. SPEC numbers sort as versions and cap at three
 for n in 100 2 10 9; do printf 'review\n' > "$D/docs/specs/SPEC-$n-v.md"; done
 gen
-row '`/kit:review` ' | grep -qF '| SPEC-2, SPEC-6, SPEC-9 +2 | - |' \
-  && ok "3 specs sort by number, three shown, +N for the rest" || { no "3 spec ordering"; row '`/kit:review` '; }
+row '`/kit:review` ' | grep -qF '| SPEC-2, SPEC-6, SPEC-9 +more | - |' \
+  && ok "3 specs sort by number, three shown, +more for the rest" || { no "3 spec ordering"; row '`/kit:review` '; }
 
-# 4. tests: bytewise order (uppercase first), basename dedupe across dirs, +N cap
+# 4. tests: bytewise order (uppercase first), basename dedupe across dirs, +more cap
 for f in test-b.sh test-a.sh test-Z.sh test-c.sh; do printf 'review\n' > "$D/tests/$f"; done
 printf 'review\n' > "$D/lib/x/tests/test-a.sh"
 gen
-row '`/kit:review` ' | grep -qF '| test-Z.sh, test-a.sh, test-b.sh +1 |' \
-  && ok "4 tests sorted bytewise, deduped by basename, +N" || { no "4 tests cell"; row '`/kit:review` '; }
+row '`/kit:review` ' | grep -qF '| test-Z.sh, test-a.sh, test-b.sh +more |' \
+  && ok "4 tests sorted bytewise, deduped by basename, +more" || { no "4 tests cell"; row '`/kit:review` '; }
 
 # 5. agent Dispatched-by: command and skill names, skills marked, sorted bytewise
 printf 'dispatches scanner\n' > "$D/commands/review.md"
@@ -81,6 +81,29 @@ esac
 # 7. determinism: a second run is byte-identical
 cp "$D/out.md" "$D/out1.md"; gen
 cmp -s "$D/out.md" "$D/out1.md" && ok "7 double run byte-identical" || no "7 double run"
+
+# 8. overflow stability + real drift negative control:
+#    adding a 5th test file (sorting after the first 3) for a feature that already has >3 tests
+#    must NOT drift FEATURES.md; adding or removing a command MUST still fail `check` RED.
+cp "$D/out.md" "$D/features.md"
+printf 'review\n' > "$D/tests/test-z-extra.sh"
+( cd "$D" && bash "$REG" check "$D/features.md" >/dev/null 2>&1 ) \
+  && ok "8a adding a 5th test past the top-3 cap causes zero FEATURES.md drift" \
+  || no "8a adding a 5th test past the top-3 cap should not drift FEATURES.md"
+stub > "$D/commands/brand-new.md"
+( cd "$D" && bash "$REG" check "$D/features.md" >/dev/null 2>&1 ) \
+  && no "8b adding a new command must fail check RED" \
+  || ok "8b negative control: adding a new command still fails check RED"
+rm -f "$D/commands/brand-new.md"
+rm -f "$D/commands/review-team.md"
+( cd "$D" && bash "$REG" check "$D/features.md" >/dev/null 2>&1 ) \
+  && no "8c removing a command must fail check RED" \
+  || ok "8c negative control: removing a command still fails check RED"
+stub > "$D/commands/review-team.md"
+printf '\n| `broken` | `[X]` | hand-edited row |\n' >> "$D/features.md"
+( cd "$D" && bash "$REG" check "$D/features.md" >/dev/null 2>&1 ) \
+  && no "8d hand-edited row must fail check RED" \
+  || ok "8d negative control: breaking a row still fails check RED"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
