@@ -6,9 +6,10 @@
 #      faked with uname and nproc shims, so the result does not depend on this host.
 #   2. The suites that used to write into the checkout no longer do: one staged a planted file
 #      into the real index, one pinned the mtimes of tracked fixtures. The negative controls for
-#      this write, so they run in a throwaway repo, never in this checkout. No mutating git call
-#      lands in this checkout, and the tracked files (content and mtime), the untracked files
-#      and the index come out as they went in.
+#      this write, so they run in a throwaway repo, never in this checkout. The real suites run
+#      from a private clone of this checkout, so a parallel sibling suite cannot disturb the
+#      check. No mutating git call lands in the repo, and the tracked files (content and mtime),
+#      the untracked files and the index come out as they went in.
 #   3. The suite that flaked on ubuntu has no early-exit pipe left: a producer piped into a
 #      quiet grep under pipefail dies of SIGPIPE when the grep exits on its first match.
 #
@@ -154,9 +155,16 @@ leaves_repo_alone() {
   touched "$repo" "$marker" | sed 's/^/written: /'
 }
 
-# The real suites only read this checkout, so they run against it.
+# The real suites only read the repo they sit in. They run from a private clone, never this checkout:
+# a sibling suite running in parallel in this checkout (refreshing .git/index, leaving a temp file)
+# would otherwise read as a disturbance by these suites. A clone holds committed content, which is
+# all they read.
+ISO="$TMP/iso"
+if ! git clone -q --local --no-checkout "$KIT_DIR" "$ISO" 2>/dev/null || ! git -C "$ISO" checkout -q HEAD 2>/dev/null; then
+  no "could not clone $KIT_DIR to run the real suites in isolation"
+fi
 for suite in tests/test-lint-scattered-ids.sh lib/session/observe/tests/smoke.sh; do
-  DISTURBED="$(leaves_repo_alone "$KIT_DIR" "$KIT_DIR/$suite")"
+  DISTURBED="$(leaves_repo_alone "$ISO" "$ISO/$suite")"
   if [ -z "$DISTURBED" ]; then
     ok "$suite leaves the repo tree and index alone"
   else
