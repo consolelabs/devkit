@@ -70,12 +70,12 @@ Verdict: PASS
 ### 4. Timings completeness and 5-shard weight balance
 
 ```text
-Command: verify 418 suites covered (0 missing, 0 stale) and compare 5-shard true-weight spread
+Command: verify 423 suites covered (0 missing, 0 stale) and compare 5-shard true-weight spread
 Exit: 0
 Output:
-disk=418 timings=418 missing=[none] stale=[none]
-before(origin/master): spread=137s (min=1027s max=1164s): s1=1164s(81) s2=1043s(83) s3=1031s(84) s4=1027s(85) s5=1093s(85)
-after(refreshed)     : spread=3s (min=1070s max=1073s): s1=1070s(82) s2=1070s(83) s3=1072s(84) s4=1073s(84) s5=1073s(85)
+disk=423 timings=423 missing=[none] stale=[none]
+before(origin/master): spread=325s (min=891s max=1216s): s1=1216s(85) s2=1085s(85) s3=891s(85) s4=1045s(84) s5=1159s(84)
+after(refreshed)     : spread=4s (min=1077s max=1081s): s1=1080s(84) s2=1081s(85) s3=1081s(85) s4=1077s(85) s5=1077s(84)
 Verdict: PASS
 ```
 
