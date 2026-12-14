@@ -47,4 +47,6 @@ Exit: 1
 Output: tests/zz-planted.sh:3: pipefail SIGPIPE risk (| grep -q; use <<<, capture+case, or # pipefail-ok: <reason>): git ls-files | grep -q x
 ```
 
+Verdict: RED (the planted `| grep -q` under tests/ fails the lint, as the negative control must)
+
 The planted file was removed after the run. The pr-merge controls (newer FAILURE, newer IN_PROGRESS, distinct failing check, the no-dedupe stand-in) are in the run table above.
