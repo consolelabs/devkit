@@ -78,14 +78,14 @@ running_then_ok='{"statusCheckRollup":[
 if allowed "$cancelled_then_ok"; then ok "older CANCELLED pr-shape + newer SUCCESS pr-shape is allowed"
 else no "superseded cancelled run still blocks the merge: $(cat "$TMP/err")"; fi
 
-NAME=pr-shape
+NAME="pr-shape"
 if refused "$ok_then_fail"; then ok "NC: older SUCCESS + newer FAILURE is refused"
 else no "NC: a newer failure was not refused: $(cat "$TMP/err")"; fi
 
 if refused "$ok_then_running"; then ok "NC: older SUCCESS + newer IN_PROGRESS is refused as not green"
 else no "NC: a newer running check was not refused: $(cat "$TMP/err")"; fi
 
-NAME=test
+NAME="test"
 if refused "$distinct_fail"; then ok "NC: a FAILURE on a distinct check name is refused and names it"
 else no "NC: a distinct failing check was not refused: $(cat "$TMP/err")"; fi
 
