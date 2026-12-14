@@ -176,11 +176,17 @@ read_settings() {
 setting() { printf '%s\n' "$settings" | sed -n "s/^$1$(printf '\t')//p"; }
 lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 
+# A rerun or a body edit leaves older runs of the same check in the rollup (a
+# cancelled pr-shape beside the newer one that passed). Only the latest run of each
+# check, by start time, is judged, as gh pr checks does.
+# shellcheck disable=SC2016  # reason: a jq program, the $ and quotes are jq syntax
+latest_def='def latest: [.statusCheckRollup[]?] | group_by([.workflowName // "", .name // .context]) | map(max_by((.startedAt // .createdAt // "") + "|" + (.completedAt // "")));'
+
 # A check run that has not concluded, or a status that is pending, is pending.
 # An empty rollup is pending too: right after a PR opens no check has registered
 # yet, and the harness always installs the pr-shape job.
 # shellcheck disable=SC2016
-pending_expr='if ((.statusCheckRollup // []) | length) == 0 then "(no check has registered yet)" else [.statusCheckRollup[]? | select(((.conclusion // "") == "") and (((.state // "") == "") or .state == "PENDING" or .state == "EXPECTED")) | (.name // .context)] | join(", ") end'
+pending_expr="$latest_def"'if ((.statusCheckRollup // []) | length) == 0 then "(no check has registered yet)" else [latest[] | select(((.conclusion // "") == "") and (((.state // "") == "") or .state == "PENDING" or .state == "EXPECTED")) | (.name // .context)] | join(", ") end'
 
 # --wait: poll until no check is pending and mergeability is computed. A draft
 # is refused at once, so it is not waited on.
@@ -208,8 +214,10 @@ head="$(view headRefOid .headRefOid)"
 mergeable="$(view mergeable .mergeable)"
 check_count="$(view statusCheckRollup '(.statusCheckRollup // []) | length')"
 # A check is good when it concluded SUCCESS, SKIPPED or NEUTRAL. A check run
-# still in progress has an empty conclusion, so it counts as not good.
-not_green="$(view statusCheckRollup '[.statusCheckRollup[]? | select((.conclusion // .state // "") as $c | ($c != "SUCCESS" and $c != "SKIPPED" and $c != "NEUTRAL")) | (.name // .context)] | join(", ")')"
+# still in progress has an empty conclusion, so it counts as not good. Only the
+# latest run of each check is judged (latest_def).
+# shellcheck disable=SC2016  # reason: a jq program, the $ and quotes are jq syntax
+not_green="$(view statusCheckRollup "$latest_def"'[latest[] | select((.conclusion // .state // "") as $c | ($c != "SUCCESS" and $c != "SKIPPED" and $c != "NEUTRAL")) | (.name // .context)] | join(", ")')"
 
 # The changed files come from the REST API, all pages, with the old name of a
 # renamed file, so a script moved out of scripts/ still counts. A list that
