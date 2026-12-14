@@ -12,13 +12,18 @@
 # is sub-second, and the wall clock was the sum of 146 of them. Output stays deterministic
 # because results are collated in glob order after the run, not as each suite finishes.
 #
-# Usage: bash tests/run-all.sh [--all | --only <pattern> | --changed [<base>] | --failed] [--shard <k>/<n>] [--list] [--time]
+# Usage: bash tests/run-all.sh [--all | --only <pattern> | --changed [<base>] | --failed] [--shard <k>/<n>] [--list] [--time] [--no-cache]
 #        Any other mode or flag is refused (exit 64, one usage line on stderr) before the host lock
 #        is taken and before any suite starts. -h and --help print this header and exit 0.
 #        Bare (no argument) is --changed: only the suites the diff against <base> touches
 #        (default base: the merge-base with origin/master), plus the always-on lints. The
 #        local check. --all is the full glob, what CI and the nightly job run; it refuses
 #        (exit 64) unless CI is non-empty or KIT_RUN_ALL=1.
+#        --no-cache disables the local --changed PASS cache for this run. By default,
+#        --changed skips suites that already have a PASS entry in the content-hash cache
+#        (sha256 of suite, referenced source files, picked paths, and VERSION; `# always:`
+#        lints also hash the working tree) when CI is unset and RUN_ALL_NO_CACHE is not 1.
+#        Never used with CI non-empty, --all, or --failed.
 #        --failed reruns only the suites whose latest line in the suite timing history has exit != 0
 #        (a 124 timeout counts), plus the same always-on lints --changed adds. It reads the history
 #        and never runs a suite to find failures, so run it after a red run, in a fix loop. A suite
@@ -39,7 +44,8 @@
 #        tests/lib/suite-times.sh. A write failure there never changes this script's exit code.
 # Env:   KIT_RUN_ALL=1             allow --all outside CI (the nightly job sets it)
 #        RUN_ALL_JOBS=<n>         parallel suites (default: auto on macOS, 1 elsewhere)
-#        RUN_ALL_TIMINGS_FILE=<f> per-suite seconds for --shard balancing (default tests/run-all.timings)
+#        RUN_ALL_TIMINGS_FILE=<f> per-suite seconds for --shard balancing and parallel longest-first scheduling (default tests/run-all.timings)
+#        RUN_ALL_NO_CACHE=1       disable the local --changed PASS cache
 #        RUN_ALL_TIMEOUT_SECS=<n>  per-suite ceiling (default: 300; bin/test-affected.timeouts lists the
 #                                  per-suite values). When set it applies to every suite.
 #        RUN_ALL_TIMEOUT_FLOOR_SECS=<n>  a minimum for every suite's ceiling: a suite listed lower runs
@@ -65,6 +71,8 @@
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$KIT_DIR" || exit 1
+# Avoid parallel read-only git calls taking optional locks and rewriting .git/index.
+export GIT_OPTIONAL_LOCKS=0
 
 # History verbs read a log and run no suite: no refusal, no lock.
 if [ "${1:-}" = "--times" ]; then
@@ -78,6 +86,7 @@ fi
 _m=()
 _shard=""
 _list=0
+_no_cache=0
 _ok=1
 _i=1
 while [ "$_i" -le "$#" ]; do
@@ -85,6 +94,7 @@ while [ "$_i" -le "$#" ]; do
   case "$_a" in
     --time) ;;
     --list) _list=1 ;;
+    --no-cache) _no_cache=1 ;;
     --shard)
       if [ -n "$_shard" ] || [ "$_i" -ge "$#" ]; then _ok=0; break; fi
       _i=$((_i + 1)); _shard="${!_i}"
@@ -113,7 +123,7 @@ fi
 if [ "$_ok" -eq 1 ]; then
   case "${_m[0]:-}" in
     -h|--help)
-      if [ "${#_m[@]}" -eq 1 ] && [ -z "$_shard" ] && [ "$_list" -eq 0 ]; then
+      if [ "${#_m[@]}" -eq 1 ] && [ -z "$_shard" ] && [ "$_list" -eq 0 ] && [ "$_no_cache" -eq 0 ]; then
         sed -n '2,/^set -uo/p' "$0" | sed '$d;s/^# \{0,1\}//'; exit 0
       fi
       _ok=0 ;;
@@ -127,7 +137,7 @@ if [ "$_ok" -eq 1 ]; then
   case "${_m[0]:-}:${_m[1]:-x}" in --changed:-*|--only:-*) _ok=0 ;; esac
 fi
 if [ "${_ok:-1}" -ne 1 ]; then
-  echo "run-all: unknown or misplaced argument; usage: bash tests/run-all.sh [--all | --only <pattern> | --changed [<base>] | --failed] [--shard <k>/<n>] [--list] [--time] | --times <verb> | --help" >&2
+  echo "run-all: unknown or misplaced argument; usage: bash tests/run-all.sh [--all | --only <pattern> | --changed [<base>] | --failed] [--shard <k>/<n>] [--list] [--time] [--no-cache] | --times <verb> | --help" >&2
   exit 64
 fi
 
@@ -152,6 +162,7 @@ fi
 # ($1 is the mode, $2 is --only's pattern or --changed's base) rather than being threaded through it.
 TIME=0
 LIST=0
+NO_CACHE=0
 SHARD_K=""
 SHARD_N=""
 _args=()
@@ -159,6 +170,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --time) TIME=1 ;;
     --list) LIST=1 ;;
+    --no-cache) NO_CACHE=1 ;;
     --shard) shift; SHARD_K="${1%/*}"; SHARD_N="${1#*/}" ;;
     --shard=*) _sv="${1#--shard=}"; SHARD_K="${_sv%/*}"; SHARD_N="${_sv#*/}" ;;
     *) _args+=("$1") ;;
@@ -218,6 +230,7 @@ if [ "${1:-}" = "--run-one" ]; then
   # The host operator kit.toml never reaches a suite (tests/test-operator-pin.sh). A suite that needs
   # its own operator file sets the variable itself.
   export KIT_CONFIG_OPERATOR="$outdir/no-operator-config"
+  export GIT_OPTIONAL_LOCKS=0
   # A suite that pins only HOME would still resolve kit data through a real host's XDG dirs (the
   # data-path resolver honors them) and write there. Take them away from every suite; a suite that
   # tests the resolver sets what it needs itself.
@@ -443,6 +456,27 @@ if [ "$LIST" -eq 1 ]; then
   exit 0
 fi
 
+CACHE_ON=0
+CDIR=""
+TREE_FP=""
+cached=0
+if [ "$MODE" = "--changed" ] && [ -n "$PICKED" ] && [ -z "${CI:-}" ] \
+   && [ "$NO_CACHE" -eq 0 ] && [ "${RUN_ALL_NO_CACHE:-0}" != "1" ] \
+   && [ -f "$KIT_DIR/tests/lib/test-cache.sh" ] \
+   && [ -f "$KIT_DIR/lib/telemetry/kit-log-dir.sh" ]; then
+  # shellcheck source=tests/lib/test-cache.sh
+  source "$KIT_DIR/tests/lib/test-cache.sh"
+  if CDIR="$(test_cache_dir "$KIT_DIR" 2>/dev/null)" && [ -n "$CDIR" ]; then
+    CACHE_ON=1
+    mkdir -p "$OUTDIR/cache-idx"
+    test_cache_build_index "$OUTDIR/cache-idx"
+    test_cache_changed_files "${base:-HEAD}" >"$OUTDIR/cache-changed"
+    TREE_FP="$(test_cache_tree_fp)"
+  else
+    echo "run-all: cache unusable; running without it" >&2
+  fi
+fi
+
 runlist="$OUTDIR/runlist"
 parallellist="$OUTDIR/parallel"
 seriallist="$OUTDIR/serial"
@@ -460,6 +494,20 @@ while IFS= read -r t; do
     continue
   fi
   printf '%s\n' "$t" >>"$runlist"
+  if [ "$CACHE_ON" -eq 1 ]; then
+    _always_fp=""
+    if grep -q '^# always:' "$t" 2>/dev/null; then
+      _always_fp="$TREE_FP"
+    fi
+    _picked_paths="$(test_cache_picked_for_suite "$t" "${listing:-/dev/null}" "$OUTDIR/cache-changed" "$_always_fp")"
+    _key="$(test_cache_key "$t" "$OUTDIR/cache-idx/pats" "$OUTDIR/cache-idx/map" "$_picked_paths" "$_always_fp")"
+    printf '%s\n' "$_key" >"$OUTDIR/$name.key"
+    if test_cache_hit "$CDIR" "$_key"; then
+      echo "cached" >"$OUTDIR/$name.status"
+      cached=$((cached + 1))
+      continue
+    fi
+  fi
   # A suite may declare that it cannot share the machine:
   #   # serial: asserts kill timing, background load makes it flake
   # Such a suite measures WALL CLOCK behaviour, so a loaded box changes the thing
@@ -473,16 +521,19 @@ while IFS= read -r t; do
 done <"$candidates"
 count=$(wc -l <"$runlist" | tr -d ' ')
 n_serial=$(wc -l <"$seriallist" | tr -d ' ')
+to_run=$(( count - cached ))
 
 # One warning line on a loaded host, once, before the parallel phase (warning only; it exits 0).
-[ -f "$KIT_DIR/lib/host/load-warn.sh" ] && { bash "$KIT_DIR/lib/host/load-warn.sh" "this run-all run" || true; }
+[ "$to_run" -gt 0 ] && [ -f "$KIT_DIR/lib/host/load-warn.sh" ] && { bash "$KIT_DIR/lib/host/load-warn.sh" "this run-all run" || true; }
 
 # --- phase 2: run them, JOBS at a time ---------------------------------------
 _run_t0="$(date +%s)"
+_cached_note=""
+[ "$cached" -gt 0 ] && _cached_note=", $cached cached ($to_run to run)"
 if [ -n "$SHARD_N" ]; then
-  echo "run-all: shard $SHARD_K/$SHARD_N, $count suites, $JOBS at a time${n_serial:+, $n_serial serial}"
+  echo "run-all: shard $SHARD_K/$SHARD_N, $count suites${_cached_note}, $JOBS at a time${n_serial:+, $n_serial serial}"
 else
-  echo "run-all: $count suites, $JOBS at a time${n_serial:+, $n_serial serial}"
+  echo "run-all: $count suites${_cached_note}, $JOBS at a time${n_serial:+, $n_serial serial}"
 fi
 # --all outside CI is the expensive run; say how long the history expects it to take.
 # Silent without a history (or without the helper), never a failure.
@@ -493,21 +544,47 @@ _load_start="$(sysctl -n vm.loadavg 2>/dev/null | tr -d '{}' | awk '{print $1}')
 [ -n "$_load_start" ] || _load_start="$(awk '{print $1}' /proc/loadavg 2>/dev/null)"
 [ -n "$_load_start" ] || _load_start=0
 : >"$OUTDIR/times.tsv"
-# Longest-first. With a few heavy suites among many trivial ones, the wall clock
-# is decided by when the heaviest one STARTS: pick it up last and every worker
-# waits on it alone at the end. Real per-suite cost is not known up front, so
-# file size stands in for it, which ranks the known-heavy suites correctly.
+# Longest-first. Schedule by recorded seconds in tests/run-all.timings (tier 2: sec > 0
+# longest-first, tier 1: unlisted sorted by wc -c, tier 0: recorded 0s sorted by wc -c),
+# so a tiny slow suite starts immediately and a missing/empty timings file falls back to wc -c.
 # Reporting still reads $runlist, so the printed order stays glob order.
-# wc -c, not stat: stat's format flag differs between BSD and GNU and this runs
-# on both.
-while IFS= read -r t; do
-  printf '%s %s\n' "$(wc -c <"$t" | tr -d ' ')" "$t"
-done <"$parallellist" | sort -rn | awk '{print $2}' >"$OUTDIR/schedule"
+# wc -c, not stat: stat's format flag differs between BSD and GNU and this runs on both.
+_sched_timings="${RUN_ALL_TIMINGS_FILE:-$KIT_DIR/tests/run-all.timings}"
+[ -r "$_sched_timings" ] || _sched_timings="/dev/null"
+_tab="$(printf '\t')"
+if [ -s "$parallellist" ]; then
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    printf '%s\t%s\t%s\n' "$(suite_id "$t")" "$(wc -c <"$t" | tr -d ' ')" "$t"
+  done <"$parallellist" \
+    | awk -F'\t' '
+        FILENAME == ARGV[1] {
+          if ($0 !~ /^[[:space:]]*#/ && $0 !~ /^[[:space:]]*$/) {
+            split($0, f, /[[:space:]]+/)
+            if (f[1] != "" && f[2] ~ /^[0-9]+$/) rec[f[1]] = f[2] + 0
+          }
+          next
+        }
+        {
+          id = $1; bytes = $2 + 0; path = $3
+          if (id in rec) {
+            sec = rec[id]
+            tier = (sec > 0) ? 2 : 0
+            printf "%d\t%d\t%d\t%s\n", tier, sec, bytes, path
+          } else {
+            printf "1\t%d\t%d\t%s\n", bytes, bytes, path
+          }
+        }' "$_sched_timings" - \
+    | env LC_ALL=C sort -t "$_tab" -k1,1nr -k2,2nr -k3,3nr -k4,4 \
+    | awk -F'\t' '{ print $4 }' >"$OUTDIR/schedule"
+else
+  : >"$OUTDIR/schedule"
+fi
 # Host-state guard (tests/lib/host-state-guard.sh): snapshot the real ${XDG_STATE_HOME}/$HOME state
 # dirs before the suites run and compare after, so a suite that escapes its HOME fails the run by name.
 # A fixture kit without the helper, or KIT_HOST_STATE_GUARD=off, runs ungated.
 HSG=0
-if [ "${KIT_HOST_STATE_GUARD:-on}" != "off" ] && [ -f "$KIT_DIR/tests/lib/host-state-guard.sh" ]; then
+if [ "$to_run" -gt 0 ] && [ "${KIT_HOST_STATE_GUARD:-on}" != "off" ] && [ -f "$KIT_DIR/tests/lib/host-state-guard.sh" ]; then
   source "$KIT_DIR/tests/lib/host-state-guard.sh"
   hsg_snapshot "$OUTDIR/host-state.before" && HSG=1
 fi
@@ -518,7 +595,7 @@ while IFS= read -r t; do
   [ -n "$t" ] || continue
   "$BASH" "$0" --run-one "$t" "$OUTDIR"
 done <"$seriallist"
-echo "" >&2
+[ "$to_run" -gt 0 ] && echo "" >&2
 [ "$HSG" -eq 1 ] && hsg_snapshot "$OUTDIR/host-state.after"
 
 # --- phase 3: collate in glob order ------------------------------------------
@@ -545,6 +622,10 @@ while IFS= read -r t; do
   name="$(suite_id "$t")"
   log="$OUTDIR/$name.log"
   rc="$(cat "$OUTDIR/$name.status" 2>/dev/null || echo "missing")"
+  if [ "$rc" = "cached" ]; then
+    printf '%-46s cached\n' "$name"
+    continue
+  fi
   # One history row per suite (suite, seconds, exit); suite-times.sh adds the time, sha and load.
   _trc="$rc"; case "$rc" in ok) _trc=0 ;; missing) _trc=255 ;; esac
   printf '%s\t%s\t%s\n' "$name" "$(cat "$OUTDIR/$name.time" 2>/dev/null || echo 0)" "$_trc" >>"$OUTDIR/times.tsv" 2>/dev/null
@@ -594,9 +675,21 @@ if [ "$HSG" -eq 1 ]; then
   hsg_diff "$OUTDIR/host-state.before" "$OUTDIR/host-state.after" >"$OUTDIR/host-state.diff"
   while IFS= read -r t; do
     name="$(suite_id "$t")"
+    [ "$(cat "$OUTDIR/$name.status" 2>/dev/null || true)" = "cached" ] && continue
     printf '%s %s %s\n' "$name" "$(cat "$OUTDIR/$name.t0" 2>/dev/null || echo 0)" "$(cat "$OUTDIR/$name.t1" 2>/dev/null || echo 0)"
   done <"$runlist" >"$OUTDIR/host-state.windows"
   hsg_report "this run-all run" "$OUTDIR/host-state.diff" "$OUTDIR/host-state.windows" || hostleak=1
+fi
+
+# Write PASS cache entries only after the host-state guard snapshot & diff passed cleanly,
+# so cache file writes never trigger the guard and a host-mutating run is never cached.
+if [ "$CACHE_ON" -eq 1 ] && [ -n "$CDIR" ] && [ "$hostleak" -eq 0 ]; then
+  while IFS= read -r t; do
+    name="$(suite_id "$t")"
+    if [ "$(cat "$OUTDIR/$name.status" 2>/dev/null || true)" = "ok" ] && [ -s "$OUTDIR/$name.key" ]; then
+      test_cache_write "$CDIR" "$(cat "$OUTDIR/$name.key")" "$t"
+    fi
+  done <"$runlist"
 fi
 
 # Append this run to the per-host timing history. Best effort: any failure is swallowed so the
@@ -604,7 +697,7 @@ fi
 if [ -f "$KIT_DIR/tests/lib/suite-times.sh" ]; then
   _hist_sha="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
   _hist_rc=0; { [ -z "$failed" ] && [ -z "$timedout" ] && [ "$hostleak" -eq 0 ]; } || _hist_rc=1
-  bash "$KIT_DIR/tests/lib/suite-times.sh" append "$OUTDIR/times.tsv" "$_hist_sha" "$_load_start" >/dev/null 2>&1 || true
+  [ -s "$OUTDIR/times.tsv" ] && bash "$KIT_DIR/tests/lib/suite-times.sh" append "$OUTDIR/times.tsv" "$_hist_sha" "$_load_start" >/dev/null 2>&1 || true
   bash "$KIT_DIR/tests/lib/suite-times.sh" append-run run-all "$count" "$(( $(date +%s) - _run_t0 ))" "$_hist_rc" "$_hist_sha" "$_load_start" >/dev/null 2>&1 || true
 fi
 
@@ -613,10 +706,15 @@ fi
 if [ "$TIME" = 1 ]; then
   echo ""
   echo "run-all: slowest:"
-  while IFS= read -r t; do
-    name="$(suite_id "$t")"
-    printf '%s %s\n' "$(cat "$OUTDIR/$name.time" 2>/dev/null || echo 0)" "$name"
-  done <"$runlist" | sort -rn | head -10 | while read -r s n; do printf '  %ss %s\n' "$s" "$n"; done
+  if [ "$to_run" -eq 0 ]; then
+    echo "  (all suites cached)"
+  else
+    while IFS= read -r t; do
+      name="$(suite_id "$t")"
+      [ "$(cat "$OUTDIR/$name.status" 2>/dev/null || true)" = "cached" ] && continue
+      printf '%s %s\n' "$(cat "$OUTDIR/$name.time" 2>/dev/null || echo 0)" "$name"
+    done <"$runlist" | sort -rn | head -10 | while read -r s n; do printf '  %ss %s\n' "$s" "$n"; done
+  fi
 fi
 
 echo ""
@@ -627,7 +725,15 @@ if [ -n "$failed" ] || [ -n "$timedout" ] || [ "$hostleak" -eq 1 ]; then
     echo "run-all: TIMED OUT at ${TIMEOUT_SECS}s ->$timedout"
     echo "run-all: a timeout is this runner's ceiling, NOT an assertion failure; re-run the suite alone, or with RUN_ALL_TIMEOUT_SECS=<n>, before treating it as broken"
   fi
-  echo "run-all: $count suites run${skipped:+, $skipped skipped for missing tooling}"
+  if [ "$cached" -gt 0 ]; then
+    echo "run-all: $count suites ($to_run run, $cached cached)${skipped:+, $skipped skipped for missing tooling}"
+  else
+    echo "run-all: $count suites run${skipped:+, $skipped skipped for missing tooling}"
+  fi
   exit 1
 fi
-echo "run-all: all $count suites passed${skipped:+, $skipped skipped for missing tooling}"
+if [ "$cached" -gt 0 ]; then
+  echo "run-all: all $count suites passed ($cached cached, $to_run run)${skipped:+, $skipped skipped for missing tooling}"
+else
+  echo "run-all: all $count suites passed${skipped:+, $skipped skipped for missing tooling}"
+fi
