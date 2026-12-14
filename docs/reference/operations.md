@@ -8,7 +8,7 @@ What a maintainer or operator runs around the kit: the test runner, the CI rules
 
 ## CI
 
-`.github/workflows/test.yml` runs on every pull request, on every push to `master`, on `v*` release tags, and on manual `workflow_dispatch`. On a pull request, a fast `plan` job counts the suites selected by `tests/run-all.sh --changed <base>` against the PR base sha: up to 80 suites runs one `test-fast` job per OS (`ubuntu-latest`, `macos-latest`), and more than 80 suites falls back to the 5-shard full matrix. Concurrency cancels superseded runs of the same PR without cancelling pushes to `master`, tags, or manual dispatches. Pushes to `master`, `v*` tags, and manual dispatches always run the full 5-shard matrix on both OSes, and `test (summary)` gates the selected lane.
+`.github/workflows/test.yml` runs on every pull request (`opened`, `synchronize`, `reopened`, `ready_for_review`), on every push to `master`, on `v*` release tags, on a nightly schedule (`0 21 * * *` UTC / 04:00 ICT daily), and on manual `workflow_dispatch`. On every run, a fast `lint` job runs static checks and structural guards on `ubuntu-latest` in parallel with `plan` (`tests/lib/ci-plan.sh`). On a pull request, `plan` sums recorded suite seconds from `tests/run-all.timings` (default `10s` if unlisted) for the suites selected by `tests/run-all.sh --changed <base>`: `<= 180s` runs `test-fast` in 1 shard, `181..400s` in 2 shards, `401..600s` in 3 shards, and `> 600s` (or planning failure) falls back to the 5-shard full matrix. Draft PRs run `ubuntu-latest` only; ready PRs, pushes to `master`, `v*` tags, nightly schedule runs, and manual dispatches run both `ubuntu-latest` and `macos-latest`. Concurrency cancels superseded runs of the same PR without cancelling pushes to `master`, tags, scheduled runs, or manual dispatches, and `test (summary)` gates `lint` plus the selected test lane.
 
 ```
   edit on a branch
@@ -18,10 +18,13 @@ What a maintainer or operator runs around the kit: the test runner, the CI rules
        |                        (about 1-2 min on a Mac)
        v
   commit --> push --> PR ...... repokit.yml (pr-shape, owners, secret-scan)
-       |                        test.yml fast lane (<= 80 suites, 1 job/OS)
-       |                        or 5-shard fallback (> 80 suites)
+       |                        test.yml lint (ubuntu-latest, ~30s)
+       |                        test.yml fast lane (<=600s weight: 1-3 shards; draft=ubuntu, ready=ubuntu+macOS)
+       |                        or 5-shard fallback (>600s weight or plan error)
        v
   merge to master ............. test.yml full 5-shard matrix (ubuntu + macOS)
+       |
+  nightly (04:00 ICT) ......... test.yml full 5-shard matrix (ubuntu + macOS)
        |
        v
   cutting a release

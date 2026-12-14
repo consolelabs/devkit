@@ -24,6 +24,7 @@
 | `scripts/pr-shape.sh` | PR shape check: title, proof, issue link, dashes, shellcheck, evidence links, changelog, rule mirror | @consolelabs | |
 | `scripts/release-notes.sh` | Print release notes for one CHANGELOG.md section from tagged lines | @consolelabs | |
 | `scripts/secret-scan.sh` | Grep scanner over tracked files for leaked keys, tokens, or secret files | @consolelabs | |
+| `scripts/sync-generated.sh` | Check or idempotently regenerate tracked generated files (FEATURES.md, codex pins, agent-skills, Cursor mirror) | @consolelabs | |
 
 ## Git hooks
 
@@ -38,4 +39,4 @@
 |---|---|---|---|
 | `.github/workflows/release.yml` | Verifies VERSION against v* tag, extracts CHANGELOG.md notes, builds checksummed tarball, and creates or updates the GitHub Release | @consolelabs | |
 | `.github/workflows/repokit.yml` | Runs pr-shape, owners check, secret-scan, and tenant-leak check sequentially on every PR using base-branch scripts on ubuntu-latest | @consolelabs | |
-| `.github/workflows/test.yml` | Runs diff-scoped `tests/run-all.sh --changed` on PRs (falling back to 5 shards above 80 suites) and the full 5-shard matrix on push to `master`, `v*` tags, and manual dispatch | @consolelabs | |
+| `.github/workflows/test.yml` | Runs fast `lint` plus weight-planned `tests/run-all.sh --changed` (1-3 fast shards, draft-gated macOS) on PRs and full 5-shard matrix on `master`, `v*` tags, nightly schedule, and manual dispatch | @consolelabs | |

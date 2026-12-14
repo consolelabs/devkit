@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# always: scans the whole tree for bare mktemp and unguarded test mktemp assignments
 # test-mktemp-template-guard.sh -- no bare `mktemp` in the kit's scripts and tests.
 #
 # macOS `mktemp` with no template, and `mktemp -t name`, build the path from the per-user
@@ -17,44 +18,53 @@
 #   R3  tests: `VAR=$(mktemp ...)` carries `|| exit 1`, `|| return 1` or `|| VAR=""` (a caller that then tests it) on the same line.
 # A line that must break R3 on purpose carries `# mktemp-ok: <reason>`.
 set -uo pipefail
+export LC_ALL=C
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
 pass() { echo "  PASS $1"; PASS=$((PASS+1)); }
 fail() { echo "  FAIL $1" >&2; FAIL=$((FAIL+1)); }
 
-# Word start: not preceded by a letter, digit, underscore or hyphen (so `test-mktemp` and
-# prose such as `for t in ... mktemp readlink` do not count; a following word is not a call).
-LEAD='(^|[^[:alnum:]_.-])'
-BARE_RE="${LEAD}mktemp( +-[du])?( +2>[^ ]+)? *(\\)|\`|;|\\||&|\\}|\$| #)"
-TFLAG_RE="${LEAD}mktemp( +-d)? +-t( |\$)"
-CD_RE="cd +\"?\\\$\\(mktemp"
-ASSIGN_RE="[A-Za-z_][A-Za-z_0-9]*=\"?\\\$\\(mktemp"
-
 # scan <root> <list-file>: print "file:line: text" for each violation.
+# Single awk pass over all listed files avoids thousands of per-file/per-line grep forks.
+# Regex literals avoid awk -v backslash unescaping across BSD/GNU awk.
 scan() {
-  local root="$1" list="$2" f in_test n line
-  while IFS= read -r f; do
-    [ -f "$root/$f" ] || continue
-    in_test=0
-    case "$f" in tests/*|*/tests/*) in_test=1 ;; esac
-    grep -nE 'mktemp' "$root/$f" 2>/dev/null | while IFS= read -r hit; do
-      n="${hit%%:*}"; line="${hit#*:}"
-      case "$line" in *[![:space:]]*) ;; *) continue ;; esac
-      line="${line#"${line%%[![:space:]]*}"}"
-      case "$line" in '#'*) continue ;; esac
-      if printf '%s\n' "$line" | grep -qE "$BARE_RE" || printf '%s\n' "$line" | grep -qE "$TFLAG_RE"; then
-        echo "R1 $f:$n: $line"; continue
-      fi
-      [ "$in_test" = 1 ] || continue
-      case "$line" in *'mktemp-ok:'*) continue ;; esac
-      if printf '%s\n' "$line" | grep -qE "$CD_RE"; then
-        echo "R2 $f:$n: $line"; continue
-      fi
-      if printf '%s\n' "$line" | grep -qE "$ASSIGN_RE" && ! printf '%s\n' "$line" | grep -qE '\|\| *(exit|return|die|[A-Za-z_]+=)'; then
-        echo "R3 $f:$n: $line"
-      fi
-    done
-  done < "$list"
+  local root="$1" list="$2"
+  awk -v root="$root" '
+    BEGIN {
+      bare_re   = "(^|[^[:alnum:]_.-])mktemp( +-[du])?( +2>[^ ]+)? *(\\)|`|;|\\||&|\\}|$| #)"
+      tflag_re  = "(^|[^[:alnum:]_.-])mktemp( +-d)? +-t( |$)"
+      cd_re     = "cd +\"?\\$\\(mktemp"
+      assign_re = "[A-Za-z_][A-Za-z_0-9]*=\"?\\$\\(mktemp"
+    }
+    {
+      f = $0
+      if (f == "") next
+      in_test = (f ~ /^tests\// || f ~ /\/tests\//) ? 1 : 0
+      path = root "/" f
+      n = 0
+      while ((getline raw < path) > 0) {
+        n++
+        if (index(raw, "mktemp") == 0) continue
+        line = raw
+        sub(/^[[:space:]]+/, "", line)
+        if (line == "" || substr(line, 1, 1) == "#") continue
+        if (line ~ bare_re || line ~ tflag_re) {
+          printf "R1 %s:%d: %s\n", f, n, line
+          continue
+        }
+        if (!in_test) continue
+        if (index(line, "mktemp-ok:") > 0) continue
+        if (line ~ cd_re) {
+          printf "R2 %s:%d: %s\n", f, n, line
+          continue
+        }
+        if (line ~ assign_re && !(line ~ /\|\| *(exit|return|die|[A-Za-z_]+=)/)) {
+          printf "R3 %s:%d: %s\n", f, n, line
+        }
+      }
+      close(path)
+    }
+  ' "$list"
 }
 
 tracked_list() {
