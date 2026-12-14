@@ -176,11 +176,27 @@ read_settings() {
 setting() { printf '%s\n' "$settings" | sed -n "s/^$1$(printf '\t')//p"; }
 lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 
+# A rerun or a body edit leaves older runs of the same check in the rollup (a
+# cancelled pr-shape beside the newer one that passed). Only the latest run of each
+# check is judged. A CheckRun and a StatusContext of one name stay separate groups.
+# The latest run is the one that started last (a cancelled older run can complete
+# after the rerun started, so completion time never orders). A zero or missing time
+# is no time. The sort key is an array, never a joined string. A check that is not
+# green and has no time at all counts as newest, and on an equal time a check that
+# is not green beats a green one: a failure or a pending run is never masked.
+# shellcheck disable=SC2016  # reason: a jq program, the $ and quotes are jq syntax
+latest_def='def ts(x): if x == null or x == "" or x == "0001-01-01T00:00:00Z" then "" else x end;
+def ngreen: ((.conclusion // .state // "") as $c | ($c != "SUCCESS" and $c != "SKIPPED" and $c != "NEUTRAL"));
+def when: . as $e | ([ts($e.startedAt), ts($e.createdAt), ts($e.completedAt)] | map(select(. != "")) | .[0] // "");
+def latest: [.statusCheckRollup[]?]
+  | group_by([(.__typename // (if has("context") then "StatusContext" else "CheckRun" end)), (.workflowName // ""), (.name // .context // "")])
+  | map(max_by(when as $w | ngreen as $n | [(if $w == "" and $n then 1 else 0 end), $w, (if $n then 1 else 0 end)]));'
+
 # A check run that has not concluded, or a status that is pending, is pending.
 # An empty rollup is pending too: right after a PR opens no check has registered
 # yet, and the harness always installs the pr-shape job.
 # shellcheck disable=SC2016
-pending_expr='if ((.statusCheckRollup // []) | length) == 0 then "(no check has registered yet)" else [.statusCheckRollup[]? | select(((.conclusion // "") == "") and (((.state // "") == "") or .state == "PENDING" or .state == "EXPECTED")) | (.name // .context)] | join(", ") end'
+pending_expr="$latest_def"'if ((.statusCheckRollup // []) | length) == 0 then "(no check has registered yet)" else [latest[] | select(((.conclusion // "") == "") and (((.state // "") == "") or .state == "PENDING" or .state == "EXPECTED")) | (.name // .context)] | join(", ") end'
 
 # --wait: poll until no check is pending and mergeability is computed. A draft
 # is refused at once, so it is not waited on.
@@ -208,8 +224,10 @@ head="$(view headRefOid .headRefOid)"
 mergeable="$(view mergeable .mergeable)"
 check_count="$(view statusCheckRollup '(.statusCheckRollup // []) | length')"
 # A check is good when it concluded SUCCESS, SKIPPED or NEUTRAL. A check run
-# still in progress has an empty conclusion, so it counts as not good.
-not_green="$(view statusCheckRollup '[.statusCheckRollup[]? | select((.conclusion // .state // "") as $c | ($c != "SUCCESS" and $c != "SKIPPED" and $c != "NEUTRAL")) | (.name // .context)] | join(", ")')"
+# still in progress has an empty conclusion, so it counts as not good. Only the
+# latest run of each check is judged (latest_def).
+# shellcheck disable=SC2016  # reason: a jq program, the $ and quotes are jq syntax
+not_green="$(view statusCheckRollup "$latest_def"'[latest[] | select((.conclusion // .state // "") as $c | ($c != "SUCCESS" and $c != "SKIPPED" and $c != "NEUTRAL")) | (.name // .context)] | join(", ")')"
 
 # The changed files come from the REST API, all pages, with the old name of a
 # renamed file, so a script moved out of scripts/ still counts. A list that

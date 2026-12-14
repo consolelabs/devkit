@@ -81,7 +81,7 @@ wait_tool() {
       TIMED_OUT=1
       break
     fi
-    sleep 0.2
+    sleep 0.05
   done
   { wait "$TOOL_PID"; } 2>/dev/null
   RC=$?
@@ -249,14 +249,14 @@ want_pids_gone() {
   local end=$((SECONDS + ${2:-15}))
   [ -s "$STUB_PIDS" ] || { note_bad "$1: the stub recorded no pid (the check would be empty)"; return 0; }
   records_valid || note_bad "$1: a pid record is malformed, so the check cannot be trusted"
-  while [ "$(pids_alive)" != 0 ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.2; done
+  while [ "$(pids_alive)" != 0 ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.05; done
   [ "$(pids_alive)" = 0 ] || note_bad "$1: a recorded stub pid is still alive"
 }
 
 want_same_file() { cmp -s "$1" "$2" || note_bad "$3: output differs from the expected bytes"; }
 want_no_hidden_left() {
-  local left
-  left=$(ls -A "$1" | grep '^\.proof-capture\.')
+  local left="" f
+  for f in "$1"/.proof-capture.*; do [ -e "$f" ] && left="$left ${f##*/}"; done
   [ -z "$left" ] || note_bad "$2: a .proof-capture.* file is left next to the output"
 }
 
@@ -369,7 +369,7 @@ case_3() {
   [ -n "$prof" ] && [ ! -e "$prof" ] || note_bad "the profile dir still exists after the run"
   want_tool_tmp_clean "case 3"
   want_no_hidden_left "$d" "case 3"
-  [ "$(ls -A "$d" | grep -v '^argv$' | tr '\n' ' ')" = "o.png " ] || note_bad "something besides the output was left in the output dir"
+  [ "$(for f in "$d"/* "$d"/.[!.]* "$d"/..?*; do [ -e "$f" ] || continue; [ "${f##*/}" = argv ] || printf '%s ' "${f##*/}"; done)" = "o.png " ] || note_bad "something besides the output was left in the output dir"
 
   : >"$d/argv"
   run_tool run page "$EXAMPLES/hello.html" "$d/w.png" --width 400 --height 600 --wait 3000
@@ -382,7 +382,7 @@ case_3() {
 # wait_ready <file> [bound]: wait for the stub's ready marker (the stub touches it last, once it is set up).
 wait_ready() {
   local end=$((SECONDS + ${2:-20}))
-  while [ ! -e "$1" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done
+  while [ ! -e "$1" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.02; done
   [ -e "$1" ]
 }
 
@@ -506,7 +506,6 @@ second_term_attempt() {
 }
 
 case_13() {
-  local keep
   begin_case 13 "a second signal during the reap"
   SECOND_FAST=0
   second_term_attempt
@@ -1187,8 +1186,30 @@ case_18() {
 
 # ---- main ---------------------------------------------------------------------------------------
 # SUITE_CASES="1 5" runs only those cases (a debugging and negative-control aid); unset runs all.
+# Each case gets private state (tmp dir, pid record, output files) and runs in its own subshell, PC_JOBS at a
+# time; its lines are printed in case order afterwards. The "nothing left behind" checks are per case.
+PC_JOBS="${PC_JOBS:-4}"
+PC_CASES=(); PC_PIDS=()
 run_case() {
-  case " ${SUITE_CASES:-$1} " in *" $1 "*) "$2" ;; esac
+  local n p cd
+  case " ${SUITE_CASES:-$1} " in *" $1 "*) ;; *) return 0 ;; esac
+  while :; do
+    n=0
+    for p in ${PC_PIDS[@]+"${PC_PIDS[@]}"}; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done
+    [ "$n" -lt "$PC_JOBS" ] && break
+    sleep 0.1
+  done
+  cd="$SUITE_TMP/case$1"
+  mkdir "$cd" "$cd/tmp"
+  (
+    TOOL_TMP="$cd/tmp"; export TMPDIR="$TOOL_TMP"
+    STUB_PIDS="$cd/stub.pids"; : >"$STUB_PIDS"; export STUB_PIDS
+    OUTF="$cd/stdout"; ERRF="$cd/stderr"; TOOL_PID=""
+    "$2"
+    if tool_alive; then kill -TERM "$TOOL_PID" 2>/dev/null; fi
+    kill_owned
+  ) >"$SUITE_TMP/case$1.out" 2>&1 &
+  PC_PIDS+=("$!"); PC_CASES+=("$1")
 }
 run_case 1 case_1
 run_case 2 case_2
@@ -1208,6 +1229,16 @@ run_case 15 case_15
 run_case 16 case_16
 run_case 17 case_17
 run_case 18 case_18
+
+for p in ${PC_PIDS[@]+"${PC_PIDS[@]}"}; do wait "$p" 2>/dev/null; done
+for n in ${PC_CASES[@]+"${PC_CASES[@]}"}; do
+  cat "$SUITE_TMP/case$n.out"
+  NPASS=$((NPASS + $(grep -c '^PASS ' "$SUITE_TMP/case$n.out")))
+  NFAIL=$((NFAIL + $(grep -c '^FAIL ' "$SUITE_TMP/case$n.out")))
+  NSKIP=$((NSKIP + $(grep -c '^SKIP ' "$SUITE_TMP/case$n.out")))
+  # A case that printed no verdict line did not finish: count it as a failure, never as silence.
+  [ "$(grep -cE '^(PASS|FAIL|SKIP) ' "$SUITE_TMP/case$n.out")" -ge 1 ] || { echo "FAIL $n (no verdict printed)"; NFAIL=$((NFAIL + 1)); }
+done
 
 echo "$NPASS passed, $NFAIL failed, $NSKIP skipped"
 [ "$NFAIL" = 0 ]

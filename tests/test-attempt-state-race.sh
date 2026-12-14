@@ -60,12 +60,12 @@ _spawn_timed() {
     "$@" >"$out" 2>&1 &
     local cp=$! t=0
     while kill -0 "$cp" 2>/dev/null; do
-      if [ "$t" -ge "$limit_ds" ]; then
+      if [ "$t" -ge $((limit_ds * 5)) ]; then
         kill -9 "$cp" 2>/dev/null || true
         wait "$cp" 2>/dev/null || true
         exit 124
       fi
-      sleep 0.1
+      sleep 0.02
       t=$((t + 1))
     done
     wait "$cp"
@@ -91,11 +91,9 @@ _hold_lock() {
 }
 
 # ---- 1. commit-result vs mark-disconnected (15 rounds each at 0, 20, 50 ms) ----
-for pair in "0:0" "20:0.02" "50:0.05"; do
-  ms="${pair%%:*}"
-  delay="${pair#*:}"
-  bad=0
-  r=1
+# The three delay groups use distinct task ids and output files, so they run side by side.
+cm_group() {
+  local ms="$1" delay="$2" bad=0 r=1 t o1 o2 p1 p2 rc1 rc2 out1 st
   while [ "$r" -le 15 ]; do
     t="t-cm-${ms}-${r}"
     "$BASH_BIN" "$AS" dispatch "$t" w1 a1 >/dev/null 2>&1 || bad=$((bad + 1))
@@ -122,6 +120,18 @@ for pair in "0:0" "20:0.02" "50:0.05"; do
     fi
     r=$((r + 1))
   done
+  printf '%s\n' "$bad" >"$TMP/cm-bad-${ms}"
+}
+cm_pids=()
+for pair in "0:0" "20:0.02" "50:0.05"; do
+  ( cm_group "${pair%%:*}" "${pair#*:}" ) &
+  cm_pids+=("$!")
+  BG_PIDS+=("$!")
+done
+for cp in "${cm_pids[@]}"; do wait "$cp" 2>/dev/null || true; done
+for pair in "0:0" "20:0.02" "50:0.05"; do
+  ms="${pair%%:*}"
+  bad="$(cat "$TMP/cm-bad-${ms}" 2>/dev/null || echo 99)"
   if [ "$bad" -eq 0 ]; then
     pass "commit-result vs mark-disconnected (${ms}ms delay, 15 rounds): COMMITTED survived every round"
   else
@@ -165,7 +175,7 @@ fi
 cp "$ATTEMPT_REGISTRY_DIR/t-live.task" "$TMP/t-live.before"
 _hold_lock "$ATTEMPT_REGISTRY_DIR/t-live.lock" "$TMP/live.ready"
 t0="$(now_ms)"
-_spawn_timed 80 "$TMP/live.out" env GOAL_LOCK_TIMEOUT=2 "$BASH_BIN" "$AS" commit-result t-live a1 ref-live
+_spawn_timed 80 "$TMP/live.out" env GOAL_LOCK_TIMEOUT=1 "$BASH_BIN" "$AS" commit-result t-live a1 ref-live
 rc=0; wait "$RUN_PID" || rc=$?
 t1="$(now_ms)"
 elapsed=$((t1 - t0))
@@ -175,7 +185,7 @@ rrc=0; wait "$RUN_PID" || rrc=$?
 kill -9 "$HOLD_PID" 2>/dev/null || true
 wait "$HOLD_PID" 2>/dev/null || true
 if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ] && [ -n "$out" ] \
-   && [ "$elapsed" -ge 1600 ] && [ "$elapsed" -le 8000 ] \
+   && [ "$elapsed" -ge 800 ] && [ "$elapsed" -le 8000 ] \
    && cmp -s "$TMP/t-live.before" "$ATTEMPT_REGISTRY_DIR/t-live.task" \
    && [ "$rrc" -eq 0 ]; then
   pass "live holder refused after bound (${elapsed}ms), store unchanged, reader unblocked"
@@ -201,13 +211,14 @@ fi
 
 # ---- 5. TERM, INT, HUP, KILL of a holder at 200 random moments (plain, no stub) ----
 sigs=(TERM INT HUP KILL)
-sig_bad=0
-r=1
-while [ "$r" -le 200 ]; do
+# One round per task id, so four lanes of 50 rounds each run side by side; each round still gets its own
+# signal (r-1) % 4. A lane touches only its own task files and its own per-round output files.
+sig_round() {
+  local r="$1" t sig vpid delay_ms nrc st valid_ref=0
   t="t-sig-${r}"
   sig="${sigs[$(( (r - 1) % 4 ))]}"
-  "$BASH_BIN" "$AS" dispatch "$t" w1 a1 >/dev/null 2>&1 || { sig_bad=$((sig_bad + 1)); r=$((r + 1)); continue; }
-  "$PERL_BIN" -e '$SIG{INT}="DEFAULT"; exec @ARGV' -- "$BASH_BIN" "$AS" commit-result "$t" a1 "ref-v-${r}" >"$TMP/sig-v.out" 2>&1 &
+  "$BASH_BIN" "$AS" dispatch "$t" w1 a1 >/dev/null 2>&1 || { echo 1 >"$TMP/sigbad-$r"; : >"$TMP/sigdone-$r"; return 0; }
+  "$PERL_BIN" -e '$SIG{INT}="DEFAULT"; exec @ARGV' -- "$BASH_BIN" "$AS" commit-result "$t" a1 "ref-v-${r}" >"$TMP/sig-v-$r.out" 2>&1 &
   vpid=$!
   # Random delay between 0 and 35 ms to hit different points of the run.
   delay_ms=$(( RANDOM % 36 ))
@@ -216,20 +227,38 @@ while [ "$r" -le 200 ]; do
   fi
   kill "-$sig" "$vpid" 2>/dev/null || true
   wait "$vpid" 2>/dev/null || true
-  _spawn_timed 80 "$TMP/sig-next.out" env GOAL_LOCK_TIMEOUT=3 "$BASH_BIN" "$AS" commit-result "$t" a1 "ref-n-${r}"
+  _spawn_timed 80 "$TMP/sig-next-$r.out" env GOAL_LOCK_TIMEOUT=3 "$BASH_BIN" "$AS" commit-result "$t" a1 "ref-n-${r}"
   nrc=0; wait "$RUN_PID" || nrc=$?
   st="$("$BASH_BIN" "$AS" status "$t" 2>/dev/null || true)"
-  valid_ref=0
   if _has "$st" "winner=a1 ref=ref-v-${r}" || _has "$st" "winner=a1 ref=ref-n-${r}"; then
     valid_ref=1
   fi
   if [ "$nrc" -ne 0 ] || ! _has "$st" "task=$t state=done" \
      || [ "$valid_ref" -ne 1 ] || ! _has "$st" "attempt=a1 worker=w1 state=committed" \
      || [ ! -f "$ATTEMPT_REGISTRY_DIR/$t.lock" ]; then
-    sig_bad=$((sig_bad + 1))
+    echo 1 >"$TMP/sigbad-$r"
   fi
-  r=$((r + 1))
+  : >"$TMP/sigdone-$r"
+  return 0
+}
+lane_pids=()
+lane=0
+while [ "$lane" -lt 4 ]; do
+  (
+    n=$((lane * 50 + 1))
+    while [ "$n" -le $((lane * 50 + 50)) ]; do sig_round "$n"; n=$((n + 1)); done
+  ) &
+  lane_pids+=("$!")
+  BG_PIDS+=("$!")
+  lane=$((lane + 1))
 done
+for lp in "${lane_pids[@]}"; do wait "$lp" 2>/dev/null || true; done
+sig_bad=0
+for f in "$TMP"/sigbad-*; do [ -e "$f" ] && sig_bad=$((sig_bad + 1)); done
+sig_done=0
+for f in "$TMP"/sigdone-*; do [ -e "$f" ] && sig_done=$((sig_done + 1)); done
+# A round that never ran must not pass by silence.
+[ "$sig_done" -eq 200 ] || sig_bad=$((sig_bad + 200 - sig_done))
 if [ "$sig_bad" -eq 0 ]; then
   pass "TERM, INT, HUP and KILL at 200 random moments: next caller entered and store stayed whole"
 else

@@ -59,12 +59,12 @@ spawn_timed() {
     "$@" >"$out" 2>"$err" &
     local cp=$! t=0
     while kill -0 "$cp" 2>/dev/null; do
-      if [ "$t" -ge "$limit_ds" ]; then
+      if [ "$t" -ge $((limit_ds * 5)) ]; then
         kill -9 "$cp" 2>/dev/null || true
         wait "$cp" 2>/dev/null || true
         exit 124
       fi
-      sleep 0.1
+      sleep 0.02
       t=$((t + 1))
     done
     wait "$cp"
@@ -210,7 +210,7 @@ if [ ! -e "$SANDBOX/bound-lib.ready" ]; then
   fail "live lib holder failed to acquire lock"
 else
   t0="$(now_ms)"
-  spawn_timed 80 "$SANDBOX/bl.out" "$SANDBOX/bl.err" env GOAL_LOCK_TIMEOUT=2 "$BASH_BIN" -c '
+  spawn_timed 80 "$SANDBOX/bl.out" "$SANDBOX/bl.err" env GOAL_LOCK_TIMEOUT=1 "$BASH_BIN" -c '
     set -euo pipefail
     . "$1"
     goal_lock "$2"
@@ -222,8 +222,8 @@ else
   elapsed=$((t1 - t0))
   err_lines="$(wc -l < "$SANDBOX/bl.err" | tr -d ' ')"
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ] && [ ! -s "$SANDBOX/bl.out" ] \
-     && [ "$err_lines" -eq 1 ] && [ "$elapsed" -ge 1600 ] && [ "$elapsed" -le 5000 ]; then
-    pass "live goal_lock holder refuses contender after bound (${elapsed}ms >= 1600ms, 1 error line)"
+     && [ "$err_lines" -eq 1 ] && [ "$elapsed" -ge 800 ] && [ "$elapsed" -le 5000 ]; then
+    pass "live goal_lock holder refuses contender after bound (${elapsed}ms >= 800ms, 1 error line)"
   else
     fail "live goal_lock holder bound failed (rc=$rc elapsed=${elapsed}ms err_lines=$err_lines err=$(cat "$SANDBOX/bl.err"))"
   fi
@@ -237,7 +237,7 @@ if [ ! -e "$SANDBOX/bound-raw.ready" ]; then
   fail "raw perl holder failed to acquire lock"
 else
   t0="$(now_ms)"
-  spawn_timed 80 "$SANDBOX/br.out" "$SANDBOX/br.err" env GOAL_LOCK_TIMEOUT=2 "$BASH_BIN" -c '
+  spawn_timed 80 "$SANDBOX/br.out" "$SANDBOX/br.err" env GOAL_LOCK_TIMEOUT=1 "$BASH_BIN" -c '
     set -euo pipefail
     . "$1"
     goal_lock "$2"
@@ -248,7 +248,7 @@ else
   stop_pid "$RAW_PID"
   elapsed=$((t1 - t0))
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ] && [ ! -s "$SANDBOX/br.out" ] \
-     && [ "$elapsed" -ge 1600 ] && [ "$elapsed" -le 5000 ]; then
+     && [ "$elapsed" -ge 800 ] && [ "$elapsed" -le 5000 ]; then
     pass "raw perl flock on exact lock file blocks goal_lock (${elapsed}ms)"
   else
     fail "raw perl flock contention failed (rc=$rc elapsed=${elapsed}ms out=$(cat "$SANDBOX/br.out"))"

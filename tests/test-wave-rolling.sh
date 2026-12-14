@@ -68,7 +68,7 @@ goal() {  # megadir id touches-glob
 #   NOFLIP_IDS  ids that exit 0 WITHOUT flipping their box
 #   WAITFOR_<id>=<other>  block until <other> has started, or WAIT_SECS pass, before finishing
 #   AFTER_<id>=<other>    block until <other> has ended (then 1s more), or WAIT_SECS pass, before finishing
-#   HANG_IDS    ids that hang forever (sleep child), writing "<pid> <child>" to $TMP/hang.<id>
+#   HANG_IDS    ids that hang forever (sleep child), writing "<pid> <child>" to $HANGDIR/hang.<id>
 #   COMMIT_<id>=<file>  commit <file> on the member's branch (only inside a worktree under $TMP)
 #   FLIPFIRST_<id>=<other>  flip the box FIRST (logging "flipped <id>"), then linger until <other> starts or
 #                           WAIT_SECS pass, then exit FLIPRC_<id> (default 0): a session alive after its flip
@@ -83,7 +83,7 @@ printf '%s' "$prompt" > "$PROMPTS/$id.$n"
 echo "start $id" >> "$EVENTS"
 case " ${HANG_IDS:-} " in *" $id "*)
   sleep 300 &
-  echo "$$ $!" > "$TMP/hang.$id"
+  echo "$$ $!" > "${HANGDIR:-$TMP}/hang.$id"
   wait
   exit 0 ;;
 esac
@@ -128,7 +128,27 @@ before() {  # timeline lineA lineB -> 0 iff A appears and precedes B
 }
 boxes() { grep -cE '^- \[x\] SG-' "$1/ROADMAP.md"; }
 
-# ============ (a) fast + slow: the dependent takes the fast member's slot ============
+# Every case below owns its mega-goal repo and output files, so the cases run side by side (CASE_JOBS at a time).
+# Each runs in its own subshell with a private run-ledger dir and hang-file dir; its PASS/FAIL lines are printed
+# in file order afterwards, and the run fails if any case printed a FAIL.
+CASE_JOBS="${CASE_JOBS:-4}"
+CASE_NAMES=(); CASE_PIDS=()
+run_group() {  # name function
+  local name="$1" fn="$2" n=0 p
+  while :; do
+    n=0
+    for p in ${CASE_PIDS[@]+"${CASE_PIDS[@]}"}; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done
+    [ "$n" -lt "$CASE_JOBS" ] && break
+    sleep 0.1
+  done
+  (
+    export DWARVES_KIT_LOG_DIR="$TMP/logs.$name" HANGDIR="$TMP/hang.$name"
+    mkdir -p "$HANGDIR"
+    "$fn"
+  ) > "$TMP/grp.$name.out" 2>&1 &
+  CASE_PIDS+=("$!"); CASE_NAMES+=("$name")
+}
+
 FIX_A='- [ ] SG-01 fast , auto , PR #__
 - [ ] SG-02 slow , auto , PR #__
 - [ ] SG-03 needs fast , auto , depends SG-01 , PR #__'
@@ -137,6 +157,12 @@ mk_a() {
   goal "$mg" SG-01 'lib/a/**'; goal "$mg" SG-02 'lib/b/**'; goal "$mg" SG-03 'lib/c/**'
   printf '%s' "$mg"
 }
+# Merge hook records into the timeline; gh reports every PR merged.
+printf '#!/usr/bin/env bash\necho "merge PR $1" >> "$EVENTS"\n' > "$TMP/merge-rec"; chmod +x "$TMP/merge-rec"
+printf '#!/usr/bin/env bash\necho MERGED\n' > "$TMP/gh-merged"; chmod +x "$TMP/gh-merged"
+
+case_a() {
+# ============ (a) fast + slow: the dependent takes the fast member's slot ============
 MA=$(mk_a roll-a)
 run_case "$MA" "$TMP/a.out" WAVE_CAP=2 WAVE_ROLLING=1 WAITFOR_SG_02=SG-03 WAIT_SECS=6
 if [ "$RC" = 0 ] && [ "$(boxes "$MA")" = 3 ] && before "$MA/.events" "start SG-03" "end SG-02"; then
@@ -152,7 +178,9 @@ grep -q 'WAVE SESSION , SHARED-ROADMAP FLIP CONTRACT' "$MA/.prompts/SG-03.1" \
   || fail "(a) SG-03's prompt has no wave flip contract"
 grep -q '\[x\] SG-03' "$MA/ROADMAP.md" && [ -d "$TMP/roll-a/.claude/worktrees/SG-03" ] \
   && pass "(a) SG-03 ran in its own worktree" || fail "(a) SG-03 worktree missing"
+}
 
+case_anc() {
 # ============ (a-NC) switch off: the same fixture runs SG-03 only after SG-02 ends ============
 MN=$(mk_a roll-nc)
 run_case "$MN" "$TMP/nc.out" WAVE_CAP=2 WAVE_ROLLING=0 WAITFOR_SG_02=SG-03 WAIT_SECS=3
@@ -163,7 +191,9 @@ elif [ "$RC" = 0 ] && [ "$(boxes "$MN")" = 3 ] && before "$MN/.events" "end SG-0
 else
   fail "(a-NC) rc=$RC boxes=$(boxes "$MN") timeline: $(tr '\n' ' ' < "$MN/.events")"; tail -20 "$TMP/nc.out"
 fi
+}
 
+case_b() {
 # ============ (b) an overlapping candidate waits for the member it overlaps ============
 MB=$(mk_mega roll-b "$FIX_A")
 goal "$MB" SG-01 'lib/a/**'; goal "$MB" SG-02 'lib/b/**'; goal "$MB" SG-03 'lib/b/**'
@@ -174,7 +204,9 @@ if [ "$RC" = 0 ] && [ "$(boxes "$MB")" = 3 ] && before "$MB/.events" "end SG-02"
 else
   fail "(b) rc=$RC boxes=$(boxes "$MB") timeline: $(tr '\n' ' ' < "$MB/.events")"; tail -20 "$TMP/b.out"
 fi
+}
 
+case_c() {
 # ============ (c) a member that exits without flipping halts admission ============
 MC=$(mk_mega roll-c '- [ ] SG-01 noflip , auto , PR #__
 - [ ] SG-02 slow , auto , PR #__
@@ -189,7 +221,9 @@ if [ "$RC" != 0 ] && ! grep -q 'start SG-03' "$MC/.events" && [ "$(grep -c 'star
 else
   fail "(c) rc=$RC timeline: $(tr '\n' ' ' < "$MC/.events") roadmap: $(grep SG- "$MC/ROADMAP.md" | tr '\n' ' ')"; tail -20 "$TMP/c.out"
 fi
+}
 
+case_d() {
 # ============ (d) abort during a rolling wave leaves no orphan ============
 MD=$(mk_mega roll-d '- [ ] SG-01 fast , auto , PR #__
 - [ ] SG-02 hangs , auto , PR #__
@@ -200,11 +234,11 @@ mkdir -p "$MD/.prompts"; : > "$MD/.events"
 env ORCH="$ORCH" TMP="$TMP" MEGADIR="$MD" EVENTS="$MD/.events" PROMPTS="$MD/.prompts" CLAUDE_CMD="$TMP/claude" \
   WAVE_CAP=2 WAVE_ROLLING=1 HANG_IDS="SG-02 SG-03" bash "$ORCH" run "$MD" > "$TMP/d.out" 2>&1 < /dev/null &
 opid=$!
-if wait_for_file "$TMP/hang.SG-02" 20 && wait_for_file "$TMP/hang.SG-03" 20; then
-  read -r m2 g2 < "$TMP/hang.SG-02"; read -r m3 g3 < "$TMP/hang.SG-03"
+if wait_for_file "$HANGDIR/hang.SG-02" 20 && wait_for_file "$HANGDIR/hang.SG-03" 20; then
+  read -r m2 g2 < "$HANGDIR/hang.SG-02"; read -r m3 g3 < "$HANGDIR/hang.SG-03"
   kill -TERM "$opid"
   wait "$opid" 2>/dev/null; drc=$?
-  sleep 0.5
+  k=0; while { alive "$m2" || alive "$g2" || alive "$m3" || alive "$g3"; } && [ "$k" -lt 100 ]; do sleep 0.05; k=$((k + 1)); done
   if ! alive "$m2" && ! alive "$g2" && ! alive "$m3" && ! alive "$g3" && [ "$drc" != 0 ] \
      && ! grep -q 'start SG-04' "$MD/.events" && grep -q '\[rolling\] SG-03 admitted' "$TMP/d.out"; then
     pass "(d) TERM mid rolling wave: SG-02 and the late-admitted SG-03 (sessions + grandchildren) are gone, nothing new admitted, rc $drc"
@@ -217,7 +251,9 @@ else
   fail "(d) the hanging members never both started (rolling admission of SG-03 missing?)"; tail -20 "$TMP/d.out"
   kill -TERM "$opid" 2>/dev/null; wait "$opid" 2>/dev/null
 fi
+}
 
+case_e() {
 # ============ (e) WAVE_CAP=1: the switch changes nothing ============
 FIX_E='- [ ] SG-01 first , auto , PR #__
 - [ ] SG-02 second , auto , PR #__
@@ -243,7 +279,9 @@ if [ "$same" = 1 ] && [ "$RC_E0" = 0 ] && [ "$RC_E1" = 0 ] && [ "$(boxes "$E1")"
 else
   fail "(e) same=$same rc0=$RC_E0 rc1=$RC_E1 boxes=$(boxes "$E1")"; diff <(norm "$TMP/e0.out") <(norm "$TMP/e1.out") | head -10
 fi
+}
 
+case_f() {
 # ============ (f) config: [mega].wave_rolling, default off ============
 mkdir -p "$TMP/proj"; printf '[mega]\nwave_rolling = true\n' > "$TMP/proj/.kit.toml"
 v_def=$(env -u WAVE_ROLLING KIT_CONFIG_ROOT="$TMP/no-root" KIT_PROJECT_ROOT="$TMP/no-proj" bash -c 'source "$1"; printf %s "$WAVE_ROLLING"' _ "$ORCH" 2>/dev/null)
@@ -252,11 +290,10 @@ v_env=$(WAVE_ROLLING=0 KIT_CONFIG_ROOT="$TMP/no-root" KIT_PROJECT_ROOT="$TMP/pro
 [ "$v_def" = 0 ] && [ "$v_cfg" = 1 ] && [ "$v_env" = 0 ] \
   && pass "(f) WAVE_ROLLING defaults off, [mega].wave_rolling = true turns it on, the env var wins" \
   || fail "(f) default='$v_def' config='$v_cfg' env-over-config='$v_env'"
+}
 
+case_g1() {
 # ============ (g) convergence runs per landed member, fail-closed ============
-# Merge hook records into the timeline; gh reports every PR merged.
-printf '#!/usr/bin/env bash\necho "merge PR $1" >> "$EVENTS"\n' > "$TMP/merge-rec"; chmod +x "$TMP/merge-rec"
-printf '#!/usr/bin/env bash\necho MERGED\n' > "$TMP/gh-merged"; chmod +x "$TMP/gh-merged"
 FIX_G='- [ ] SG-01 fast , auto , PR #11
 - [ ] SG-02 slow , auto , PR #12
 - [ ] SG-03 needs fast , auto , depends SG-01 , PR #13'
@@ -276,6 +313,9 @@ if [ "$RC" = 0 ] && [ "$(boxes "$MG1")" = 3 ] && before "$MG1/.events" "merge PR
 else
   fail "(g1) rc=$RC boxes=$(boxes "$MG1") timeline: $(tr '\n' ' ' < "$MG1/.events")"; tail -20 "$TMP/g1.out"
 fi
+}
+
+case_g2() {
 # g2: SG-01 and SG-02 ran at the same time and both edited same.txt: the guard refuses SG-02, admission
 # stops. SG-03 (admitted into SG-01's slot) lands after SG-02, so its freed slot must NOT admit SG-04.
 MG2=$(mk_mega roll-g2 '- [ ] SG-01 fast , auto , PR #21
@@ -293,7 +333,9 @@ if [ "$RC" != 0 ] && grep -q 'SAME-FILE cross-wave edit' "$TMP/g2.out" && grep -
 else
   fail "(g2) rc=$RC timeline: $(tr '\n' ' ' < "$MG2/.events")"; tail -20 "$TMP/g2.out"
 fi
+}
 
+case_h1() {
 # ============ (h) a flipped box is not completion ============
 # h1: SG-01 flips, then keeps running; SG-02 lands. SG-03 (depends SG-01) must wait for SG-01 to exit and
 # converge. SG-01 lingers until SG-03 starts (the thing that must not happen) or 3s pass.
@@ -309,6 +351,9 @@ if [ "$RC" = 0 ] && [ "$(boxes "$MH1")" = 3 ] && before "$MH1/.events" "end SG-0
 else
   fail "(h1) rc=$RC boxes=$(boxes "$MH1") timeline: $(tr '\n' ' ' < "$MH1/.events")"; tail -15 "$TMP/h1.out"
 fi
+}
+
+case_h2() {
 # h2: SG-02 flips, lingers, exits 1. SG-01 lands meanwhile. SG-03 (depends SG-02) must never run.
 MH2=$(mk_mega roll-h2 '- [ ] SG-01 lands while SG-02 lingers , auto , PR #__
 - [ ] SG-02 flips then fails , auto , PR #__
@@ -321,7 +366,9 @@ if [ "$RC" != 0 ] && ! grep -q 'start SG-03' "$MH2/.events" && before "$MH2/.eve
 else
   fail "(h2) rc=$RC timeline: $(tr '\n' ' ' < "$MH2/.events")"; tail -15 "$TMP/h2.out"
 fi
+}
 
+case_i1() {
 # ============ (i) aborts ============
 # i1: TERM to the driver from inside the merge hook of the LAST member to land (SG-02). SG-03 must not run.
 printf '#!/usr/bin/env bash\necho "merge PR $1" >> "$EVENTS"\n[ "$1" = 12 ] && kill -TERM $PPID\nexit 0\n' > "$TMP/merge-kill"; chmod +x "$TMP/merge-kill"
@@ -337,6 +384,9 @@ if [ "$RC" != 0 ] && grep -q '^merge PR 12$' "$MI1/.events" && ! grep -q 'start 
 else
   fail "(i1) rc=$RC timeline: $(tr '\n' ' ' < "$MI1/.events")"; tail -15 "$TMP/i1.out"
 fi
+}
+
+case_i2() {
 # i2: TERM fires from inside the SPEC reserve hook while the refill for SG-03 is being spawned (third
 # reserve call: SG-01, SG-02, then SG-03). Nothing may spawn after the abort, and the driver must exit.
 MI2=$(mk_mega roll-i2 '- [ ] SG-01 fast , auto , PR #__
@@ -350,7 +400,7 @@ n=$(( $(cat "$TMP/i2.calls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$TMP/i2.
 echo 900
 K
 chmod +x "$TMP/spec-kill"
-mkdir -p "$MI2/.prompts"; : > "$MI2/.events"; rm -f "$TMP/i2.calls" "$TMP/hang.SG-02" "$TMP/hang.SG-03"
+mkdir -p "$MI2/.prompts"; : > "$MI2/.events"; rm -f "$TMP/i2.calls" "$HANGDIR/hang.SG-02" "$HANGDIR/hang.SG-03"
 env ORCH="$ORCH" TMP="$TMP" MEGADIR="$MI2" EVENTS="$MI2/.events" PROMPTS="$MI2/.prompts" CLAUDE_CMD="$TMP/claude" \
   SPEC_NEXT_CMD="$TMP/spec-kill" WAVE_CAP=2 WAVE_ROLLING=1 HANG_IDS="SG-02 SG-03" bash "$ORCH" run "$MI2" > "$TMP/i2.out" 2>&1 < /dev/null &
 opid=$!; echo "$opid" > "$TMP/i2.pid"
@@ -360,16 +410,18 @@ if alive "$opid"; then
   kill -TERM "$opid" 2>/dev/null; sleep 1
 else
   wait "$opid" 2>/dev/null; irc=$?
-  m2=""; [ -s "$TMP/hang.SG-02" ] && read -r m2 g2 < "$TMP/hang.SG-02"
-  if [ "$irc" != 0 ] && ! grep -q 'start SG-03' "$MI2/.events" && [ ! -e "$TMP/hang.SG-03" ] \
+  m2=""; [ -s "$HANGDIR/hang.SG-02" ] && read -r m2 g2 < "$HANGDIR/hang.SG-02"
+  if [ "$irc" != 0 ] && ! grep -q 'start SG-03' "$MI2/.events" && [ ! -e "$HANGDIR/hang.SG-03" ] \
      && [ -n "$m2" ] && ! alive "$m2" && ! alive "$g2" && [ "$(cat "$TMP/i2.calls")" = 3 ]; then
     pass "(i2) TERM mid refill spawn: SG-03 was never started, SG-02 killed with its grandchild, the driver exited rc $irc"
   else
     fail "(i2) rc=$irc calls=$(cat "$TMP/i2.calls" 2>/dev/null) timeline: $(tr '\n' ' ' < "$MI2/.events")"; tail -15 "$TMP/i2.out"
   fi
 fi
-for f in "$TMP/hang.SG-02" "$TMP/hang.SG-03"; do [ -s "$f" ] && { read -r a b < "$f"; kill -KILL "$a" "$b" 2>/dev/null; }; done
+for f in "$HANGDIR/hang.SG-02" "$HANGDIR/hang.SG-03"; do [ -s "$f" ] && { read -r a b < "$f"; kill -KILL "$a" "$b" 2>/dev/null; }; done
+}
 
+case_j1() {
 # ============ (j) rolling-only branches ============
 # j1: the refill candidate is refused pre-flight (off-allowlist Model:): admission halts, SG-02 drains.
 MJ1=$(mk_mega roll-j1 '- [ ] SG-01 fast , auto , PR #__
@@ -385,6 +437,9 @@ if [ "$RC" != 0 ] && ! grep -qE 'start SG-0[34]' "$MJ1/.events" && grep -q '^- \
 else
   fail "(j1) rc=$RC timeline: $(tr '\n' ' ' < "$MJ1/.events")"; tail -15 "$TMP/j1.out"
 fi
+}
+
+case_j2() {
 # j2: a gate! becomes ready when SG-01 lands: SG-04 (also ready, a free slot) must not be admitted.
 MJ2=$(mk_mega roll-j2 '- [ ] SG-01 fast , auto , PR #__
 - [ ] SG-02 slow , auto , PR #__
@@ -398,6 +453,9 @@ if [ "$RC" = 0 ] && ! grep -qE 'start SG-0[34]' "$MJ2/.events" && grep -q '\[rol
 else
   fail "(j2) rc=$RC timeline: $(tr '\n' ' ' < "$MJ2/.events")"; tail -15 "$TMP/j2.out"
 fi
+}
+
+case_j3() {
 # j3: WAVE_CAP=3. SG-01 lands with only SG-02 running: two slots free, three candidates. SG-03 and SG-04
 # are admitted in one pass, SG-05 only when a slot frees. SG-02/SG-03 linger until SG-05 starts, so an
 # overshoot shows as 4 sessions alive at once.
@@ -417,6 +475,30 @@ if [ "$RC" = 0 ] && [ "$(boxes "$MJ3")" = 5 ] && [ "$peak" -le 3 ] \
 else
   fail "(j3) rc=$RC boxes=$(boxes "$MJ3") peak=$peak timeline: $(tr '\n' ' ' < "$MJ3/.events")"; tail -15 "$TMP/j3.out"
 fi
+}
+
+run_group a case_a
+run_group anc case_anc
+run_group b case_b
+run_group c case_c
+run_group d case_d
+run_group e case_e
+run_group f case_f
+run_group g1 case_g1
+run_group g2 case_g2
+run_group h1 case_h1
+run_group h2 case_h2
+run_group i1 case_i1
+run_group i2 case_i2
+run_group j1 case_j1
+run_group j2 case_j2
+run_group j3 case_j3
+
+for p in ${CASE_PIDS[@]+"${CASE_PIDS[@]}"}; do wait "$p" 2>/dev/null; done
+for name in "${CASE_NAMES[@]}"; do
+  cat "$TMP/grp.$name.out"
+  fails=$((fails + $(grep -c '^FAIL' "$TMP/grp.$name.out")))
+done
 
 echo "---"
 [ "$fails" = 0 ] && { echo "all passed"; exit 0; } || { echo "$fails failed"; exit 1; }

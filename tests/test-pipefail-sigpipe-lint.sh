@@ -5,8 +5,9 @@
 # Under `set -o pipefail`, `producer | grep -q` exits 141 when `grep -q` closes stdin on its first
 # match before `producer` finishes writing. Pre-existing sites are capped per file in
 # `tests/baselines/pipefail-sigpipe.tsv`; any count above baseline (or any new file with a
-# candidate site) fails RED. Exempt: comments, `printf`/`echo` producers, here-strings (`<<<`),
-# `|| grep`, and lines carrying `# pipefail-ok: <reason>`.
+# candidate site) fails RED. Scans lib/, hooks/, scripts/, bin/ and tests/ (suites and helpers).
+# Exempt: comments, `printf`/`echo` producers, here-strings (`<<<`), `|| grep`, lines that ignore
+# SIGPIPE in the producer (`{ trap '' PIPE; ...; } | grep -q`), and lines carrying `# pipefail-ok: <reason>`.
 set -uo pipefail
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 # shellcheck source=lib/gardener.sh
@@ -20,7 +21,7 @@ lint() ( # <root>
   trap 'rm -f "$files_list"' EXIT
 
   git ls-files '*.sh' \
-    | awk '/^(lib|hooks|scripts|bin)\// { print }' \
+    | awk '/^(lib|hooks|scripts|bin|tests)\// { print }' \
     | env LC_ALL=C sort -u > "$files_list"
 
   awk -v basefile="$baseline" -v flist="$files_list" '
@@ -78,7 +79,7 @@ lint() ( # <root>
         for (i = 1; i <= n; i++) {
           raw = lines[i]
           if (raw ~ /^[ \t]*#/ || raw ~ /^[ \t]*$/) continue
-          if (raw ~ /<<</ || raw ~ /#[ \t]*pipefail-ok:[ \t]*[^ \t]/) {
+          if (raw ~ /<<</ || raw ~ /#[ \t]*pipefail-ok:[ \t]*[^ \t]/ || raw ~ /trap[ \t]+(\047\047|"")[ \t]+PIPE/) {
             prev = raw
             continue
           }
@@ -136,6 +137,7 @@ case "$out" in *x*) : ;; esac
 grep -q x <<< "$out" || true
 false || grep -q x /dev/null || true
 git ls-files | grep -q x || true  # pipefail-ok: bounded
+{ trap '' PIPE; git ls-files; } | grep -q x || true
 EOF
 cat > "$T/tree/lib/no-pipefail.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -143,7 +145,7 @@ set -eu
 git ls-files | grep -q x || true
 EOF
 git -C "$T/tree" add -A
-expect_clean "control: printf/echo, case, here-string, || grep, pipefail-ok, and non-pipefail pass"
+expect_clean "control: printf/echo, case, here-string, || grep, trap PIPE, pipefail-ok, and non-pipefail pass"
 
 # Negative control 1: unguarded pipe into quiet grep under pipefail fails RED.
 cat > "$T/tree/lib/bad.sh" <<'EOF'
@@ -154,6 +156,17 @@ EOF
 git -C "$T/tree" add -A
 expect_red "negative control: git ls-files | grep -q x under pipefail fails" \
   "lib/bad.sh:3: pipefail SIGPIPE risk"
+
+# Negative control 2: the same site planted under tests/ (suites and helpers) fails RED too.
+cat > "$T/tree/tests/test-planted.sh" <<'EOF'
+#!/usr/bin/env bash
+set -uo pipefail
+git ls-files | grep -q x
+EOF
+git -C "$T/tree" add -A
+expect_red "negative control: git ls-files | grep -q x planted under tests/ fails" \
+  "tests/test-planted.sh:3: pipefail SIGPIPE risk"
+git -C "$T/tree" rm -qf --cached tests/test-planted.sh; rm -f "$T/tree/tests/test-planted.sh"
 
 # Ratchet controls: baseline=2 with 1 site (lowered count) passes; rising to 3 fails RED.
 printf 'lib/bad.sh\t2\n' > "$T/tree/tests/baselines/pipefail-sigpipe.tsv"

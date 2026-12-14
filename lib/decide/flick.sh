@@ -404,6 +404,8 @@ bounded_out() {
   local rv="$1"; shift
   local limit=10 cpid deadline raw rc=1
   [ "$CFG_TIMEOUT_MS" -le 10000 ] || limit=$((CFG_TIMEOUT_MS / 1000))
+  # Test hook, only with FLICK_TEST=1: a shorter hard limit so the suite need not sit out 10 s per case.
+  if [ "${FLICK_TEST:-}" = 1 ]; then case "${FLICK_BOUND_SECS:-}" in [1-9]) limit="$FLICK_BOUND_SECS" ;; esac; fi
   TOK_DIR="$(umask 077; mktemp -d "${TMPDIR:-/tmp}/flick.XXXXXX" 2>/dev/null)" || { TOK_DIR=""; printf -v "$rv" '%s' ""; return 1; }
   [ -d "$TOK_DIR" ] || { TOK_DIR=""; printf -v "$rv" '%s' ""; return 1; }
   set -m

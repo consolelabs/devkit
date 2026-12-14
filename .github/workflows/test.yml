@@ -161,6 +161,9 @@ jobs:
       # other module suites under lib/<m>/tests/ and skips them where uv is missing). Pinned to
       # release SHA per the same supply-chain policy as checkout above.
       - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990  # v8.3.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: lib/stats/uv.lock
 
       - name: Verify jq available
         run: jq --version
@@ -176,6 +179,9 @@ jobs:
           bash --version | head -1
           major="$(bash -c 'echo ${BASH_VERSINFO[0]}')"
           [ "$major" -ge 4 ] || { echo "bash $major is too old; the kit needs 4+"; exit 1; }
+
+      - name: Pre-warm lib/stats virtualenv
+        run: uv sync --project lib/stats --frozen
 
       # PR_BASE_SHA and RUN_ALL_SHARD are passed through env (not interpolated into run:) so
       # shell injection via expressions is impossible.
@@ -210,6 +216,9 @@ jobs:
       # other module suites under lib/<m>/tests/ and skips them where uv is missing). Pinned to
       # release SHA per the same supply-chain policy as checkout above.
       - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990  # v8.3.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: lib/stats/uv.lock
 
       # jq ships preinstalled on both hosted images, so the step below only verifies it.
       # An `apt-get update` used to run first on Ubuntu, and it refreshed EVERY configured
@@ -235,6 +244,9 @@ jobs:
           bash --version | head -1
           major="$(bash -c 'echo ${BASH_VERSINFO[0]}')"
           [ "$major" -ge 4 ] || { echo "bash $major is too old; the kit needs 4+"; exit 1; }
+
+      - name: Pre-warm lib/stats virtualenv
+        run: uv sync --project lib/stats --frozen
 
       # macos-latest ran at high load on 3 cores, far slower than the host bin/test-affected.timeouts
       # was measured on, and two 60 s suites hit their ceiling. The floor lifts every ceiling to 300 s
