@@ -370,11 +370,11 @@ echo "-- the token is not in the process list during a slow call --"
 SLOWPID=$!
 # Poll: on a slow host curl starts well after the background run does, and lives only the 1.5 s timeout.
 ps_all=""; ps_n=0
-while [ "$ps_n" -lt 40 ]; do
+while [ "$ps_n" -lt 200 ]; do
   ps_all="$ps_all
 $(ps -A -o args= 2>/dev/null)"
   grep -q 'curl .*--config' <<<"$ps_all" && break
-  sleep 0.1; ps_n=$((ps_n+1))
+  sleep 0.02; ps_n=$((ps_n+1))
 done
 check "ps shows no token while curl is in flight" "$(grep -q "$CANARY_TOKEN" <<<"$ps_all"; [ $? -ne 0 ]; echo $?)"
 check "ps shows curl really was in flight (the check is not vacuous)" "$(grep -q 'curl .*--config' <<<"$ps_all"; echo $?)"
@@ -566,9 +566,11 @@ done
 echo "-- the command is bounded, shell-free and silent --"
 cfg backend=jev points=wrap-7b jev_token_cmd="$T/cmd-slow"
 stub_reset
-t0="$(ms_now)"; out="$(decide_run ok "$IN1" JEV_API_TOKEN=)"; t1="$(ms_now)"
+# FLICK_BOUND_SECS=2 (honoured only under FLICK_TEST=1) shrinks the 10 s hard limit; the cut-off logic is the same code.
+check "the production hard limit is still 10 s, and the shrink hook is gated on FLICK_TEST=1" "$(grep -q 'local limit=10 cpid' "$KIT_DIR/lib/decide/flick.sh" && grep -q 'if \[ "\${FLICK_TEST:-}" = 1 \]; then case "\${FLICK_BOUND_SECS:-}"' "$KIT_DIR/lib/decide/flick.sh"; echo $?)"
+t0="$(ms_now)"; out="$(decide_run ok "$IN1" JEV_API_TOKEN= FLICK_BOUND_SECS=2)"; t1="$(ms_now)"
 jqt "a slow command: no_token" "$out" '.error == "no_token"'
-check "the slow command was cut off at about 10 s (not 40)" "$([ $((t1-t0)) -ge 9500 ] && [ $((t1-t0)) -lt 15000 ]; echo $?)" "took $((t1-t0)) ms"
+check "the slow command was cut off at its 2 s limit (not 40)" "$([ $((t1-t0)) -ge 1900 ] && [ $((t1-t0)) -lt 9000 ]; echo $?)" "took $((t1-t0)) ms"
 cfg backend=jev points=wrap-7b jev_token_cmd="$T/cmd-stdin"
 reset_ran; echo "stdin-should-not-be-read" > "$T/feed"
 out="$(printf '%s' "$IN1" | ( cd "$T/cwd" && env -i PATH="$PATH" HOME="$T/home" KIT_CONFIG_ROOT="$T/root" KIT_CONFIG_OPERATOR="$T/op" KIT_PROJECT_ROOT="$T/cwd" DWARVES_KIT_LOG_DIR="$T/log" FLICK_TEST=1 FLICK_URL="http://127.0.0.1:${PORT}/ok" "$FLICK" decide 2>/dev/null ))"
@@ -590,11 +592,11 @@ cfg backend=jev points=wrap-7b jev_token_cmd="$T/cmd-ok"
 ( decide_run slow "$IN1" JEV_API_TOKEN= >/dev/null ) &
 SLOWPID=$!
 ps_all=""; ps_n=0
-while [ "$ps_n" -lt 60 ]; do
+while [ "$ps_n" -lt 300 ]; do
   ps_all="$ps_all
 $(ps -A -o args= 2>/dev/null)"
   grep -q 'curl .*--config' <<<"$ps_all" && break
-  sleep 0.1; ps_n=$((ps_n+1))
+  sleep 0.02; ps_n=$((ps_n+1))
 done
 check "ps shows no command token while curl is in flight" "$(grep -q "$CMD_TOKEN" <<<"$ps_all"; [ $? -ne 0 ]; echo $?)"
 check "ps shows curl really was in flight (the check is not vacuous)" "$(grep -q 'curl .*--config' <<<"$ps_all"; echo $?)"
@@ -647,9 +649,9 @@ jqt "env OP_allow_names cannot widen the allowlist" "$out" '.error == "egress_de
 
 echo "-- a command that ignores TERM, leaves descendants, or floods output --"
 cfg backend=jev points=wrap-7b jev_token_cmd="$T/cmd-trapterm"
-t0="$(ms_now)"; out="$(decide_run ok "$IN1" JEV_API_TOKEN=)"; t1="$(ms_now)"
+t0="$(ms_now)"; out="$(decide_run ok "$IN1" JEV_API_TOKEN= FLICK_BOUND_SECS=2)"; t1="$(ms_now)"
 jqt "a TERM-ignoring command: no_token, valid JSON, exit 0" "$out" '.error == "no_token" and .counts.error == 1'
-check "a TERM-ignoring command was escalated and flick returned inside the limit plus grace" "$([ $((t1-t0)) -ge 9500 ] && [ $((t1-t0)) -lt 16000 ]; echo $?)" "took $((t1-t0)) ms"
+check "a TERM-ignoring command was escalated and flick returned inside the limit plus grace" "$([ $((t1-t0)) -ge 1900 ] && [ $((t1-t0)) -lt 10000 ]; echo $?)" "took $((t1-t0)) ms"
 check "no spinning command is left behind" "$(! pgrep -f "$T/cmd-trapterm" >/dev/null; echo $?)"
 cfg backend=jev points=wrap-7b jev_token_cmd="$T/cmd-orphan"
 stub_reset
@@ -954,9 +956,9 @@ check "a failed lookup sends nothing" "$([ "$(stub_count)" = 0 ]; echo $?)"
 out="$(decide_run cfok "$IN1" "FLICK_CLEF_TOKEN=$CF_TOKEN" "PATH=$T/cfbin-bad:$(min_path)")"
 jqt "a lookup that prints a non-account: no_account" "$out" '.error == "no_account" and .answers == {}'
 stub_reset
-t0="$(ms_now)"; out="$(decide_run cfok "$IN1" "FLICK_CLEF_TOKEN=$CF_TOKEN" "PATH=$T/cfbin-slow:$(min_path)")"; t1="$(ms_now)"
+t0="$(ms_now)"; out="$(decide_run cfok "$IN1" "FLICK_CLEF_TOKEN=$CF_TOKEN" "PATH=$T/cfbin-slow:$(min_path)" FLICK_BOUND_SECS=2)"; t1="$(ms_now)"
 jqt "a hanging secret-cache-read: no_account" "$out" '.error == "no_account"'
-check "the lookup is cut at the same bound a token command gets (about 10 s, not 40)" "$([ $((t1-t0)) -ge 9500 ] && [ $((t1-t0)) -lt 16000 ]; echo $?)" "took $((t1-t0)) ms"
+check "the lookup is cut at the same bound a token command gets (its 2 s limit here, not 40)" "$([ $((t1-t0)) -ge 1900 ] && [ $((t1-t0)) -lt 9000 ]; echo $?)" "took $((t1-t0)) ms"
 check "and a hung lookup sends nothing" "$([ "$(stub_count)" = 0 ]; echo $?)"
 
 cfg backend=clef points=wrap-7b clef_account="$CF_ACCT" clef_model=clef-flash
