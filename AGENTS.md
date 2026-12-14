@@ -28,6 +28,7 @@ Smallest verifiable increment, verified locally, committed. Routing: design -> `
 
 - **One rid:** `"$K/lib/gate/gate-ledger.sh" rid` (branch slug; refuses default/detached).
 - **Show the road, then your position on it:** `gate-ledger.sh plan|progress|record|descent|outcome` (`HOOK-ENFORCED` at ship); `review-team` (`lib/`, `hooks/`); `battery-gate.sh`; `spec-next.sh reserve`; `proof-table-gen.sh` (`docs/WORKFLOW.md`, `docs/verification/README.md`).
+- **Pre-code spec/ADR critique:** `full` lane and critique-path changes require one fresh-context, different-model-family adversarial critique before code dispatch (`spec-critique` in `docs/WORKFLOW.md`; `tiny`/`normal`/`bug`/`backfill` exempt).
 
 ## 3. Done means
 

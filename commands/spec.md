@@ -369,3 +369,22 @@ A `## Grounding` section already exists at this point (step 4 requires it; Revie
 - A stopped round: `bash lib/gate/gate-ledger.sh validate-round incomplete <rid> <token> "<reason>"` (or `incomplete <rid> --stale "<reason>"` when the token is lost) records `Validate skipped "incomplete: <reason>"` and `design-record skipped "incomplete: <reason>"`, both brackets closed `caught=false`.
 
 A validator that dies or times out records nothing; Status stays pre-`VALIDATED` and `/kit:execute`'s preflight dispatches again. An agent with no subagent tool commits the spec, records `Spec ran`, and stops with `VALIDATE PENDING: <spec path>` to whoever dispatched it.
+
+### Step 5b: Pre-code cross-family adversarial critique
+
+Applies to `full` lane changes OR changes touching critique paths (`hooks/`, `lib/gate/`, CI workflows, infra/security boundaries, or multi-component ADRs; distinct from the ship-gate hard-path set). `tiny`, `normal`, `bug`, and `backfill` lanes are exempt unless they touch critique paths. Contract: [docs/WORKFLOW.md](../docs/WORKFLOW.md#pre-code-cross-family-specadr-critique) (also mirrored for standalone ADRs in `commands/design.md`).
+
+**Order:** Run after `Validate` APPROVED and before build. Any fold into the spec after `VALIDATED` goes through Step 5's fold-diff check.
+
+Before dispatching a builder to write code, run one fresh-context, different-model-family adversarial critique against the spec/ADR (the critic must be a different model family than the author). Ask it to attack:
+- Interface contracts (inputs, outputs, invariants, protocol/format mismatches)
+- Failure modes (offline fallback, partial failure, race conditions, recovery)
+- Security and isolation boundaries (permissions, cross-tenant or cross-VM leaks, trust seams)
+- Negative controls (how a broken or missing guard proves RED)
+
+`Validate` (Step 5) never satisfies this rule; the standalone `spec-critique` record is the only valid record. Bracket and record the verdict in the gate ledger:
+- Open: `bash lib/gate/gate-ledger.sh outcome <rid> spec-critique start`
+- Record: `bash lib/gate/gate-ledger.sh record <rid> spec-critique ran "<verdict> family=<model-family> findings=<N>"`
+- Close: `bash lib/gate/gate-ledger.sh outcome <rid> spec-critique end caught=<true if findings > 0, else false>`
+
+Fold any architectural blocker into the spec/ADR before code dispatch.

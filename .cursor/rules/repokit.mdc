@@ -3,7 +3,7 @@ description: Team rules for this repo, rendered from AGENTS.md
 alwaysApply: true
 ---
 
-<!-- Rendered by Repokit from AGENTS.md (sha256 a841908a2933). Edit AGENTS.md, then run repokit init: it renders this file again. -->
+<!-- Rendered by Repokit from AGENTS.md (sha256 71570a3f2d99). Edit AGENTS.md, then run repokit init: it renders this file again. -->
 
 # AGENTS.md: the operating layer
 
@@ -35,6 +35,7 @@ Smallest verifiable increment, verified locally, committed. Routing: design -> `
 
 - **One rid:** `"$K/lib/gate/gate-ledger.sh" rid` (branch slug; refuses default/detached).
 - **Show the road, then your position on it:** `gate-ledger.sh plan|progress|record|descent|outcome` (`HOOK-ENFORCED` at ship); `review-team` (`lib/`, `hooks/`); `battery-gate.sh`; `spec-next.sh reserve`; `proof-table-gen.sh` (`docs/WORKFLOW.md`, `docs/verification/README.md`).
+- **Pre-code spec/ADR critique:** `full` lane and critique-path changes require one fresh-context, different-model-family adversarial critique before code dispatch (`spec-critique` in `docs/WORKFLOW.md`; `tiny`/`normal`/`bug`/`backfill` exempt).
 
 ## 3. Done means
 
