@@ -19,7 +19,7 @@ case_floor_additive_workflow_is_sized() {
 case_ship_rule_floor_sizes_workflow_add() {
   local led logd out rc
   led="$(_mk)/ledger.sh"; printf '#!/bin/bash\necho "  gap: validate"\nexit 1\n' > "$led"; logd="$(_mk)"
-  # shellcheck disable=SC1090
+  # shellcheck disable=SC1090  # reason: dynamic path via $SR fixture override
   source "$SR"
   wfrepo; put "$WFP" "$WF_OK"; _commit "ci: add lint"
   out="$(SHIP_RULES_LOG=1 SHIP_RULES_LOG_DIR="$logd" KIT_CONFIG_OPERATOR=/nonexistent ship_rule_floor "$ROOT" main HEAD rid-1 "" "$led" 2>&1)"; rc=$?

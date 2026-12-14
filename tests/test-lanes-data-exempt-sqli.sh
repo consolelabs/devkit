@@ -559,7 +559,7 @@ case_floor_data_loss_sqli_crossline() {
   while IFS='|' read -r path body want; do
     [ -n "$path" ] || continue
     mkrepo; mkdir -p "$(dirname "$ROOT/$path")"
-    # shellcheck disable=SC2059
+    # shellcheck disable=SC2059  # reason: format string built from fixture escape sequences
     printf "$body\n" "\"x'; DROP TABLE t;--\"" > "$ROOT/$path"; _commit "chore: add"
     out="$(sq_out)"
     if [ "$want" = hit ]; then [ "$out" = "full data-loss: $path" ] || bad="$bad [$path => '$out']"

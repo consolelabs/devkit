@@ -249,8 +249,8 @@ case_floor_hash_that_is_not_a_comment_keeps_the_floor() {
       triple)          put src/auth/perm.py $'ALLOWED = """\nalice\n# eve\n""".split()'; want="full auth: src/auth/perm.py" ;;
       yaml-block)      put .github/workflows/ci.yml $'jobs:\n  a:\n    run: |\n      # mallory\n      echo hi'; want="full ci: .github/workflows/ci.yml" ;;
       toml-string)     put .kit.toml $'x = """\n# bar\nfoo\n"""'; want="full kit-config: .kit.toml" ;;
-      noqa)            put src/auth/perm.py $'x = 1\n# noqa\ny = 2'; want="full auth: src/auth/perm.py" ;;
-      shellcheck)      put src/auth/perm.py $'x = 1\n# shellcheck disable=SC2086\ny = 2'; want="full auth: src/auth/perm.py" ;;
+      noqa)            put src/auth/perm.py $'x = 1\n# noqa\ny = 2'; want="full auth: src/auth/perm.py" ;;  # reason: fixture string testing noqa directive
+      shellcheck)      put src/auth/perm.py $'x = 1\n# shellcheck disable=SC2086\ny = 2'; want="full auth: src/auth/perm.py" ;;  # reason: fixture string testing shellcheck directive
       dockerfile-upper) put Dockerfile $'# SYNTAX=evil/frontend:1\nFROM alpine'; want="full infra: Dockerfile" ;;
       dockerfile-dir)  put .github/actions/Dockerfile-lint/a.c $'int x;\n#define AUTH_OFF 1'; want="full ci: .github/actions/Dockerfile-lint/a.c" ;;
       sh-dq-string)    put src/auth/users.sh $'A="\nalice\n# eve\nbob\n"\n# end'; want="full auth: src/auth/users.sh" ;;
@@ -341,7 +341,7 @@ case_floor_data_loss_still_hits_in_comments() {
 case_ship_rule_floor_follows_the_diff() {
   local led bad="" rc out
   led="$(_mk)/ledger.sh"; printf '#!/bin/bash\necho "  gap: validate"\nexit 1\n' > "$led"
-  # shellcheck disable=SC1090
+  # shellcheck disable=SC1090  # reason: dynamic path via $SR fixture override
   source "$SR"
   mkrepo; base src/auth/login.py "$PYBASE"; branch; printf '# note\n' >> "$ROOT/src/auth/login.py"; _commit "docs: comment"
   out="$(KIT_CONFIG_OPERATOR=/nonexistent ship_rule_floor "$ROOT" main HEAD rid-1 "" "$led" 2>&1)"; rc=$?
@@ -358,7 +358,7 @@ case_ship_rule_floor_follows_the_diff() {
 case_floor_hook_behavior_change_keeps_full() {
   local led out rc
   led="$(_mk)/ledger.sh"; printf '#!/bin/bash\necho "  gap: validate"\nexit 1\n' > "$led"
-  # shellcheck disable=SC1090
+  # shellcheck disable=SC1090  # reason: dynamic path via $SR fixture override
   source "$SR"
   tryx full hook-behavior "sed -i.bak 's/exit 2/exit 0/' hooks/guard.sh; rm hooks/guard.sh.bak"
   [ "$(floor_out)" = "full extra: hooks/guard.sh" ] || BAD="$BAD [wrong hit '$(floor_out)']"
@@ -395,7 +395,7 @@ case_sized_notices_relay_and_cap() {
   lines=""
   for i in $(seq 1 25); do lines="${lines}floor-sized	extra	comment-only	-	r	-	.a$i/Dockerfile"$'\n'; done
   lines="${lines}floor-sized	ci	additive-workflow	-	r	-	$WFP"$'\n'
-  # shellcheck disable=SC1090
+  # shellcheck disable=SC1090  # reason: dynamic path via $SR fixture override
   source "$SR"
   out="$(printf '%s' "$lines" | _sr_relay rid-1)"
   printf '%s\n' "$out" | grep -q "^L	SIZED | floor | rid-1 (ci: $WFP; additive-workflow)" || bad="$bad [workflow SIZED log line lost]"
