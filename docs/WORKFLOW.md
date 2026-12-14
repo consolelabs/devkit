@@ -398,24 +398,26 @@ with the hard gate at push and advisory records throughout.
 
 ### Pre-code cross-family spec/ADR critique
 
-For `full` lane changes OR changes touching hard paths (`hooks/`, `lib/gate/`, CI workflows,
-infra/security boundaries, or multi-component ADRs), run one fresh-context,
+For `full` lane changes OR changes touching **critique paths** (`hooks/`, `lib/gate/`, CI
+workflows, infra/security boundaries, or multi-component ADRs; this is this rule's own list,
+distinct from the ship-gate hard-path set above), run one fresh-context,
 different-model-family adversarial critique against the spec or ADR BEFORE dispatching any
 builder to write code.
 
+- **Ordering:** Run after `Validate` APPROVED and before build; any fold after `VALIDATED`
+  goes through `/kit:spec` Step 5's fold-diff check.
 - **Different model family:** Same-family self-critique does not satisfy this rule. Dispatch
   the critic on a different model family than the spec/ADR author (for example, GPT/Codex or
   Gemini critiquing a Claude-authored spec, or Claude critiquing a GPT/Gemini-authored spec).
 - **What the critic checks:** interface contracts, failure modes, security and isolation
   boundaries, and negative controls.
-- **Ledger record:** Record the critique verdict in the gate ledger under `spec-critique`
-  with paired timing brackets (`bash lib/gate/gate-ledger.sh outcome <rid> spec-critique start`,
+- **Ledger record:** `Validate` (Step 5) never satisfies this rule; the standalone
+  `spec-critique` record is the only valid record. Record it with paired timing brackets:
+  `bash lib/gate/gate-ledger.sh outcome <rid> spec-critique start`,
   `bash lib/gate/gate-ledger.sh record <rid> spec-critique ran "<verdict> family=<model-family> findings=<N>"`,
-  `bash lib/gate/gate-ledger.sh outcome <rid> spec-critique end caught=<true|false>`), or
-  within the `Validate` (`spec-validate`) round when that round already runs a cross-family
-  critic.
-- **Exemptions:** `tiny`, `normal`, and routine bugfixes (`bug` lane) are exempt unless the
-  change touches a hard path, so small changes stay fast.
+  `bash lib/gate/gate-ledger.sh outcome <rid> spec-critique end caught=<true|false>`.
+- **Exemptions:** `tiny`, `normal`, `bug` (routine bugfixes), and `backfill` lanes are
+  exempt unless the change touches critique paths, so small changes stay fast.
 - **Command wiring:** `commands/spec.md` (Step 5b) and `commands/design.md` (Step 5e).
 
 ## The advisor: the kit-default extra lens (ADR-0028 P5/P6)

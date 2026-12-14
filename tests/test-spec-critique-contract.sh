@@ -45,26 +45,28 @@ check_contract() { # <root> -> prints errors on stdout, returns 0 if clean else 
   if [ -z "$ds_sec" ]; then echo "commands/design.md: missing Step 5e Pre-code cross-family adversarial critique section"; bad=1; fi
 
   # Check docs/WORKFLOW.md contract
-  case "$wf_sec" in *'full'*'hard paths'*'hooks/'*'lib/gate/'*) ;; *) echo "docs/WORKFLOW.md: missing full/hard-path trigger"; bad=1 ;; esac
+  case "$wf_sec" in *'full'*'critique paths'*'hooks/'*'lib/gate/'*) ;; *) echo "docs/WORKFLOW.md: missing full/critique-paths trigger"; bad=1 ;; esac
+  case "$wf_sec" in *'distinct from the ship-gate hard-path set'*) ;; *) echo "docs/WORKFLOW.md: missing distinction from ship-gate hard-path set"; bad=1 ;; esac
   case "$wf_sec" in *'different-model-family'*) ;; *) echo "docs/WORKFLOW.md: missing different-model-family requirement"; bad=1 ;; esac
   case "$wf_sec" in *'fresh-context'*) ;; *) echo "docs/WORKFLOW.md: missing fresh-context requirement"; bad=1 ;; esac
   case "$wf_sec" in *'interface contracts'*'failure modes'*'security'*'negative controls'*) ;; *) echo "docs/WORKFLOW.md: missing required critique lenses"; bad=1 ;; esac
-  case "$wf_sec" in *'record <rid> spec-critique ran'*) ;; *) echo "docs/WORKFLOW.md: missing spec-critique ledger record"; bad=1 ;; esac
-  case "$wf_sec" in *'tiny'*'normal'*'exempt'*) ;; *) echo "docs/WORKFLOW.md: missing tiny/normal exemption"; bad=1 ;; esac
+  case "$wf_sec" in *'never satisfies this rule'*'record <rid> spec-critique ran'*) ;; *) echo "docs/WORKFLOW.md: missing standalone spec-critique ledger record rule"; bad=1 ;; esac
+  case "$wf_sec" in *'tiny'*'normal'*'bug'*'backfill'*'exempt'*) ;; *) echo "docs/WORKFLOW.md: missing tiny/normal/bug/backfill exemption"; bad=1 ;; esac
   case "$wf_sec" in *'commands/spec.md'*'commands/design.md'*) ;; *) echo "docs/WORKFLOW.md: missing cross-refs to commands/spec.md and commands/design.md"; bad=1 ;; esac
 
   # Check commands/spec.md contract
-  case "$sp_sec" in *'full'*'hard paths'*) ;; *) echo "commands/spec.md: missing full/hard-path trigger"; bad=1 ;; esac
+  case "$sp_sec" in *'full'*'critique paths'*) ;; *) echo "commands/spec.md: missing full/critique-paths trigger"; bad=1 ;; esac
+  case "$sp_sec" in *'after `Validate` APPROVED and before build'*'fold-diff check'*) ;; *) echo "commands/spec.md: missing post-Validate/pre-build ordering"; bad=1 ;; esac
   case "$sp_sec" in *'different-model-family'*) ;; *) echo "commands/spec.md: missing different-model-family requirement"; bad=1 ;; esac
-  case "$sp_sec" in *'outcome <rid> spec-critique start'*'record <rid> spec-critique ran'*'outcome <rid> spec-critique end'*) ;; *) echo "commands/spec.md: missing bracketed spec-critique ledger record"; bad=1 ;; esac
-  case "$sp_sec" in *'tiny'*'normal'*'exempt'*) ;; *) echo "commands/spec.md: missing tiny/normal exemption"; bad=1 ;; esac
+  case "$sp_sec" in *'never satisfies this rule'*'outcome <rid> spec-critique start'*'record <rid> spec-critique ran'*'outcome <rid> spec-critique end'*) ;; *) echo "commands/spec.md: missing standalone bracketed spec-critique ledger record"; bad=1 ;; esac
+  case "$sp_sec" in *'tiny'*'normal'*'bug'*'backfill'*'exempt'*) ;; *) echo "commands/spec.md: missing tiny/normal/bug/backfill exemption"; bad=1 ;; esac
   case "$sp_sec" in *'../docs/WORKFLOW.md#pre-code-cross-family-specadr-critique'*'commands/design.md'*) ;; *) echo "commands/spec.md: missing cross-refs to docs/WORKFLOW.md and commands/design.md"; bad=1 ;; esac
 
   # Check commands/design.md contract
-  case "$ds_sec" in *'full'*'hard paths'*) ;; *) echo "commands/design.md: missing full/hard-path trigger"; bad=1 ;; esac
+  case "$ds_sec" in *'full'*'critique paths'*) ;; *) echo "commands/design.md: missing full/critique-paths trigger"; bad=1 ;; esac
   case "$ds_sec" in *'different-model-family'*) ;; *) echo "commands/design.md: missing different-model-family requirement"; bad=1 ;; esac
   case "$ds_sec" in *'outcome <rid> spec-critique start'*'record <rid> spec-critique ran'*'outcome <rid> spec-critique end'*) ;; *) echo "commands/design.md: missing bracketed spec-critique ledger record"; bad=1 ;; esac
-  case "$ds_sec" in *'tiny'*'normal'*'exempt'*) ;; *) echo "commands/design.md: missing tiny/normal exemption"; bad=1 ;; esac
+  case "$ds_sec" in *'tiny'*'normal'*'bug'*'backfill'*'exempt'*) ;; *) echo "commands/design.md: missing tiny/normal/bug/backfill exemption"; bad=1 ;; esac
   case "$ds_sec" in *'../docs/WORKFLOW.md#pre-code-cross-family-specadr-critique'*'commands/spec.md'*) ;; *) echo "commands/design.md: missing cross-refs to docs/WORKFLOW.md and commands/spec.md"; bad=1 ;; esac
 
   # Check AGENTS.md minimal pointer
@@ -74,7 +76,7 @@ check_contract() { # <root> -> prints errors on stdout, returns 0 if clean else 
     echo "AGENTS.md: missing Pre-code spec/ADR critique pointer"; bad=1
   else
     case "$ag_line" in
-      *'different-model-family'*'spec-critique'*'docs/WORKFLOW.md'*'tiny'*'normal'*'exempt'*) ;;
+      *'critique-path'*'different-model-family'*'spec-critique'*'docs/WORKFLOW.md'*'tiny'*'normal'*'bug'*'backfill'*'exempt'*) ;;
       *) echo "AGENTS.md: incomplete Pre-code spec/ADR critique pointer"; bad=1 ;;
     esac
   fi
@@ -140,15 +142,15 @@ else
   no "negative control 1: expected failure on missing different-model-family" "(rc=$rc out=$out)"
 fi
 
-# NC2: strip tiny/normal exemption from commands/spec.md
+# NC2: strip tiny/normal/bug/backfill exemption from commands/spec.md
 FX2="$TMPD/nc2"; make_fixture "$FX2"
-sed 's/`tiny`, `normal`, and routine bugfixes are exempt/all lanes run this/g' "$FX2/commands/spec.md" > "$FX2/commands/spec.md.tmp"
+sed 's/`tiny`, `normal`, `bug`, and `backfill` lanes are exempt/all lanes run this/g' "$FX2/commands/spec.md" > "$FX2/commands/spec.md.tmp"
 mv "$FX2/commands/spec.md.tmp" "$FX2/commands/spec.md"
 out="$(check_contract "$FX2")"; rc=$?
-if [ "$rc" -ne 0 ] && case "$out" in *"commands/spec.md: missing tiny/normal exemption"*) true ;; *) false ;; esac; then
-  ok "negative control 2: dropping tiny/normal exemption in commands/spec.md fails"
+if [ "$rc" -ne 0 ] && case "$out" in *"commands/spec.md: missing tiny/normal/bug/backfill exemption"*) true ;; *) false ;; esac; then
+  ok "negative control 2: dropping tiny/normal/bug/backfill exemption in commands/spec.md fails"
 else
-  no "negative control 2: expected failure on missing tiny/normal exemption" "(rc=$rc out=$out)"
+  no "negative control 2: expected failure on missing tiny/normal/bug/backfill exemption" "(rc=$rc out=$out)"
 fi
 
 # NC3: strip spec-critique ledger record from commands/design.md
@@ -171,6 +173,17 @@ if [ "$rc" -ne 0 ] && case "$out" in *"AGENTS.md: missing Pre-code spec/ADR crit
   ok "negative control 4: dropping Pre-code spec/ADR critique pointer in AGENTS.md fails"
 else
   no "negative control 4: expected failure on missing AGENTS.md pointer" "(rc=$rc out=$out)"
+fi
+
+# NC5: re-introducing term collision ("hard paths" instead of "critique paths") in docs/WORKFLOW.md fails
+FX5="$TMPD/nc5"; make_fixture "$FX5"
+sed 's/critique paths/hard paths/g' "$FX5/docs/WORKFLOW.md" > "$FX5/docs/WORKFLOW.md.tmp"
+mv "$FX5/docs/WORKFLOW.md.tmp" "$FX5/docs/WORKFLOW.md"
+out="$(check_contract "$FX5")"; rc=$?
+if [ "$rc" -ne 0 ] && case "$out" in *"docs/WORKFLOW.md: missing full/critique-paths trigger"*) true ;; *) false ;; esac; then
+  ok "negative control 5: colliding term hard paths in docs/WORKFLOW.md fails"
+else
+  no "negative control 5: expected failure on critique paths term collision" "(rc=$rc out=$out)"
 fi
 
 echo ""

@@ -372,7 +372,9 @@ A validator that dies or times out records nothing; Status stays pre-`VALIDATED`
 
 ### Step 5b: Pre-code cross-family adversarial critique
 
-Applies to `full` lane changes OR changes touching hard paths (`hooks/`, `lib/gate/`, CI workflows, infra/security boundaries, or multi-component ADRs). `tiny`, `normal`, and routine bugfixes are exempt unless they touch a hard path. Contract: [docs/WORKFLOW.md](../docs/WORKFLOW.md#pre-code-cross-family-specadr-critique) (also mirrored for standalone ADRs in `commands/design.md`).
+Applies to `full` lane changes OR changes touching critique paths (`hooks/`, `lib/gate/`, CI workflows, infra/security boundaries, or multi-component ADRs; distinct from the ship-gate hard-path set). `tiny`, `normal`, `bug`, and `backfill` lanes are exempt unless they touch critique paths. Contract: [docs/WORKFLOW.md](../docs/WORKFLOW.md#pre-code-cross-family-specadr-critique) (also mirrored for standalone ADRs in `commands/design.md`).
+
+**Order:** Run after `Validate` APPROVED and before build. Any fold into the spec after `VALIDATED` goes through Step 5's fold-diff check.
 
 Before dispatching a builder to write code, run one fresh-context, different-model-family adversarial critique against the spec/ADR (the critic must be a different model family than the author). Ask it to attack:
 - Interface contracts (inputs, outputs, invariants, protocol/format mismatches)
@@ -380,7 +382,7 @@ Before dispatching a builder to write code, run one fresh-context, different-mod
 - Security and isolation boundaries (permissions, cross-tenant or cross-VM leaks, trust seams)
 - Negative controls (how a broken or missing guard proves RED)
 
-Bracket and record the verdict in the gate ledger (or within the `Validate` round when that round already runs a cross-family critic):
+`Validate` (Step 5) never satisfies this rule; the standalone `spec-critique` record is the only valid record. Bracket and record the verdict in the gate ledger:
 - Open: `bash lib/gate/gate-ledger.sh outcome <rid> spec-critique start`
 - Record: `bash lib/gate/gate-ledger.sh record <rid> spec-critique ran "<verdict> family=<model-family> findings=<N>"`
 - Close: `bash lib/gate/gate-ledger.sh outcome <rid> spec-critique end caught=<true if findings > 0, else false>`
