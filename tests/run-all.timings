@@ -1,14 +1,14 @@
-# Per-suite elapsed seconds used by tests/run-all.sh --shard <k>/<n> for load balancing.
+# Per-suite elapsed seconds used by tests/run-all.sh (--shard balancing and longest-first scheduling).
 # Format: <suite_id> <seconds> (whitespace-separated; # comments and blank lines ignored).
 # A suite absent from this file still lands in a shard with a default weight of 10s.
 # A recorded 0s suite uses a weight floor of 1s during packing so fast suites spread evenly.
-# Source: 369 suites from consolelabs/devkit CI run 46485550931 (--time output, rounded mean of
-# ubuntu-latest and macos-latest elapsed seconds) + 1 suite (test-repokit-harness, landed after
-# that run) measured locally. Rebalanced from the pre-CI local estimates so both OS matrices stay
-# within ~1.4-1.9 min spread (~10.5 min max wall) instead of 7-14 min on macOS.
+# Source: 377 existing entries from CI run 46485550931 and subsequent refreshes + 41 suites
+# measured locally via tests/run-all.sh --run-one (0 missing out of 418 suites on disk).
 test-ceremony-fits-diff 331
 test-lanes-data 166
+test-ssh-identity 134
 test-wrap-apply 104
+test-spec-next-spent 95
 test-wrap-land 95
 test-proof-capture-route 89
 test-hooks 88
@@ -20,31 +20,48 @@ test-wrap-adopt 73
 test-wrap-ci 73
 test-orchestrate 72
 test-goal-registry-race 66
+test-install-state-machine 65
 test-flick 63
 test-lane-telemetry 59
+test-wrap-detached-sweep 54
+test-run-all-cache-schedule 53
+test-wave5-ax-ledger 53
 test-backlog-stage-parity 51
 test-wrap-merge 51
 test-gate-ledger-check-cache 50
+test-devkit-rename-compat 49
 test-ship-gate-review-verdict 48
 test-orchestrate-serial-join 47
+test-sync-generated 47
+test-agent-skills 46
+test-install-fixes 43
+test-devkit-runtime-defaults 41
 test-board-brief 40
+test-guard-hardening 38
 test-intake-sweep-parity 38
 test-harvest-parity 37
 test-ui-acceptance-verifier 35
+test-wrap-commit-hygiene 35
 lib-stats-test-sessions-digest 34
 test-mega-tick 34
 test-runaway-guards 34
+test-ship-gate-hardening 34
 test-ship-gate-impl-notes 34
 test-adopt 32
+test-wrap-sweep-lock 32
 lib-stats-test-anomalies-advisor 31
 test-install-modules 31
+test-wrap-land-remerge-checks 31
 test-sync-characterize 30
 test-wrap-carry 30
+test-wrap-worker-hygiene 30
 test-test-affected 29
 test-gate-validate-round 28
+test-wrap-busy-no-switch 28
 test-spec-reserve 27
 lib-stats-test-ceremony-lens 26
 lib-stats-test-feedback 26
+test-pr-merge-gh-stderr 26
 test-wrap-apply-ignored 26
 test-wrap-fresh-guard 26
 test-board-work 25
@@ -60,11 +77,13 @@ test-gauntlet-consumer 23
 test-board-lock-required 22
 test-test-affected-parallel 22
 test-wrap-session 21
+test-formal-tla 20
 test-goal-lock 20
 test-merge-command 20
 test-wrap-adopt-codes 20
 lib-adapters-test-adapters 18
 test-gate-ledger-plan-record 18
+test-job-count 18
 test-mega-gate-parity 18
 test-ship-gate-cd-var 18
 test-ship-gate-refs-block 18
@@ -80,7 +99,10 @@ test-clean-room 16
 test-orchestrate-gate-dispatch 16
 test-proof-contract-visual 16
 test-ship-gate-fail-closed 16
+test-unified-kit-toml 16
+test-worktree-removers-ignored 16
 test-wrap-pull 16
+test-prove 15
 test-config-registry 14
 test-lane-effective 14
 test-money-gate-parity 14
@@ -92,8 +114,11 @@ test-board-mirror 13
 test-entry 13
 test-notes-sanitization 13
 lib-stats-test-memory-lens 12
+test-codex-approve 12
 test-harvest-sweep 12
+test-host-state-guard 12
 test-install-clis 12
+test-mktemp-cleanup 12
 test-proof-visual-gate 12
 test-registry-freshness-guard 12
 test-run-all-timeout 12
@@ -106,6 +131,7 @@ test-wrap-ladder 11
 test-board-digest 10
 test-board-writeback 10
 test-codex-hooks 10
+test-gate-key-shape 10
 test-gate-ledger-inherit 10
 test-lens-eval 10
 test-mega-gate-head 10
@@ -116,12 +142,17 @@ test-staging-one-writer 10
 test-wave-detach-tty 10
 test-wrap-merge-stacked 10
 test-wrap-rebase 10
+lib-skill-curator-test-promote-digest 9
+test-contributor-contract 9
+test-docdrift-external 9
 test-install-compat 9
 test-run-all-time 9
 test-watchdog-token-capture 9
 test-wrap-merge-nopull 9
 test-wrap-start 9
 lib-session-observe-smoke 8
+test-bash32-parse 8
+test-ci-test-workflow 8
 test-citation-guard-parity 8
 test-lane-classify 8
 test-multiplexer 8
@@ -133,6 +164,7 @@ test-wrap-deploy 8
 test-wrap-log 8
 test-wrap-report-lint 8
 lib-stats-test-review-yield 7
+test-lane-lower-via 7
 test-proof-class-table 7
 test-repohygiene 7
 test-ship-gate-coverage-map 7
@@ -149,6 +181,7 @@ test-gate-opt-out 6
 test-hook-parity-lib 6
 test-model-routing 6
 test-ship-gate-default-push 6
+test-state-legacy-ledger 6
 test-system-design 6
 test-token-capture 6
 lib-stats-test-ledger-cli 5
@@ -181,6 +214,7 @@ test-board-hermes 4
 test-board-states 4
 test-boundary-lint 4
 test-gate-vocab-recording 4
+test-hard-rules-enforcers 4
 test-intake 4
 test-meta-plugin-hooks 4
 test-operator-pin 4
@@ -224,6 +258,7 @@ test-sync 3
 test-wrap-cli 3
 lib-skill-curator-test-reentrancy 2
 lib-skill-curator-test-signal-gate 2
+test-adopt-heading 2
 test-battery-gate 2
 test-bin-forwarders 2
 test-board-mirror-cleanup 2
@@ -237,6 +272,7 @@ test-intake-sweep 2
 test-kit-contract 2
 test-known-failures 2
 test-lane-escalation 2
+test-locale-temp-env-lint 2
 test-mega 2
 test-meta-agents-commands 2
 test-meta-contract 2
@@ -273,6 +309,7 @@ lib-telemetry-smoke 1
 lib-worktree-provision-smoke 1
 test-advisor 1
 test-agent-effectiveness 1
+test-agent-text-links 1
 test-anchor-module-gate 1
 test-batch-debt-warn 1
 test-board-dedupe-all 1
@@ -282,8 +319,10 @@ test-board-promote 1
 test-board-registry-env 1
 test-board-sweep-verify 1
 test-command-emit-sweep 1
+test-count-claims 1
 test-coverage-delta 1
 test-delivery-ratio 1
+test-desc-parity 1
 test-design-record 1
 test-every-step-review 1
 test-explain 1
@@ -301,6 +340,7 @@ test-kit-weekly 1
 test-lane-deescalate 1
 test-ledger-substrate 1
 test-lint-scattered-ids 1
+test-listing-budget 1
 test-mega-labels 1
 test-mega-report 1
 test-meta-vmodel-dispatch 1
@@ -317,14 +357,17 @@ test-premerge 1
 test-proof-dir-layout 1
 test-proof-experiment-verification-path 1
 test-proof-override-order 1
+test-prove-goal-claim-replay 1
 test-reflect-drain 1
 test-registry-one-pass 1
 test-registry-verbs 1
 test-release 1
 test-role-classify 1
 test-runs-dashboard 1
+test-runtime-manifest-parity 1
 test-security-hardening 1
 test-self-grill-watcher 1
+test-settings-parity 1
 test-shared-lookups 1
 test-ship-gate-spec-pick 1
 test-spec-active 1
@@ -334,18 +377,13 @@ test-spec-next-pr-scan 1
 test-spec-task-done 1
 test-stable-interface 1
 test-staging-stage 1
+test-suppression-creep 1
 test-sync-cron-install 1
 test-sync-cron-launcher 1
 test-test-affected-replay 1
 test-tool-policy-guard 1
 test-understanding-wiring 1
 test-verbatim-rows 1
-test-agent-text-links 1
-test-runtime-manifest-parity 1
-test-count-claims 1
-test-desc-parity 1
-test-listing-budget 1
-test-settings-parity 1
 lib-session-test-parse-transcript 0
 test-audit-scanner-contract 0
 test-audit-verdict-grammar 0
@@ -371,6 +409,7 @@ test-memory-tidy-contract 0
 test-meta-agent 0
 test-meta-goal-ledger 0
 test-meta-spec-depth 0
+test-pipefail-sigpipe-lint 0
 test-proof-tool-verification-path 0
 test-ql-verdict 0
 test-research-arch-contract 0
@@ -381,5 +420,5 @@ test-routing 0
 test-run-all-tmpdir 0
 test-ship-pr-body-verified 0
 test-test-writer-contract 0
+test-tmp-registry-subshell 0
 test-web-drift-refusal-guard 0
-test-codex-approve 12
