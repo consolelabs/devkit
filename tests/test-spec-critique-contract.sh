@@ -101,15 +101,22 @@ else
 fi
 
 echo "=== 2. Dynamic gate-ledger.sh spec-critique recording check ==="
-LEDGER_DIR="$TMPD/ledger"
-mkdir -p "$LEDGER_DIR"
+LEDGER_HOME="$TMPD/home"
+LEDGER_STATE="$TMPD/state"
+LEDGER_CACHE="$TMPD/cache"
+LEDGER_CFG="$TMPD/config"
+mkdir -p "$LEDGER_HOME" "$LEDGER_STATE" "$LEDGER_CACHE" "$LEDGER_CFG"
 GL="$KIT_DIR/lib/gate/gate-ledger.sh"
 RID="critique-contract-test"
-if KIT_LOG_DIR="$LEDGER_DIR" bash "$GL" start "$RID" full full spec-feature spec-feature devkit >/dev/null 2>&1 \
-  && KIT_LOG_DIR="$LEDGER_DIR" bash "$GL" outcome "$RID" spec-critique start >/dev/null 2>&1 \
-  && KIT_LOG_DIR="$LEDGER_DIR" bash "$GL" record "$RID" spec-critique ran "REVISE family=gemini findings=4" >/dev/null 2>&1 \
-  && KIT_LOG_DIR="$LEDGER_DIR" bash "$GL" outcome "$RID" spec-critique end caught=true >/dev/null 2>&1; then
-  shown="$(KIT_LOG_DIR="$LEDGER_DIR" bash "$GL" show "$RID" 2>&1)"
+gl_iso() {
+  HOME="$LEDGER_HOME" XDG_STATE_HOME="$LEDGER_STATE" XDG_CACHE_HOME="$LEDGER_CACHE" XDG_CONFIG_HOME="$LEDGER_CFG" \
+    bash "$GL" "$@"
+}
+if gl_iso start "$RID" full full spec-feature spec-feature devkit >/dev/null 2>&1 \
+  && gl_iso outcome "$RID" spec-critique start >/dev/null 2>&1 \
+  && gl_iso record "$RID" spec-critique ran "REVISE family=gemini findings=4" >/dev/null 2>&1 \
+  && gl_iso outcome "$RID" spec-critique end caught=true >/dev/null 2>&1; then
+  shown="$(gl_iso show "$RID" 2>&1)"
   case "$shown" in
     *'| OUTCOME | spec-critique | start |'*'| GATE | spec-critique | ran | REVISE family=gemini findings=4'*'| OUTCOME | spec-critique | end |'*)
       ok "gate-ledger.sh records bracketed spec-critique cleanly" ;;
