@@ -76,6 +76,8 @@ ok - 8d negative control: breaking a row still fails check RED
 Results: 13 passed, 0 failed
 ```
 
-Exit: 0
+Exit: 1 (planted command add/remove/row-edit inside `feature-registry.sh check` fails RED; outer harness passes 13/13)
+
+Verdict: RED (planted drift and mutated guards fail as expected)
 
 Verdict: PASS

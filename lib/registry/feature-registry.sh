@@ -356,6 +356,7 @@ generate() {
   local tmp="$out.tmp.$$" qfile rfile
   qfile="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"; rfile="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
   # expand the paths NOW: the trap fires at script exit, after the locals are gone
+  # shellcheck disable=SC2064  # reason: expand local temp paths now before function returns
   trap "rm -f '$tmp' '$qfile' '$rfile'" EXIT
   load_refs "$qfile" "$rfile"
   {

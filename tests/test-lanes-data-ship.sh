@@ -96,7 +96,7 @@ phases = ["build"]'
 }
 
 case_ship_data_loss() {
-  local bad="" w rc
+  local bad="" w
   for w in dataloss doc truncate; do
     ship_fixture "$w" normal; record_gates $NORMAL_GATES; run_hook
     case "$w" in dataloss) want=2 ;; *) want=0 ;; esac
