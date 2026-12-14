@@ -5,6 +5,8 @@
 # Harness (counters, colors, assert_eq/assert_true): tests/lib/meta-stub.sh
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Per-case HOME decides where install.sh and adopt write state; an exported XDG_STATE_HOME would override it and reach the host (tests/test-host-state-guard.sh).
+unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME
 source "$KIT_DIR/tests/lib/meta-stub.sh"
 
 # ============================================================

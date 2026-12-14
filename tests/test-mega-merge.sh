@@ -15,7 +15,6 @@ set -uo pipefail
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 MM="$KIT_DIR/lib/goal/mega-merge.sh"
-US=$'\037'
 
 PASS=0; FAIL=0; TOTAL=0
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
@@ -23,6 +22,10 @@ ok() { TOTAL=$((TOTAL+1)); if [ "$2" -eq 0 ]; then echo -e "  ${GREEN}PASS${NC} 
 has() { { trap '' PIPE; printf '%s' "$2" 2>/dev/null || :; } | grep -qF -- "$1"; }
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+# Host state: lib/ code logs under ${XDG_STATE_HOME:-$HOME/.local/state}; keep that in a throwaway home (tests/test-host-state-guard.sh).
+ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+export HOME="$ISO_HOME" XDG_STATE_HOME="$ISO_HOME/.local/state" XDG_CACHE_HOME="$ISO_HOME/.cache" XDG_CONFIG_HOME="$ISO_HOME/.config"
+trap 'rm -rf "$ISO_HOME"' EXIT
 # injected gate-ledger stubs: one that passes, one that fails
 printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/gl-pass"; chmod +x "$TMP/gl-pass"
 printf '#!/usr/bin/env bash\necho "MISSING-GATE: build" >&2\nexit 1\n' > "$TMP/gl-fail"; chmod +x "$TMP/gl-fail"
@@ -94,13 +97,13 @@ echo "=== mega-merge exclusion (SPEC-100 AC1-AC6) ==="
 # AC1 [positive control]: a clear, gate-passing PR still merges (dry-run reaches the merge cmd).
 O1="$(run "$TMP/gl-pass" 1)"; R1=$?
 has "gh pr merge 1" "$O1"; ok "AC1: normal auto PR (clear + gate pass) still merges (dry-run)" $?
-ok "AC1: exit 0 for a mergeable PR" $([ "$R1" -eq 0 ] && echo 0 || echo 1)
+ok "AC1: exit 0 for a mergeable PR" "$([ "$R1" -eq 0 ] && echo 0 || echo 1)"
 
 # AC2 [NC]: a hold-labelled PR is refused even with a PASSING gate.
 O2="$(run "$TMP/gl-pass" 2)"; R2=$?
 has "BLOCKED" "$O2"; ok "AC2 [NC]: hold-label PR refused" $?
 has "hold label" "$O2"; ok "AC2: refusal names the hold label" $?
-ok "AC2: exit nonzero" $([ "$R2" -ne 0 ] && echo 0 || echo 1)
+ok "AC2: exit nonzero" "$([ "$R2" -ne 0 ] && echo 0 || echo 1)"
 
 # AC3 [NC]: a draft PR is refused.
 O3="$(run "$TMP/gl-pass" 3)"
@@ -113,7 +116,7 @@ has "title carries a hold marker" "$O4"; ok "AC4 [NC]: title-marker PR refused" 
 # AC5 [NC, fail-closed]: unreadable PR state is refused with a reason (never merged on doubt).
 O5="$(run "$TMP/gl-pass" 5)"; R5=$?
 has "cannot read PR" "$O5"; ok "AC5 [NC]: unclassifiable PR refused (fail-closed)" $?
-ok "AC5: exit nonzero" $([ "$R5" -ne 0 ] && echo 0 || echo 1)
+ok "AC5: exit nonzero" "$([ "$R5" -ne 0 ] && echo 0 || echo 1)"
 if has "gh pr merge" "$O5"; then ok "AC5: never prints a merge command for an unreadable PR" 1; else ok "AC5: never prints a merge command for an unreadable PR" 0; fi
 
 # AC6: a hold label among others still blocks (not just a solo label).
@@ -152,7 +155,7 @@ if has "gh pr merge" "$O7b"; then ok "AC7b: unknown lane never reaches gh --exec
 rm -f "$GH_MARK"
 O10="$(PATH="$TMP:$PATH" MEGA_MERGE_GATE_LEDGER="$TMP/gl-pass" bash "$MM" merge 2 somerid full --execute 2>&1)"
 has "BLOCKED" "$O10"; ok "AC8: held PR + --execute is still BLOCKED" $?
-ok "AC8 [load-bearing]: held PR + --execute never invokes gh" $([ -f "$GH_MARK" ] && echo 1 || echo 0)
+ok "AC8 [load-bearing]: held PR + --execute never invokes gh" "$([ -f "$GH_MARK" ] && echo 1 || echo 0)"
 
 echo ""
 echo "=== mega-merge-refuses-exempt-change: a PR that touches .kit.toml is never auto-merged ==="
@@ -162,7 +165,7 @@ for pr in 11 12; do
   rm -f "$GH_MARK"
   OG="$(PATH="$TMP:$PATH" MEGA_MERGE_GATE_LEDGER="$TMP/gl-pass" bash "$MM" merge "$pr" somerid full --execute 2>&1)"; RG=$?
   { [ "$RG" -ne 0 ] && has "touches .kit.toml" "$OG"; }; ok "config guard [NC]: PR $pr touching .kit.toml is refused with a passing gate" $?
-  ok "config guard [NC]: PR $pr + --execute never invokes gh" $([ -f "$GH_MARK" ] && echo 1 || echo 0)
+  ok "config guard [NC]: PR $pr + --execute never invokes gh" "$([ -f "$GH_MARK" ] && echo 1 || echo 0)"
 done
 # (3), (4): src/app.ts only, and docs/.kit.toml only, are not refused for this reason
 for pr in 13 14; do
@@ -224,7 +227,7 @@ O_UNMARKED="$(run "$TMP/gl-pass" 1)"
 has "gh pr merge 1" "$O_UNMARKED"; ok "mark negative control: an un-marked auto PR clears the guard + merges" $?
 # input guard + idempotence
 MB="$(bash "$MM" mark notanum 2>&1)"; has "must be a bare PR number" "$MB"; ok "mark: rejects a non-numeric PR (exit 64)" $?
-MEGA_MERGE_GH="$TMP/mark-gh" bash "$MM" mark 3 >/dev/null 2>&1; ok "mark: idempotent (re-run exits 0)" $([ $? -eq 0 ] && echo 0 || echo 1)
+MEGA_MERGE_GH="$TMP/mark-gh" bash "$MM" mark 3 >/dev/null 2>&1; ok "mark: idempotent (re-run exits 0)" "$([ $? -eq 0 ] && echo 0 || echo 1)"
 
 echo ""
 echo "=== mega-merge head pin: the merge is pinned to the head read before the guards ==="
@@ -252,9 +255,9 @@ pinrun() { PATH="$TMP/pin:$PATH" MEGA_MERGE_GATE_LEDGER="$TMP/gl-pass" bash "$MM
 
 # AC1 [head-pin-passed]: the recorded argv carries the pin; the dry-run prints the same command.
 : > "$PIN_LOG"; echo "$HEAD_SHA" > "$CUR_HEAD"
-OP="$(pinrun 1 somerid full --execute)"; RP=$?
+pinrun 1 somerid full --execute >/dev/null; RP=$?
 has "pr merge 1 --squash --delete-branch --match-head-commit $HEAD_SHA" "$(cat "$PIN_LOG")"; ok "head-pin-passed: gh pr merge carries --match-head-commit <sha>" $?
-ok "head-pin-passed: --execute returns 0 when the head still matches" $([ "$RP" -eq 0 ] && echo 0 || echo 1)
+ok "head-pin-passed: --execute returns 0 when the head still matches" "$([ "$RP" -eq 0 ] && echo 0 || echo 1)"
 OD="$(pinrun 1 somerid full)"
 has "gh pr merge 1 --squash --delete-branch --match-head-commit $HEAD_SHA" "$OD"; ok "head-pin-passed: the DRY-RUN line prints the pinned command" $?
 OD="$(pinrun 1 somerid full --posture=per-pr-review)"
@@ -283,12 +286,12 @@ for w in head info files; do
 done
 MEGA_MERGE_PR_HEAD_CMD="$TMP/log-head" MEGA_MERGE_PR_INFO_CMD="$TMP/log-info" MEGA_MERGE_PR_FILES_CMD="$TMP/log-files" \
   MEGA_MERGE_GATE_LEDGER="$TMP/gl-pass" bash "$MM" merge 1 somerid full >/dev/null 2>&1
-[ "$(head -n1 "$CALLS")" = "head" ] && [ "$(grep -c . "$CALLS")" -ge 3 ]; ok "head-read-first: the head is read before the state and the file list" $?
+HRF=1; if [ "$(head -n1 "$CALLS")" = "head" ] && [ "$(grep -c . "$CALLS")" -ge 3 ]; then HRF=0; fi; ok "head-read-first: the head is read before the state and the file list" "$HRF"
 
 # AC4 [NC, head-moved-fails]: a push after the pin moves the head; the merge fails and no branch is deleted.
 : > "$PIN_LOG"; echo "ffffffffffffffffffffffffffffffffffffffff" > "$CUR_HEAD"
-OM="$(pinrun 1 somerid full --execute)"; RM=$?
-ok "head-moved-fails: --execute returns nonzero when the head moved" $([ "$RM" -ne 0 ] && echo 0 || echo 1)
+pinrun 1 somerid full --execute >/dev/null; RM=$?
+ok "head-moved-fails: --execute returns nonzero when the head moved" "$([ "$RM" -ne 0 ] && echo 0 || echo 1)"
 if has "DELETED-BRANCH" "$(cat "$PIN_LOG")"; then ok "head-moved-fails: no branch delete on a refused merge" 1; else ok "head-moved-fails: no branch delete on a refused merge" 0; fi
 echo "$HEAD_SHA" > "$CUR_HEAD"
 
@@ -322,36 +325,36 @@ mcrun() { MEGA_MERGE_ROOT="$1" pinrun 1 somerid full "${@:2}"; }
 OD="$(mcrun "$TMP/mcfix-yes")"
 has "bash scripts/pr-merge.sh 1" "$OD"; ok "project-merge: the DRY-RUN line prints the project command" $?
 if has "gh pr merge" "$OD"; then ok "project-merge: the DRY-RUN line no longer prints the plain gh merge" 1; else ok "project-merge: the DRY-RUN line no longer prints the plain gh merge" 0; fi
-ok "project-merge: a dry run does not run the project command" $([ ! -s "$MC_LOG" ] && echo 0 || echo 1)
+ok "project-merge: a dry run does not run the project command" "$([ ! -s "$MC_LOG" ] && echo 0 || echo 1)"
 
-OE="$(mcrun "$TMP/mcfix-yes" --execute)"; RE=$?
-ok "project-merge: --execute returns 0 when the command succeeds" $([ "$RE" -eq 0 ] && echo 0 || echo 1)
+mcrun "$TMP/mcfix-yes" --execute >/dev/null; RE=$?
+ok "project-merge: --execute returns 0 when the command succeeds" "$([ "$RE" -eq 0 ] && echo 0 || echo 1)"
 has "ran pr=1 head=$HEAD_SHA" "$(cat "$MC_LOG")"; ok "project-merge: the command got the PR number and the gated head" $?
 if has "pr merge" "$(cat "$PIN_LOG")"; then ok "project-merge: gh pr merge is never called when the key is set" 1; else ok "project-merge: gh pr merge is never called when the key is set" 0; fi
 
 : > "$MC_LOG"; : > "$PIN_LOG"; : > "$MC_REFUSE"
 OR="$(mcrun "$TMP/mcfix-yes" --execute)"; RR=$?
-ok "project-merge [refusal]: --execute returns the command's exit code (7)" $([ "$RR" -eq 7 ] && echo 0 || echo 1)
+ok "project-merge [refusal]: --execute returns the command's exit code (7)" "$([ "$RR" -eq 7 ] && echo 0 || echo 1)"
 has "pr-merge: REFUSED: PR 1 is a one-way door" "$OR"; ok "project-merge [refusal]: the command's own message is shown" $?
 has "BLOCKED: the project merge command refused PR #1 (exit 7)" "$OR"; ok "project-merge [refusal]: mega-merge names the block" $?
 if has "pr merge" "$(cat "$PIN_LOG")"; then ok "project-merge [refusal]: no fallback to the plain gh merge" 1; else ok "project-merge [refusal]: no fallback to the plain gh merge" 0; fi
-ok "project-merge [refusal]: the command ran exactly once" $([ "$(grep -c '^ran ' "$MC_LOG")" -eq 1 ] && echo 0 || echo 1)
+ok "project-merge [refusal]: the command ran exactly once" "$([ "$(grep -c '^ran ' "$MC_LOG")" -eq 1 ] && echo 0 || echo 1)"
 rm -f "$MC_REFUSE"
 
 # The head moved after the gate: the command is not started (the plain path pinned the head too).
 : > "$MC_LOG"; : > "$PIN_LOG"; echo "ffffffffffffffffffffffffffffffffffffffff" > "$CUR_HEAD"
-OH="$(mcrun "$TMP/mcfix-yes" --execute)"; RH=$?
-ok "project-merge [head moved]: refused with a nonzero exit" $([ "$RH" -ne 0 ] && echo 0 || echo 1)
-ok "project-merge [head moved]: the command never started" $([ ! -s "$MC_LOG" ] && echo 0 || echo 1)
+mcrun "$TMP/mcfix-yes" --execute >/dev/null; RH=$?
+ok "project-merge [head moved]: refused with a nonzero exit" "$([ "$RH" -ne 0 ] && echo 0 || echo 1)"
+ok "project-merge [head moved]: the command never started" "$([ ! -s "$MC_LOG" ] && echo 0 || echo 1)"
 echo "$HEAD_SHA" > "$CUR_HEAD"
 
 # The script merged a head the kit never checked (KIT_MERGE_HEAD_COMMIT is advisory): reported as a failure.
 : > "$MC_LOG"; : > "$PIN_LOG"; echo "$HEAD_SHA" > "$CUR_HEAD"; : > "$MC_MOVE"
 OV="$(mcrun "$TMP/mcfix-yes" --execute)"; RV=$?
-ok "project-merge [merged a moved head]: reported as a failure (nonzero)" $([ "$RV" -ne 0 ] && echo 0 || echo 1)
+ok "project-merge [merged a moved head]: reported as a failure (nonzero)" "$([ "$RV" -ne 0 ] && echo 0 || echo 1)"
 has "was merged at head ffffffffffffffffffffffffffffffffffffffff" "$OV"; ok "project-merge [merged a moved head]: names the merged head" $?
 has "did not honor KIT_MERGE_HEAD_COMMIT" "$OV"; ok "project-merge [merged a moved head]: says the script ignored the pin" $?
-ok "project-merge [merged a moved head]: the command did run once" $([ "$(grep -c '^ran ' "$MC_LOG")" -eq 1 ] && echo 0 || echo 1)
+ok "project-merge [merged a moved head]: the command did run once" "$([ "$(grep -c '^ran ' "$MC_LOG")" -eq 1 ] && echo 0 || echo 1)"
 rm -f "$MC_MOVE"; echo "$HEAD_SHA" > "$CUR_HEAD"
 
 # origin/HEAD names a stale default branch ("old", no key); GitHub says the default is main (the key is there).
@@ -361,8 +364,8 @@ git -C "$TMP/mcfix-stale" -c user.email=t@t -c user.name=t commit -qm "chore: ol
 git -C "$TMP/mcfix-stale" push -q origin old; git -C "$TMP/mcfix-stale" checkout -q main
 git -C "$TMP/mcfix-stale" remote set-head origin old >/dev/null 2>&1
 : > "$MC_LOG"; : > "$PIN_LOG"; echo main > "$TMP/defbranch"
-OS="$(mcrun "$TMP/mcfix-stale" --execute)"; RS=$?
-ok "project-merge [stale origin/HEAD]: GitHub's default branch decides, the project command runs" $([ "$RS" -eq 0 ] && grep -q '^ran pr=1' "$MC_LOG" && echo 0 || echo 1)
+mcrun "$TMP/mcfix-stale" --execute >/dev/null; RS=$?
+ok "project-merge [stale origin/HEAD]: GitHub's default branch decides, the project command runs" "$([ "$RS" -eq 0 ] && grep -q '^ran pr=1' "$MC_LOG" && echo 0 || echo 1)"
 if has "pr merge" "$(cat "$PIN_LOG")"; then ok "project-merge [stale origin/HEAD]: no plain merge" 1; else ok "project-merge [stale origin/HEAD]: no plain merge" 0; fi
 : > "$TMP/defbranch"
 
@@ -373,16 +376,16 @@ git -C "$TMP/mcfix-bad" symbolic-ref -d refs/remotes/origin/HEAD >/dev/null 2>&1
 git -C "$TMP/mcfix-bad" remote set-url origin "$TMP/does-not-exist"; git -C "$TMP/mcfix-bad" update-ref -d refs/remotes/origin/main
 : > "$MC_LOG"; : > "$PIN_LOG"
 OB="$(mcrun "$TMP/mcfix-bad" --execute)"; RB=$?
-ok "project-merge [unreadable key]: --execute fails closed (nonzero)" $([ "$RB" -ne 0 ] && echo 0 || echo 1)
+ok "project-merge [unreadable key]: --execute fails closed (nonzero)" "$([ "$RB" -ne 0 ] && echo 0 || echo 1)"
 has "cannot read the project merge command" "$OB"; ok "project-merge [unreadable key]: says why" $?
 if has "pr merge" "$(cat "$PIN_LOG")"; then ok "project-merge [unreadable key]: no fallback to the plain gh merge" 1; else ok "project-merge [unreadable key]: no fallback to the plain gh merge" 0; fi
 OBD="$(mcrun "$TMP/mcfix-bad")"
 if has "gh pr merge" "$OBD"; then ok "project-merge [unreadable key]: the dry run does not offer the plain merge" 1; else ok "project-merge [unreadable key]: the dry run does not offer the plain merge" 0; fi
 
 : > "$MC_LOG"; : > "$PIN_LOG"
-ON="$(mcrun "$TMP/mcfix-no" --execute)"; RN=$?
-ok "project-merge [key unset]: --execute still merges with gh, unchanged" $([ "$RN" -eq 0 ] && has "pr merge 1 --squash --delete-branch --match-head-commit $HEAD_SHA" "$(cat "$PIN_LOG")" && echo 0 || echo 1)
-ok "project-merge [key unset]: the script never runs" $([ ! -s "$MC_LOG" ] && echo 0 || echo 1)
+mcrun "$TMP/mcfix-no" --execute >/dev/null; RN=$?
+ok "project-merge [key unset]: --execute still merges with gh, unchanged" "$([ "$RN" -eq 0 ] && has "pr merge 1 --squash --delete-branch --match-head-commit $HEAD_SHA" "$(cat "$PIN_LOG")" && echo 0 || echo 1)"
+ok "project-merge [key unset]: the script never runs" "$([ ! -s "$MC_LOG" ] && echo 0 || echo 1)"
 
 echo ""
 echo "=== $PASS/$TOTAL passed, $FAIL failed ==="

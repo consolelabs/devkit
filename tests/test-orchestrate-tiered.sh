@@ -14,7 +14,10 @@ pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-trap 'rm -rf "$TMP"' EXIT
+# Host state: lib/ code logs under ${XDG_STATE_HOME:-$HOME/.local/state}; keep that in a throwaway home (tests/test-host-state-guard.sh).
+ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+export HOME="$ISO_HOME" XDG_STATE_HOME="$ISO_HOME/.local/state" XDG_CACHE_HOME="$ISO_HOME/.cache" XDG_CONFIG_HOME="$ISO_HOME/.config"
+trap 'rm -rf "$TMP" "$ISO_HOME"' EXIT
 export STUB_LOG="$TMP/stub.log" GH_STATE=MERGED PANE_VIEWER=none WAVE_ROLLING=0 WAVE_CAP=2
 
 # converge <dir> <id>...: run _wave_converge in a fresh shell so the env and the sourced functions stay scoped.

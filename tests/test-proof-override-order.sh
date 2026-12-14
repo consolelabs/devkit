@@ -13,6 +13,9 @@
 set -uo pipefail
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LIB="$KIT/lib/gate/proof-ledger.sh"
+# Host state: lib/ code logs under ${XDG_STATE_HOME:-$HOME/.local/state}; keep that in a throwaway home (tests/test-host-state-guard.sh).
+ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+export HOME="$ISO_HOME" XDG_STATE_HOME="$ISO_HOME/.local/state" XDG_CACHE_HOME="$ISO_HOME/.cache" XDG_CONFIG_HOME="$ISO_HOME/.config"
 fails=0
 pass(){ echo "PASS $*"; }
 fail(){ echo "FAIL $*"; fails=$((fails+1)); }
@@ -93,7 +96,7 @@ fi
 # committed and reported a permanent FAIL afterwards; it also stashed the SHARED
 # checkout, which a concurrent session can lose work to.
 OLDLIB="$(dirname "$LIB")/.proof-order-oldlib.tmp.sh"
-trap 'rm -f "$OLDLIB"' EXIT
+trap 'rm -f "$OLDLIB"; rm -rf "$ISO_HOME"' EXIT
 grep -v '^  \[ "\$ok" -eq 0 \] && return 0$' "$LIB" > "$OLDLIB"
 if ! grep -q '^  \[ "\$ok" -eq 0 \] && return 0$' "$OLDLIB" && [ -s "$OLDLIB" ]; then
   if bash "$OLDLIB" check "$F" "$BASE" "$SLUG" >/dev/null 2>&1; then

@@ -127,14 +127,16 @@ mtimes() {
   else git -C "$1" ls-files -z | (cd "$1" && xargs -0 stat -f '%m %N' 2>/dev/null)
   fi
 }
-# touched <repo> <marker>: tracked files written since <marker> was made, plus the index itself.
+# touched <repo> <marker>: tracked files written since <marker> was made. The index is judged by what it
+# holds (fingerprint's ls-files -s checksum and status) and by the git calls that write it (repo_writes),
+# never by the mtime of .git/index: any read-only git call, the final `git status` of fingerprint or a
+# parallel suite in the same checkout, rewrites the stat cache after a ctime-only change and moves that
+# mtime without changing a byte of what is staged.
 touched() {
   local f
   while IFS= read -r -d '' f; do
     [ "$1/$f" -nt "$2" ] && printf '%s\n' "$f"
   done < <(git -C "$1" ls-files -z)
-  f="$(git -C "$1" rev-parse --absolute-git-dir)/index"
-  [ "$f" -nt "$2" ] && printf '%s\n' "$f"
   return 0
 }
 
@@ -193,6 +195,30 @@ if printf '%s\n' "$PIN_OUT" | grep -q 'mtime changed: .*VERSION'; then
 else
   no "NC: the mtime pin stand-in went unnoticed: $PIN_OUT"
 fi
+
+# NC: a suite that does nothing must not read as a disturbance because git settled a racy index. A repo
+# whose files and index were written in the same second keeps "racily clean" entries; the first `git status`
+# after the clock moves on rewrites .git/index to resolve them, which used to read as "written: .git/index".
+RACY_REPO="$TMP/racy-repo"
+mkdir -p "$RACY_REPO"; git -C "$RACY_REPO" init -q 2>/dev/null
+printf '1\n' >"$RACY_REPO/VERSION"; git -C "$RACY_REPO" add VERSION
+printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/noop.sh"
+RACY_OUT="$(leaves_repo_alone "$RACY_REPO" "$TMP/noop.sh")"
+if [ -z "$RACY_OUT" ]; then
+  ok "a no-op suite on a freshly written repo is not flagged for a stat-cache refresh of the index"
+else
+  no "a stat-cache refresh was reported as a disturbance: $RACY_OUT"
+fi
+
+# NC: staging with the real git binary, past the shim, still shows in what the index holds.
+printf '#!/usr/bin/env bash\ncd "%s" || exit 1\nprintf x >zzz-staged-nc.txt\n"%s" add zzz-staged-nc.txt\n' "$NC_REPO" "$REAL_GIT" >"$TMP/stage.sh"
+STAGE_OUT="$(leaves_repo_alone "$NC_REPO" "$TMP/stage.sh")"
+if printf '%s\n' "$STAGE_OUT" | grep -q 'tree changed: .*zzz-staged-nc.txt'; then
+  ok "NC: staging past the git shim is flagged through the index contents"
+else
+  no "NC: a staged file went unnoticed: $STAGE_OUT"
+fi
+git -C "$NC_REPO" rm -q --cached zzz-staged-nc.txt 2>/dev/null; rm -f "$NC_REPO/zzz-staged-nc.txt"
 
 # ---- 3. early-exit pipes in the suite that flaked ---------------------------------------------
 # early_exit_sites <file>: lines that pipe a producer other than printf or echo into a quiet grep.

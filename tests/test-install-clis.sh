@@ -7,6 +7,8 @@
 # shape this feature replaces) IS replaced. Hermetic: installs into mktemp HOMEs.
 set -euo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Per-case HOME decides where install.sh and adopt write state; an exported XDG_STATE_HOME would override it and reach the host (tests/test-host-state-guard.sh).
+unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME
 
 pass=0; fail=0
 assert_true(){ if [ "$2" = "0" ]; then echo "  ok: $1"; pass=$((pass+1)); else echo "  FAIL: $1" >&2; fail=$((fail+1)); fi; }

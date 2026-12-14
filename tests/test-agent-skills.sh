@@ -6,6 +6,8 @@ set -uo pipefail
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$KIT_DIR" || exit 1
+# Per-case HOME decides where install.sh and adopt write state; an exported XDG_STATE_HOME would override it and reach the host (tests/test-host-state-guard.sh).
+unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME
 
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS + 1)); printf '  PASS  %s\n' "$1"; }

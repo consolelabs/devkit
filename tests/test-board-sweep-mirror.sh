@@ -34,6 +34,10 @@ bad() { FAIL=$((FAIL+1)); printf "  FAIL %s\n" "$1"; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'command rm -rf "$WORK"' EXIT
+# 0 when the fixture repo root holds an origin copy (a glob, so odd names and dotfiles need no ls | grep).
+has_origin_copy() { local f; for f in "$FIXTURE_ROOT"/*board-mirror-origin* "$FIXTURE_ROOT"/.*board-mirror-origin*; do [ -e "$f" ] && return 0; done; return 1; }
+# The per-call HOME decides the state dir; an exported XDG_STATE_HOME would override it and reach the host (tests/test-host-state-guard.sh).
+unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME
 mkdir -p "$WORK/_meta" "$WORK/.local/bin"
 : > "$WORK/boards.txt"
 
@@ -137,7 +141,7 @@ out="$(FAKE_MIRROR_RC=0 run_sweep 2>&1)"; rc=$?
 grep -q "mirror rc=0" <<<"$out" && ok "mirror leg ran and logged rc=0" || bad "mirror did not run: $out"
 grep -qE "^board called: mirror --repo-root ${WORK} --registry .+ --snapshot " "$FAKE_CALL_LOG" \
   && ok "board mirror invoked with the origin-snapshot registry" || bad "argv mismatch: $(cat "$FAKE_CALL_LOG")"
-[ -z "$(ls -A "$FIXTURE_ROOT" | grep 'board-mirror-origin' || true)" ] && ok "no origin copy left at the repo root after the tick" || bad "a stray origin copy was left in the repo"
+if has_origin_copy; then bad "a stray origin copy was left in the repo"; else ok "no origin copy left at the repo root after the tick"; fi
 
 echo "case dry-run (--dry-run reaches board mirror):"
 FAKE_CALL_LOG="$WORK/call-dry.log"; : > "$FAKE_CALL_LOG"
@@ -166,12 +170,12 @@ mirror_sig_case() {  # <INT|TERM> <expected rc>
   set +m
   while [ ! -f "$WORK/mirror.up" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
   if [ ! -f "$WORK/mirror.up" ]; then bad "$sig: board mirror never started"; kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return; fi
-  [ -n "$(ls -A "$FIXTURE_ROOT" | grep 'board-mirror-origin' || true)" ] && ok "$sig: (control) the origin copy exists while board mirror runs" || bad "$sig: no origin copy during the run"
+  if has_origin_copy; then ok "$sig: (control) the origin copy exists while board mirror runs"; else bad "$sig: no origin copy during the run"; fi
   kill -"$sig" "$pid"
   : > "$WORK/mirror.release"   # only now may the stub return, so the signal always lands during board mirror
   wait "$pid"; rc=$?
   [ "$rc" -eq "$want" ] && ok "$sig: the sweep exits $want" || bad "$sig: exit $rc (want $want): $(cat "$WORK/sig.out")"
-  [ -z "$(ls -A "$FIXTURE_ROOT" | grep 'board-mirror-origin' || true)" ] && ok "$sig: no origin copy left at the repo root" || bad "$sig: a stray origin copy: $(ls -A "$FIXTURE_ROOT")"
+  if has_origin_copy; then bad "$sig: a stray origin copy: $(ls -A "$FIXTURE_ROOT")"; else ok "$sig: no origin copy left at the repo root"; fi
   [ "$(jq -r '.mirror // "none"' "$hs" 2>/dev/null)" = "none" ] && ok "$sig: no mirror record for a run that never finished" || bad "$sig: health state: $(cat "$hs")"
   grep -q "board-sweep: end" "$WORK/sig.out" && bad "$sig: the end line was printed" || ok "$sig: no end line"
   grep -q "on-clean ran" "$FAKE_CALL_LOG" && bad "$sig: on-clean ran" || ok "$sig: no on-clean hook"
@@ -201,7 +205,6 @@ out="$(FAKE_MIRROR_RC=0 run_sweep --on-clean "$WORK/hook-clean" 2>&1)"; rc=$?
 TMP="$WORK/unit"; mkdir -p "$TMP"
 sed -n '/^build_origin_mirror_registry() {/,/^}/p' "$MIRROR_LEG" > "$TMP/fn.sh"
 
-fail=0
 assert() {  # $1 label, $2 expected substring, $3 actual
   case "$3" in
     *"$2"*) ok "$1" ;;

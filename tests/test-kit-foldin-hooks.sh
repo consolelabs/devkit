@@ -11,6 +11,9 @@
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TD="$(mktemp -d "${TMPDIR:-/tmp}/kit-foldin-hooks-test.XXXXXX")" || exit 1
 trap 'rm -rf "${TD:?}"' EXIT
+# Host state: the hooks log under ${XDG_STATE_HOME:-$HOME/.local/state}; keep that inside TD (tests/test-host-state-guard.sh).
+export HOME="$TD/host" XDG_STATE_HOME="$TD/host/.local/state" XDG_CACHE_HOME="$TD/host/.cache" XDG_CONFIG_HOME="$TD/host/.config"
+mkdir -p "$HOME"
 
 # Pin a neutral operator/kit-root config and a marker-free harvest state dir: the harvest
 # hook stands down when the host's sweep is active, so an ambient kit.toml or installed

@@ -18,6 +18,9 @@ TD="$(mktemp -d "${TMPDIR:-/tmp}/kit-w5a.XXXXXX")" || exit 1
 TD="$(cd "$TD" && pwd -P)"
 trap 'chmod -R u+w "$TD" 2>/dev/null; rm -rf "$TD"' EXIT
 export KIT_CONFIG_OPERATOR="$TD/no-operator"
+# Host state: the wrap and ledger libs write under ${XDG_STATE_HOME:-$HOME/.local/state}; keep that inside TD (tests/test-host-state-guard.sh).
+export HOME="$TD/host" XDG_STATE_HOME="$TD/host/.local/state" XDG_CACHE_HOME="$TD/host/.cache" XDG_CONFIG_HOME="$TD/host/.config"
+mkdir -p "$HOME"
 export GIT_CONFIG_GLOBAL="$TD/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TEMPLATE_DIR="$TD/git-template"
 mkdir -p "$GIT_TEMPLATE_DIR"
 printf '[user]\n\tname = T\n\temail = t@example.invalid\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
