@@ -73,7 +73,7 @@ spawn_timed() {
   local prefix="$1" limit="$2"; shift 2
   (
     "$@" >"$prefix.out" 2>"$prefix.err" &
-    local cpid=$! ticks=0 max_ticks=$((limit * 10)) rc=0
+    local cpid=$! ticks=0 max_ticks=$((limit * 50)) rc=0
     while kill -0 "$cpid" 2>/dev/null; do
       if [ "$ticks" -ge "$max_ticks" ]; then
         kill -9 "$cpid" 2>/dev/null || true
@@ -81,7 +81,7 @@ spawn_timed() {
         printf '124\n' >"$prefix.rc"
         exit 124
       fi
-      sleep 0.1
+      sleep 0.02
       ticks=$((ticks + 1))
     done
     wait "$cpid" || rc=$?
@@ -283,7 +283,7 @@ GOAL_REGISTRY_DIR="$rdir" "$BASH_BIN" "$REG" claim existing normal "keep/**" >/d
 hold_lock "$rdir/.claim.lock" "$SANDBOX/live.ready"
 before="$(find "$rdir" -maxdepth 2 | sort)"
 t0="$(now_ms)"
-spawn_timed "$odir/run" 15 env GOAL_REGISTRY_DIR="$rdir" GOAL_LOCK_TIMEOUT=2 "$BASH_BIN" "$REG" claim goal-blocked normal "other/**"
+spawn_timed "$odir/run" 15 env GOAL_REGISTRY_DIR="$rdir" GOAL_LOCK_TIMEOUT=1 "$BASH_BIN" "$REG" claim goal-blocked normal "other/**"
 wait "$SPAWN_PID" 2>/dev/null || true
 t1="$(now_ms)"
 elapsed=$((t1 - t0))
@@ -294,12 +294,12 @@ kill -9 "$HOLD_PID" 2>/dev/null || true
 wait "$HOLD_PID" 2>/dev/null || true
 err_lines="$(wc -l < "$odir/run.err" | tr -d ' ')"
 if [ "$rc_run" -ne 0 ] && [ "$rc_run" -ne 124 ] && [ ! -f "$rdir/goal-blocked.goal" ] \
-   && [ "$err_lines" -eq 1 ] && [ "$elapsed" -ge 1600 ] && [ "$elapsed" -le 8000 ]; then
+   && [ "$err_lines" -eq 1 ] && [ "$elapsed" -ge 800 ] && [ "$elapsed" -le 8000 ]; then
   rc=0
 else
   rc=1
 fi
-chk "live holder refuses claim after bound (${elapsed}ms >= 1600ms, 1 error line, no record)" "$rc"
+chk "live holder refuses claim after bound (${elapsed}ms >= 800ms, 1 error line, no record)" "$rc"
 if [ "$before" = "$after" ] && [ "$rc_list" -eq 0 ] && printf '%s' "$list_live" | grep -q 'existing'; then rc=0; else rc=1; fi
 chk "directory unchanged during live hold and list stays unblocked" "$rc"
 
@@ -365,9 +365,10 @@ chk "legacy .goal records missing slug= or touches= do not block disjoint claims
 echo
 echo "=== 9. TERM, INT, HUP, KILL at 200 random moments (plain, no stub) ==="
 sigs=(TERM INT HUP KILL)
-sig_bad=0
-i=1
-while [ "$i" -le 200 ]; do
+# One round: kill a claim at a random moment, then a fresh claim must enter. Every round has its own store, so
+# four lanes of 50 rounds each run side by side; each round still gets its own signal (i-1) % 4.
+sig_round() {
+  local i="$1" rdir odir sig vpid delay_ms nrc
   rdir="$SANDBOX/sig-$i"; odir="$SANDBOX/out-sig-$i"
   mkdir -p "$rdir" "$odir"
   sig="${sigs[$(( (i - 1) % 4 ))]}"
@@ -382,19 +383,37 @@ while [ "$i" -le 200 ]; do
   # If goal-v.goal exists, atomic rename guarantees it is complete (not half-written).
   if [ -f "$rdir/goal-v.goal" ]; then
     if ! grep -qx 'slug=goal-v' "$rdir/goal-v.goal" || ! grep -qx 'touches=src/\*\*' "$rdir/goal-v.goal" || ! grep -q '^updated=' "$rdir/goal-v.goal"; then
-      sig_bad=$((sig_bad + 1))
-      i=$((i + 1))
-      continue
+      echo 1 >"$SANDBOX/sigbad-$i"; : >"$SANDBOX/sigdone-$i"
+      return 0
     fi
   fi
   spawn_timed "$odir/next" 10 env GOAL_REGISTRY_DIR="$rdir" GOAL_LOCK_TIMEOUT=3 "$BASH_BIN" "$REG" claim goal-next normal "other/**"
   wait "$SPAWN_PID" 2>/dev/null || true
   nrc="$(cat "$odir/next.rc" 2>/dev/null || echo 99)"
   if [ "$nrc" -ne 0 ] || [ ! -f "$rdir/goal-next.goal" ] || [ ! -f "$rdir/.claim.lock" ]; then
-    sig_bad=$((sig_bad + 1))
+    echo 1 >"$SANDBOX/sigbad-$i"
   fi
-  i=$((i + 1))
+  : >"$SANDBOX/sigdone-$i"
+  return 0
+}
+lane_pids=()
+lane=0
+while [ "$lane" -lt 4 ]; do
+  (
+    n=$((lane * 50 + 1))
+    while [ "$n" -le $((lane * 50 + 50)) ]; do sig_round "$n"; n=$((n + 1)); done
+  ) &
+  lane_pids+=("$!")
+  BG_PIDS+=("$!")
+  lane=$((lane + 1))
 done
+for lp in "${lane_pids[@]}"; do wait "$lp" 2>/dev/null || true; done
+sig_bad=0
+for f in "$SANDBOX"/sigbad-*; do [ -e "$f" ] && sig_bad=$((sig_bad + 1)); done
+sig_done=0
+for f in "$SANDBOX"/sigdone-*; do [ -e "$f" ] && sig_done=$((sig_done + 1)); done
+# A round that never ran must not pass by silence.
+[ "$sig_done" -eq 200 ] || sig_bad=$((sig_bad + 200 - sig_done))
 if [ "$sig_bad" -eq 0 ]; then rc=0; else rc=1; fi
 chk "200/200 TERM/INT/HUP/KILL at random moments leave whole store and unblocked lock (bad=$sig_bad)" "$rc"
 
