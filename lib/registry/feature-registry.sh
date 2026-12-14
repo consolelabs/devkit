@@ -90,7 +90,7 @@ function cap(arr, n,   i, s) {
   if (n == 0) return "-"
   s = ""
   for (i = 1; i <= n && i <= 3; i++) s = s (i > 1 ? ", " : "") arr[i]
-  if (n > 3) s = s " +" (n - 3)
+  if (n > 3) s = s " +more"
   return s
 }
 function sort_str(arr, n,   i, j, v) {
@@ -356,6 +356,7 @@ generate() {
   local tmp="$out.tmp.$$" qfile rfile
   qfile="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"; rfile="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
   # expand the paths NOW: the trap fires at script exit, after the locals are gone
+  # shellcheck disable=SC2064  # reason: expand local temp paths now before function returns
   trap "rm -f '$tmp' '$qfile' '$rfile'" EXIT
   load_refs "$qfile" "$rfile"
   {
