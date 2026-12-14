@@ -2,16 +2,18 @@
 # Format: <suite_id> <seconds> (whitespace-separated; # comments and blank lines ignored).
 # A suite absent from this file still lands in a shard with a default weight of 10s.
 # A recorded 0s suite uses a weight floor of 1s during packing so fast suites spread evenly.
-# Source: 377 existing entries from CI run 46485550931 and subsequent refreshes + 41 suites
-# measured locally via tests/run-all.sh --run-one (0 missing out of 418 suites on disk).
-test-ceremony-fits-diff 331
-test-lanes-data 166
+# Source: 375 surviving entries from CI run 46485550931 and subsequent refreshes + 48 suites
+# measured locally via tests/run-all.sh --run-one (0 missing out of 423 suites on disk).
 test-ssh-identity 134
 test-wrap-apply 104
+test-ceremony-fits-diff-mutations-review 100
+test-ceremony-fits-diff-workflow 98
 test-spec-next-spent 95
 test-wrap-land 95
 test-proof-capture-route 89
 test-hooks 88
+test-ceremony-fits-diff-mutations-core 86
+test-lanes-data-exempt-sqli 86
 test-orchestrate-orca 83
 test-attempt-state-race 80
 test-wave-rolling 76
@@ -19,8 +21,10 @@ lib-proof-capture-test-proof-capture 73
 test-wrap-adopt 73
 test-wrap-ci 73
 test-orchestrate 72
+test-lanes-data-ship 69
 test-goal-registry-race 66
 test-install-state-machine 65
+test-ceremony-fits-diff-floor 64
 test-flick 63
 test-lane-telemetry 59
 test-wrap-detached-sweep 54
@@ -48,6 +52,7 @@ test-runaway-guards 34
 test-ship-gate-hardening 34
 test-ship-gate-impl-notes 34
 test-adopt 32
+test-lanes-data-core 32
 test-wrap-sweep-lock 32
 lib-stats-test-anomalies-advisor 31
 test-install-modules 31
