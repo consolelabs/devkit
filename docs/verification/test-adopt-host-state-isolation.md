@@ -198,6 +198,29 @@ Verdict: RED, as expected (each case is a leak the old helper let through)
 - CI, locale lint: both `LC_ALL=C sort` calls are now `env LC_ALL=C sort`.
 - CI, shellcheck: `test-board-sweep-mirror.sh` (`ls | grep`, unused `fail`), `test-install-plugin-detect.sh` (`cd` without `|| exit`) and 27 older warnings in `test-mega-merge.sh` are fixed, so every changed shell file is clean.
 
+## CI flake: test-job-count on ubuntu shard 1/5
+
+CI on head 87a7c700 failed `test-job-count` once: `lib/session/observe/tests/smoke.sh disturbed the repo: written: .git/index`. The run listed no changed file, no git write and no tree change, and `smoke.sh` runs no git at all. Cause: the test judged the index by the mtime of `.git/index`, and git rewrites that file on any read-only call (including the final `git status` of the test's own `fingerprint`) when it settles racily clean entries or refreshes the stat cache. Nothing in this PR touches the live repo; the check was timing-dependent on the checkout. `touched()` now judges the index by what it holds (`ls-files -s` checksum and `status` in the fingerprint) and by the git calls that write it, not by the file's mtime.
+
+```text
+Command: bash <copy of tests/test-job-count.sh with the old touched()> (new case: a no-op suite on a freshly written repo), run 3 times
+Exit: 1
+Output:
+NOT ok - a stat-cache refresh was reported as a disturbance: written: <TMP>/racy-repo/.git/index
+PASS=10 FAIL=1
+Verdict: RED, as expected (the old check reproduces the CI failure on a suite that does nothing, 3 of 3 runs)
+```
+
+```text
+Command: bash tests/test-job-count.sh    (3 runs)
+Exit: 0
+Output:
+PASS=11 FAIL=0
+Verdict: PASS
+```
+
+A second new case stages a file with the real git binary, past the call shim, and still fails the suite through `tree changed`, so the check lost no coverage of real index writes.
+
 ## Design notes
 
 - Watched paths: `<base>/devkit` and `<base>/dwarves-kit` for `base` in `$XDG_STATE_HOME` (when set) and `$HOME/.local/state`. run-all unsets `XDG_STATE_HOME` for every suite, so a suite then writes to `$HOME/.local/state`; both bases are watched.
