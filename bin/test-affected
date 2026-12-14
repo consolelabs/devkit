@@ -47,6 +47,8 @@
 # Exit: 0 all green, 1 any FAIL or TIMEOUT, 2 usage or no base.
 set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Avoid parallel read-only git calls taking optional locks and rewriting .git/index.
+export GIT_OPTIONAL_LOCKS=0
 
 die() { echo "test-affected: $*" >&2; exit 2; }
 
@@ -71,6 +73,10 @@ else
   suite_id() { basename "$1" .sh; }
   suite_owner() { return 0; }
 fi
+if [ -f "$SELF_DIR/../tests/lib/test-cache.sh" ]; then
+  # shellcheck source=tests/lib/test-cache.sh
+  . "$SELF_DIR/../tests/lib/test-cache.sh"
+fi
 
 # Worker mode: the script re-invokes itself, as tests/run-all.sh does, so the batch needs no second
 # file. `--run-one <outdir> <suite> <limit> <key>`: run one suite under its limit with its own log,
@@ -91,10 +97,15 @@ if [ "${1:-}" = "--run-one" ]; then
   # The host operator kit.toml never reaches a suite (tests/test-operator-pin.sh). A suite that needs
   # its own operator file sets the variable itself.
   export KIT_CONFIG_OPERATOR="$out/no-operator-config"
+  export GIT_OPTIONAL_LOCKS=0
   _timeout "$limit" bash "$suite" >>"$out/$name.log" 2>&1 || rc=$?
   echo "$(( $(date +%s) - t0 ))" >"$out/$name.secs"
   if [ "$rc" -eq 0 ] && [ -n "${TA_CDIR:-}" ] && [ -n "$key" ]; then
-    printf 'PASS %s\n' "$suite" >"$TA_CDIR/$key" 2>/dev/null || true
+    if type test_cache_write >/dev/null 2>&1; then
+      test_cache_write "$TA_CDIR" "$key" "$suite"
+    else
+      printf 'PASS %s\n' "$suite" >"$TA_CDIR/$key" 2>/dev/null || true
+    fi
   fi
   echo "$rc" >"$out/$name.rc"
   if [ -t 2 ]; then printf '.' >&2; fi
@@ -152,15 +163,19 @@ sha() { if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum
 sed -n "s|^\.agents/skills/|skills/|p" "$TMP/changed" >>"$TMP/changed"; sort -u -o "$TMP/changed" "$TMP/changed"
 
 # --- source universe (for the cache key) and its token map: path and basename -> path ---
-git -c core.quotepath=off ls-files -co --exclude-standard -- 'lib/*.sh' 'tests/lib/*.sh' 'hooks/*' 'bin/*' 'commands/*.md' '.agents/skills/*.md' 'agents/*.md' \
-  | grep -v '/tests/' | sort -u | while IFS= read -r s; do [ -f "$s" ] && printf '%s\n' "$s"; done >"$TMP/sources" || true
-# Basenames of 5 chars or fewer (`board`, `lint`) match half the suite; only the path counts.
-while IFS= read -r s; do
-  b="$(basename "$s")"
-  printf '%s\t%s\n' "$s" "$s"
-  [ "${#b}" -gt 5 ] && printf '%s\t%s\n' "$b" "$s"
-done <"$TMP/sources" >"$TMP/map" || true
-cut -f1 "$TMP/map" | sort -u >"$TMP/pats"
+if type test_cache_build_index >/dev/null 2>&1; then
+  test_cache_build_index "$TMP"
+else
+  git -c core.quotepath=off ls-files -co --exclude-standard -- 'lib/*.sh' 'tests/lib/*.sh' 'hooks/*' 'bin/*' 'commands/*.md' '.agents/skills/*.md' 'agents/*.md' \
+    | { grep -v '/tests/' || true; } | env LC_ALL=C sort -u | while IFS= read -r s; do [ -f "$s" ] && printf '%s\n' "$s"; done >"$TMP/sources" || true
+  # Basenames of 5 chars or fewer (`board`, `lint`) match half the suite; only the path counts.
+  while IFS= read -r s; do
+    b="$(basename "$s")"
+    printf '%s\t%s\n' "$s" "$s"
+    [ "${#b}" -gt 5 ] && printf '%s\t%s\n' "$b" "$s"
+  done <"$TMP/sources" >"$TMP/map" || true
+  cut -f1 "$TMP/map" | env LC_ALL=C sort -u >"$TMP/pats"
+fi
 
 is_source() { case "$1" in lib/*.sh|tests/lib/*.sh|hooks/*|bin/*|commands/*.md|skills/*.md|agents/*.md) return 0 ;; *) return 1 ;; esac; }
 
@@ -500,31 +515,46 @@ fi
 # --- cache: fail closed. Any trouble with the dir means no reads, so everything runs. ---
 CDIR=""
 if [ "$NOCACHE" = 0 ]; then
-  # shellcheck source=lib/telemetry/kit-log-dir.sh
-  if source "$SELF_DIR/../lib/telemetry/kit-log-dir.sh" 2>/dev/null \
-     && LOGDIR="$(kit_resolve_log_dir 2>/dev/null)" \
-     && mkdir -p "$LOGDIR/test-cache" 2>/dev/null \
-     && [ -r "$LOGDIR/test-cache" ] && [ -w "$LOGDIR/test-cache" ] && [ -x "$LOGDIR/test-cache" ]; then
-    CDIR="$LOGDIR/test-cache"
+  if type test_cache_dir >/dev/null 2>&1; then
+    CDIR="$(test_cache_dir "$SELF_DIR/.." 2>/dev/null || true)"
+    [ -n "$CDIR" ] || echo "test-affected: cache unusable; running without it" >&2
   else
-    echo "test-affected: cache unusable; running without it" >&2
+    # shellcheck source=lib/telemetry/kit-log-dir.sh
+    if source "$SELF_DIR/../lib/telemetry/kit-log-dir.sh" 2>/dev/null \
+       && LOGDIR="$(kit_resolve_log_dir 2>/dev/null)" \
+       && mkdir -p "$LOGDIR/test-cache" 2>/dev/null \
+       && [ -r "$LOGDIR/test-cache" ] && [ -w "$LOGDIR/test-cache" ] && [ -x "$LOGDIR/test-cache" ]; then
+      CDIR="$LOGDIR/test-cache"
+    else
+      echo "test-affected: cache unusable; running without it" >&2
+    fi
   fi
 fi
 
 # The test, the sources it names (path or basename, the same scan the selector uses), VERSION.
 cache_key() {
+  local _pks
+  _pks="$(awk -F'\t' -v t="$1" '$1 == t { print $2 }' "$TMP/pickers" | env LC_ALL=C sort -u)"
+  if type test_cache_key >/dev/null 2>&1; then
+    test_cache_key "$1" "$TMP/pats" "$TMP/map" "$_pks"
+    return
+  fi
   {
     printf 'test %s\n' "$(sha <"$1")"
     printf 'version %s\n' "$(cat VERSION 2>/dev/null || true)"
     # Every changed path that picked this suite, by content: a path the suite reads by glob or
     # scan is never named in its text, so the lines below cannot see it.
-    awk -F'\t' -v t="$1" '$1 == t { print $2 }' "$TMP/pickers" | sort -u \
-      | while IFS= read -r pk; do
-          if [ -f "$pk" ]; then printf 'picked %s %s\n' "$pk" "$(sha <"$pk")"; else printf 'picked %s gone\n' "$pk"; fi
-        done
-    grep -oFf "$TMP/pats" "$1" 2>/dev/null | awk '{print; n=split($0,a,"/"); print a[n]}' | sort -u \
+    if [ -n "$_pks" ]; then
+      while IFS= read -r pk; do
+        [ -n "$pk" ] || continue
+        if [ -f "$pk" ]; then printf 'picked %s %s\n' "$pk" "$(sha <"$pk")"; else printf 'picked %s gone\n' "$pk"; fi
+      done <<EOF_PKS
+$_pks
+EOF_PKS
+    fi
+    { grep -oFf "$TMP/pats" "$1" 2>/dev/null || true; } | awk '{print; n=split($0,a,"/"); print a[n]}' | env LC_ALL=C sort -u \
       | awk -F'\t' 'NR==FNR{m[$1]=m[$1] $2 "\n"; next} ($0 in m){printf "%s", m[$0]}' "$TMP/map" - \
-      | sort -u | while IFS= read -r s; do if [ -n "$s" ]; then printf '%s %s\n' "$s" "$(sha <"$s")"; fi; done || true
+      | env LC_ALL=C sort -u | while IFS= read -r s; do if [ -n "$s" ]; then printf '%s %s\n' "$s" "$(sha <"$s")"; fi; done || true
   } | sha
 }
 
@@ -575,7 +605,11 @@ while IFS= read -r t; do
   N=$((N + 1))
   name="$(suite_id "$t")"
   key="$(cache_key "$t")"
-  if [ -n "$CDIR" ] && grep -q '^PASS ' "$CDIR/$key" 2>/dev/null; then
+  if type test_cache_hit >/dev/null 2>&1; then
+    if test_cache_hit "$CDIR" "$key"; then
+      : >"$RES/$name.cached"; continue
+    fi
+  elif [ -n "$CDIR" ] && grep -q '^PASS ' "$CDIR/$key" 2>/dev/null; then
     : >"$RES/$name.cached"; continue
   fi
   limit="$(suite_timeout "$t")"; limit="${limit:-300}"

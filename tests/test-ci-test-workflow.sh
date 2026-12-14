@@ -484,6 +484,27 @@ check_workflow() {
   grep -qE 'fast\)[[:space:]]*\[ "\$FAST_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary fast arm does not gate FAST_RESULT"
   grep -qE 'sharded\)[[:space:]]*\[ "\$SHARD_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary sharded arm does not gate SHARD_RESULT"
 
+  # 8. uv cache and lib/stats virtualenv pre-warm before run-all.sh in both test-fast and test jobs.
+  local uv_job job_body prewarm_ln runall_ln
+  for uv_job in test-fast test; do
+    job_body="$(awk -v j="$uv_job" '
+      $0 ~ "^  " j ":" { inj=1; next }
+      /^  [a-zA-Z0-9_-]+:/ { inj=0 }
+      inj && !/^[[:space:]]*#/ { print }
+    ' "$wf")"
+    grep -qE '^[[:space:]]+enable-cache:[[:space:]]*true([[:space:]]|$)' <<<"$job_body" \
+      || add_err "$uv_job missing setup-uv enable-cache: true"
+    grep -qE '^[[:space:]]+cache-dependency-glob:[[:space:]]*lib/stats/uv\.lock([[:space:]]|$)' <<<"$job_body" \
+      || add_err "$uv_job missing setup-uv cache-dependency-glob: lib/stats/uv.lock"
+    grep -qF 'uv sync --project lib/stats --frozen' <<<"$job_body" \
+      || add_err "$uv_job missing lib/stats uv sync --frozen pre-warm"
+    prewarm_ln="$(awk '/uv sync --project lib\/stats --frozen/{ print NR; exit }' <<<"$job_body")"
+    runall_ln="$(awk '/tests\/run-all\.sh/{ print NR; exit }' <<<"$job_body")"
+    if [ -n "$prewarm_ln" ] && [ -n "$runall_ln" ] && [ "$prewarm_ln" -ge "$runall_ln" ]; then
+      add_err "$uv_job runs tests/run-all.sh before uv sync pre-warm"
+    fi
+  done
+
   if [ -n "$errs" ]; then
     printf '%s\n' "$errs"
     return 1
@@ -629,6 +650,51 @@ if grep -qF "lint job must not have a job-level if: condition" <<<"$m11_err"; th
   ok "negative control M11 specifically triggered unconditional lint check"
 else
   no "negative control M11 missing expected error (got: $m11_err)"
+fi
+
+M12="$TMP/mut-no-uv-cache.yml"
+awk '
+  /^  test-fast:/ { inj=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  test-fast:/ { inj=0 }
+  inj && /^[[:space:]]+enable-cache:[[:space:]]*true/ { next }
+  { print }
+' "$WF" > "$M12"
+neg_mut "test-fast missing setup-uv enable-cache" "$M12"
+m12_err="$(check_workflow "$M12" || true)"
+if grep -qF "test-fast missing setup-uv enable-cache: true" <<<"$m12_err"; then
+  ok "negative control M12 specifically triggered missing setup-uv enable-cache"
+else
+  no "negative control M12 missing expected error (got: $m12_err)"
+fi
+
+M13="$TMP/mut-no-uv-prewarm.yml"
+awk '
+  /^  test:/ { inj=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  test:/ { inj=0 }
+  inj && /uv sync --project lib\/stats --frozen/ { next }
+  { print }
+' "$WF" > "$M13"
+neg_mut "test missing lib/stats uv sync pre-warm" "$M13"
+m13_err="$(check_workflow "$M13" || true)"
+if grep -qF "test missing lib/stats uv sync --frozen pre-warm" <<<"$m13_err"; then
+  ok "negative control M13 specifically triggered missing uv sync pre-warm"
+else
+  no "negative control M13 missing expected error (got: $m13_err)"
+fi
+
+M14="$TMP/mut-no-uv-glob.yml"
+awk '
+  /^  test:/ { inj=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  test:/ { inj=0 }
+  inj && /^[[:space:]]+cache-dependency-glob:/ { next }
+  { print }
+' "$WF" > "$M14"
+neg_mut "test missing cache-dependency-glob" "$M14"
+m14_err="$(check_workflow "$M14" || true)"
+if grep -qF "test missing setup-uv cache-dependency-glob: lib/stats/uv.lock" <<<"$m14_err"; then
+  ok "negative control M14 specifically triggered missing cache-dependency-glob"
+else
+  no "negative control M14 missing expected error (got: $m14_err)"
 fi
 
 echo "[7] Behavioral test of extracted test-summary run: block"
