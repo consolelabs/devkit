@@ -32,13 +32,13 @@ Verdict: PASS
 ## Negative control
 ```
 Command: bash tests/test-spec-critique-contract.sh
-Exit: 0
+Exit: 1 (on each mutated temp fixture)
 Output:
   PASS negative control 1: dropping different-model-family in docs/WORKFLOW.md fails
   PASS negative control 2: dropping tiny/normal exemption in commands/spec.md fails
   PASS negative control 3: dropping spec-critique ledger record in commands/design.md fails
   PASS negative control 4: dropping Pre-code spec/ADR critique pointer in AGENTS.md fails
-Verdict: PASS (4/4 planted contract mutations caught RED on temp fixtures; live tree untouched)
+Verdict: RED (4/4 planted contract mutations caught RED on temp fixtures; live tree untouched)
 ```
 
 ## Regression sweep
