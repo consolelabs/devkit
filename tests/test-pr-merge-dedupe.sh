@@ -92,6 +92,57 @@ else no "NC: a distinct failing check was not refused: $(cat "$TMP/err")"; fi
 if allowed "$status_ctx"; then ok "StatusContext: older FAILURE + newer SUCCESS on one context is allowed"
 else no "superseded status context still blocks: $(cat "$TMP/err")"; fi
 
+# Silent-mask regressions: each case holds a failing or pending entry that an older or timestamp-less
+# green entry must not hide. Both array orders run where order could matter.
+ZERO='0001-01-01T00:00:00Z'
+rollup_case() {
+  case "$1" in
+  ts_less_ok_vs_fail) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"SUCCESS"},
+ {"name":"pr-shape","conclusion":"FAILURE","startedAt":"'$T1'","completedAt":"'$T1'"}]}' ;;
+  ts_less_ok_vs_fail_rev) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"FAILURE","startedAt":"'$T1'","completedAt":"'$T1'"},
+ {"name":"pr-shape","conclusion":"SUCCESS"}]}' ;;
+  zero_ok_vs_fail) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$ZERO'","completedAt":"'$ZERO'"},
+ {"name":"pr-shape","conclusion":"FAILURE","startedAt":"'$T1'","completedAt":"'$T1'"}]}' ;;
+  typed_ok_vs_status_fail) printf '%s' '{"statusCheckRollup":[
+ {"__typename":"CheckRun","name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$T2'","completedAt":"'$T2'"},
+ {"__typename":"StatusContext","context":"pr-shape","state":"FAILURE","startedAt":"'$T1'"}]}' ;;
+  typed_status_fail_first) printf '%s' '{"statusCheckRollup":[
+ {"__typename":"StatusContext","context":"pr-shape","state":"FAILURE","startedAt":"'$T2'"},
+ {"__typename":"CheckRun","name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$T1'","completedAt":"'$T1'"}]}' ;;
+  queued_newer_start) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$T1'","completedAt":"'$T1'"},
+ {"name":"pr-shape","conclusion":"","status":"QUEUED","startedAt":"'$T2'","completedAt":"'$ZERO'"}]}' ;;
+  queued_unset_start) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$T1'","completedAt":"'$T1'"},
+ {"name":"pr-shape","conclusion":"","status":"QUEUED","startedAt":"'$ZERO'","completedAt":"'$ZERO'"}]}' ;;
+  queued_unset_start_first) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"","status":"QUEUED","startedAt":"'$ZERO'","completedAt":"'$ZERO'"},
+ {"name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$T1'","completedAt":"'$T1'"}]}' ;;
+  queued_no_fields) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$T1'","completedAt":"'$T1'"},
+ {"name":"pr-shape","conclusion":null,"status":"QUEUED"}]}' ;;
+  same_second_ok_fail) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$T1'","completedAt":"'$T1'"},
+ {"name":"pr-shape","conclusion":"FAILURE","startedAt":"'$T1'","completedAt":"'$T1'"}]}' ;;
+  same_second_fail_ok) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"FAILURE","startedAt":"'$T1'","completedAt":"'$T1'"},
+ {"name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$T1'","completedAt":"'$T1'"}]}' ;;
+  same_second_pending_ok) printf '%s' '{"statusCheckRollup":[
+ {"name":"pr-shape","conclusion":"SUCCESS","startedAt":"'$T1'","completedAt":"'$T1'"},
+ {"name":"pr-shape","conclusion":"","status":"IN_PROGRESS","startedAt":"'$T1'","completedAt":"'$ZERO'"}]}' ;;
+  esac
+}
+NAME="pr-shape"
+for kase in ts_less_ok_vs_fail ts_less_ok_vs_fail_rev zero_ok_vs_fail typed_ok_vs_status_fail typed_status_fail_first \
+  queued_newer_start queued_unset_start queued_unset_start_first queued_no_fields \
+  same_second_ok_fail same_second_fail_ok same_second_pending_ok; do
+  if refused "$(rollup_case "$kase")"; then ok "NC: $kase is refused"
+  else no "NC: $kase was not refused (a failing or pending check was masked): $(cat "$TMP/err")"; fi
+done
+
 # --wait reads the same latest-run view: a stale in-progress run does not hold the wait, a newer one does.
 if verdict "$running_then_ok" --wait --timeout 1; then ok "--wait: a superseded in-progress run is not waited on"
 else no "--wait still waits on a superseded run: $(cat "$TMP/err")"; fi

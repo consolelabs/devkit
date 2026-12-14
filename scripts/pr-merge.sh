@@ -178,9 +178,19 @@ lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 
 # A rerun or a body edit leaves older runs of the same check in the rollup (a
 # cancelled pr-shape beside the newer one that passed). Only the latest run of each
-# check, by start time, is judged, as gh pr checks does.
+# check is judged. A CheckRun and a StatusContext of one name stay separate groups.
+# The latest run is the one that started last (a cancelled older run can complete
+# after the rerun started, so completion time never orders). A zero or missing time
+# is no time. The sort key is an array, never a joined string. A check that is not
+# green and has no time at all counts as newest, and on an equal time a check that
+# is not green beats a green one: a failure or a pending run is never masked.
 # shellcheck disable=SC2016  # reason: a jq program, the $ and quotes are jq syntax
-latest_def='def latest: [.statusCheckRollup[]?] | group_by([.workflowName // "", .name // .context]) | map(max_by((.startedAt // .createdAt // "") + "|" + (.completedAt // "")));'
+latest_def='def ts(x): if x == null or x == "" or x == "0001-01-01T00:00:00Z" then "" else x end;
+def ngreen: ((.conclusion // .state // "") as $c | ($c != "SUCCESS" and $c != "SKIPPED" and $c != "NEUTRAL"));
+def when: . as $e | ([ts($e.startedAt), ts($e.createdAt), ts($e.completedAt)] | map(select(. != "")) | .[0] // "");
+def latest: [.statusCheckRollup[]?]
+  | group_by([(.__typename // (if has("context") then "StatusContext" else "CheckRun" end)), (.workflowName // ""), (.name // .context // "")])
+  | map(max_by(when as $w | ngreen as $n | [(if $w == "" and $n then 1 else 0 end), $w, (if $n then 1 else 0 end)]));'
 
 # A check run that has not concluded, or a status that is pending, is pending.
 # An empty rollup is pending too: right after a PR opens no check has registered
