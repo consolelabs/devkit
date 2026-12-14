@@ -255,8 +255,8 @@ want_pids_gone() {
 
 want_same_file() { cmp -s "$1" "$2" || note_bad "$3: output differs from the expected bytes"; }
 want_no_hidden_left() {
-  local left
-  left=$(ls -A "$1" | grep '^\.proof-capture\.')
+  local left="" f
+  for f in "$1"/.proof-capture.*; do [ -e "$f" ] && left="$left ${f##*/}"; done
   [ -z "$left" ] || note_bad "$2: a .proof-capture.* file is left next to the output"
 }
 
@@ -369,7 +369,7 @@ case_3() {
   [ -n "$prof" ] && [ ! -e "$prof" ] || note_bad "the profile dir still exists after the run"
   want_tool_tmp_clean "case 3"
   want_no_hidden_left "$d" "case 3"
-  [ "$(ls -A "$d" | grep -v '^argv$' | tr '\n' ' ')" = "o.png " ] || note_bad "something besides the output was left in the output dir"
+  [ "$(for f in "$d"/* "$d"/.[!.]* "$d"/..?*; do [ -e "$f" ] || continue; [ "${f##*/}" = argv ] || printf '%s ' "${f##*/}"; done)" = "o.png " ] || note_bad "something besides the output was left in the output dir"
 
   : >"$d/argv"
   run_tool run page "$EXAMPLES/hello.html" "$d/w.png" --width 400 --height 600 --wait 3000
@@ -506,7 +506,6 @@ second_term_attempt() {
 }
 
 case_13() {
-  local keep
   begin_case 13 "a second signal during the reap"
   SECOND_FAST=0
   second_term_attempt
