@@ -677,7 +677,7 @@ case " \$* " in
       holder_pid="\$(ps -o ppid= -p "\$PPID" | tr -d ' ')"
       printf '%s %s\n' "\$PPID" "\$holder_pid" > "\$PAUSE_READY_FILE.tmp" && mv -f "\$PAUSE_READY_FILE.tmp" "\$PAUSE_READY_FILE"
       i=0
-      while [ ! -e "\$PAUSE_GO_FILE" ] && [ "\$i" -lt 200 ]; do
+      while [ ! -e "\$PAUSE_GO_FILE" ] && [ "\$i" -lt "\${PAUSE_MAX_TICKS:-200}" ]; do
         sleep 0.05
         i=\$((i + 1))
       done
@@ -755,11 +755,13 @@ sig_num = getattr(signal, f"SIG{sig_name}")
 for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
     signal.signal(s, signal.SIG_DFL)
 env = dict(os.environ, PATH=f"{awk_bin}:{os.environ.get('PATH', '')}",
-           PAUSE_READY_FILE=ready_f, PAUSE_GO_FILE=go_f, BACKLOG_FILE=board)
+           PAUSE_READY_FILE=ready_f, PAUSE_GO_FILE=go_f, PAUSE_MAX_TICKS="1200", BACKLOG_FILE=board)
 p = subprocess.Popen([sh, bl, "set", "WK-001", "claimed"], env=env,
                      start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
-    for _ in range(100):
+    # Hang ceilings are 60s, not a few seconds: each step of the teardown chain is a fork+exec,
+    # and on a starved host (nightly run at nice 10) one step alone can take longer than 10s.
+    for _ in range(1200):
         if os.path.exists(ready_f) and os.path.getsize(ready_f) > 0:
             break
         time.sleep(0.05)
@@ -770,9 +772,9 @@ try:
     if not tmps_before:
         sys.exit("no temp file observed before signal")
     os.killpg(p.pid, sig_num)
-    rc = p.wait(timeout=10)
+    rc = p.wait(timeout=60)
     inner_exited = False
-    for _ in range(200):
+    for _ in range(1200):
         try:
             os.kill(inner_pid, 0)
         except ProcessLookupError:
@@ -818,11 +820,14 @@ board, sigdir, awk_bin, sh, bl, ready_f, go_f = sys.argv[1:8]
 for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
     signal.signal(s, signal.SIG_DFL)
 env = dict(os.environ, PATH=f"{awk_bin}:{os.environ.get('PATH', '')}",
-           PAUSE_READY_FILE=ready_f, PAUSE_GO_FILE=go_f, PAUSE_INT_DELAY="0.4", BACKLOG_FILE=board)
+           PAUSE_READY_FILE=ready_f, PAUSE_GO_FILE=go_f, PAUSE_MAX_TICKS="1200",
+           PAUSE_INT_DELAY=os.environ.get("BOARD_LOCK_WINDDOWN_SECS", "0.4"), BACKLOG_FILE=board)
 p = subprocess.Popen([sh, bl, "set", "WK-001", "claimed"], env=env,
                      start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
-    for _ in range(100):
+    # 60s hang ceilings, same reason as the TERM/INT/HUP block above. BOARD_LOCK_WINDDOWN_SECS
+    # stretches the wind-down past the old 10s ceiling to prove a slow teardown still passes.
+    for _ in range(1200):
         if os.path.exists(ready_f) and os.path.getsize(ready_f) > 0:
             break
         time.sleep(0.05)
@@ -830,9 +835,9 @@ try:
         sys.exit("ready file never appeared")
     inner_pid = int(open(ready_f).read().split()[0])
     os.killpg(p.pid, signal.SIGINT)
-    rc = p.wait(timeout=10)
+    rc = p.wait(timeout=60)
     inner_exited = False
-    for _ in range(200):
+    for _ in range(1200):
         try:
             os.kill(inner_pid, 0)
         except ProcessLookupError:
@@ -963,7 +968,7 @@ env = dict(os.environ, PATH=f"{mk_bin}:{os.environ.get('PATH', '')}",
 p = subprocess.Popen([sh, bl, "set", "WK-001", "claimed"], env=env,
                      start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
-    rc = p.wait(timeout=10)
+    rc = p.wait(timeout=60)
     if rc == 0:
         sys.exit("expected non-zero exit when SIGINT hits during mktemp")
 finally:
