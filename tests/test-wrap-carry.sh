@@ -312,6 +312,10 @@ pk_pid=$!
 i=0; while ! grep -q 'opened PR #42' "$TMPD/alpark.out" 2>/dev/null && [ "$i" -lt 40 ]; do sleep 0.5; i=$(( i + 1 )); done
 chk "autoland park: apply reaches the pending-checks wait" \
   "$(grep -q 'opened PR #42' "$TMPD/alpark.out" && echo 0 || echo 1)"
+# `opened PR` prints BEFORE _wrap_lock_pause, and the pause's release takes the lock gate (a
+# perl spawn where flock is missing, as on macOS), so under load the dir outlives that line.
+# The first pending-checks `pr view` is logged only after the pause returned: wait for it.
+i=0; while ! grep -q '^pr view 42 --repo .* --json statusCheckRollup,mergeStateStatus' "$GH_STUB_CALLS" 2>/dev/null && [ "$i" -lt 40 ]; do sleep 0.5; i=$(( i + 1 )); done
 chk "autoland park: the pending-checks wait drops the lock while apply still runs" \
   "$( { [ ! -d "$PK_LOCK" ] && kill -0 "$pk_pid" 2>/dev/null; } && echo 0 || echo 1)"
 out="$(WRAP_LOCK_WAIT_SECS=3 "$WRAP" start "$PKC" feat/alpark-side 2>&1)"; rc=$?
