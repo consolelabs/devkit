@@ -5,8 +5,8 @@
 # destruction; this covers the read side. The path is canonicalized first
 # (~, $HOME, and ../ spellings of the same file all normalize to one absolute
 # path) so the denylist cannot be bypassed by an alternate spelling.
-# Fail-closed on a confirmed secret match or when jq is missing from PATH;
-# fail-open (exit 0) on unparseable input so a parse error never bricks the
+# Fail-closed on a confirmed secret match or when jq is missing or unusable on
+# PATH; fail-open (exit 0) on unparseable input so a parse error never bricks the
 # session. Logs the tool and block class, never the attempted path or file contents.
 #
 # Scope is honest: the Read/Edit deny below (plus the settings.json
@@ -34,10 +34,10 @@ log_block() {  # $1=tool  $2=block class (never user-controlled text)
     >> "$LOG_DIR/secrets-guard.log" 2>/dev/null || true
 }
 
-if ! command -v jq >/dev/null 2>&1; then
+if ! jq -n true </dev/null >/dev/null 2>&1; then
   log_block "PreToolUse" "jq missing"
-  printf '%s\n' '{"decision":"block","reason":"secrets-guard: jq is not installed, so tool input cannot be inspected. Blocked (fail-closed). Install jq and ensure it is on PATH."}'
-  printf '%s\n' 'secrets-guard: jq is not installed, so tool input cannot be inspected. Blocked (fail-closed). Install jq and ensure it is on PATH.' >&2
+  printf '%s\n' '{"decision":"block","reason":"secrets-guard: jq is missing or unusable, so tool input cannot be inspected. Blocked (fail-closed). Install or fix jq outside the agent and ensure a working jq binary is on PATH."}'
+  printf '%s\n' 'secrets-guard: jq is missing or unusable, so tool input cannot be inspected. Blocked (fail-closed). Install or fix jq outside the agent and ensure a working jq binary is on PATH.' >&2
   exit 2
 fi
 

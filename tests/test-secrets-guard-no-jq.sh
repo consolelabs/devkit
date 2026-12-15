@@ -31,12 +31,24 @@ export KIT_CONFIG_OPERATOR="$TMP/no-operator-config"
 
 NOJQ_BIN="$TMP/bin-no-jq"
 EMPTY_BIN="$TMP/bin-empty"
-mkdir -p "$NOJQ_BIN" "$EMPTY_BIN"
+NOEXEC_JQ_BIN="$TMP/bin-noexec-jq"
+BROKEN_JQ_BIN="$TMP/bin-broken-jq"
+mkdir -p "$NOJQ_BIN" "$EMPTY_BIN" "$NOEXEC_JQ_BIN" "$BROKEN_JQ_BIN"
 
 for b in bash cat mkdir date dirname basename awk grep sed tr realpath head; do
   bp="$(command -v "$b" 2>/dev/null || true)"
-  [ -n "$bp" ] && ln -sf "$bp" "$NOJQ_BIN/$b"
+  if [ -n "$bp" ]; then
+    ln -sf "$bp" "$NOJQ_BIN/$b"
+    ln -sf "$bp" "$NOEXEC_JQ_BIN/$b"
+    ln -sf "$bp" "$BROKEN_JQ_BIN/$b"
+  fi
 done
+
+printf '#!/bin/sh\nexit 0\n' > "$NOEXEC_JQ_BIN/jq"
+chmod 644 "$NOEXEC_JQ_BIN/jq"
+
+printf '#!/bin/sh\nexit 3\n' > "$BROKEN_JQ_BIN/jq"
+chmod 755 "$BROKEN_JQ_BIN/jq"
 
 if [ -e "$NOJQ_BIN/jq" ] || [ -e "$NOJQ_BIN/python3" ]; then
   echo "FAIL: restricted PATH must not contain jq or python3" >&2
@@ -137,6 +149,23 @@ if grep -qi 'command not found' "$ERR_FILE" 2>/dev/null; then
   fail "empty-PATH benign Bash ls -la emitted command not found on stderr"
 else
   pass "empty-PATH benign Bash ls -la emits no command not found noise"
+fi
+
+echo "=== 2b. Non-executable and broken jq on PATH (fail-closed) ==="
+assert_fail_closed_no_jq "noexec-jq (chmod 644) Read ~/.ssh/id_rsa" "$NOEXEC_JQ_BIN" \
+  '{"tool_name":"Read","tool_input":{"file_path":"~/.ssh/id_rsa"}}'
+if grep -qiE 'permission denied|command not found' "$ERR_FILE" 2>/dev/null; then
+  fail "noexec-jq (chmod 644) Read ~/.ssh/id_rsa emitted permission/command noise on stderr"
+else
+  pass "noexec-jq (chmod 644) Read ~/.ssh/id_rsa emits no permission/command noise"
+fi
+
+assert_fail_closed_no_jq "broken-jq (exit 3) Read ~/.ssh/id_rsa" "$BROKEN_JQ_BIN" \
+  '{"tool_name":"Read","tool_input":{"file_path":"~/.ssh/id_rsa"}}'
+if grep -qiE 'permission denied|command not found' "$ERR_FILE" 2>/dev/null; then
+  fail "broken-jq (exit 3) Read ~/.ssh/id_rsa emitted permission/command noise on stderr"
+else
+  pass "broken-jq (exit 3) Read ~/.ssh/id_rsa emits no permission/command noise"
 fi
 
 echo "=== 3. Normal PATH with jq present (regression check) ==="
