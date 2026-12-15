@@ -5,9 +5,9 @@
 # destruction; this covers the read side. The path is canonicalized first
 # (~, $HOME, and ../ spellings of the same file all normalize to one absolute
 # path) so the denylist cannot be bypassed by an alternate spelling.
-# Fail-closed on a confirmed secret match; fail-open (exit 0) on unparseable
-# input so a parse error never bricks the session. Logs the tool and block class,
-# never the attempted path or file contents.
+# Fail-closed on a confirmed secret match or when jq is missing or unusable on
+# PATH; fail-open (exit 0) on unparseable input so a parse error never bricks the
+# session. Logs the tool and block class, never the attempted path or file contents.
 #
 # Scope is honest: the Read/Edit deny below (plus the settings.json
 # permissions.deny block) is the primary, reliable layer. The Bash-command
@@ -21,19 +21,30 @@ set -uo pipefail
 # Hook logs live under the ledger root (lib/telemetry/hook-log-dir.sh); the fallback keeps a hook running without lib/.
 [ -f "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" ] && . "${BASH_SOURCE[0]%/*}/../lib/telemetry/hook-log-dir.sh" 2>/dev/null || kit_hook_log_dir() { printf '%s' "${KIT_LEDGER_DIR:-${DEVKIT_LOG_DIR:-${DWARVES_KIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs}}}/hooks"; }
 
+log_block() {  # $1=tool  $2=block class (never user-controlled text)
+  local LOG_DIR ts="unknown"
+  LOG_DIR="$(kit_hook_log_dir 2>/dev/null)" || return 0
+  command -v mkdir >/dev/null 2>&1 || return 0
+  mkdir -p "$LOG_DIR" 2>/dev/null || return 0
+  if command -v date >/dev/null 2>&1; then
+    ts="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf 'unknown')"
+  fi
+  printf '%s | BLOCKED | %s | %s\n' \
+    "$ts" "$1" "$2" \
+    >> "$LOG_DIR/secrets-guard.log" 2>/dev/null || true
+}
+
+if ! jq -n true </dev/null >/dev/null 2>&1; then
+  log_block "PreToolUse" "jq missing"
+  printf '%s\n' '{"decision":"block","reason":"secrets-guard: jq is missing or unusable, so tool input cannot be inspected. Blocked (fail-closed). Install or fix jq outside the agent and ensure a working jq binary is on PATH."}'
+  printf '%s\n' 'secrets-guard: jq is missing or unusable, so tool input cannot be inspected. Blocked (fail-closed). Install or fix jq outside the agent and ensure a working jq binary is on PATH.' >&2
+  exit 2
+fi
+
 INPUT=$(cat 2>/dev/null) || exit 0
-command -v jq >/dev/null 2>&1 || exit 0   # no jq -> fail-open
 
 TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null) || exit 0
 [ -z "$TOOL" ] && exit 0
-
-log_block() {  # $1=tool  $2=block class (never user-controlled text)
-  local LOG_DIR; LOG_DIR="$(kit_hook_log_dir)"
-  mkdir -p "$LOG_DIR" 2>/dev/null || return 0
-  printf '%s | BLOCKED | %s | %s\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" \
-    >> "$LOG_DIR/secrets-guard.log" 2>/dev/null || true
-}
 
 # --- Secret path globs (edit here to extend). ALLOW wins over SECRET. ---
 ALLOW_GLOBS=( '*/.env.example' '*/.env.sample' '*/.env.template' )
