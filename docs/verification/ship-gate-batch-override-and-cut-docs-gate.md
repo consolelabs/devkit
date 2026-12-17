@@ -101,6 +101,7 @@ RED: still engaged (blocked, gates missing at the merge stage)
   PASS a command substitution inside the quoted text engages
 
 passed 15, failed 0
+Verdict: PASS
 ```
 
 Other suites touched by the docs cut and the stage split, run on the final tree: `test-lanes-data-core`, `test-gate-ledger-inherit`, `test-ship-gate-fail-closed`, `test-clean-room` all exit 0. The full `tests/run-all.sh --changed` run (184 suites) ended with no failing suite; the host-state guard flagged a log the live session itself wrote (`test-hooks` re-run alone does not create it).
@@ -115,6 +116,7 @@ mutant "reason minimum length removed" (gate-ledger.sh)          : 7 FAIL, passe
 mutant "docs back in the full lane" (defaults/kit.toml)          : 5 FAIL, passed 49 of 54
 mutant "stage default flipped to merge" (hooks/ship-gate.sh)     : 1 FAIL (the unset-env feature push now blocks), passed 53 of 54
 mutant "quoted-text blanking removed" (hooks/ship-gate.sh)       : 3 FAIL in tests/test-ship-gate-quoted-text.sh (orca orchestration x2, grep)
+Verdict: RED, as expected
 ```
 
 RED rows inside the suites, all passing on the real tree: short or empty reason refused (64) with nothing written; `--phases` naming a gate that already ran refused; a force push with gates missing exits 2 at the push stage; a push onto the default branch exits 2; `orca terminal send` and a pipe into a shell still engage; an old `docs` ledger row still reads through `show`, `progress`, `descent` and `check`; a project lane override that still lists `docs` is accepted.

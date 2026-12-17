@@ -6,6 +6,7 @@
 #
 # Run: bash tests/test-gate-ledger-override-via.sh   (exit 0 = all green)
 
+# shellcheck disable=SC2034  # RC, ERR and CONFORM are read inside the eval strings of check()
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GL="$KIT_DIR/lib/gate/gate-ledger.sh"
