@@ -304,7 +304,7 @@ extract_megas() {
     [ -f "$rf" ] || continue
     title="$(grep -m1 '^# Mega-goal:' "$rf" 2>/dev/null | sed -E 's/^# Mega-goal:[ \t]*//')" || true
     [ -n "$title" ] || title="$slug"
-    checked="$(grep -cE "^$(box_re done)" "$rf" 2>/dev/null)" || checked=0
+    checked="$(grep -cE "^$(box_re "done")" "$rf" 2>/dev/null)" || checked=0
     unchecked="$(grep -cE "^$(box_re open)" "$rf" 2>/dev/null)" || unchecked=0
     parked="$(grep -cE "^$(box_re parked)" "$rf" 2>/dev/null)" || parked=0
     total=$((checked + unchecked + parked))
@@ -506,7 +506,7 @@ cmd_plan() {
   rm -f "${decisions}.stderr"
 
   local kind origin repo id item notes status target hash phid pstatus
-  local flags followup board reason argv_json move after
+  local followup board reason argv_json move after
   # _emit_create <board> <origin> <repo> <id> <item> <notes> <target> <hash> -- one CREATE op line.
   _emit_create() {
     local c_board="$1" c_origin="$2" c_repo="$3" c_id="$4" c_item="$5" c_notes="$6" c_target="$7" c_hash="$8"

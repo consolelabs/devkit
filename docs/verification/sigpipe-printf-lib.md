@@ -57,6 +57,8 @@ Output:
   (110 lib/ lines named, e.g. lib/classify/lane-classify.sh:159 ... pipefail SIGPIPE risk (printf/echo | grep -q ...))
 ```
 
+Verdict: RED, as expected. The same lint passes on this branch.
+
 `lib/` restored to this branch: exit 0, 0 new. The suite also plants a new `printf | grep -q` site under `lib/` (fixture `lib/small.sh`) and expects RED.
 
 ## Risk

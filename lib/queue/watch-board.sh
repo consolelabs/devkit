@@ -151,7 +151,7 @@ _reap_stale_runs() {  # journal
         reason="$(_protected_touched "$lrepo" "$(_launch_get "$slug" head)")"
         [ -n "$reason" ] || verdict="done"
       fi
-      [ "$verdict" = done ] || [ -n "$reason" ] || reason="unverified: the conductor died before the run's git delta was checked"
+      [ "$verdict" = "done" ] || [ -n "$reason" ] || reason="unverified: the conductor died before the run's git delta was checked"
       _guard_clear "$slug"
     else
       verdict=stalled
