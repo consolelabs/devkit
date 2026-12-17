@@ -1,0 +1,27 @@
+# Verification: pipefail-baseline-report-lint
+
+Shell-only change to one baseline file. No visible surface.
+
+## Cause
+
+The small-producer baseline still held a temporary `lib/wrap/report-lint.sh 25` row. Its fix (PR 1333) is merged, so the file has no pipe sites left and the row is dead. The repokit harness sync (PR 1334) also added one `printf | grep -Eq` site in `scripts/check.sh`, which the tightened ratchet (PR 1335) counts. Each PR was green alone; together the lint fails on `scripts/check.sh:180`.
+
+## Fix
+
+- Drop the `lib/wrap/report-lint.sh` row and its comment.
+- Add `scripts/check.sh 1`, a pre-existing synced-harness site, the same way `scripts/pr-shape.sh 5` is carried. The file stays byte-identical to `.repokit/base`.
+
+## Proof
+
+```text
+Command: bash tests/test-pipefail-sigpipe-lint.sh
+Exit: 0
+Output:
+  test-pipefail-sigpipe-lint.sh: 13 passed, 0 failed
+```
+
+Negative control: with the `scripts/check.sh` row removed the same command exits 1 (`12 passed, 1 failed`, `scripts/check.sh:180: pipefail SIGPIPE risk`). On master before this change it also exits 1 for the same line.
+
+## Risk
+
+A baseline row only. Rollback: revert the commit.
