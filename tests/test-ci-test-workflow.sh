@@ -77,13 +77,12 @@ git -C "$REPO" add tests/
 git -C "$REPO" commit -q -m "test: add fixture timings and stub runner"
 STUB_SHA="$(git -C "$REPO" rev-parse HEAD)"
 
-# macOS lane fixture: HEAD sits on top of a bin/ commit and a plain README commit, so the
-# base picks the diff. PLAIN_BASE...HEAD is README only; STUB_SHA...HEAD adds bin/tool;
+# macOS lane fixture: HEAD sits on top of an install.sh commit and a plain README commit, so the
+# base picks the diff. PLAIN_BASE...HEAD is README only; STUB_SHA...HEAD adds install.sh;
 # BASE_SHA...HEAD also adds tests/run-all.sh.
-mkdir -p "$REPO/bin"
-printf '#!/usr/bin/env bash\n' > "$REPO/bin/tool"
-git -C "$REPO" add bin/tool
-git -C "$REPO" commit -q -m "feat: add bin tool"
+printf '#!/usr/bin/env bash\n' > "$REPO/install.sh"
+git -C "$REPO" add install.sh
+git -C "$REPO" commit -q -m "feat: add installer"
 PLAIN_BASE="$(git -C "$REPO" rev-parse HEAD)"
 printf 'base\nmore\n' > "$REPO/README.md"
 git -C "$REPO" commit -q -am "docs: edit readme"
@@ -222,7 +221,7 @@ run_plan_case \
   EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=false
 
 run_plan_case \
-  "PR touching bin/ runs ubuntu-latest and macos-latest" \
+  "PR touching install.sh runs ubuntu-latest and macos-latest" \
   $'tests/test-tiny-a.sh\n' \
   "mode=fast $BOTH" \
   EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=false
@@ -240,7 +239,7 @@ run_plan_case \
   EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE"
 
 run_plan_case \
-  "draft PR runs ubuntu-latest only even with a bin/ diff and the macos label" \
+  "draft PR runs ubuntu-latest only even with an install.sh diff and the macos label" \
   $'tests/test-tiny-a.sh\n' \
   "mode=fast $UBU" \
   EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=true PR_MACOS_LABEL=true
@@ -283,19 +282,19 @@ macos_path_case() {
     no "PR touching $path -> want macos=$want, got '${got}'"
   fi
 }
-for p in bin/devkit $'bin/tab\tname' hooks/x.sh install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml; do
+for p in $'deploy/macos/tab\tname' install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml; do
   macos_path_case "$p" run
 done
-# A rename out of bin/ still counts the deleted bin/ side.
+# A rename out of deploy/macos/ still counts the deleted deploy/macos/ side.
 rbase="$(git -C "$MREPO" rev-parse HEAD)"
-git -C "$MREPO" mv bin/devkit lib-devkit
-git -C "$MREPO" commit -q -m "refactor: move devkit out of bin"
+git -C "$MREPO" mv deploy/macos/a.plist other-a.plist
+git -C "$MREPO" commit -q -m "refactor: move plist out of deploy"
 rn_out="$(env CI_PLAN_REPO_ROOT="$MREPO" CI_PLAN_RUN_ALL="$TMP/no-runner" \
   EVENT_NAME=pull_request BASE_SHA="$rbase" PR_DRAFT=false bash "$PLANNER" 2>/dev/null)"
-if grep -qx 'macos=run' <<<"$rn_out" && grep -qx 'macos_reason=PR touches bin/devkit' <<<"$rn_out"; then
-  ok "rename out of bin/ runs macOS and names bin/devkit"
+if grep -qx 'macos=run' <<<"$rn_out" && grep -qx 'macos_reason=PR touches deploy/macos/a.plist' <<<"$rn_out"; then
+  ok "rename out of deploy/macos/ runs macOS and names deploy/macos/a.plist"
 else
-  no "rename out of bin/ did not run macOS ($(tr '\n' ' ' <<<"$rn_out"))"
+  no "rename out of deploy/macos/ did not run macOS ($(tr '\n' ' ' <<<"$rn_out"))"
 fi
 
 # The reason test (summary) prints, per rule.
@@ -313,11 +312,12 @@ reason_case() {
 reason_case "push event" EVENT_NAME=push
 reason_case "draft PR" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=true
 reason_case "PR has the macos label" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=true
-reason_case "PR touches bin/tool" EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false
+reason_case "PR touches install.sh" EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false
 reason_case "PR touches no macOS-sensitive path (add the macos label to run it)" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false
 reason_case "PR diff unreadable" EVENT_NAME=pull_request BASE_SHA="--all" PR_DRAFT=false
 
-for p in lib/gate/x.sh docs/a.md tests/test-x.sh scripts/install.sh sbin/x .github/workflows/other.yml; do
+# hooks/ and bin/ no longer pull macOS onto a PR (the negative control is install.sh above, still run).
+for p in hooks/x.sh hooks/anchor-root.sh bin/devkit $'bin/tab\tname' lib/gate/x.sh docs/a.md tests/test-x.sh scripts/install.sh sbin/x .github/workflows/other.yml; do
   macos_path_case "$p" skip
 done
 

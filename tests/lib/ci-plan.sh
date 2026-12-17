@@ -50,10 +50,12 @@ case "$UBUNTU_SHARD_TOTAL" in ''|*[!0-9]*|0*) UBUNTU_SHARD_TOTAL=5 ;; esac
 case "$MACOS_SHARD_TOTAL" in ''|*[!0-9]*|0*) MACOS_SHARD_TOTAL=2 ;; esac
 case "$MACOS_FAST_SHARDS_MAX" in ''|*[!0-9]*|0*) MACOS_FAST_SHARDS_MAX=2 ;; esac
 
-# Paths where macOS behaves differently enough to test on a PR: the entry points (bin/, hooks/,
-# install.sh), the macOS deploy assets, and the CI lane itself (runner, planner, workflow).
+# Paths where macOS behaves differently enough to test on a PR: the installer, the macOS deploy
+# assets, and the CI lane itself (runner, planner, workflow). bin/ and hooks/ are not listed: a
+# bash 3.2 slip there now lands one merge later, on the master push (macOS still runs there, on
+# tags, nightly and on any PR with the macos label). Run tests/test-bash32-parse.sh on a Mac first.
 # git wraps a path holding a tab, quote or newline in double quotes, hence the optional `"`.
-MACOS_PATHS='^"?(bin/|hooks/|install\.sh$|deploy/macos/|tests/run-all\.sh$|tests/lib/|\.github/workflows/test\.yml$)'
+MACOS_PATHS='^"?(install\.sh$|deploy/macos/|tests/run-all\.sh$|tests/lib/|\.github/workflows/test\.yml$)'
 
 # Sets MACOS (run|skip) and MACOS_REASON. Any doubt about the diff runs macOS.
 decide_macos() {

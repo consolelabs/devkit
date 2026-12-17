@@ -149,7 +149,7 @@
         ]
       },
       {
-        "matcher": "*",
+        "matcher": "Read|Grep|Glob|WebFetch|mcp__.*",
         "hooks": [
           {
             "type": "command",
