@@ -491,11 +491,12 @@ if [ -f "$PREFS" ]; then
   # REF or BLOCK line, so `feat/DEFAULT-x` cannot pass for the DEFAULT marker.
   # The marker scan is pure bash (no forked grep): a dead grep child used to read as "no marker" and
   # let a push to the default branch through.
-  _DPUSH=""; _HAS_DEFHEAD=0; _HAS_BLOCK=0; _BLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEENREFS=$'\n'; _NDEL=0
+  _DPUSH=""; _HAS_DEFHEAD=0; _HAS_BLOCK=0; _FORCE_SEEN=0; _BLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEENREFS=$'\n'; _NDEL=0
   while IFS= read -r _pl; do
     case "$_pl" in
       '@@DEFAULT-PUSH '*) [ -n "$_DPUSH" ] || _DPUSH="$_pl" ;;
-      '@@FORCE') _HAS_BLOCK=1; _BLOCKMSG="a plain force push (use --force-with-lease, which the gate can read)" ;;
+      '@@FORCE-LEASE') _FORCE_SEEN=1 ;;
+      '@@FORCE') _FORCE_SEEN=1; _HAS_BLOCK=1; _BLOCKMSG="a plain force push (use --force-with-lease, which the gate can read)" ;;
       '@@DEFAULT') _HAS_DEFHEAD=1 ;;
       '@@BLOCK '*) [ "$_HAS_BLOCK" = 1 ] || _BLOCKMSG="${_pl#@@BLOCK }"; _HAS_BLOCK=1 ;;
       '@@DELETE '*) _NDEL=$((_NDEL + 1)) ;;
@@ -507,6 +508,8 @@ if [ -f "$PREFS" ]; then
     esac
   done <<< "$PUSH_OUT"
   if [ -n "$_DPUSH" ]; then read -r _ _DBR _DREM <<< "$_DPUSH"; _default_block "$_DBR" "$_DREM"; fi
+  # A push the parser cannot account for, or one that rewrites a remote ref, is never the cheap open-a-PR push.
+  if [ "$_HAS_BLOCK" = 1 ] || [ -z "$PUSH_OUT" ]; then _FORCE_SEEN=1; fi
   if [ "$_HAS_BLOCK" = 1 ]; then
     _fc_applies && _refs_block "$_BLOCKMSG"
   elif [ -z "$PUSH_OUT" ]; then
@@ -568,9 +571,14 @@ _front_door_notices() {
 # Stage of this run: `merge` enforces the ledger rules, anything else (the PreToolUse hook on a feature push)
 # defers them. DEFERRED collects the deferred notices; _floor_check ships them with the exit-0 JSON message.
 STAGE="${KIT_SHIP_GATE_STAGE:-push}"
-# A force push (--force, --force-with-lease, a short flag with f, a +refspec) rewrites a remote ref: it
-# is never the cheap open-a-PR push, so it gets the merge-stage rules whatever the caller said.
-if [ "$STAGE" != merge ] && _hit '(^|[[:space:]])(--force([=[:space:]]|-with-lease|-if-includes|$)|-[A-Za-z]*f[A-Za-z]*([[:space:]]|$)|[+][^[:space:]]+)' "$CMD_CODE"; then STAGE=merge; fi
+# Only the literal `push` defers; any other value (merge, a typo, an empty string) is the merge stage.
+[ "$STAGE" = push ] || STAGE=merge
+# A push that rewrites a remote ref (a force push, --force-with-lease, --force-if-includes, a +refspec, quoted or
+# escaped or not: the parser unquotes the words) or that the parser cannot account for is never the cheap
+# open-a-PR push, so it gets the merge-stage rules whatever the caller said. The raw-text match below is a
+# second net for a view the parser did not read.
+if [ "$STAGE" = push ] && [ "${_FORCE_SEEN:-0}" = 1 ]; then STAGE=merge; fi
+if [ "$STAGE" = push ] && _hit '(^|[[:space:]])(--force([=[:space:]]|-with-lease|-if-includes|$)|-[A-Za-z]*f[A-Za-z]*([[:space:]]|$)|[+][^[:space:]]+)' "$CMD_CODE"; then STAGE=merge; fi
 DEFERRED=""
 # _rule <cmd...>: run a ledger rule. At the merge stage it is the rule itself. At the push stage a refusal
 # (non-zero) becomes a deferred notice and the call returns 0; a pass relays the rule's stderr as before.
@@ -912,7 +920,7 @@ GAPS=$(ship_rules_ledger_check "$ROOT" "$LANE" "$SLUG" "$LEDGER" "$MBASE" 2>&1);
 if [ -n "$NOTES_GAP" ]; then GAPS="${GAPS:+$GAPS$'\n'}$NOTES_GAP"; GRC=1; fi
 if [ "$GRC" -ne 0 ] && [ "$STAGE" != merge ]; then
   # Feature push: open the PR, enforce at merge. The same gap text and override-all hint ride the notice.
-  bash "$LEDGER" outcome "$SLUG" ship end caught=false >/dev/null 2>&1 || true
+  # (The one `ship end caught=false` row is written at the end of the run, like any pass.)
   DEFERRED="${DEFERRED:+$DEFERRED$'\n'}Deferred to merge: the '$LANE' lane has gates not recorded for spec '$SLUG':"$'\n'"$(printf '%s\n' "$GAPS" | sed 's/^/  /')"
   if [ "$(printf '%s\n' "$GAPS" | grep -c '^MISSING-GATE:')" -gt 1 ]; then
     DEFERRED="$DEFERRED"$'\n'"Several gates are missing: record them, or one audited call overrides all: bash \"$LEDGER\" override-all $SLUG_Q \"<reason>\" --lane $LANE"

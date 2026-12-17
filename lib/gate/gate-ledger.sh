@@ -640,16 +640,17 @@ override_all() {
   local usage='usage: override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases p1,p2,...]'
   local rid="${1:-}"; [ -n "$rid" ] && [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }
   local reason; reason="$(oneline "$2")"; shift 2
-  local lane="" kl="" only="" ph
+  local lane="" kl="" only="" only_set=0 ph
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --lane) [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }; lane="$2"; shift 2 ;;
       --kit-lanes) kl=1; shift ;;
-      --phases) [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }; only="$2"; shift 2 ;;
+      --phases) [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }; only="$2"; only_set=1; shift 2 ;;
       *) echo "override-all: unexpected argument '$1'" >&2; echo "$usage" >&2; return 64 ;;
     esac
   done
-  reason="$(printf '%s' "$reason" | sed -E 's/ [|] via=[a-z-]+$//')"
+  # Trim and collapse whitespace BEFORE the length and shape checks, so padding cannot make a weak reason pass.
+  reason="$(printf '%s' "$reason" | tr -s '[:space:]' ' ' | sed -E 's/^ +//; s/ +$//; s/ [|] via=[a-z-]+$//; s/ +$//')"
   if [ "${#reason}" -lt 10 ] || grep -Eq '^(.)\1*$' <<< "$reason" || grep -Eq '^<[^>]*>$' <<< "$reason"; then
     echo "override-all refused: the reason must be 10+ characters and say why the gates do not apply (a placeholder or one repeated character does not)" >&2
     return 64
@@ -669,15 +670,21 @@ override_all() {
       missing="$missing${missing:+ }$phase"
     fi
   done <<< "$req"
-  if [ -n "$only" ]; then
-    local want=""
-    for ph in ${only//,/ }; do
-      ph="$(normalize_phase "$ph")"
+  if [ "$only_set" = 1 ]; then
+    # An explicit --phases list that names nothing ("" or ",") is a refusal, never "all". Split on commas only,
+    # no globbing; a repeated phase writes one row.
+    local want="" items=()
+    IFS=, read -ra items <<< "$only"
+    for ph in ${items[@]+"${items[@]}"}; do
+      ph="$(normalize_phase "$(printf '%s' "$ph" | tr -d '[:space:]')")"
+      [ -n "$ph" ] || continue
+      case " $want " in *" $ph "*) continue ;; esac
       case " $missing " in
         *" $ph "*) want="$want${want:+ }$ph" ;;
         *) echo "override-all refused: '$ph' is not a missing required gate of lane '$lane' for '$rid' (missing: ${missing:-none})" >&2; return 64 ;;
       esac
     done
+    [ -n "$want" ] || { echo "override-all refused: --phases names no phase" >&2; return 64; }
     missing="$want"
   fi
   if [ -z "$missing" ]; then echo "override-all: no missing required gate for lane '$lane' in '$rid'; nothing written"; return 0; fi

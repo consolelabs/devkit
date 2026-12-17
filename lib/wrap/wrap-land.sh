@@ -773,7 +773,7 @@ _land_run() {
   [ "$draft" -eq 0 ] || refused="DRAFT REFUSED"
   local gate_stage=merge
   [ "$draft" -eq 0 ] || gate_stage=push   # a draft land opens a PR for CI and review; it merges nothing
-  KIT_SHIP_GATE_STAGE="$gate_stage" _ship_gate_check "$wt" "$obranch" "$refused" || return 2
+  _ship_gate_check "$wt" "$obranch" "$refused" "$gate_stage" || return 2
 
   _LAND_STEP=push
   if [ "$by_sha" -eq 1 ]; then

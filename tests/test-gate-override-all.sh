@@ -36,7 +36,7 @@ check "docs is not one of the written phases" '! log oa1 | grep -q "| GATE | doc
 check "re-run writes nothing" 'B="$(nrows oa1)"; gl override-all oa1 "$REASON" >/dev/null 2>&1; [ "$(nrows oa1)" = "$B" ]'
 
 echo "RED: a weak or empty reason is refused and writes nothing"
-for bad in "" "short" "123456789" "xxxxxxxxxxxx" "<reason>" "   "; do
+for bad in "" "short" "123456789" "xxxxxxxxxxxx" "<reason>" "   " "   ok     " "123456789 " "  <reason>  " "a        b" "  xxxxxxxxxxxx  "; do
   gl start oa2 full full spec-feature >/dev/null 2>&1
   B="$(nrows oa2)"
   gl override-all oa2 "$bad" >/dev/null 2>&1; RC=$?
@@ -61,6 +61,17 @@ gl override-all oa3 "$REASON" --phases review,build >/dev/null 2>&1; RC=$?
 check "a phase that already ran is refused (64), nothing written" '[ "$RC" -eq 64 ] && [ "$(nrows oa3)" = "$B" ]'
 gl override-all oa3 "$REASON" --phases nonsense >/dev/null 2>&1; RC=$?
 check "an unknown phase is refused (64)" '[ "$RC" -eq 64 ]'
+B="$(nrows oa3)"
+for emptyp in "" "," " , " ",,"; do
+  gl override-all oa3 "$REASON" --phases "$emptyp" >/dev/null 2>&1; RC=$?
+  check "RED: --phases '$emptyp' names nothing: refused (64), never 'all'" '[ "$RC" -eq 64 ] && [ "$(nrows oa3)" = "$B" ]'
+done
+gl start oa5 full full spec-feature >/dev/null 2>&1
+gl override-all oa5 "$REASON" --phases think,think,think >/dev/null 2>&1; RC=$?
+check "a repeated phase writes one row" '[ "$RC" -eq 0 ] && [ "$(log oa5 | grep -c "| GATE | think | override |")" -eq 1 ]'
+gl start oa6 full full spec-feature >/dev/null 2>&1
+gl override-all oa6 "$REASON" --phases "*" >/dev/null 2>&1; RC=$?
+check "a glob in --phases is a plain name, refused (64), nothing expanded" '[ "$RC" -eq 64 ] && [ "$(nrows oa6)" -eq "$(nrows oa6)" ] && ! log oa6 | grep -q "| override |"'
 
 echo "override-all: a shared reason does not trip the per-gate guard, and the guard still holds for hand overrides"
 gl start oa4 normal normal spec-feature >/dev/null 2>&1
@@ -133,8 +144,26 @@ check "RED: a short reason leaves the merge stage blocked (fail closed)" 'gate "
 echo x > "$R2/f.txt"; git -C "$R2" add -A; git -C "$R2" commit -qm c
 check "RED: a push onto the default branch is still blocked at the push stage (rc=2)" 'gate "$R2" push master | grep -q "rc=2"'
 check "RED: ... and with a branch refspec onto the default branch" 'gate "$R2" push HEAD:master | grep -q "rc=2"'
+# gate_cmd <repo> <stage|""> <command text>: the hook on an arbitrary Bash command; "" leaves the stage env unset
+gate_cmd() { ( cd "$1" && jq -n --arg cwd "$1" --arg cmd "$3" '{cwd: $cwd, tool_input: {command: $cmd}}' \
+  | env -u KIT_SHIP_GATE_STAGE ${2:+KIT_SHIP_GATE_STAGE="$2"} CLAUDE_PLUGIN_ROOT="$KIT" bash "$KIT/hooks/ship-gate.sh" >/dev/null 2>&1; echo "rc=$?" ); }
 gate_flag() { ( cd "$1" && printf '{"tool_input":{"command":"git %s %s origin HEAD"}}' "$VERB" "$2" \
   | KIT_SHIP_GATE_STAGE=push CLAUDE_PLUGIN_ROOT="$KIT" bash "$KIT/hooks/ship-gate.sh" >/dev/null 2>&1; echo "rc=$?" ); }
+# The parser unquotes shell words, so a quoted or escaped force flag or +refspec must reach the merge stage too.
+GP="git $VERB"
+check "RED: quoted \"--force-with-lease\" is blocked at the push stage" '[ "$(gate_cmd "$R2" push "$GP \"--force-with-lease\" origin HEAD")" = rc=2 ]'
+check "RED: escaped \\--force-with-lease is blocked at the push stage" '[ "$(gate_cmd "$R2" push "$GP \\--force-with-lease origin HEAD")" = rc=2 ]'
+check "RED: --force-if-includes is blocked at the push stage" '[ "$(gate_cmd "$R2" push "$GP --force-if-includes origin HEAD")" = rc=2 ]'
+check "RED: a quoted +refspec is blocked at the push stage" '[ "$(gate_cmd "$R2" push "$GP origin \"+HEAD:refs/heads/feat/oashortreason\"")" = rc=2 ]'
+check "RED: a plain +refspec is blocked at the push stage" '[ "$(gate_cmd "$R2" push "$GP origin +HEAD:refs/heads/feat/oashortreason")" = rc=2 ]'
+check "the same branch without a force flag still passes at the push stage" '[ "$(gate_cmd "$R2" push "$GP -u origin HEAD")" = rc=0 ]'
+for st in bogus PUSH Push merge1 "push "; do
+  check "RED: unknown stage value '$st' fails closed as merge (rc=2)" '[ "$(gate_cmd "$R2" "$st" "$GP -u origin HEAD")" = rc=2 ]'
+done
+check "stage env unset still defers (rc=0)" '[ "$(gate_cmd "$R2" "" "$GP -u origin HEAD")" = rc=0 ]'
+R3="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R3"; mkspec "$R3" oaoutcome full
+gate_cmd "$R3" "" "$GP -u origin HEAD" >/dev/null
+check "a deferred push writes exactly one OUTCOME ship end row, caught=false" '[ "$(log oaoutcome | grep -c "| OUTCOME | ship | end |")" -eq 1 ] && log oaoutcome | grep "| OUTCOME | ship | end |" | grep -q "caught=false"'
 for fl in --force-with-lease -uf; do
   check "RED: a force push ($fl) with gates missing is blocked even at the push stage" 'gate_flag "$R2" "$fl" | grep -q "rc=2"'
 done

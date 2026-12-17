@@ -43,7 +43,7 @@ echo "not engaged: push words inside the quoted text of an inert command"
 check "orca orchestration worker-start --spec '...'" '[ "$(rc "orca orchestration worker-start --spec '"'"'open a PR: $GP origin feat/x'"'"' --json")" = 0 ]'
 check "orca orchestration send --body \"...\"" '[ "$(rc "orca orchestration send --body \"then $GP -u origin HEAD\" --type status")" = 0 ]'
 check "grep for the words" '[ "$(rc "grep -rn '"'"'$GP origin'"'"' docs")" = 0 ]'
-check "rg for the words" '[ "$(rc "rg \"$GP\" docs")" = 0 ]'
+check "rg for the words" '[ "$(rc "rg \"$GP origin\" docs")" = 0 ]'
 check "echo of the words stays engaged (pinned in test-ship-gate-refs-block)" '[ "$(rc "echo '"'"'run $GP later'"'"'")" = 2 ]'
 check "git commit message naming the words stays engaged (pinned in test-ship-gate-refs-block)" '[ "$(rc "git commit -m \"fix: stop the $GP loop\"")" = 2 ]'
 

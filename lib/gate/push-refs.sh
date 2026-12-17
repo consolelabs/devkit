@@ -14,6 +14,8 @@
 #   @@DEFAULT-PUSH <branch> <remote>   a git push lands on a default branch (the ship-gate refuses it)
 #   @@DEFAULT                          gh pr create names a default branch as its head
 #   @@FORCE                            a force push (safety-gate's business)
+#   @@FORCE-LEASE                      a push that rewrites a remote ref the gate can still read: --force-with-lease,
+#                                      --force-if-includes or a +refspec, quoted or escaped or not (printed before the REF lines)
 #   @@DELETE <branch> <remote>         a push deletes one plain-named remote branch (sends no commit)
 #   @@BLOCK <reason>                   the command cannot be accounted for
 # Every line starts with @@ and a ref name appears only after a marker word, so a branch called
@@ -204,6 +206,7 @@ gh_heads=""   # newline-separated --head values from gh pr create segments
 gh_plain=0    # a gh pr create with no --head ships the current branch
 cdirs=""      # distinct -C values
 force=0
+lease=0
 sawship=0
 # The one-command rule: a push is answered (@@REF, @@DELETE, @@FORCE) only when it is the whole Bash
 # call. Allowed beside it: fd redirects that write no file (2>&1, >&2, >/dev/null), and one trailing
@@ -272,7 +275,8 @@ while IFS=$'\037' read -r seg mseg wrds fr term; do
           --delete|-d) del=1 ;;
           --all|--mirror|--tags|--follow-tags|--prune) pblock "git push $t pushes refs the gate cannot list" ;;
           --force|-f) force=1 ;;
-          -u|--set-upstream|-n|--dry-run|-q|--quiet|-v|--verbose|--no-verify|--verify|--progress|--atomic|--force-with-lease|--force-with-lease=*|--force-if-includes|--no-force-with-lease|--thin|--no-thin|--signed|--signed=*|--no-signed|--porcelain|--ipv4|--ipv6|--recurse-submodules=check|--recurse-submodules=no|--no-recurse-submodules|--push-option=*) ;;
+          --force-with-lease|--force-with-lease=*|--force-if-includes) lease=1 ;;
+          -u|--set-upstream|-n|--dry-run|-q|--quiet|-v|--verbose|--no-verify|--verify|--progress|--atomic|--no-force-with-lease|--thin|--no-thin|--signed|--signed=*|--no-signed|--porcelain|--ipv4|--ipv6|--recurse-submodules=check|--recurse-submodules=no|--no-recurse-submodules|--push-option=*) ;;
           -o|--push-option) skip=1 ;;   # a push option is data the server reads
           # the program git runs for the remote side: locally via sh for a path or file:// remote
           --receive-pack=*|--exec=*) pblock "git push ${t%%=*} runs a command" ;;
@@ -369,6 +373,7 @@ dest() {   # dest <dst>: the branch name a refspec destination lands on (git exp
 lastcur="$cur"   # the branch HEAD names after every switch in the command (gh pr create reads it)
 while read -r rem scur r; do
   [ -n "$r" ] || continue
+  case "$r" in +*) lease=1 ;; esac
   r="${r#+}"; cur="$scur"
   case "$r" in *:*) d="$(dest "${r#*:}")" ;; *) d="$(dest "$r")" ;; esac
   [ "$d" = "@@UNKNOWN" ] && pblock "the command switches to a branch the gate cannot name before it pushes"
@@ -377,6 +382,7 @@ done <<< "$specs"
 [ -z "$pend" ] || block "$pend"
 [ "$one_ok" = 1 ] || block "a push must be the only command in the call (allowed beside it: 2>&1 or >/dev/null, and one pipe into tail, head, cat or grep)"
 if [ "$force" = 1 ]; then printf '@@FORCE\n'; exit 0; fi
+if [ "$lease" = 1 ]; then printf '@@FORCE-LEASE\n'; fi
 
 resolve() {   # resolve <src> <dst> [remote]: print REF or DELETE, or block
   local src="$1" dst="$2" sha br

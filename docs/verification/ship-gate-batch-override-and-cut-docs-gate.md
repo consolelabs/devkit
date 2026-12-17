@@ -14,7 +14,7 @@ Still blocking at the push stage: a push onto a default branch, a force push, an
 ## Green run
 
 ```
-Command: bash tests/test-gate-override-all.sh; bash tests/test-ship-gate-quoted-text.sh
+Command: bash tests/test-gate-override-all.sh; bash tests/test-ship-gate-quoted-text.sh; bash tests/test-wrap-merge-gate.sh
 Exit: 0
 Output:
 ### override-all
@@ -33,6 +33,11 @@ RED: a weak or empty reason is refused and writes nothing
   PASS reason 'xxxxxxxxxxxx' refused (64), no rows
   PASS reason '<reason>' refused (64), no rows
   PASS reason '   ' refused (64), no rows
+  PASS reason '   ok     ' refused (64), no rows
+  PASS reason '123456789 ' refused (64), no rows
+  PASS reason '  <reason>  ' refused (64), no rows
+  PASS reason 'a        b' refused (64), no rows
+  PASS reason '  xxxxxxxxxxxx  ' refused (64), no rows
   PASS missing reason argument refused (64)
   PASS unknown flag refused (64)
   PASS unknown lane fails closed (1)
@@ -41,6 +46,12 @@ override-all: --phases limits the set and refuses a gate that is not missing
   PASS subset written
   PASS a phase that already ran is refused (64), nothing written
   PASS an unknown phase is refused (64)
+  PASS RED: --phases '' names nothing: refused (64), never 'all'
+  PASS RED: --phases ',' names nothing: refused (64), never 'all'
+  PASS RED: --phases ' , ' names nothing: refused (64), never 'all'
+  PASS RED: --phases ',,' names nothing: refused (64), never 'all'
+  PASS a repeated phase writes one row
+  PASS a glob in --phases is a plain name, refused (64), nothing expanded
 override-all: a shared reason does not trip the per-gate guard, and the guard still holds for hand overrides
   PASS hand override reusing the bulk reason on another gate is still refused (65)
 override-all: the written rows stay valid ledger rows
@@ -77,10 +88,23 @@ ship-gate: a feature push is never blocked on ledger gaps; the merge stage block
   PASS RED: a short reason leaves the merge stage blocked (fail closed)
   PASS RED: a push onto the default branch is still blocked at the push stage (rc=2)
   PASS RED: ... and with a branch refspec onto the default branch
+  PASS RED: quoted "--force-with-lease" is blocked at the push stage
+  PASS RED: escaped \--force-with-lease is blocked at the push stage
+  PASS RED: --force-if-includes is blocked at the push stage
+  PASS RED: a quoted +refspec is blocked at the push stage
+  PASS RED: a plain +refspec is blocked at the push stage
+  PASS the same branch without a force flag still passes at the push stage
+  PASS RED: unknown stage value 'bogus' fails closed as merge (rc=2)
+  PASS RED: unknown stage value 'PUSH' fails closed as merge (rc=2)
+  PASS RED: unknown stage value 'Push' fails closed as merge (rc=2)
+  PASS RED: unknown stage value 'merge1' fails closed as merge (rc=2)
+  PASS RED: unknown stage value 'push ' fails closed as merge (rc=2)
+  PASS stage env unset still defers (rc=0)
+  PASS a deferred push writes exactly one OUTCOME ship end row, caught=false
   PASS RED: a force push (--force-with-lease) with gates missing is blocked even at the push stage
   PASS RED: a force push (-uf) with gates missing is blocked even at the push stage
 
-passed 54, failed 0
+passed 78, failed 0
 ### quoted
 not engaged: push words inside the quoted text of an inert command
   PASS orca orchestration worker-start --spec '...'
@@ -101,6 +125,13 @@ RED: still engaged (blocked, gates missing at the merge stage)
   PASS a command substitution inside the quoted text engages
 
 passed 15, failed 0
+### wrap-merge-gate (stage lines)
+  [0;32mPASS[0m stage: default is merge with no ambient value
+  [0;32mPASS[0m stage: ambient KIT_SHIP_GATE_STAGE=push cannot defer the merge gate
+  [0;32mPASS[0m stage: ambient garbage cannot change it either
+  [0;32mPASS[0m stage: an explicit 4th argument push is honored (draft land)
+  [0;32mPASS[0m stage: an explicit 4th argument beats an ambient push
+test-wrap-merge-gate: 45 passed, 0 FAILED
 Verdict: PASS
 ```
 
@@ -116,6 +147,10 @@ mutant "reason minimum length removed" (gate-ledger.sh)          : 7 FAIL, passe
 mutant "docs back in the full lane" (defaults/kit.toml)          : 5 FAIL, passed 49 of 54
 mutant "stage default flipped to merge" (hooks/ship-gate.sh)     : 1 FAIL (the unset-env feature push now blocks), passed 53 of 54
 mutant "quoted-text blanking removed" (hooks/ship-gate.sh)       : 3 FAIL in tests/test-ship-gate-quoted-text.sh (orca orchestration x2, grep)
+mutant "no @@FORCE-LEASE marker" (lib/gate/push-refs.sh)         : 3 FAIL (quoted --force-with-lease, escaped --force-with-lease, quoted +refspec), passed 75 of 78
+mutant "stage allow-list removed" (hooks/ship-gate.sh)           : 5 FAIL (stage values bogus, PUSH, Push, merge1, "push " must fail closed as merge), passed 73 of 78
+mutant "ambient stage read" (lib/wrap/wrap-common.sh)            : 4 FAIL in tests/test-wrap-merge-gate.sh (ambient push, ambient garbage, explicit arg), passed 41 of 45
+mutant "no whitespace collapse, empty --phases = all" (gate-ledger.sh) : 11 FAIL (padded weak reasons, --phases "" "," " , " ",,"), passed 67 of 78
 Verdict: RED, as expected
 ```
 
