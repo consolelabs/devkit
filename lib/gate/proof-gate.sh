@@ -74,7 +74,7 @@ proof_class() {
   # 2. stateful: deployment, migration, or data / persistent-state surfaces.
   # Shared words come from proof-classes.tsv; the task-text-only extras stay here.
   local stateful_re; stateful_re="$(pc_stateful_ere)|release to|ship to prod|\bdb\b|backfill data|seed|stateful|drops .*(table|column)|delete[s]? .*data|\bincident\b|\binc-[0-9]+|triage"
-  if printf '%s' "$lc" | grep -qE "$stateful_re"; then
+  if grep -qE "$stateful_re" <<< "$lc"; then
     pc_emit stateful; return 0
   fi
 
@@ -138,12 +138,12 @@ _proof_visual_enabled() {
 
 _proof_visual_row() {
   local lc="$1"
-  if   printf '%s' "$lc" | grep -qE '\b(ui|page|component|screen|layout|front-?end|stylesheet|css|html|dashboard)\b'; then echo "ui page"
-  elif printf '%s' "$lc" | grep -qE '\b(flow|wizard|onboarding|journey|walkthrough)\b';   then echo "ui flow"
-  elif printf '%s' "$lc" | grep -qE '\b(bot|chat|discord|telegram|slack)\b';              then echo "bot message"
-  elif printf '%s' "$lc" | grep -qE '\b(tui|vhs)\b';                                       then echo "tui"
-  elif printf '%s' "$lc" | grep -qE '\b(report|chart|pipeline)\b';                         then echo "report"
-  elif printf '%s' "$lc" | grep -qE '\b(docx|xlsx|pptx|pdf|spreadsheet|workbook)\b';       then echo "generated file"
+  if   grep -qE '\b(ui|page|component|screen|layout|front-?end|stylesheet|css|html|dashboard)\b' <<< "$lc"; then echo "ui page"
+  elif grep -qE '\b(flow|wizard|onboarding|journey|walkthrough)\b' <<< "$lc";   then echo "ui flow"
+  elif grep -qE '\b(bot|chat|discord|telegram|slack)\b' <<< "$lc";              then echo "bot message"
+  elif grep -qE '\b(tui|vhs)\b' <<< "$lc";                                       then echo "tui"
+  elif grep -qE '\b(report|chart|pipeline)\b' <<< "$lc";                         then echo "report"
+  elif grep -qE '\b(docx|xlsx|pptx|pdf|spreadsheet|workbook)\b' <<< "$lc";       then echo "generated file"
   else echo "none"; fi
 }
 
@@ -296,7 +296,7 @@ proof_coverage() {
   local missing="" id
   while IFS= read -r id; do
     [ -n "$id" ] || continue
-    printf '%s\n' "$mapped" | grep -qxF "$id" || missing="$missing $id"
+    grep -qxF "$id" <<< "$mapped" || missing="$missing $id"
   done <<< "$ids"
   if [ -n "$missing" ]; then echo "UNMAPPED:$missing"; else echo "OK"; fi
 }

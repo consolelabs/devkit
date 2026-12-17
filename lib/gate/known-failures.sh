@@ -103,7 +103,7 @@ cmd_classify() {
   [ -n "$names" ] || { _kf_fail "exit $ex with no parsed failure (a crash is never masked)"; return 1; }
   if [ -n "$kfrom" ]; then known="$(cat "$kfrom" 2>/dev/null)"; else known="$(cmd_read "$root" "$base")" || { _kf_fail "known-failures list unreadable"; return 1; }; fi
   while IFS= read -r n; do
-    printf '%s\n' "$known" | grep -qxF -- "$n" || { _kf_fail "new failure: $n"; return 1; }
+    grep -qxF -- "$n" <<< "$known" || { _kf_fail "new failure: $n"; return 1; }
   done <<EOF
 $names
 EOF
