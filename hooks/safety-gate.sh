@@ -65,26 +65,105 @@ block() {  # <rule> <message>
 
 # --- Normalize: strip heredoc bodies, then split compounds into one segment per line ---
 # Heredoc bodies are DATA (test fixtures, generated file content, prose); rules must
-# never read them. Two passes print segments, and the rules read every one:
-#   1. The quote-aware walk splits the way bash does. A stack of open contexts
-#      (' " $' $( ( `) decides what each character means, so a ; | & ( ) or newline
-#      inside quotes stays data and `git push -o 'a;b' origin main` stays one segment.
-#      An unquoted # at a word start ends the line. Only an unquoted << (not <<<)
-#      opens a heredoc; its body starts after the logical line ends, and the rest of
-#      the marker's own line is still walked.
-#   2. The naive pass splits on &&, ||, ;, | even inside quotes, because a quoted
-#      string can be a script (`bash -c "cd x; git push origin main"`). Fail safe: it
-#      can only add blocks, so prose like `-m "x; rm -rf y"` blocks as it always has.
+# never read them. A quote-aware walk splits the way bash does: a stack of open
+# contexts (' " $' $( ( `) decides what each character means, so ; | & ( ) or
+# newline inside quotes stays data and quoted prose never leaks into other segments.
+# An unquoted # at a word start ends the line. Only an unquoted << (not <<<) opens
+# a heredoc; its body starts after the logical line ends, and the rest of the
+# marker's own line is still walked. Quote-splitting happens later ONLY inside
+# `bash -c`, `sh -c`, `zsh -c`, and `eval`.
 # A heredoc whose delimiter never appears means the walk misread a << (arithmetic, a
-# parameter expansion): the skipped lines are replayed through both passes, fail safe.
+# parameter expansion): the skipped lines are replayed, fail safe.
 SQ="'"
 SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
-  function emit() { gsub(/[$()`]/, " ", seg); print seg; seg = "" }
+  function emit(   out) {
+    if (d > 0 && (st[d] == "$" || st[d] == "`")) sn[d]++
+    out = seg
+    gsub(/[()`]/, " ", out)
+    print out
+    seg = ""
+  }
   function top() { return d ? st[d] : "" }
   # $( and ` : the inner command walks as its own segments while the outer text waits in
-  # sv[d]; on close it returns with "_" standing in for the substitution
-  function sub_open(kind) { st[++d] = kind; sv[d] = seg; seg = ""; ws = 1 }
-  function sub_close() { emit(); seg = sv[d] "_"; d--; ws = 0 }
+  # sv[d]; on close it returns with "__SAFE_MKTEMP__" for a simple tmp mktemp call or "_"
+  function sub_open(kind) { st[++d] = kind; sv[d] = seg; sn[d] = 0; seg = ""; ws = 1 }
+  function tmp_subpath_ok(s,   r) {
+    if (index(s, "..") > 0) return 0
+    r = ""
+    if (index(s, "/private/var/folders/") == 1) r = substr(s, 22)
+    else if (index(s, "/private/tmp/") == 1) r = substr(s, 14)
+    else if (index(s, "/var/folders/") == 1) r = substr(s, 14)
+    else if (index(s, "/tmp/") == 1) r = substr(s, 6)
+    else if (index(s, "$TMPDIR/") == 1) r = substr(s, 9)
+    else if (index(s, "${TMPDIR}/") == 1) r = substr(s, 11)
+    else if (index(s, "${TMPDIR%/}/") == 1) r = substr(s, 13)
+    else if (index(s, "${TMPDIR:-/tmp}/") == 1) r = substr(s, 17)
+    else if (index(s, "${TMPDIR-/tmp}/") == 1) r = substr(s, 16)
+    else if (index(s, "${TMPDIR:-/private/tmp}/") == 1) r = substr(s, 25)
+    else if (index(s, "${TMPDIR-/private/tmp}/") == 1) r = substr(s, 24)
+    else return 0
+    sub(/\/+$/, "", r)
+    if (r == "" || r == "." || r ~ /^\*/ || r ~ /^(\/|\.\/|\$)/) return 0
+    return 1
+  }
+  function tmp_dir_ok(s) {
+    if (s == "/tmp" || s == "/tmp/" || s == "/private/tmp" || s == "/private/tmp/" ||
+        s == "$TMPDIR" || s == "${TMPDIR}" || s == "${TMPDIR%/}" ||
+        s == "${TMPDIR:-/tmp}" || s == "${TMPDIR-/tmp}" ||
+        s == "${TMPDIR:-/private/tmp}" || s == "${TMPDIR-/private/tmp}") return 1
+    return tmp_subpath_ok(s)
+  }
+  function mktemp_safe(s,   n, a, i, tok, has_dir, tmpl, val, suf) {
+    if (index(s, "..") > 0 || index(s, "\\") > 0) return 0
+    gsub("[\047\"]", "", s)
+    n = split(s, a, /[ \t]+/)
+    if (n < 1) return 0
+    i = 1
+    while (i <= n && a[i] == "") i++
+    if (i > n) return 0
+    if (a[i] !~ /^(\/(usr\/bin|bin|usr\/local\/bin|opt\/homebrew\/bin)\/)?mktemp$/) return 0
+    i++
+    has_dir = 0; tmpl = 0
+    for (; i <= n; i++) {
+      tok = a[i]
+      if (tok == "" || tok == "2>/dev/null" || tok == "2>&1") continue
+      if (tok == "-d" || tok == "-q" || tok == "-u" || tok == "-V") continue
+      if (tok == "-t") { has_dir = 1; continue }
+      if (tok == "-p" || tok == "--tmpdir") {
+        i++; if (i > n) return 0
+        if (!tmp_dir_ok(a[i])) return 0
+        has_dir = 1; continue
+      }
+      if (index(tok, "--tmpdir=") == 1) {
+        val = substr(tok, 10)
+        if (!tmp_dir_ok(val)) return 0
+        has_dir = 1; continue
+      }
+      if (index(tok, "--suffix=") == 1) {
+        suf = substr(tok, 10)
+        if (suf == "" || index(suf, "/") > 0 || index(suf, "..") > 0) return 0
+        continue
+      }
+      if (tok ~ /^-/) return 0
+      if (tmpl) return 0
+      tmpl = 1
+      if (has_dir) {
+        if (tok !~ /^[^\/$]+$/ && !tmp_subpath_ok(tok)) return 0
+      } else {
+        if (!tmp_subpath_ok(tok)) return 0
+      }
+    }
+    return 1
+  }
+  function sub_close(   inner, rep) {
+    inner = seg
+    emit()
+    rep = "_"
+    if (sn[d] == 1 && mktemp_safe(inner)) rep = "__SAFE_MKTEMP__"
+    seg = sv[d] rep
+    d--
+    ws = 0
+  }
   # open an arithmetic frame: kind ($ for $((, ( for (( at a command start), where it
   # opened, the index of its second (, and the segment length, line, and heredoc count at
   # the open, for the lone-) rewind. A position rewound once never reopens a frame, so
@@ -94,7 +173,6 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
     st[++d] = "A"; ak[d] = kind; ap[d] = 0; aw[d] = at; ao[d] = second; as[d] = length(seg); al[d] = ln; an[d] = nh
     return 1
   }
-  function naive(s) { gsub(/&&|\|\||;|\|/, "\n", s); gsub(/[$()`]/, " ", s); print s }
   # The heredoc delimiter word at the start of s, after quote and backslash removal
   # (bash reads <<"E"OF as EOF). Sets wl to the characters consumed.
   function hdword(s,   k, ch, w, q) {
@@ -114,7 +192,7 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
   # operators; cleared by any other character, an escape, a closing quote, and the ) or `
   # that closes a substitution, because bash reads $(x)#y and a\ #y as one word.
   function proc(line,   i, n, c, nx, t, k, w, pc) {
-    nv = nv line; ln++
+    ln++
     n = length(line); pc = cont; cont = 0
     if (!pc) ws = 1
     for (i = 1; i <= n; i++) {
@@ -159,7 +237,7 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
         seg = seg c; ws = 1; continue
       }
       if (c == sq || c == "\"") { st[++d] = c; seg = seg c; ws = 0; continue }
-      if (c == "$" && nx == sq) { st[++d] = "E"; seg = seg c nx; i++; ws = 0; continue }
+      if (c == "$" && nx == sq) { st[++d] = "E"; seg = seg nx; i++; ws = 0; continue }
       if (c == "$" && substr(line, i, 3) == "$((" && arith("$", i, i + 2)) { i += 2; ws = 0; continue }
       if (c == "(" && nx == "(" && seg ~ /^[ \t]*(((if|then|elif|else|while|until|do|time|-p|for|!|\{|coproc([ \t]+[A-Za-z_][A-Za-z0-9_]*)?)[ \t]*)*)$/ && arith("(", i, i + 1)) {
         i++; continue
@@ -171,8 +249,7 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
       if (c == ";" || c == "|" || c == "&") { emit(); ws = 1; continue }
       seg = seg c; ws = 0
     }
-    if (cont) { nv = substr(nv, 1, length(nv) - 1); return }
-    naive(nv); nv = ""
+    if (cont) return
     t = top()
     if (t == sq || t == "\"" || t == "E") seg = seg " "
     else { emit(); if (nh) { inhd = 1; hi = 1; nb = 0 } }
@@ -188,13 +265,113 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
   }
   END {
     if (inhd) { replay = 1; nh = 0; for (k = 1; k <= nb; k++) proc(buf[k]) }
-    if (nv != "") naive(nv)
     emit()
   }')
 
-# Build-artifact allowlist: regenerable dirs only; any other target blocks. Shared
-# by every delete verb (rm, find), so the set of "safe to wipe" paths is defined
-# once. Fail-closed: no path operand at all is not safe.
+SAFE_TMP_VARS=" "
+TMPDIR_TAINTED=0
+
+is_trackable_var() {
+  case "$1" in
+    ""|HOME|PATH|IFS|PWD|OLDPWD|TMPDIR|USER|SHELL|_) return 1 ;;
+    [A-Za-z_]*)
+      case "$1" in *[!A-Za-z0-9_]*) return 1 ;; *) return 0 ;; esac ;;
+    *) return 1 ;;
+  esac
+}
+
+safe_var_add() {
+  case "$SAFE_TMP_VARS" in *" $1 "*) ;; *) SAFE_TMP_VARS="${SAFE_TMP_VARS}$1 " ;; esac
+}
+
+safe_var_drop() {
+  local v="$1"
+  is_trackable_var "$v" || return 0
+  while :; do
+    case "$SAFE_TMP_VARS" in
+      *" $v "*) SAFE_TMP_VARS="${SAFE_TMP_VARS/ $v / }" ;;
+      *) break ;;
+    esac
+  done
+}
+
+is_safe_tmp_subpath() {
+  local r="$1"
+  while :; do
+    case "$r" in
+      */) r="${r%/}" ;;
+      *) break ;;
+    esac
+  done
+  case "$r" in
+    ""|.|"*"*|/*|./*|\$*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+is_safe_tmp_target() {
+  local t="$1" rest var suf
+  case "$t" in *..*) return 1 ;; esac
+  case "$t" in
+    /private/var/folders/*) is_safe_tmp_subpath "${t#/private/var/folders/}"; return $? ;;
+    /private/tmp/*) is_safe_tmp_subpath "${t#/private/tmp/}"; return $? ;;
+    /var/folders/*) is_safe_tmp_subpath "${t#/var/folders/}"; return $? ;;
+    /tmp/*) is_safe_tmp_subpath "${t#/tmp/}"; return $? ;;
+    "\$TMPDIR/"*)
+      [ "$TMPDIR_TAINTED" = 0 ] || return 1
+      is_safe_tmp_subpath "${t#\$TMPDIR/}"; return $? ;;
+    "\${TMPDIR}/"*)
+      [ "$TMPDIR_TAINTED" = 0 ] || return 1
+      is_safe_tmp_subpath "${t#\$\{TMPDIR\}/}"; return $? ;;
+    "\${TMPDIR%/}/"*)
+      [ "$TMPDIR_TAINTED" = 0 ] || return 1
+      is_safe_tmp_subpath "${t#\$\{TMPDIR%/\}/}"; return $? ;;
+    "\${TMPDIR:-/tmp}/"*)
+      [ "$TMPDIR_TAINTED" = 0 ] || return 1
+      is_safe_tmp_subpath "${t#\$\{TMPDIR:-/tmp\}/}"; return $? ;;
+    "\${TMPDIR-/tmp}/"*)
+      [ "$TMPDIR_TAINTED" = 0 ] || return 1
+      is_safe_tmp_subpath "${t#\$\{TMPDIR-/tmp\}/}"; return $? ;;
+    "\${TMPDIR:-/private/tmp}/"*)
+      [ "$TMPDIR_TAINTED" = 0 ] || return 1
+      is_safe_tmp_subpath "${t#\$\{TMPDIR:-/private/tmp\}/}"; return $? ;;
+    "\${TMPDIR-/private/tmp}/"*)
+      [ "$TMPDIR_TAINTED" = 0 ] || return 1
+      is_safe_tmp_subpath "${t#\$\{TMPDIR-/private/tmp\}/}"; return $? ;;
+  esac
+  case "$t" in
+    \$*)
+      rest="${t#\$}"
+      case "$rest" in
+        \{*\}*)
+          var="${rest#\{}"
+          suf="${var#*\}}"
+          var="${var%%\}*}"
+          ;;
+        *)
+          var="${rest%%/*}"
+          case "$rest" in */*) suf="/${rest#*/}" ;; *) suf="" ;; esac
+          ;;
+      esac
+      case "$var" in
+        *:\?*) var="${var%%:\?*}" ;;
+        *\?*) var="${var%%\?*}" ;;
+      esac
+      is_trackable_var "$var" || return 1
+      case "$SAFE_TMP_VARS" in *" $var "*) ;; *) return 1 ;; esac
+      case "$suf" in
+        ""|/) return 0 ;;
+        /*) is_safe_tmp_subpath "${suf#/}"; return $? ;;
+        *) return 1 ;;
+      esac
+      ;;
+  esac
+  return 1
+}
+
+# Build-artifact and tmp-root allowlist: regenerable dirs, literal subpaths under
+# tmp roots, and variables assigned from mktemp/tmp in the same command. Shared by
+# every delete verb (rm, find). Fail-closed: no path operand at all is not safe.
 targets_all_safe() {
   local t have=0
   for t in "$@"; do
@@ -209,30 +386,108 @@ targets_all_safe() {
       target|target/|target/*|./target|./target/|./target/*|\
       coverage|coverage/|coverage/*|out|out/|out/*)
         have=1 ;;
-      *) return 1 ;;
+      *)
+        is_safe_tmp_target "$t" && have=1 || return 1 ;;
     esac
   done
   [ "$have" = 1 ]
 }
 
-while IFS= read -r SEG; do
-  [ -n "${SEG// /}" ] || continue
+check_wrapped() {
+  local s="$1" depth="$2" sub NL=$'\n'
+  s="${s//&&/$NL}"
+  s="${s//\|\|/$NL}"
+  s="${s//;/$NL}"
+  s="${s//|/$NL}"
+  s="${s// & /$NL}"
+  s="${s//\$(/$NL}"
+  s="${s//\`/$NL}"
+  s="${s//)/$NL}"
+  while IFS= read -r sub; do
+    check_segment "$sub" "$depth"
+  done <<< "$s"
+}
+
+check_segment() {
+  local SEG="$1" DEPTH="${2:-0}"
+  [ -n "${SEG// /}" ] || return 0
   # DELETE quote marks and backslashes (keep content) so a quoted or escaped ref ("main",
   # ma\in) still reaches the token scan while rule scoping (per-segment binary) keeps prose
   # harmless: a commit -m sentence never reaches the push rule because its segment's
   # subcommand is commit, not push. Marks go, never spans (review F1/F2: deleting spans
-  # opened a quoted-ref bypass AND broke the quoted-allowlist-target case). Deleting every
-  # mark, not only paired ones, also clears the stray mark a naive-pass segment carries.
+  # opened a quoted-ref bypass AND broke the quoted-allowlist-target case).
   # Parameter expansion, no subshell: this runs once per segment.
-  WORDS=${SEG//[\'\"\\]/}
+  local WORDS=${SEG//[\'\"\\]/}
   # shellcheck disable=SC2086
   set -- $WORDS
+  [ $# -eq 0 ] && return 0
+
+  # Track variables safely assigned in standalone assignment segments within this command.
+  local _a_only=1 _a_lead=1 _a_var _a_val _t _shell_c
+  for _t in "$@"; do
+    case "$_t" in
+      *=*)
+        _a_var="${_t%%=*}"
+        _a_val="${_t#*=}"
+        if [ "$_a_var" = "TMPDIR" ]; then
+          case "$_a_val" in
+            /tmp|/tmp/|/private/tmp|/private/tmp/|/var/folders/*|/private/var/folders/*) ;;
+            *) TMPDIR_TAINTED=1 ;;
+          esac
+        fi
+        case "$_a_var" in
+          [A-Za-z_]*)
+            case "$_a_var" in *[!A-Za-z0-9_]*) _a_only=0 ;; esac ;;
+          *) _a_only=0 ;;
+        esac
+        _a_lead=0
+        ;;
+      export|local|readonly|declare|typeset)
+        [ "$_a_lead" = 1 ] || _a_only=0
+        _a_lead=0
+        ;;
+      -*)
+        [ "$_a_lead" = 0 ] || _a_only=0
+        ;;
+      *)
+        _a_only=0
+        break
+        ;;
+    esac
+  done
+  if [ "$_a_only" = 1 ]; then
+    for _t in "$@"; do
+      case "$_t" in
+        *=*)
+          _a_var="${_t%%=*}"
+          _a_val="${_t#*=}"
+          if is_trackable_var "$_a_var" && { [ "$_a_val" = "__SAFE_MKTEMP__" ] && [ "$TMPDIR_TAINTED" = 0 ] || is_safe_tmp_target "$_a_val"; }; then
+            safe_var_add "$_a_var"
+          else
+            safe_var_drop "$_a_var"
+          fi
+          ;;
+      esac
+    done
+    return 0
+  fi
+  case "${1##*/}" in
+    unset|read)
+      shift
+      for _t in "$@"; do
+        case "$_t" in -*) continue ;; esac
+        safe_var_drop "$_t"
+      done
+      return 0
+      ;;
+  esac
+
   # skip wrappers, env assignments, shell grammar, and redirections to find the real binary
-  W=""  # the last wrapper whose flags can take an operand
+  local W=""  # the last wrapper whose flags can take an operand
   while [ $# -gt 0 ]; do
     # assignments and redirections read the raw word; the rest read its basename (/usr/bin/git)
     case "$1" in
-      *=*) shift; continue ;;
+      *=*) safe_var_drop "${1%%=*}"; shift; continue ;;
       # N>&M duplicates carry no operand; a bare operator takes the next word
       *\>\&[0-9-]|*\<\&[0-9-]) shift; continue ;;
       \>*|\<*|\&\>*|[0-9]\>*|[0-9]\<*)
@@ -241,7 +496,32 @@ while IFS= read -r SEG; do
     esac
     case "${1##*/}" in
       sudo|doas|env|xargs|exec) W="${1##*/}"; shift ;;
-      command|nohup|time|eval|builtin|bash|sh|zsh|noglob|nocorrect|repeat) W=""; shift ;;
+      eval)
+        W=""; shift
+        if [ "$DEPTH" -lt 4 ] && [ $# -gt 0 ]; then
+          check_wrapped "$*" $((DEPTH + 1))
+        fi
+        break
+        ;;
+      bash|sh|zsh)
+        W=""; shift
+        _shell_c=0
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --) shift; break ;;
+            -o|+o) shift; [ $# -gt 0 ] && shift ;;
+            --*) shift ;;
+            -*c*) _shell_c=1; shift ;;
+            -*) shift ;;
+            *) break ;;
+          esac
+        done
+        if [ "$_shell_c" = 1 ] && [ "$DEPTH" -lt 4 ] && [ $# -gt 0 ]; then
+          check_wrapped "$*" $((DEPTH + 1))
+        fi
+        break
+        ;;
+      command|nohup|time|builtin|noglob|nocorrect|repeat) W=""; shift ;;
       timeout|nice|stdbuf|ionice|caffeinate|chronic|unbuffer|watch) W=""; shift ;;
       # op run -- cmd, direnv exec DIR cmd, mise exec [tool@ver] -- cmd
       op) shift; case "${1:-}" in run) shift ;; esac ;;
@@ -260,12 +540,12 @@ while IFS= read -r SEG; do
       *) break ;;
     esac
   done
-  [ $# -eq 0 ] && continue
-  BIN="${1##*/}"; shift
+  [ $# -eq 0 ] && return 0
+  local BIN="${1##*/}"; shift
 
   case "$BIN" in
     rm)
-      HAS_R=0; HAS_F=0
+      local HAS_R=0 HAS_F=0 t
       for t in "$@"; do
         case "$t" in
           --recursive) HAS_R=1 ;;
@@ -285,7 +565,7 @@ while IFS= read -r SEG; do
       # find carries its own delete verbs. The rm rule never sees them: this
       # segment's binary is find, not rm. 2026-07-08: an unguarded
       # `find ~/.cache/.bun -mindepth 1 -delete` wiped a bun global install.
-      HAS_DEL=0; HAS_EXEC=0
+      local HAS_DEL=0 HAS_EXEC=0 t
       for t in "$@"; do
         case "$t" in
           -delete) HAS_DEL=1 ;;
@@ -295,7 +575,7 @@ while IFS= read -r SEG; do
       done
       if [ "$HAS_DEL" = 1 ]; then
         # find's path operands are the leading tokens, before the first primary.
-        PATHS=""
+        local PATHS=""
         for t in "$@"; do
           case "$t" in -*) break ;; *) PATHS="$PATHS $t" ;; esac
         done
@@ -306,7 +586,7 @@ while IFS= read -r SEG; do
       ;;
     git)
       # find the git subcommand (first non-flag arg, skipping -C <path>)
-      SUB=""; SKIP_NEXT=0
+      local SUB="" SKIP_NEXT=0 t _t_nobrace _p
       for t in "$@"; do
         if [ "$SKIP_NEXT" = 1 ]; then SKIP_NEXT=0; continue; fi
         case "$t" in
@@ -318,14 +598,22 @@ while IFS= read -r SEG; do
       case "$SUB" in
         push)
           for t in "$@"; do
+            _t_nobrace="$t"
+            for _p in '^{commit}' '^{tree}' '^{tag}' '^{blob}' '^{}'; do
+              _t_nobrace="${_t_nobrace//"$_p"/}"
+            done
             case "$t" in
               --force|-f*|-[!-]*f*) block "force-push" "Force push is dangerous. Use --force-with-lease if you must overwrite remote history." ;;
               --force-with-lease*|--force-if-includes) ;;
               +*) block "force-push" "Refspec force push (+ref) is --force without the lease. Use --force-with-lease." ;;
               refs/tags/*|*:refs/tags/*) ;;
-              --mirror|--all|*\**|*\{*) block "push-all" "--mirror, --all, or a glob or brace refspec can push main/master. Push one feature branch." ;;
               main|master|*:main|*:master|refs/heads/main|refs/heads/master|*:refs/heads/main|*:refs/heads/master)
                 block "push-to-main" "Do not push directly to main/master. Create a feature branch and open a PR." ;;
+              *)
+                case "$_t_nobrace" in
+                  --mirror|--all|*\**|*\{*) block "push-all" "--mirror, --all, or a glob or brace refspec can push main/master. Push one feature branch." ;;
+                esac
+                ;;
             esac
           done
           ;;
@@ -337,8 +625,7 @@ while IFS= read -r SEG; do
       esac
       ;;
     kubectl)
-      SUB=""
-      SKIP_NEXT=0
+      local SUB="" SKIP_NEXT=0 t
       for t in "$@"; do
         if [ "$SKIP_NEXT" = 1 ]; then SKIP_NEXT=0; continue; fi
         case "$t" in
@@ -354,6 +641,10 @@ while IFS= read -r SEG; do
       printf '%s' "$CMD" | grep -qiE '\bDROP[ \t]+TABLE\b' && block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
       ;;
   esac
+}
+
+while IFS= read -r SEG; do
+  check_segment "$SEG" 0
 done <<< "$SEGMENTS"
 
 exit 0

@@ -287,7 +287,9 @@ ssh_guard_view() {
     # the document, and so could a commit after a file document, through a
     # hook it wrote. That is known only at the end, so bodies are held.
     delimiter {
-      if ($0 == delimiter) delimiter = ""
+      t = $0
+      if (dstrip) sub(/^\t+/, "", t)
+      if (t == delimiter) { delimiter = ""; dstrip = 0 }
       body = body "C:" $0 "\n"
       next
     }
@@ -302,11 +304,13 @@ ssh_guard_view() {
       }
       start = open
       # A document marker inside an open quote is quoted text.
-      if (start == "" && ($0 ~ /^[[:blank:]]*cat[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+[[:blank:]]*$/ ||
-          $0 ~ /^[[:blank:]]*git[[:blank:]]+commit([[:blank:]]+-[A-Za-z-]+)*[[:blank:]]+-m[[:blank:]]+"\$\(cat[[:blank:]]*<<[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*$/)) {
+      if (start == "" && ($0 ~ /^[[:blank:]]*cat[[:blank:]]*<<-?[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+[[:blank:]]*$/ ||
+          $0 ~ /^[[:blank:]]*cat[[:blank:]]*>>?[[:blank:]]*[a-zA-Z0-9_.\/-]+[[:blank:]]*<<-?[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*$/ ||
+          $0 ~ /^[[:blank:]]*git[[:blank:]]+commit([[:blank:]]+-[A-Za-z-]+)*[[:blank:]]+-m[[:blank:]]+"\$\(cat[[:blank:]]*<<-?[[:blank:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")[[:blank:]]*$/)) {
         if ($0 ~ /^[[:blank:]]*git/) commits = 1; else files = 1
+        dstrip = ($0 ~ /<<-/) ? 1 : 0
         delimiter = $0
-        sub(/^.*<<[[:blank:]]*["\047]/,"",delimiter)
+        sub(/^.*<<-?[[:blank:]]*["\047]/,"",delimiter)
         sub(/["\047].*$/,"",delimiter)
       } else if ($0 !~ /^[[:blank:]]*\)"[[:blank:]]*$/ && (start != "" || $0 !~ /^[[:blank:]]*(#.*)?$/)) other = 1
       open = walk($0, open, 0)
@@ -351,9 +355,103 @@ case "$TOOL" in
       jq -cn '{decision:"block",reason:"secrets-guard: could not inspect the command."}'
       exit 2
     fi
-    # Check the remaining operands, including copies, key extraction and stdin.
-    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[^[:alnum:]_./-])(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD" \
-       && grep -qE '(\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.key\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json)' <<<"$CMD"; then
+    # Fast path (no forks) when the command contains no secret token substring.
+    _check_bash=1
+    case "$CMD" in
+      *.ssh*|*id_*|*.aws/*|*.config/gh/*|*.config/cloudflared/*|*.cloudflared/*|*.gnupg/*|*.git-credentials*|*.pem*|*.key*|*.p12*|*.kube/config*|*.npmrc*|*.codex/auth.json*|*.env*) ;;
+      *) _check_bash=0 ;;
+    esac
+    # Check per pipeline segment: reader + secret path in the same segment, or
+    # input redirect < (not <<, <<<, <&, <() targeting a secret path or .env.
+    # .key/.pem/.p12 count only as filename tokens (preceded by [[:alnum:]_/-]).
+    if [ "$_check_bash" = 1 ] && printf '%s\n' "$CMD" | awk '
+      function has_reader(seg) {
+        if (seg ~ /(^|[^[:alnum:]_])(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[ \t]+read|cp|scp|ssh-keygen)([^[:alnum:]_]|$)/) return 1
+        if (seg ~ /(^|[^[:alnum:]_.\/-])(\/usr\/bin\/)?ssh[ \t]/) return 1
+        return 0
+      }
+      function is_secret_token(s) {
+        return (s ~ /(\.ssh([^[:alnum:]_]|$)|id_(rsa|ed25519|ecdsa|dsa)|\.aws\/|\.config\/(gh|cloudflared)\/|\.cloudflared\/|\.gnupg\/|\.git-credentials|[[:alnum:]_\/-]\.(pem|key|p12)([^[:alnum:]_]|$)|\.kube\/config|\.npmrc|\.codex\/auth\.json)/)
+      }
+      function is_secret_redir_target(s) {
+        if (s == "") return 0
+        if (is_secret_token(s)) return 1
+        if (s ~ /(^|\/)\.env(\.(local|production|development)|\.[^\/]+\.local)?$/ && s !~ /(^|\/)\.env\.(example|sample|template)$/) return 1
+        return 0
+      }
+      function has_secret_redir(seg,   i, n, c, nx, prev, q, sd, k, ch, w, wq) {
+        n = length(seg); q = ""; sd = 0
+        for (i = 1; i <= n; i++) {
+          c = substr(seg, i, 1); nx = (i < n) ? substr(seg, i + 1, 1) : ""
+          prev = (i > 1) ? substr(seg, i - 1, 1) : ""
+          if (q == "\047") { if (c == q) q = ""; continue }
+          if (q == "E") { if (c == "\\") i++; else if (c == "\047") q = ""; continue }
+          if (c == "\\") { i++; continue }
+          if (q == "\"") {
+            if (c == "\"") { q = ""; continue }
+            if (c == "$" && nx == "(") { sd++; i++; continue }
+            if (c == ")" && sd > 0) { sd--; continue }
+            if (sd == 0) continue
+          }
+          if (c == "\047") { q = "\047"; continue }
+          if (c == "\"") { q = "\""; continue }
+          if (c == "$" && nx == "\047") { q = "E"; i++; continue }
+          if (c == "<" && prev != "<" && nx != "<" && nx != "&" && nx != "(") {
+            k = i + 1
+            while (k <= n && (substr(seg, k, 1) == " " || substr(seg, k, 1) == "\t")) k++
+            w = ""; wq = ""
+            for (; k <= n; k++) {
+              ch = substr(seg, k, 1)
+              if (wq != "") {
+                if (wq == "E" && ch == "\\") { k++; w = w substr(seg, k, 1); continue }
+                if (ch == "\\" && wq == "\"" && k < n && index("\"\\$`", substr(seg, k + 1, 1)) > 0) { k++; w = w substr(seg, k, 1); continue }
+                if (ch == wq || (wq == "E" && ch == "\047")) { wq = ""; continue }
+                w = w ch; continue
+              }
+              if (ch == "\047" || ch == "\"") { wq = ch; continue }
+              if (ch == "$" && substr(seg, k + 1, 1) == "\047") { wq = "E"; k++; continue }
+              if (ch == "\\") { k++; w = w substr(seg, k, 1); continue }
+              if (index(" \t;|&<>()", ch)) break
+              w = w ch
+            }
+            if (is_secret_redir_target(w)) return 1
+          }
+        }
+        return 0
+      }
+      function check_seg(seg) {
+        if (seg == "") return
+        if (has_secret_redir(seg)) { hit = 1; exit 0 }
+        if (has_reader(seg) && is_secret_token(seg)) { hit = 1; exit 0 }
+      }
+      BEGIN { q = ""; seg = ""; hit = 0 }
+      {
+        n = length($0); ws = 1
+        for (i = 1; i <= n; i++) {
+          c = substr($0, i, 1); nx = (i < n) ? substr($0, i + 1, 1) : ""
+          prev = (i > 1) ? substr($0, i - 1, 1) : ""
+          if (q == "\047") { if (c == q) { q = ""; ws = 0 } seg = seg c; continue }
+          if (q == "E") { if (c == "\\") { seg = seg c nx; i++; continue } if (c == "\047") { q = ""; ws = 0 } seg = seg c; continue }
+          if (c == "\\") { seg = seg c nx; ws = 0; i++; continue }
+          if (q == "\"") { if (c == "\"") { q = ""; ws = 0 } seg = seg c; continue }
+          if (c == "#" && ws) break
+          if (c == "\047" || c == "\"") { q = c; seg = seg c; ws = 0; continue }
+          if (c == "$" && nx == "\047") { q = "E"; seg = seg c nx; i++; ws = 0; continue }
+          if (c == ";") { check_seg(seg); seg = ""; ws = 1; continue }
+          if (c == "&" && nx == "&") { check_seg(seg); seg = ""; i++; ws = 1; continue }
+          if (c == "|" && nx == "|") { check_seg(seg); seg = ""; i++; ws = 1; continue }
+          if (c == "&" && prev != ">" && prev != "<" && prev != "|" && nx != ">") { check_seg(seg); seg = ""; ws = 1; continue }
+          seg = seg c
+          ws = (c ~ /[ \t|&<>()]/) ? 1 : 0
+        }
+        if (q != "") { seg = seg "\n" }
+        else { check_seg(seg); seg = "" }
+      }
+      END {
+        if (!hit && seg != "") check_seg(seg)
+        exit (hit ? 0 : 1)
+      }
+    '; then
       log_block "Bash" "secret-read command"
       jq -cn '{decision:"block",reason:"secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead."}'
       exit 2
