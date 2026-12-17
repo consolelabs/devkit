@@ -286,11 +286,49 @@ macos_path_case() {
 for p in bin/devkit $'bin/tab\tname' hooks/x.sh install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml; do
   macos_path_case "$p" run
 done
+# A rename out of bin/ still counts the deleted bin/ side.
+rbase="$(git -C "$MREPO" rev-parse HEAD)"
+git -C "$MREPO" mv bin/devkit lib-devkit
+git -C "$MREPO" commit -q -m "refactor: move devkit out of bin"
+rn_out="$(env CI_PLAN_REPO_ROOT="$MREPO" CI_PLAN_RUN_ALL="$TMP/no-runner" \
+  EVENT_NAME=pull_request BASE_SHA="$rbase" PR_DRAFT=false bash "$PLANNER" 2>/dev/null)"
+if grep -qx 'macos=run' <<<"$rn_out" && grep -qx 'macos_reason=PR touches bin/devkit' <<<"$rn_out"; then
+  ok "rename out of bin/ runs macOS and names bin/devkit"
+else
+  no "rename out of bin/ did not run macOS ($(tr '\n' ' ' <<<"$rn_out"))"
+fi
+
+# The reason test (summary) prints, per rule.
+reason_case() {
+  local want="$1" out
+  shift
+  out="$(env CI_PLAN_REPO_ROOT="$REPO" CI_PLAN_RUN_ALL="$REPO/tests/run-all.sh" \
+    STUB_SUITES_FILE="$TMP/suites.txt" "$@" bash "$PLANNER" 2>/dev/null)"
+  if grep -qxF "macos_reason=$want" <<<"$out"; then
+    ok "macos_reason: $want"
+  else
+    no "macos_reason: want '$want', got '$(awk -F= '$1=="macos_reason"{print $2}' <<<"$out")'"
+  fi
+}
+reason_case "push event" EVENT_NAME=push
+reason_case "draft PR" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=true
+reason_case "PR has the macos label" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=true
+reason_case "PR touches bin/tool" EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false
+reason_case "PR touches no macOS-sensitive path (add the macos label to run it)" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false
+reason_case "PR diff unreadable" EVENT_NAME=pull_request BASE_SHA="--all" PR_DRAFT=false
+
 for p in lib/gate/x.sh docs/a.md tests/test-x.sh scripts/install.sh sbin/x .github/workflows/other.yml; do
   macos_path_case "$p" skip
 done
 
 echo "[4] Negative controls: malformed/unresolvable base and runner errors fall back to sharded"
+for b in "" "--all" "$(git -C "$REPO" rev-parse HEAD)"; do
+  run_plan_case \
+    "macOS fails safe to run on base '${b:-empty}' (empty, flag-like, or empty diff)" \
+    $'tests/test-tiny-a.sh\n' \
+    "$BOTH" \
+    EVENT_NAME=pull_request BASE_SHA="$b" PR_DRAFT=false PR_MACOS_LABEL=false
+done
 run_plan_case \
   "negative control: empty BASE_SHA falls back to sharded" \
   $'tests/test-tiny-a.sh\n' \
@@ -448,7 +486,8 @@ check_workflow() {
 
   # 4. Concurrency never cancels non-PR events (schedule, push, tag, workflow_dispatch).
   grep -qF 'github.event.pull_request.number || github.run_id' "$wf" || add_err "concurrency group missing run_id fallback"
-  grep -qF "cancel-in-progress: \${{ github.event_name == 'pull_request' }}" "$wf" || add_err "cancel-in-progress not PR-only"
+  grep -qF "cancel-in-progress: \${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || (github.event.label.name == 'macos' && !github.event.pull_request.draft)) }}" "$wf" \
+    || add_err "cancel-in-progress not PR-only, or an unrelated label cancels a running run"
 
   # 5. Zero ${{ ... }} expressions inside any run: block (env-var injection safety).
   local expr_in_run
@@ -556,6 +595,9 @@ check_workflow() {
   grep -qE 'sharded\)[[:space:]]*\[ "\$SHARD_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary sharded arm does not gate SHARD_RESULT"
   grep -qF 'MACOS_REASON: ${{ needs.plan.outputs.macos_reason }}' <<<"$sum_body" || add_err "test-summary does not read the macOS skip reason"
   grep -qF 'echo "macos: ${MACOS_LANE:-none}' <<<"$sum_body" || add_err "test-summary does not report the macOS lane"
+  grep -qF 'MACOS_LANE: ${{ needs.plan.outputs.macos }}' <<<"$sum_body" || add_err "test-summary does not read the macOS lane"
+  grep -qF 'macos: ${{ steps.decide.outputs.macos }}' "$wf" || add_err "plan does not output macos"
+  grep -qF 'macos_reason: ${{ steps.decide.outputs.macos_reason }}' "$wf" || add_err "plan does not output macos_reason"
 
   # 7b. Docs-only lane: plan and the matrix skip only when `changes` says so, the filter fails
   # closed, and its greps read here-strings (a closed grep -q would SIGPIPE a pipe under pipefail).
@@ -569,6 +611,10 @@ check_workflow() {
   grep -qF 'GIT_CONFIG_KEY_0=diff.renames' <<<"$changes_body" || add_err "changes filter must run the selector with diff.renames=false"
   grep -qF 'EVENT_NAME" = "pull_request"' <<<"$changes_body" || add_err "changes filter must gate on the pull_request event"
   grep -qF 'bin/test-affected' <<<"$changes_body" || add_err "changes filter must consult bin/test-affected"
+  grep -qF '[ "$PR_MACOS_LABEL" = "true" ] && [ "$PR_DRAFT" != "true" ]' <<<"$changes_body" \
+    || add_err "changes filter lets a labelled ready PR skip macOS as docs-only"
+  grep -qF "PR_MACOS_LABEL: \${{ contains(github.event.pull_request.labels.*.name, 'macos') }}" <<<"$changes_body" \
+    || add_err "changes filter does not read the macos label"
   if grep -qE 'printf .*\|[[:space:]]*grep' <<<"$changes_body"; then
     add_err "changes filter pipes printf into grep (use a here-string)"
   fi
@@ -836,6 +882,55 @@ M22="$TMP/mut-summary-silent-macos.yml"
 grep -v 'echo "macos: ' "$WF" > "$M22"
 neg_mut "test-summary stops reporting the macOS lane" "$M22"
 
+M23="$TMP/mut-any-label-cancels.yml"
+sed "s/cancel-in-progress: .*/cancel-in-progress: \${{ github.event_name == 'pull_request' }}/" "$WF" > "$M23"
+neg_mut "any label cancels a running run" "$M23"
+
+M24="$TMP/mut-label-docs-only.yml"
+sed 's/if \[ "\$PR_MACOS_LABEL" = "true" \] && \[ "\$PR_DRAFT" != "true" \]; then/if false; then/' "$WF" > "$M24"
+neg_mut "changes filter ignores the macos label" "$M24"
+
+for k in '      macos: ' '      macos_reason: ' '          MACOS_LANE: '; do
+  mk="$TMP/mut-drop-$(tr -dc 'a-zA-Z_' <<<"$k").yml"
+  grep -vF -- "$k" "$WF" > "$mk"
+  neg_mut "workflow drops '${k# *}'" "$mk"
+done
+
+# The changes step itself: a ready PR with the macos label is never docs-only.
+CH_SCRIPT="$TMP/changes-step.sh"
+awk '
+  /name: Detect a docs-only change/ { in_step=1 }
+  in_step && /^[[:space:]]*run:[[:space:]]*\|/ { match($0, /^[ ]*/); ri=RLENGTH; in_run=1; next }
+  in_run {
+    if ($0 ~ /^[[:space:]]*$/) { print ""; next }
+    match($0, /^[ ]*/)
+    if (RLENGTH <= ri) exit
+    if (!mi) mi = RLENGTH
+    print substr($0, mi + 1)
+  }
+' "$WF" > "$CH_SCRIPT"
+DREPO="$TMP/docs-repo"
+cp -R "$REAL_REPO" "$DREPO"
+DBASE="$(git -C "$DREPO" rev-parse HEAD)"
+mkdir -p "$DREPO/docs/retro"
+printf 'note\n' > "$DREPO/docs/retro/note.md"
+git -C "$DREPO" add docs/retro/note.md
+git -C "$DREPO" commit -q -m "docs: add note"
+changes_case() {
+  local label="$1" want="$2" out="$TMP/changes-out.txt"
+  shift 2
+  : > "$out"
+  (cd "$DREPO" && env EVENT_NAME=pull_request BASE_SHA="$DBASE" GITHUB_OUTPUT="$out" "$@" bash -eo pipefail "$CH_SCRIPT" >/dev/null 2>&1)
+  if grep -qx "docs_only=$want" "$out"; then
+    ok "changes step: $label -> docs_only=$want"
+  else
+    no "changes step: $label -> want docs_only=$want, got '$(cat "$out")'"
+  fi
+}
+changes_case "docs-only diff, no label" true PR_DRAFT=false PR_MACOS_LABEL=false
+changes_case "docs-only diff, macos label on a ready PR" false PR_DRAFT=false PR_MACOS_LABEL=true
+changes_case "docs-only diff, macos label on a draft" true PR_DRAFT=true PR_MACOS_LABEL=true
+
 echo "[7] Behavioral test of extracted test-summary run: block"
 SUM_SCRIPT="$TMP/test-summary.sh"
 awk '
@@ -922,7 +1017,7 @@ macos_summary() {
   local lane="$1" step="$TMP/step-summary-$1.md"
   : > "$step"
   env CHANGES_RESULT=success DOCS_ONLY=false DOCS_RESULT=skipped PLAN_RESULT=success \
-    LINT_RESULT=success LANE_MODE=fast FAST_RESULT=success SHARD_RESULT=skipped \
+    LINT_RESULT=success LANE_MODE=fast FAST_RESULT="${FAST_OVERRIDE:-success}" SHARD_RESULT=skipped \
     MATRIX_OS='["ubuntu-latest"]' FAST_SHARD_TOTAL=1 MACOS_LANE="$lane" \
     MACOS_REASON="fixture reason" GITHUB_STEP_SUMMARY="$step" \
     bash -eo pipefail "$SUM_SCRIPT" 2>&1
@@ -932,6 +1027,11 @@ if ms_out="$(macos_summary skip)" && grep -qF "macos: skip (fixture reason)" <<<
   ok "summary passes a macOS-skipped PR and names the reason"
 else
   no "summary on macOS skip: rc or note wrong ($ms_out)"
+fi
+if ! mf_out="$(FAST_OVERRIDE=failure macos_summary skip)"; then
+  ok "summary still fails a macOS-skipped PR whose ubuntu job failed"
+else
+  no "summary passed a macOS-skipped PR with a failed ubuntu job ($mf_out)"
 fi
 if mr_out="$(macos_summary run)" && grep -qF "macos: run (fixture reason)" <<<"$mr_out" \
   && [ ! -s "$TMP/step-summary-run.md" ]; then

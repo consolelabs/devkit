@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ci-plan.sh -- choose CI lane (fast vs 5-shard full), fast shard count, and OS matrix.
 #
-# Reads EVENT_NAME, BASE_SHA, and PR_DRAFT from the environment (never interpolated into
+# Reads EVENT_NAME, BASE_SHA, PR_DRAFT, and PR_MACOS_LABEL from the environment (never interpolated into
 # shell text) and sums recorded suite seconds from tests/run-all.timings for the suites
 # selected by `tests/run-all.sh --changed <base> --list`. Unlisted suites default to 10s.
 #
@@ -57,11 +57,11 @@ decide_macos() {
     MACOS=run; MACOS_REASON="PR has the macos label"; return
   fi
   case "$BASE_SHA" in ""|-*) MACOS=run; MACOS_REASON="PR diff unreadable"; return ;; esac
-  if ! files="$(git -C "$REPO_ROOT" -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...HEAD" 2>/dev/null)" \
+  if ! files="$(git -C "$REPO_ROOT" -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...HEAD" -- 2>/dev/null)" \
     || [ -z "$files" ]; then
     MACOS=run; MACOS_REASON="PR diff unreadable"; return
   fi
-  hit="$(grep -Em1 "$MACOS_PATHS" <<<"$files")" || hit=""
+  hit="$(env LC_ALL=C grep -aEm1 "$MACOS_PATHS" <<<"$files")" || hit=""
   if [ -n "$hit" ]; then
     MACOS=run; MACOS_REASON="PR touches $hit"
   else
@@ -78,6 +78,9 @@ fi
 
 emit() {
   local mode="$1" count="$2" weight="$3" shards_json="$4" shard_total="$5" msg="$6"
+  # One line per output key: a CR or LF in the reason must never forge another key.
+  MACOS_REASON="${MACOS_REASON//$'\r'/ }"
+  MACOS_REASON="${MACOS_REASON//$'\n'/ }"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
     {
       printf 'mode=%s\n' "$mode"
@@ -89,7 +92,7 @@ emit() {
       printf 'macos=%s\n' "$MACOS"
       printf 'macos_reason=%s\n' "$MACOS_REASON"
     } >> "$GITHUB_OUTPUT"
-    printf '%s\n' "$msg"
+    printf '%s; macos=%s (%s)\n' "$msg" "$MACOS" "$MACOS_REASON"
   else
     printf 'mode=%s\n' "$mode"
     printf 'suite_count=%s\n' "$count"

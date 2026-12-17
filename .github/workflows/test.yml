@@ -31,10 +31,12 @@ permissions:
   contents: read
 
 # Cancel superseded runs of the same pull request; never cancel push to master,
-# release tag, nightly schedule, or manual dispatch runs.
+# release tag, nightly schedule, or manual dispatch runs. A label event cancels only when it
+# adds `macos` to a ready PR; any other label queues behind the running run instead of
+# throwing away a long macOS job.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || (github.event.label.name == 'macos' && !github.event.pull_request.draft)) }}
 
 jobs:
   lint:
@@ -140,14 +142,19 @@ jobs:
       # else, any error, and any non-PR event leave it false, so the full lane runs. Greps read
       # here-strings, never a pipe: grep -q closing early would SIGPIPE a pipe and flip the test.
       # diff.renames=false makes the selector see a rename as delete plus add, like the file list.
+      # A ready PR with the `macos` label is never docs-only: the label asks for the macOS lane.
       - name: Detect a docs-only change
         id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_MACOS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
         run: |
           docs_only=false
-          if [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
+          if [ "$PR_MACOS_LABEL" = "true" ] && [ "$PR_DRAFT" != "true" ]; then
+            echo "macos label on a ready PR: keeping the full lane"
+          elif [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
             files="$(git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...HEAD")" || files=""
             inert='^(docs/.*\.md|[^/]+\.md|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
             if [ -n "$files" ] && ! grep -Evq "$inert" <<<"$files"; then
