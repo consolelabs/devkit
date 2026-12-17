@@ -1612,7 +1612,7 @@ transitions:
 Invariants:
 
 - I-I1 (atomic settings writes): every mutation of `settings.json` writes to `mktemp` in the same directory, validates with `jq -e .`, and atomically `mv`s into place; a merge failure exits `1`, never `0`.
-- I-I2 (zero CWD side effects): `install.sh` never writes to relative `.claude/rules/` in `$PWD`; project-level rules belong to `lib/adopt.sh` only.
+- I-I2 (zero CWD side effects): `install.sh` never writes a project-level rules directory under `$PWD`; project-level rules belong to `lib/adopt.sh` only.
 - I-I3 (symmetric owned uninstall): everything `install.sh` creates (`~/.local/bin` shims, `statusLine`, the `VERSION` symlink, owned links) is recorded in `INSTALL-STAMP` and removed by `--uninstall`; unowned user symlinks and files in `commands/` and `agents/` are never deleted.
 - I-I4 (refusal is nonzero): `--with` in plugin-compat mode, or unknown flags after `--uninstall`, exits `64`, never `0`.
 
