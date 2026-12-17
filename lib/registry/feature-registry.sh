@@ -3,8 +3,10 @@
 #
 # Scans the four live feature kinds (commands/*.md, agents/*.md, skills/*/SKILL.md,
 # hooks/*.sh) plus the user-facing lib verbs that declare themselves, and emits docs/reference/FEATURES.md as a GENERATED projection: one table per
-# kind, one row per feature, carrying trigger class, description, spec refs, and
-# test refs. Pure bash + grep/sed/awk/jq (all already required by tests/).
+# kind, one row per feature, carrying trigger class and description (agents also carry
+# dispatched-by). Spec and test refs are NOT committed: every PR that added a test or a spec
+# rewrote other rows and collided with its neighbours. `refs` prints the full table with the
+# Specs and Tests columns on demand. Pure bash + grep/sed/awk/jq (all already required by tests/).
 #
 # Deterministic by construction: LC_ALL=C, sorted globs, no timestamps in the
 # output -- tests/test-meta.sh pins freshness by regenerating to a temp file and
@@ -31,6 +33,7 @@
 #
 # Usage:
 #   feature-registry.sh generate [outfile]   # default: docs/reference/FEATURES.md
+#   feature-registry.sh refs [outfile]       # same tables plus Specs and Tests columns; default stdout
 #   feature-registry.sh check [--fix] [outfile]
 #   feature-registry.sh input-pattern        # ERE of every repo path the generator reads
 
@@ -62,12 +65,19 @@ clip() { # <text>
 token_pat() { printf '(^|[^A-Za-z0-9_-])%s([^A-Za-z0-9_-]|$)' "$1"; }
 
 # Tests live in tests/*.sh and in per-lib suites (lib/*/tests/**, shell and Python; fixtures
-# are inputs, not tests). A lib verb also counts a test that names a hook which calls it.
+# are inputs, not tests). A lib verb also counts a test that names a hook that calls its script.
+# Only `refs` reads them; `generate` never scans tests or specs.
 TEST_FILES=()
-while IFS= read -r f; do TEST_FILES+=("$f"); done < <(
-  { ls "$KIT_DIR"/tests/*.sh 2>/dev/null || true
-    find "$KIT_DIR/lib" -path '*/tests/*' ! -path '*/fixtures/*' \( -name '*.sh' -o -name '*.py' \) 2>/dev/null
-  } | sort)
+load_test_files() {
+  local f
+  while IFS= read -r f; do TEST_FILES+=("$f"); done < <(
+    { ls "$KIT_DIR"/tests/*.sh 2>/dev/null || true
+      find "$KIT_DIR/lib" -path '*/tests/*' ! -path '*/fixtures/*' \( -name '*.sh' -o -name '*.py' \) 2>/dev/null
+    } | sort)
+}
+
+# 1 = print the Specs and Tests columns (`refs`); 0 = the committed projection.
+WITH_REFS=0
 
 # One-pass reference index. The old generator ran one `grep -lE` per feature over every
 # spec and every test (about 124 features x 7 MB, ~46 s of CPU). Now ONE awk reads each
@@ -175,11 +185,12 @@ REF_KEYS=(); REF_SPEC=(); REF_TEST=(); REF_DISP=()
 build_queries() { # stdout: one query line per feature
   local f name rel desc base hook tab pat_tokens
   tab="$(printf '\t')"
-  for f in "$KIT_DIR"/commands/*.md; do
-    name="$(basename "$f" .md)"; printf 'c:%s\t-\t%s\n' "$name" "$name"
-  done
   for f in "$KIT_DIR"/agents/*.md; do
     name="$(basename "$f" .md)"; printf 'a:%s\tD\t%s\n' "$name" "$name"
+  done
+  [ "$WITH_REFS" = 1 ] || return 0
+  for f in "$KIT_DIR"/commands/*.md; do
+    name="$(basename "$f" .md)"; printf 'c:%s\t-\t%s\n' "$name" "$name"
   done
   for f in "$KIT_DIR"/skills/*/SKILL.md; do
     name="$(basename "$(dirname "$f")")"; printf 's:%s\t-\t%s\n' "$name" "$name"
@@ -202,7 +213,10 @@ build_queries() { # stdout: one query line per feature
 load_refs() {
   local qfile="$1" rfile="$2" key spec tst disp f
   local specs=() cmds=() skills=()
-  for f in "$KIT_DIR"/docs/specs/SPEC-*.md; do [ -f "$f" ] && specs+=("$f"); done # spec-active-ok: the generator reads every spec of the kit itself, it picks none
+  if [ "$WITH_REFS" = 1 ]; then
+    load_test_files
+    for f in "$KIT_DIR"/docs/specs/SPEC-*.md; do [ -f "$f" ] && specs+=("$f"); done # spec-active-ok: the generator reads every spec of the kit itself, it picks none
+  fi
   for f in "$KIT_DIR"/commands/*.md; do [ -f "$f" ] && cmds+=("$f"); done
   for f in "$KIT_DIR"/skills/*/SKILL.md; do [ -f "$f" ] && skills+=("$f"); done
   build_queries > "$qfile"
@@ -266,17 +280,22 @@ verb_markers() {
     done | sort -t"$(printf '\t')" -k2,2
 }
 
+# Optional trailing columns of a table row, header and separator. Empty unless `refs`.
+ref_hdr() { [ "$WITH_REFS" = 1 ] && printf ' Specs | Tests |' || true; }
+ref_sep() { [ "$WITH_REFS" = 1 ] && printf -- '---|---|' || true; }
+ref_cols() { [ "$WITH_REFS" = 1 ] && printf ' %s | %s |' "$R_SPEC" "$R_TEST" || true; }
+
 verbs_table() {
   echo "## Verbs"
   echo ""
-  echo "| Verb | Trigger | Source | Description | Specs | Tests |"
-  echo "|---|---|---|---|---|---|"
+  echo "| Verb | Trigger | Source | Description |$(ref_hdr)"
+  echo "|---|---|---|---|$(ref_sep)"
   local rel name desc
   while IFS="$(printf '\t')" read -r rel name desc; do
     [ -n "$rel" ] || continue
-    ref_lookup "v:$rel:$name"
-    printf '| `%s` | `[V]` | `%s` | %s | %s | %s |\n' \
-      "$name" "$rel" "$(clip "$desc")" "$R_SPEC" "$R_TEST"
+    [ "$WITH_REFS" = 1 ] && ref_lookup "v:$rel:$name"
+    printf '| `%s` | `[V]` | `%s` | %s |%s\n' \
+      "$name" "$rel" "$(clip "$desc")" "$(ref_cols)"
   done < <(verb_markers)
   echo ""
 }
@@ -284,17 +303,16 @@ verbs_table() {
 commands_table() {
   echo "## Commands"
   echo ""
-  echo "| Command | Trigger | Description | Specs | Tests |"
-  echo "|---|---|---|---|---|"
+  echo "| Command | Trigger | Description |$(ref_hdr)"
+  echo "|---|---|---|$(ref_sep)"
   local f name dmi trig
   for f in "$KIT_DIR"/commands/*.md; do
     name="$(basename "$f" .md)"
     dmi="$(fm_field "$f" disable-model-invocation)"
     trig='[H/I]'; [ "$dmi" = "true" ] && trig='[H]'
-    ref_lookup "c:$name"
-    printf '| `/kit:%s` | `%s` | %s | %s | %s |\n' \
-      "$name" "$trig" "$(clip "$(fm_field "$f" description)")" \
-      "$R_SPEC" "$R_TEST"
+    [ "$WITH_REFS" = 1 ] && ref_lookup "c:$name"
+    printf '| `/kit:%s` | `%s` | %s |%s\n' \
+      "$name" "$trig" "$(clip "$(fm_field "$f" description)")" "$(ref_cols)"
   done
   echo ""
 }
@@ -302,16 +320,15 @@ commands_table() {
 agents_table() {
   echo "## Agents"
   echo ""
-  echo "| Agent | Trigger | Dispatched by | Description | Specs | Tests |"
-  echo "|---|---|---|---|---|---|"
+  echo "| Agent | Trigger | Dispatched by | Description |$(ref_hdr)"
+  echo "|---|---|---|---|$(ref_sep)"
   local f name
   for f in "$KIT_DIR"/agents/*.md; do
     name="$(basename "$f" .md)"
     ref_lookup "a:$name"
-    printf '| `%s` | `[D]` | %s | %s | %s | %s |\n' \
+    printf '| `%s` | `[D]` | %s | %s |%s\n' \
       "$name" "$R_DISP" \
-      "$(clip "$(fm_field "$f" description)")" \
-      "$R_SPEC" "$R_TEST"
+      "$(clip "$(fm_field "$f" description)")" "$(ref_cols)"
   done
   echo ""
 }
@@ -319,17 +336,16 @@ agents_table() {
 skills_table() {
   echo "## Skills"
   echo ""
-  echo "| Skill | Trigger | Description | Specs | Tests |"
-  echo "|---|---|---|---|---|"
+  echo "| Skill | Trigger | Description |$(ref_hdr)"
+  echo "|---|---|---|$(ref_sep)"
   local f name dmi trig
   for f in "$KIT_DIR"/skills/*/SKILL.md; do
     name="$(basename "$(dirname "$f")")"
     dmi="$(fm_field "$f" disable-model-invocation)"
     trig='[I]'; [ "$dmi" = "true" ] && trig='[H]'
-    ref_lookup "s:$name"
-    printf '| `%s` | `%s` | %s | %s | %s |\n' \
-      "$name" "$trig" "$(clip "$(fm_field "$f" description)")" \
-      "$R_SPEC" "$R_TEST"
+    [ "$WITH_REFS" = 1 ] && ref_lookup "s:$name"
+    printf '| `%s` | `%s` | %s |%s\n' \
+      "$name" "$trig" "$(clip "$(fm_field "$f" description)")" "$(ref_cols)"
   done
   echo ""
 }
@@ -337,16 +353,15 @@ skills_table() {
 hooks_table() {
   echo "## Hooks"
   echo ""
-  echo "| Hook | Trigger | Event | Description | Specs | Tests |"
-  echo "|---|---|---|---|---|---|"
+  echo "| Hook | Trigger | Event | Description |$(ref_hdr)"
+  echo "|---|---|---|---|$(ref_sep)"
   local f base name
   for f in "$KIT_DIR"/hooks/*.sh; do
     base="$(basename "$f")"
     name="$(basename "$f" .sh)"
-    ref_lookup "h:$name"
-    printf '| `%s` | `[E]` | %s | %s | %s | %s |\n' \
-      "$base" "$(hook_events "$base")" "$(clip "$(hook_desc "$f")")" \
-      "$R_SPEC" "$R_TEST"
+    [ "$WITH_REFS" = 1 ] && ref_lookup "h:$name"
+    printf '| `%s` | `[E]` | %s | %s |%s\n' \
+      "$base" "$(hook_events "$base")" "$(clip "$(hook_desc "$f")")" "$(ref_cols)"
   done
   echo ""
 }
@@ -368,7 +383,7 @@ generate() {
     echo ""
     echo "# Feature registry"
     echo ""
-    echo "GENERATED , do not hand-edit. Regenerate: \`bash lib/registry/feature-registry.sh generate\`. One row per live feature; freshness pinned by \`tests/test-meta.sh\` and refused pre-push by \`hooks/ship-gate.sh\`, both through \`feature-registry.sh check\`. Trigger classes per \`docs/reference/workflow-paths.md\` section 1: \`[H]\` human-typed, \`[H/I]\` human-or-intent, \`[I]\` intent-read, \`[E]\` event-fired, \`[D]\` dispatched, \`[V]\` lib verb declared by a \`# kit-verb:\` header line. Refs are exact-token greps: Specs over \`docs/specs/\`, Tests over \`tests/*.sh\` + \`lib/*/tests/**\` (a verb also counts tests naming a hook that calls its script), Dispatched-by over \`commands/*.md\` + \`skills/*/SKILL.md\` (skill dispatchers marked \`(skill)\`); \`-\` means no reference found (a coverage gap, not always a defect: read-only agents may be deliberately untested)."
+    echo "GENERATED , do not hand-edit. Regenerate: \`bash lib/registry/feature-registry.sh generate\`. One row per live feature; freshness pinned by \`tests/test-meta.sh\` and refused pre-push by \`hooks/ship-gate.sh\`, both through \`feature-registry.sh check\`. Trigger classes per \`docs/reference/workflow-paths.md\` section 1: \`[H]\` human-typed, \`[H/I]\` human-or-intent, \`[I]\` intent-read, \`[E]\` event-fired, \`[D]\` dispatched, \`[V]\` lib verb declared by a \`# kit-verb:\` header line. Dispatched-by is an exact-token grep over \`commands/*.md\` + \`skills/*/SKILL.md\` (skill dispatchers marked \`(skill)\`); \`-\` means no reference found. Spec and test refs are not committed, because every PR that added a test or a spec rewrote other rows and collided with its neighbours; print them on demand with \`bash lib/registry/feature-registry.sh refs\`."
     echo ""
     commands_table
     agents_table
@@ -377,6 +392,18 @@ generate() {
     verbs_table
   } > "$tmp"
   mv -f "$tmp" "$out"
+}
+
+# refs [file] -- the same tables with a Specs and a Tests column, for a reader who wants them.
+# Prints to stdout by default; never committed. Specs and Tests are exact-token greps over
+# docs/specs/ and tests/*.sh + lib/*/tests/** (a verb also counts tests naming a hook that
+# calls its script); `-` is a coverage gap, not always a defect.
+refs() {
+  WITH_REFS=1
+  if [ -n "${1:-}" ]; then generate "$1"; else
+    local tmp; tmp="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
+    generate "$tmp"; cat "$tmp"; rm -f "$tmp"
+  fi
 }
 
 # check [file] -- is the committed projection current? Exit 0 fresh, 1 drifted.
@@ -390,10 +417,9 @@ generate() {
 # assertion, not WHICH rows moved, so the reader regenerates blind. This prints the
 # diff. `--fix` regenerates in place, which is the whole remedy every time.
 #
-# Worth knowing before reading a surprising diff: the Tests column is an exact-token
-# grep over tests/*.sh, so PROSE counts. A comment in a test file that names a
-# feature wires that file to the feature and moves this projection, which is how a
-# comment explaining an unrelated flake drifted three rows on 2026-09-14.
+# The committed file carries no Specs or Tests column, so a test or spec edit cannot
+# drift it. Only a command, agent, skill, hook or verb change (or a dispatching
+# command/skill that names an agent) moves it.
 check() {
   local out="${1:-docs/reference/FEATURES.md}" fix="" tmp rc=0
   [ "$out" = "--fix" ] && { fix=1; out="${2:-docs/reference/FEATURES.md}"; }
@@ -423,16 +449,18 @@ check() {
 # input-pattern -- the repo-relative paths whose edits can move the projection, as one ERE.
 # hooks/ship-gate.sh reuses this to decide when to run `check`, so the gate and the generator
 # cannot drift apart. Keep it in step with what the scans above read: commands, agents, skills,
-# hooks (+ hooks.json and settings.json for events), specs, tests/*.sh, and every lib script
-# (lib/**/tests/** are test refs; any lib script may carry a `# kit-verb:` marker).
+# hooks (+ hooks.json and settings.json for events), and every lib script (any lib script may
+# carry a `# kit-verb:` marker). Specs and tests are not inputs: the committed file carries no refs.
 input_pattern() {
-  printf '%s\n' '^(commands/[^/]+\.md|agents/[^/]+\.md|(\.agents/)?skills/[^/]+/SKILL\.md|hooks/[^/]+\.sh|hooks/hooks\.json|settings\.json|tests/[^/]+\.sh|docs/specs/SPEC-[^/]+\.md|lib/.+\.(sh|py))$'
+  printf '%s\n' '^(commands/[^/]+\.md|agents/[^/]+\.md|(\.agents/)?skills/[^/]+/SKILL\.md|hooks/[^/]+\.sh|hooks/hooks\.json|settings\.json|lib/.+\.(sh|py))$'
 }
 
 case "${1:-}" in
   input-pattern) input_pattern ;;
   generate) shift; generate "$@" ;;
+  refs)     shift; refs "$@" ;;
   check)    shift; check "$@" ;;
   *) echo "usage: feature-registry.sh generate [outfile]" >&2
+     echo "       feature-registry.sh refs [outfile]" >&2
      echo "       feature-registry.sh check [--fix] [outfile]" >&2; exit 64 ;;
 esac

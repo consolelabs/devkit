@@ -631,16 +631,16 @@ if [ -f "$ROOT/lib/gate/doc-projection-check.sh" ] && [ -f "$ROOT/tests/test-met
 fi
 
 # Feature-registry freshness gate (kit repo only): docs/reference/FEATURES.md is a
-# generated projection whose inputs are the whole feature surface, including
-# tests/*.sh, lib/**/tests/** and docs/specs/SPEC-*.md (the Tests and Specs columns are
-# token greps). The trigger set comes from the generator (`input-pattern`), never a copy here.
-# An author adding a test file has no reason to think about a docs
+# generated projection whose inputs are the feature surface: commands, agents, skills, hooks
+# and the lib scripts that carry a `# kit-verb:` marker. It has no Specs or Tests column, so a
+# test or spec edit never moves it. The trigger set comes from the generator (`input-pattern`),
+# never a copy here. An author adding a command has no reason to think about a docs
 # projection, so the drift lands, the suite's pin goes red on master, and every
 # later merge commit inherits it (2026-09, fixed by hand a PR later). Regenerate
 # and byte-diff via the registry's own check verb, so the gate and the pin can
 # never disagree about what fresh means.
 #
-# The regen costs ~4s (one awk pass over specs and tests), so it runs only on the
+# The regen costs ~2s, so it runs only on the
 # shape of that incident: an input moved and docs/reference/FEATURES.md did NOT. A push that carries the regenerated file
 # skips it; whether that regeneration was CORRECT is what tests/test-meta.sh
 # pins in CI. The generator runs from the kit install against the pushed repo's tree

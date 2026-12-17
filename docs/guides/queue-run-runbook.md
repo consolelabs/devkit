@@ -57,7 +57,7 @@ Never merge on the run's own say-so. In a FRESH worktree off the PR head:
 ## 5. Close out
 
 One follow-up PR: flip the board row to `shipped [date #PR; one-line what-actually-happened]`,
-add the CHANGELOG entry (the pointer's char budget rarely leaves room to ask the run for one),
+add the `changelog.d/<slug>.md` fragment (the pointer's char budget rarely leaves room to ask the run for one; never edit `CHANGELOG.md` directly),
 and update `.claude/memory/` if the run changed what a future session should believe. Then
 remove the run's worktree and branch, and reconcile the main checkout: before any
 `reset`/`ff`, run `git log --format='%h %an %s' origin/master..HEAD` and account for every

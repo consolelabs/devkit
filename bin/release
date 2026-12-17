@@ -53,6 +53,16 @@ if [ -d stream ]; then
   exit 1
 fi
 
+# Fold changelog.d fragments into [Unreleased] after every refusal above (a refused cut changes
+# no file) and before anything reads CHANGELOG.md, so a PR's fragment never misses the cut. A
+# failed rollup stops the release before VERSION moves. A dry run keeps the fragments (the
+# checkout below restores CHANGELOG.md only).
+if [ -f scripts/fragments-rollup.sh ]; then
+  ROLL_ARGS=(); [ "$DRY" = 1 ] && ROLL_ARGS=(--keep)
+  bash scripts/fragments-rollup.sh ${ROLL_ARGS[@]+"${ROLL_ARGS[@]}"} \
+    || { echo "release refused: scripts/fragments-rollup.sh failed; fix the fragment and rerun" >&2; exit 1; }
+fi
+
 echo "== channel 1 · public (free core) =="
 python3 - "$VER" <<'PY'
 import json, re, sys
@@ -116,6 +126,8 @@ if [ "$DRY" = 1 ]; then
 fi
 
 git add "${SURFACES[@]}"
+# the rollup deletes the folded fragments; stage those deletions in the same commit
+[ -d changelog.d ] && git add -A changelog.d
 git commit -q -m "release: v$VER"
 git tag "v$VER"
 echo "  committed + tagged v$VER (locally)"

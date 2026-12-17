@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-registry-verbs.sh -- the Verbs kind of lib/registry/feature-registry.sh.
 # A lib verb is listed when its script carries `# kit-verb: <name> | <description>` in its
-# first 40 lines. Cases 1-6, 8, 9 drive a COPY of the generator in a throwaway tree (a handful of
+# first 40 lines (`refs` output carries the Specs and Tests columns the cases read). Cases 1-6, 8, 9 drive a COPY of the generator in a throwaway tree (a handful of
 # stub files, well under a second); case 7 pins the real kit: every declared verb has one line
 # in docs/reference/workflow-paths.md and vice versa.
 set -uo pipefail
@@ -20,7 +20,7 @@ printf -- '---\ndescription: a stub skill\n---\nbody\n' > "$D/skills/demo/SKILL.
 printf '#!/bin/bash\n# demo-hook.sh -- a stub hook\n' > "$D/hooks/demo-hook.sh"
 printf '{"hooks":{}}\n' > "$D/hooks/hooks.json"
 printf '{}\n' > "$D/settings.json"
-gen() { ( cd "$D" && bash "$REG" generate "$D/out.md" ) && sed -n '/^## Verbs/,$p' "$D/out.md"; }
+gen() { ( cd "$D" && bash "$REG" refs "$D/out.md" ) && sed -n '/^## Verbs/,$p' "$D/out.md"; }
 
 # 1. no marker, no verb rows
 gen | grep -q '^| `' && no "1 no marker lists nothing" || ok "1 no marker lists nothing"

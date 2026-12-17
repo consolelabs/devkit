@@ -64,7 +64,7 @@ bash "$sync_check" "$T1" >/dev/null 2>&1 && ok "pointer to fresh registry passes
 printf '\n| `stale` | `[X]` | hand-edited row |\n' >> "$T1/docs/reference/FEATURES.md"
 OUT2="$( cd "$T1" && bash "$REG" check docs/reference/FEATURES.md 2>&1 )"; RC2=$?
 [ "$RC2" -eq 1 ] && ok "check on a stale projection exits 1" || no "stale check should exit 1 (got $RC2)"
-printf '%s' "$OUT2" | grep -q 'docs/reference/FEATURES.md' \
+grep -q 'docs/reference/FEATURES.md' <<<"$OUT2" \
   && ok "the stale summary names docs/reference/FEATURES.md" || no "stale summary should name the file"
 
 bash "$sync_check" "$T1" >/dev/null 2>&1
@@ -81,12 +81,12 @@ RC_RECHECK=$?
 # --- the pre-push arm --------------------------------------------------------
 
 # 4. an input moved, the projection did not -> BLOCKED (exit 2).
-# Adding a test file that names a feature moves that feature's Tests column,
-# which is the exact shape of the incident this gate exists for.
+# Adding a command moves the projection, which is the exact shape of the incident this
+# gate exists for. (A test or spec edit no longer does: the file carries no refs.)
 T4="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; T4="$T4/kit"; mkkit "$T4"
 git -C "$T4" switch -qc feat/frg-stale
-printf '#!/usr/bin/env bash\necho demo-agent\n' > "$T4/tests/test-frg.sh"
-git -C "$T4" add -A; git -C "$T4" commit -qm "add a test naming a feature"
+printf -- '---\ndescription: a new stub command\n---\nbody\n' > "$T4/commands/extra.md"
+git -C "$T4" add -A; git -C "$T4" commit -qm "add a command"
 ERR4="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 RC4="$(gate "$T4" "$ERR4")"
 [ "$RC4" = 2 ] && ok "input moved + stale projection -> blocked (exit 2)" \
@@ -106,7 +106,7 @@ git -C "$T4" add -A; git -C "$T4" commit -qm regen
 # so the arm passes. tests/test-meta.sh pins that case in CI instead.
 T7="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; T7="$T7/kit"; mkkit "$T7"
 git -C "$T7" switch -qc feat/frg-shortcircuit
-printf '#!/usr/bin/env bash\necho demo-agent\n' > "$T7/tests/test-frg.sh"
+printf -- '---\ndescription: a new stub command\n---\nbody\n' > "$T7/commands/extra.md"
 printf '\n| `stale` | `[X]` | hand-edited row |\n' >> "$T7/docs/reference/FEATURES.md"
 git -C "$T7" add -A; git -C "$T7" commit -qm "input + a stale hand edit"
 [ "$(gate "$T7")" = 0 ] && ok "diff carries docs/reference/FEATURES.md -> regen skipped, pass (exit 0)" \
@@ -127,8 +127,8 @@ git -C "$T8" add -A; git -C "$T8" commit -qm "a non-input file"
 # 9. the escape hatch skips the arm on the case-4 shape
 T9="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; T9="$T9/kit"; mkkit "$T9"
 git -C "$T9" switch -qc feat/frg-escape
-printf '#!/usr/bin/env bash\necho demo-agent\n' > "$T9/tests/test-frg.sh"
-git -C "$T9" add -A; git -C "$T9" commit -qm "add a test naming a feature"
+printf -- '---\ndescription: a new stub command\n---\nbody\n' > "$T9/commands/extra.md"
+git -C "$T9" add -A; git -C "$T9" commit -qm "add a command"
 RC9="$( cd "$T9" && printf '{"tool_input":{"command":"git push -u origin HEAD"}}' \
   | CLAUDE_PLUGIN_ROOT="$KIT" DWARVES_KIT_LOG_DIR="$LOGDIR" DWARVES_KIT_SKIP_REGISTRY_FRESHNESS=1 \
     bash "$KIT/hooks/ship-gate.sh" >/dev/null 2>&1; echo $? )"
@@ -151,8 +151,8 @@ M11="$T11.marker"
 printf '#!/bin/bash\ntouch "%s"\nexit 0\n' "$M11" > "$T11/$REG"
 git -C "$T11" add -A; git -C "$T11" commit -qm "repo-supplied generator"
 git -C "$T11" switch -qc feat/frg-hostile
-printf '#!/usr/bin/env bash\necho demo-agent\n' > "$T11/tests/test-frg.sh"
-git -C "$T11" add -A; git -C "$T11" commit -qm "add a test naming a feature"
+printf -- '---\ndescription: a new stub command\n---\nbody\n' > "$T11/commands/extra.md"
+git -C "$T11" add -A; git -C "$T11" commit -qm "add a command"
 RC11="$(gate "$T11")"
 [ ! -e "$M11" ] && ok "a repo-supplied generator is not executed by the gate" \
   || no "the gate ran the pushed repo's own generator"
@@ -186,10 +186,8 @@ RC13="$( cd "$T4" && printf '{"tool_input":{"command":"git push -u origin HEAD"}
   && ok "an install too old to scan another tree skips the arm with a note (exit 0)" \
   || no "a stale install should skip with a note (got $RC13)"
 
-# 14. a diff touching ONLY a per-lib suite (lib/**/tests/*) that names a feature moves the
-# Tests column, so the arm must block it. The 2026-10 incident shape: a recall test edit
-# bumped a Tests count and pushed with no regeneration because the trigger list
-# stopped at tests/test-*.sh.
+# 14. a diff touching ONLY a per-lib suite (lib/**/tests/*) that names a feature leaves the
+# committed projection fresh now that it carries no Tests column, so the push passes.
 T14="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; T14="$T14/kit"; mkkit "$T14"
 git -C "$T14" switch -qc feat/frg-libtest
 mkdir -p "$T14/lib/demo/tests"
@@ -198,22 +196,26 @@ git -C "$T14" add -A; git -C "$T14" commit -qm "a lib-suite test naming a featur
 [ "$(git -C "$T14" diff --name-only master HEAD | tr '\n' ' ')" = "lib/demo/tests/test_demo.py " ] \
   && ok "fixture diff carries only the lib/**/tests file" || no "fixture diff should carry only the lib test"
 RC14="$(gate "$T14")"
-[ "$RC14" = 2 ] && ok "lib/**/tests-only diff that moves a Tests column -> blocked (exit 2)" \
-  || no "a lib/**/tests-only stale push should block (got $RC14)"
+[ "$RC14" = 0 ] && ok "lib/**/tests-only diff -> projection still fresh (exit 0)" \
+  || no "a lib/**/tests-only push should pass (got $RC14)"
 
-# 15. same for a non-test-named script under tests/ (the generator globs tests/*.sh)
+# 15. same for a tests/ helper and a spec that name a feature: neither is an input, neither blocks
 T15="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; T15="$T15/kit"; mkkit "$T15"
 git -C "$T15" switch -qc feat/frg-helper
 printf '#!/usr/bin/env bash\necho demo-agent\n' > "$T15/tests/helper.sh"
-git -C "$T15" add -A; git -C "$T15" commit -qm "a tests/ helper naming a feature"
+printf 'demo-agent\n' > "$T15/docs/specs/SPEC-1-demo.md"
+git -C "$T15" add -A; git -C "$T15" commit -qm "a tests/ helper and a spec naming a feature"
 RC15="$(gate "$T15")"
-[ "$RC15" = 2 ] && ok "tests/*.sh helper that moves a Tests column -> blocked (exit 2)" \
-  || no "a tests/ helper stale push should block (got $RC15)"
+[ "$RC15" = 0 ] && ok "tests/*.sh helper and a spec naming a feature -> not blocked (exit 0)" \
+  || no "a tests/ helper or spec push should pass (got $RC15)"
 
 # 16. the gate's trigger set is the generator's own: input-pattern prints one ERE
 PAT16="$(bash "$KIT/$REG" input-pattern)"
-printf 'lib/x/tests/test_a.py\n' | grep -qE "$PAT16" && ! printf 'README.md\n' | grep -qE "$PAT16" \
-  && ok "input-pattern matches a lib test and rejects a non-input" || no "input-pattern should match lib tests only"
+grep -qE "$PAT16" <<<'lib/x/tests/test_a.py' && ! grep -qE "$PAT16" <<<'README.md' \
+  && ok "input-pattern matches a lib script and rejects a non-input" || no "input-pattern should match lib scripts only"
+grep -qE "$PAT16" <<<$'tests/test-a.sh\ndocs/specs/SPEC-1-a.md' \
+  && no "input-pattern must not match tests/*.sh or docs/specs (the file carries no refs)" \
+  || ok "input-pattern rejects tests/*.sh and docs/specs"
 
 # --- the codex trust-pin arm ------------------------------------------------
 

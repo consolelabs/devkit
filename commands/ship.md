@@ -101,6 +101,8 @@ If the phantom cut fires, surface it as a heads-up at the version step (remember
 The target file is the changelog under `docs/` if the repo keeps one (a thin root stub),
 else the plain root `CHANGELOG.md`.
 
+If the repo has a `changelog.d/` directory, write a fragment there and never edit the changelog file: read `changelog.d/README.md` for the file name, the tags and how fragments are folded at release, add `changelog.d/<slug>.md` as it says, and skip the version-section steps below. Otherwise:
+
 If a changelog file exists (or the project follows a changelog convention):
 - Generate an entry from the commits since last release/tag:
   ```

@@ -20,6 +20,7 @@
 | `scripts/check.sh` | Local pre-push check: owners, secret scan, tenant leak, PR shape, and fast kit integrity tests | @consolelabs | |
 | `scripts/doc-gate.sh` | Doc freshness gate of a PR: runs `repokit doc-check --changed` over the diff when a trusted repokit is on PATH, else skips | @consolelabs | |
 | `scripts/doctor.sh` | Check git, bash, gh, `.githooks/` path, and hook exec bits; `--fix` enables git hooks | @consolelabs | |
+| `scripts/fragments-rollup.sh` | Fold `changelog.d/*.md` fragments into `CHANGELOG.md` [Unreleased] at release time; idempotent | @consolelabs | |
 | `scripts/negctl.sh` | Negative control runner: green, mutate, require red, restore, require green; prints proof block | @consolelabs | |
 | `scripts/pr-merge.sh` | Merge guard: squash-merge only green, non-draft, conflict-free PRs with MRG-04 and MRG-06 checks | @consolelabs | |
 | `scripts/pr-shape.sh` | PR shape check: title, proof, issue link, dashes, shellcheck, evidence links, changelog, proof index, rule mirror | @consolelabs | |
