@@ -854,7 +854,7 @@ sed 's/ --no-renames//' "$WF" > "$M15"
 neg_mut "changes filter without --no-renames" "$M15"
 
 M16="$TMP/mut-printf-grep.yml"
-sed "s/! grep -Evq \"\$inert\" <<<\"\$files\"/! printf '%s\\\\n' \"\$files\" | grep -Evq \"\$inert\"/" "$WF" > "$M16"
+sed "s/! grep -Evq \"\$inert\" <<<\"\$files\"/! printf '%s\\\\n' \"\$files\" | grep -Evq \"\$inert\"/" "$WF" > "$M16"  # pipefail-ok: the pipe is sed replacement text, never run here
 neg_mut "changes filter pipes printf into grep" "$M16"
 
 M17="$TMP/mut-plan-no-skip.yml"
