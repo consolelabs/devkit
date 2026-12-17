@@ -160,6 +160,10 @@ check "the same branch without a force flag still passes at the push stage" '[ "
 for st in bogus PUSH Push merge1 "push "; do
   check "RED: unknown stage value '$st' fails closed as merge (rc=2)" '[ "$(gate_cmd "$R2" "$st" "$GP -u origin HEAD")" = rc=2 ]'
 done
+# An explicitly EMPTY stage is set, not unset: it must fail closed as merge, never read as the push default.
+gate_empty() { ( cd "$1" && jq -n --arg cwd "$1" --arg cmd "$2" '{cwd: $cwd, tool_input: {command: $cmd}}' \
+  | env KIT_SHIP_GATE_STAGE= CLAUDE_PLUGIN_ROOT="$KIT" bash "$KIT/hooks/ship-gate.sh" >/dev/null 2>&1; echo "rc=$?" ); }
+check "RED: KIT_SHIP_GATE_STAGE set to the empty string fails closed as merge (rc=2)" '[ "$(gate_empty "$R2" "$GP -u origin HEAD")" = rc=2 ]'
 check "stage env unset still defers (rc=0)" '[ "$(gate_cmd "$R2" "" "$GP -u origin HEAD")" = rc=0 ]'
 R3="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R3"; mkspec "$R3" oaoutcome full
 gate_cmd "$R3" "" "$GP -u origin HEAD" >/dev/null

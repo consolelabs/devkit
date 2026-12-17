@@ -570,7 +570,7 @@ _front_door_notices() {
 }
 # Stage of this run: `merge` enforces the ledger rules, anything else (the PreToolUse hook on a feature push)
 # defers them. DEFERRED collects the deferred notices; _floor_check ships them with the exit-0 JSON message.
-STAGE="${KIT_SHIP_GATE_STAGE:-push}"
+STAGE="${KIT_SHIP_GATE_STAGE-push}"   # `-`, not `:-`: a variable set to the empty string is not unset, so it fails closed as merge
 # Only the literal `push` defers; any other value (merge, a typo, an empty string) is the merge stage.
 [ "$STAGE" = push ] || STAGE=merge
 # A push that rewrites a remote ref (a force push, --force-with-lease, --force-if-includes, a +refspec, quoted or
