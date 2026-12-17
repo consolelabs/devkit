@@ -37,7 +37,21 @@ Results: 15 passed, 0 failed
 Verdict: PASS
 ```
 
-### 3. Repo check
+### 3. bin/release folds fragments and fails closed
+
+```text
+Command: bash tests/test-release.sh
+Exit: 0
+Output:
+ok - a real cut folds the fragment into the new section and commits its deletion
+ok - --dry-run keeps the fragment and leaves the tree clean
+ok - a failing rollup aborts the release: VERSION, HEAD, tags and tree untouched
+ok - negative control: without the rollup call the bad fragment does not stop the release
+PASS=12 FAIL=0
+Verdict: PASS
+```
+
+### 4. Repo check
 
 ```text
 Command: bash scripts/check.sh

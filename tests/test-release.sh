@@ -111,6 +111,64 @@ else
 fi
 rm -rf "$FIX.tagged"
 
+# changelog.d fragments: bin/release folds them into [Unreleased] before it reads CHANGELOG.md.
+# The fixture gets the real rollup script and one fragment.
+mkfrag() { # <dir>
+  cp -R "$FIX" "$1"
+  mkdir -p "$1/scripts" "$1/changelog.d"
+  cp "$KIT_DIR/scripts/fragments-rollup.sh" "$1/scripts/fragments-rollup.sh"
+  printf '# c\n' > "$1/changelog.d/README.md"
+  printf -- '- added: a fragment bullet\n' > "$1/changelog.d/frag.md"
+  git -C "$1" add -A; git -C "$1" -c user.email=t@t -c user.name=t commit -qm frag >/dev/null
+}
+
+mkfrag "$FIX.frag"
+"$FIX.frag/bin/release" 1.1.0 >/dev/null 2>&1; frc=$?
+REL="$(awk '/^## \[1\.1\.0\]/{p=1;next} /^## \[1\.0\.0\]/{p=0} p' "$FIX.frag/CHANGELOG.md")"
+if [ "$frc" -eq 0 ] && grep -qx -- '- a fragment bullet' <<<"$REL" \
+  && [ ! -e "$FIX.frag/changelog.d/frag.md" ] && [ -z "$(git -C "$FIX.frag" status --porcelain)" ]; then
+  ok "a real cut folds the fragment into the new section and commits its deletion"
+else
+  no "fragment not folded and committed (rc=$frc)"
+fi
+rm -rf "$FIX.frag"
+
+mkfrag "$FIX.fragdry"
+"$FIX.fragdry/bin/release" 1.1.0 --dry-run >/dev/null 2>&1; fdrc=$?
+if [ "$fdrc" -eq 0 ] && [ -f "$FIX.fragdry/changelog.d/frag.md" ] && [ -z "$(git -C "$FIX.fragdry" status --porcelain)" ]; then
+  ok "--dry-run keeps the fragment and leaves the tree clean"
+else
+  no "dry run lost the fragment or dirtied the tree (rc=$fdrc)"
+fi
+rm -rf "$FIX.fragdry"
+
+# Fail closed: a rollup that fails stops the release before VERSION moves, a commit or a tag.
+mkfrag "$FIX.bad"
+printf 'plain prose, not a bullet\n' > "$FIX.bad/changelog.d/frag.md"
+git -C "$FIX.bad" add -A; git -C "$FIX.bad" -c user.email=t@t -c user.name=t commit -qm badfrag >/dev/null
+BAD_HEAD="$(git -C "$FIX.bad" rev-parse HEAD)"
+"$FIX.bad/bin/release" 1.1.0 >/dev/null 2>"$FIX.bad.err"; brc=$?
+if [ "$brc" -ne 0 ] && grep -q 'fragments-rollup' "$FIX.bad.err" \
+  && [ "$(cat "$FIX.bad/VERSION")" = "1.0.0" ] \
+  && [ "$(git -C "$FIX.bad" rev-parse HEAD)" = "$BAD_HEAD" ] \
+  && [ -z "$(git -C "$FIX.bad" tag -l v1.1.0)" ] && [ -z "$(git -C "$FIX.bad" status --porcelain)" ]; then
+  ok "a failing rollup aborts the release: VERSION, HEAD, tags and tree untouched"
+else
+  no "failing rollup did not fail closed (rc=$brc)"
+fi
+
+# Negative control: with the rollup call neutered, the same bad fragment no longer stops the cut.
+sed 's|bash scripts/fragments-rollup.sh|true|' "$FIX.bad/bin/release" > "$FIX.bad/bin/release.nc"
+chmod +x "$FIX.bad/bin/release.nc"
+git -C "$FIX.bad" add -A; git -C "$FIX.bad" -c user.email=t@t -c user.name=t commit -qm nc >/dev/null
+"$FIX.bad/bin/release.nc" 1.1.0 >/dev/null 2>&1; ncrc=$?
+if [ "$ncrc" -eq 0 ]; then
+  ok "negative control: without the rollup call the bad fragment does not stop the release"
+else
+  no "negative control did not bite (rc=$ncrc)"
+fi
+rm -rf "$FIX.bad" "$FIX.bad.err"
+
 echo "---"
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]

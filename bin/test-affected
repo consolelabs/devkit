@@ -307,7 +307,7 @@ kit_toml_narrow() {  # <kit.toml path> <suites naming it>: prints the ones that 
 #   goal-ledger      the libs gate-ledger.sh sources (it runs gate-ledger.sh)
 #   spec-depth       nothing by glob; every path it reads is named, so the reference scan covers it
 #   docs-registry    hooks/ commands/ agents/ skills/ lib kit-verb files and lib/*/tests/ (registry
-#                    inputs), docs/specs docs/decisions (collision guard, Specs column), docs/reference/FEATURES.md
+#                    inputs), docs/specs docs/decisions (collision guard), docs/reference/FEATURES.md
 #                    (freshness pin; also a live doc for the two scans above), examples/ .github/workflows/ (demo project, workflow pins), settings.json,
 #                    integrations/agent-skills/ (generated adapter drift)
 # Excluded by every scan (the dated archives): docs/{verification,retro,handoff,research}/,

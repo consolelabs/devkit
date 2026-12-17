@@ -4,8 +4,8 @@
 #   bash scripts/fragments-rollup.sh [--root DIR] [--keep]
 #
 # A PR adds changelog.d/<slug>.md instead of editing CHANGELOG.md, so parallel PRs never
-# collide on it. At release time, run this once, then cut the release (bin/release rolls
-# [Unreleased] into the version section).
+# collide on it. bin/release runs this before it reads CHANGELOG.md, then rolls [Unreleased]
+# into the version section; run it by hand with --keep to preview the fold.
 #
 # A fragment holds tagged bullets, one per line, indented lines continue the bullet above:
 #   - added: what a user gains
