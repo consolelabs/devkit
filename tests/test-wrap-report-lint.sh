@@ -197,7 +197,8 @@ chk "a full lane reported with its why passes" "$([ "$rc" -eq 0 ] && echo 0 || e
 
 out="$(_report '✅ **Needs you:** NOTHING (walked: digest 3 replies, miner 1 action)' | sed 's|^\*\*Built:\*\* .*|**Built:** REPORTED cron-fire NEW (precedent: nothing matched): tools/cron-fire (lane=full, filed: acme-app ID-901)|' | bash "$LINT" 2>&1)"; rc=$?
 chk "a retired filed: closure no longer closes a lane" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
-chk_has "the retired closure reads as no closure" "$out" "names a lane with no closure"
+chk_has "the retired closure reads as no closure" "$out" "but not how it ended"
+chk_no "the retired closure message dropped the old jargon wording" "$out" "names a lane with no closure"
 
 out="$(_report '✅ **Needs you:** NOTHING (walked: digest 3 replies, miner 1 action)' | sed 's|^\*\*Built:\*\* .*|**Built:** REPORTED cron-fire NEW (precedent: nothing matched): tools/cron-fire (lane=normal, staged: build_candidates off)|' | bash "$LINT" 2>&1)"; rc=$?
 chk "a retired staged closure no longer closes a lane" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
@@ -218,7 +219,9 @@ chk "an unanchored closure token (unreported:) does not close a lane" "$([ "$rc"
 
 out="$(_report '✅ **Needs you:** NOTHING (walked: digest 3 replies, miner 1 action)' | sed 's|^\*\*Built:\*\* .*|**Built:** REPORTED cron-fire NEW (precedent: nothing matched): tools/cron-fire (lane=normal)|' | bash "$LINT" 2>&1)"; rc=$?
 chk "a lane with neither a check nor a reported why fails" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
-chk_has "the finding names the missing closure" "$out" "names a lane with no closure"
+chk_has "the finding names the missing closure" "$out" "but not how it ended"
+chk_no "the missing-closure message dropped the old jargon wording" "$out" "names a lane with no closure"
+chk_has "the closure message puts the code words last, in parentheses" "$out" "(Built list, lane, closure)"
 
 out="$(printf '✅ **Needs you:** NOTHING (walked: digest 3 replies, miner 1 action)\n\n**Built:**\n- BUILT alpha ENHANCE tools/x: file.sh (lane=normal, verified: bash tests/test-x.sh, #12)\n- REPORTED beta NEW (precedent: nothing matched): tools/beta (lane=bug)\n\n**Seam:** NOTHING: no seam configured\n\n**What happened**\n- body\n' | bash "$LINT" 2>&1)"; rc=$?
 chk "one unclosed lane among good bullets fails" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
@@ -478,7 +481,9 @@ _fyi_row() { printf '%s\n\n**FYI:**\n| Tag | Fact | Home |\n|---|---|---|\n| STA
 
 out="$(_report '✅ **Needs you:** NOTHING (walked: digest 3 replies, miner 1 action)' | KIT_CONFIG_OPERATOR="$FLICK_ON" bash "$LINT" 2>&1)"; rc=$?
 chk "flick on, no flick row: the lint fails" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
-chk_has "the finding names the flick row" "$out" "no 'flick wrap-7b:' row"
+chk_has "the finding names the flick row" "$out" "missing its follow-up-check line"
+chk_has "the flick message keeps the row name last, in parentheses" "$out" "no 'flick wrap-7b:' row exists)"
+chk_no "the flick message dropped the old lead-in" "$out" "decide.points lists wrap-7b but the report has"
 
 out="$(_fyi_row 'flick wrap-7b: 2 answered, 0 denied, 0 error (jev)' | KIT_CONFIG_OPERATOR="$FLICK_ON" bash "$LINT" 2>&1)"; rc=$?
 chk "flick on, a flick row: clean" "$([ "$rc" -eq 0 ] && echo 0 || echo 1)"

@@ -354,7 +354,7 @@ else
       _l_want=""
       case "$_l_item" in BUILT\ *) _l_want="verified" ;; REPORTED\ *) _l_want="reported" ;; esac
       if [ -z "$_l_close" ]; then
-        echo "line 0: '**Built:**' item ${_l_idx} names a lane with no closure; add 'verified: <check>, <commit or PR>' for a build, or 'reported: <one-line why>' for one left in the report" >&2
+        echo "line 0: '**Built:**' item ${_l_idx} says what size of change it is but not how it ended. Add 'verified: <check>, <commit or PR>' for a build, or 'reported: <one-line why>' for one left in the report (Built list, lane, closure)." >&2
       elif grep -qE 'lane=full' <<< "$_l_item" && [ "$_l_close" != "reported" ]; then
         if [ "$follow_report" = 1 ] && [ "$_l_close" = "verified" ]; then
           # Step 10 built it; the only valid close is an open PR the operator reviews.
@@ -456,7 +456,7 @@ if [ "$follow_report" = 0 ] && [ "$sweep_report" = 0 ]; then
     case " $(kit_config_get_root decide.points "" 2>/dev/null) " in
       *' wrap-7b '*)
         if ! grep -qF 'flick wrap-7b:' <<< "$input"; then
-          echo "line 0: decide.points lists wrap-7b but the report has no 'flick wrap-7b:' row; run 'bin/wrap flick-7b' at step 7b and put its line in FYI as a STATE row" >&2
+          echo "line 0: the end-of-session report is missing its follow-up-check line. Run 'bin/wrap flick-7b' and paste its output into the FYI section as a STATE row (decide.points lists wrap-7b, but no 'flick wrap-7b:' row exists)." >&2
           findings=$((findings + 1))
         fi ;;
     esac

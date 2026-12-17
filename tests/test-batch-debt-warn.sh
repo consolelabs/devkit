@@ -60,6 +60,19 @@ step "1.1 first merge is always silent"        silent s-nostart
 step "1.2 second merge with no START warns"    warn   s-nostart
 step "1.3 warn fires once per session"         silent s-nostart
 
+echo "== Case 1b: the warning reads as plain words first, code last =="
+step "1b.1 first merge" silent s-words
+msg=$(jq -cn '{session_id:"s-words", tool_name:"Bash", tool_input:{command:"gh pr merge 13 --squash"}}' \
+    | bash "$HOOK" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext')
+chk_text() { # chk_text <label> <want: has|lacks> <needle>
+    local found=lacks; printf '%s' "$msg" | grep -qF -- "$3" && found=has
+    if [ "$found" = "$2" ]; then PASS=$((PASS + 1)); printf '  PASS %s\n' "$1"; else FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; fi
+}
+chk_text "1b.2 says what happened in plain words" has "never said how big the work was"
+chk_text "1b.3 names the size of change before the lane" has "(size of change, gate ledger)"
+chk_text "1b.4 old wording is gone" lacks "no lane START in the gate ledger"
+chk_text "1b.5 old wording is gone (debt)" lacks "understanding debt unrecorded"
+
 echo "== Case 2: a lane START inside the window keeps it silent =="
 step "2.1 first merge"                         silent s-start
 seed_start s-start

@@ -1,0 +1,3 @@
+- added: `plugin-check wiring [settings.json...]` reports any settings hook whose script file is missing and any kit hook wired both by the installed kit plugin and by a settings file. It exits 1 and names the file, the event and the entry; a path it cannot resolve is skipped, never called dead.
+- changed: `bin/lint` is now `bin/id-scan`; `bin/lint` stays as a shim with the same output.
+- changed: Plain-sentence messages for the batch-debt warning, the lane downgrade and de-escalation notes, and two end-of-session report checks: what happened and what to do come first, the code words come last in parentheses, and "size of change" comes before "lane".
