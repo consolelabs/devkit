@@ -6,14 +6,17 @@ name: test
 #   181..400s  -> test-fast (2 shards per OS)
 #   401..600s  -> test-fast (3 shards per OS)
 #   > 600s     -> full 5-shard matrix
-# Draft PRs run on ubuntu-latest only; ready PRs, master pushes, v* tags,
-# nightly schedule (04:00 ICT / 21:00 UTC), and workflow_dispatch run both OSes.
+# macOS runs on master pushes, v* tags, the nightly schedule (04:00 ICT / 21:00 UTC), and
+# workflow_dispatch. A ready PR runs macOS only when it has the `macos` label or touches a
+# macOS-sensitive path (bin/, hooks/, install.sh, deploy/macos/, the CI lane files; list in
+# tests/lib/ci-plan.sh). Every other PR and every draft runs ubuntu-latest only, and
+# `test (summary)` names why macOS was skipped. `labeled` re-plans a PR when the label is added.
 # Docs-only PRs (the `changes` job below) skip plan and the whole test matrix. Lint and one
 # ubuntu job for the always-on tree-wide lints still run, and `test (summary)` still reports,
 # so branch protection keeps working.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [master]
     tags: ['v*']
@@ -28,10 +31,12 @@ permissions:
   contents: read
 
 # Cancel superseded runs of the same pull request; never cancel push to master,
-# release tag, nightly schedule, or manual dispatch runs.
+# release tag, nightly schedule, or manual dispatch runs. A label event cancels only when it
+# adds `macos` to a ready PR; any other label queues behind the running run instead of
+# throwing away a long macOS job.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || (github.event.label.name == 'macos' && !github.event.pull_request.draft)) }}
 
 jobs:
   lint:
@@ -137,14 +142,19 @@ jobs:
       # else, any error, and any non-PR event leave it false, so the full lane runs. Greps read
       # here-strings, never a pipe: grep -q closing early would SIGPIPE a pipe and flip the test.
       # diff.renames=false makes the selector see a rename as delete plus add, like the file list.
+      # A ready PR with the `macos` label is never docs-only: the label asks for the macOS lane.
       - name: Detect a docs-only change
         id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_MACOS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
         run: |
           docs_only=false
-          if [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
+          if [ "$PR_MACOS_LABEL" = "true" ] && [ "$PR_DRAFT" != "true" ]; then
+            echo "macos label on a ready PR: keeping the full lane"
+          elif [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
             files="$(git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...HEAD")" || files=""
             inert='^(docs/.*\.md|[^/]+\.md|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
             if [ -n "$files" ] && ! grep -Evq "$inert" <<<"$files"; then
@@ -171,6 +181,8 @@ jobs:
       fast_shards: ${{ steps.decide.outputs.fast_shards }}
       fast_shard_total: ${{ steps.decide.outputs.fast_shard_total }}
       matrix_os: ${{ steps.decide.outputs.matrix_os }}
+      macos: ${{ steps.decide.outputs.macos }}
+      macos_reason: ${{ steps.decide.outputs.macos_reason }}
     steps:
       # Pinned to release SHA to defend against tag-replay supply-chain attack.
       - name: Checkout repository for lane planning
@@ -185,6 +197,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_MACOS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
         run: bash tests/lib/ci-plan.sh
 
   test-fast:
@@ -347,6 +360,8 @@ jobs:
           SHARD_RESULT: ${{ needs.test.result }}
           MATRIX_OS: ${{ needs.plan.outputs.matrix_os }}
           FAST_SHARD_TOTAL: ${{ needs.plan.outputs.fast_shard_total }}
+          MACOS_LANE: ${{ needs.plan.outputs.macos }}
+          MACOS_REASON: ${{ needs.plan.outputs.macos_reason }}
         run: |
           echo "changes: $CHANGES_RESULT (docs_only=${DOCS_ONLY:-none})"
           echo "plan: $PLAN_RESULT (mode=${LANE_MODE:-none}, os=${MATRIX_OS:-none}, fast_shards=${FAST_SHARD_TOTAL:-none})"
@@ -354,6 +369,10 @@ jobs:
           echo "test-docs: $DOCS_RESULT"
           echo "test-fast: $FAST_RESULT"
           echo "test (sharded): $SHARD_RESULT"
+          echo "macos: ${MACOS_LANE:-none} (${MACOS_REASON:-no plan})"
+          if [ "$MACOS_LANE" = "skip" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            echo "macOS skipped on purpose: $MACOS_REASON. It runs on master push and nightly." >> "$GITHUB_STEP_SUMMARY"
+          fi
           [ "$CHANGES_RESULT" = "success" ] || exit 1
           [ "$LINT_RESULT" = "success" ] || exit 1
           if [ "$DOCS_ONLY" = "true" ]; then
