@@ -64,7 +64,7 @@ bash "$sync_check" "$T1" >/dev/null 2>&1 && ok "pointer to fresh registry passes
 printf '\n| `stale` | `[X]` | hand-edited row |\n' >> "$T1/docs/reference/FEATURES.md"
 OUT2="$( cd "$T1" && bash "$REG" check docs/reference/FEATURES.md 2>&1 )"; RC2=$?
 [ "$RC2" -eq 1 ] && ok "check on a stale projection exits 1" || no "stale check should exit 1 (got $RC2)"
-printf '%s' "$OUT2" | grep -q 'docs/reference/FEATURES.md' \
+grep -q 'docs/reference/FEATURES.md' <<<"$OUT2" \
   && ok "the stale summary names docs/reference/FEATURES.md" || no "stale summary should name the file"
 
 bash "$sync_check" "$T1" >/dev/null 2>&1
@@ -211,9 +211,9 @@ RC15="$(gate "$T15")"
 
 # 16. the gate's trigger set is the generator's own: input-pattern prints one ERE
 PAT16="$(bash "$KIT/$REG" input-pattern)"
-printf 'lib/x/tests/test_a.py\n' | grep -qE "$PAT16" && ! printf 'README.md\n' | grep -qE "$PAT16" \
+grep -qE "$PAT16" <<<'lib/x/tests/test_a.py' && ! grep -qE "$PAT16" <<<'README.md' \
   && ok "input-pattern matches a lib script and rejects a non-input" || no "input-pattern should match lib scripts only"
-printf 'tests/test-a.sh\ndocs/specs/SPEC-1-a.md\n' | grep -qE "$PAT16" \
+grep -qE "$PAT16" <<<$'tests/test-a.sh\ndocs/specs/SPEC-1-a.md' \
   && no "input-pattern must not match tests/*.sh or docs/specs (the file carries no refs)" \
   || ok "input-pattern rejects tests/*.sh and docs/specs"
 

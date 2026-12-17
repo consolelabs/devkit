@@ -38,7 +38,7 @@ roll() { bash "$SCRIPT" --root "$1" "${@:2}"; }
 # 1. empty dir: only README.md present -> exit 0, CHANGELOG untouched
 R="$(mkroot)"; cp "$R/CHANGELOG.md" "$R/before"
 OUT="$(roll "$R")"; RC=$?
-{ [ "$RC" -eq 0 ] && cmp -s "$R/CHANGELOG.md" "$R/before" && printf '%s' "$OUT" | grep -q 'nothing to do'; } \
+{ [ "$RC" -eq 0 ] && cmp -s "$R/CHANGELOG.md" "$R/before" && grep -q 'nothing to do' <<<"$OUT"; } \
   && ok "1 no fragments: exit 0, CHANGELOG unchanged" || no "1 no fragments"
 R="$(mkroot)"; rm -rf "$R/changelog.d"
 roll "$R" >/dev/null 2>&1 && ok "1b missing changelog.d: exit 0" || no "1b missing changelog.d"
@@ -69,7 +69,7 @@ HEADS="$(awk '/^## \[Unreleased\]/{p=1;next} /^## \[1/{p=0} p && /^### /' "$R/CH
   && ok "3b missing headings are created in canonical order" || no "3b heading order (got $HEADS)"
 grep -q 'tooling only' "$R/CHANGELOG.md" && no "3c dev bullet leaked" || ok "3c dev: bullets stay out of the changelog"
 grep -qx '  more compat' "$R/CHANGELOG.md" && ok "3d a continuation line stays with its bullet" || no "3d continuation"
-printf '%s' "$OUT" | grep -q '1 dev skipped' && ok "3e the summary counts the dev skip" || no "3e summary"
+grep -q '1 dev skipped' <<<"$OUT" && ok "3e the summary counts the dev skip" || no "3e summary"
 
 # 4. idempotent rerun: --keep twice is byte-identical; a rerun after deletion is a no-op
 R="$(mkroot)"
