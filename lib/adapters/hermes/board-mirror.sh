@@ -652,7 +652,7 @@ cmd_apply_plan() {
       # archived by some other path). There is nothing left to archive, so this is not a real
       # error: report it as satisfied so the caller's snapshot-upsert drops the origin line
       # instead of re-planning the same archive forever (the Mini logged 55 errors an hour from this).
-      if [ "$op" = "archive" ] && printf '%s' "$out" | grep -qi 'cannot archive'; then
+      if [ "$op" = "archive" ] && grep -qi 'cannot archive' <<< "$out"; then
         hermes_id="$(printf '%s' "$line" | jq -r '.hermes_id')"
         echo "board-mirror: archive ${origin} (${hermes_id}): card gone or already archived, recording archived" >&2
         jq -nc --arg origin "$origin" --arg op "$op" --arg board "$board" --arg hermes_id "$hermes_id" \
