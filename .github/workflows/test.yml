@@ -2,10 +2,10 @@ name: test
 
 # Pull requests run a fast lint job (~30s) alongside a weight-based plan job.
 # Plan sums recorded seconds from tests/run-all.timings (10s default if unlisted):
-#   <= 180s    -> test-fast (1 shard per OS)
-#   181..400s  -> test-fast (2 shards per OS)
-#   401..600s  -> test-fast (3 shards per OS)
-#   > 600s     -> full 5-shard matrix
+#   <= 180s    -> test-fast (1 shard ubuntu, 1 shard macOS if selected)
+#   181..400s  -> test-fast (2 shards ubuntu, 2 shards macOS if selected)
+#   401..600s  -> test-fast (3 shards ubuntu, 2 shards macOS if selected)
+#   > 600s     -> full sharded matrix (5 shards ubuntu, 2 shards macOS if selected)
 # macOS runs on master pushes, v* tags, the nightly schedule (04:00 ICT / 21:00 UTC), and
 # workflow_dispatch. A ready PR runs macOS only when it has the `macos` label or touches a
 # macOS-sensitive path (bin/, hooks/, install.sh, deploy/macos/, the CI lane files; list in
@@ -13,7 +13,9 @@ name: test
 # `test (summary)` names why macOS was skipped. `labeled` re-plans a PR when the label is added.
 # Docs-only PRs (the `changes` job below) skip plan and the whole test matrix. Lint and one
 # ubuntu job for the always-on tree-wide lints still run, and `test (summary)` still reports,
-# so branch protection keeps working.
+# so branch protection keeps working. `test (summary)` delegates to `tests/lib/ci-summary.sh`
+# and treats a macOS shard cancelled before runner assignment as neutral while failing closed on
+# real macOS failures, post-runner cancels, timeouts, or any ubuntu/lint failure.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
@@ -24,11 +26,13 @@ on:
     - cron: '0 21 * * *'
   workflow_dispatch:
 
-# Least-privilege token: workflow only reads code and runs tests; no writes,
-# no secrets, no PR comments, no release operations. It triggers on the pull_request
-# event only, so a fork PR runs with a read-only token and no secrets.
+# Least-privilege token: workflow only reads code, runs tests, and queries this
+# run's job conclusions in test (summary); no writes, no secrets, no PR comments,
+# no release operations. It triggers on the pull_request event only, so a fork PR
+# runs with a read-only token and no secrets.
 permissions:
   contents: read
+  actions: read
 
 # Cancel superseded runs of the same pull request; never cancel push to master,
 # release tag, nightly schedule, or manual dispatch runs. A label event cancels only when it
@@ -181,6 +185,8 @@ jobs:
       fast_shards: ${{ steps.decide.outputs.fast_shards }}
       fast_shard_total: ${{ steps.decide.outputs.fast_shard_total }}
       matrix_os: ${{ steps.decide.outputs.matrix_os }}
+      sharded_matrix: ${{ steps.decide.outputs.sharded_matrix }}
+      fast_matrix: ${{ steps.decide.outputs.fast_matrix }}
       macos: ${{ steps.decide.outputs.macos }}
       macos_reason: ${{ steps.decide.outputs.macos_reason }}
     steps:
@@ -201,15 +207,14 @@ jobs:
         run: bash tests/lib/ci-plan.sh
 
   test-fast:
-    name: test (${{ matrix.os }}, fast ${{ matrix.shard }}/${{ needs.plan.outputs.fast_shard_total }})
+    name: test (${{ matrix.os }}, fast ${{ matrix.shard }}/${{ matrix.shard_total }})
     needs: [plan]
     if: needs.plan.outputs.mode == 'fast'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJson(needs.plan.outputs.matrix_os) }}
-        shard: ${{ fromJson(needs.plan.outputs.fast_shards) }}
+        include: ${{ fromJson(needs.plan.outputs.fast_matrix) }}
     steps:
       # Pinned to release SHA to defend against tag-replay supply-chain attack.
       - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
@@ -245,25 +250,25 @@ jobs:
 
       # PR_BASE_SHA and RUN_ALL_SHARD are passed through env (not interpolated into run:) so
       # shell injection via expressions is impossible.
-      - name: Run affected tests shard ${{ matrix.shard }}/${{ needs.plan.outputs.fast_shard_total }} (tests/run-all.sh --changed)
+      - name: Run affected tests shard ${{ matrix.shard }}/${{ matrix.shard_total }} (tests/run-all.sh --changed)
         env:
           RUN_ALL_TIMEOUT_FLOOR_SECS: ${{ matrix.os == 'macos-latest' && '300' || '' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          RUN_ALL_SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.fast_shard_total }}
+          RUN_ALL_SHARD: ${{ matrix.shard }}/${{ matrix.shard_total }}
         run: bash tests/run-all.sh --changed "$PR_BASE_SHA" --shard "${RUN_ALL_SHARD:-1/1}" --time
 
   test:
-    name: test (${{ matrix.os }}, shard ${{ matrix.shard }}/5)
+    name: test (${{ matrix.os }}, shard ${{ matrix.shard }}/${{ matrix.shard_total }})
     needs: [plan]
     if: needs.plan.outputs.mode == 'sharded'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJson(needs.plan.outputs.matrix_os) }}
-        # Five shards split a ~46m ubuntu / ~91m macOS suite-sum run to ~10m per OS while
-        # staying within GitHub Actions' 5-concurrent-macOS-job limit on standard hosted runners.
-        shard: [1, 2, 3, 4, 5]
+        # 5 ubuntu shards (~6m each) + 2 macOS shards (~32-38m each, balanced 50/50 by
+        # tests/run-all.timings, well below GitHub Actions' 360m job timeout) cut hosted
+        # macOS concurrency from 5 to 2 while keeping 100% suite coverage on macOS.
+        include: ${{ fromJson(needs.plan.outputs.sharded_matrix) }}
     steps:
       # Pinned to release SHA to defend against tag-replay supply-chain attack.
       # Update via Dependabot or manually when checkout cuts a new release.
@@ -314,10 +319,10 @@ jobs:
       # 300 s. Empty on ubuntu, which falls back to the per-suite file.
       # RUN_ALL_SHARD is passed through env (not interpolated into run:) so shell injection via
       # expressions is impossible.
-      - name: Run test shard ${{ matrix.shard }}/5 (tests/run-all.sh)
+      - name: Run test shard ${{ matrix.shard }}/${{ matrix.shard_total }} (tests/run-all.sh)
         env:
           RUN_ALL_TIMEOUT_FLOOR_SECS: ${{ matrix.os == 'macos-latest' && '300' || '' }}
-          RUN_ALL_SHARD: ${{ matrix.shard }}/5
+          RUN_ALL_SHARD: ${{ matrix.shard }}/${{ matrix.shard_total }}
         run: bash tests/run-all.sh --all --shard "${RUN_ALL_SHARD:-1/1}" --time
 
   test-docs:
@@ -348,6 +353,13 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      # Pinned to release SHA to defend against tag-replay supply-chain attack.
+      - name: Checkout repository for summary evaluation
+        uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Verify lint and selected test lane passed
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
@@ -360,29 +372,9 @@ jobs:
           SHARD_RESULT: ${{ needs.test.result }}
           MATRIX_OS: ${{ needs.plan.outputs.matrix_os }}
           FAST_SHARD_TOTAL: ${{ needs.plan.outputs.fast_shard_total }}
+          SHARDED_MATRIX: ${{ needs.plan.outputs.sharded_matrix }}
+          FAST_MATRIX: ${{ needs.plan.outputs.fast_matrix }}
           MACOS_LANE: ${{ needs.plan.outputs.macos }}
           MACOS_REASON: ${{ needs.plan.outputs.macos_reason }}
-        run: |
-          echo "changes: $CHANGES_RESULT (docs_only=${DOCS_ONLY:-none})"
-          echo "plan: $PLAN_RESULT (mode=${LANE_MODE:-none}, os=${MATRIX_OS:-none}, fast_shards=${FAST_SHARD_TOTAL:-none})"
-          echo "lint: $LINT_RESULT"
-          echo "test-docs: $DOCS_RESULT"
-          echo "test-fast: $FAST_RESULT"
-          echo "test (sharded): $SHARD_RESULT"
-          echo "macos: ${MACOS_LANE:-none} (${MACOS_REASON:-no plan})"
-          if [ "$MACOS_LANE" = "skip" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            echo "macOS skipped on purpose: $MACOS_REASON. It runs on master push and nightly." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          [ "$CHANGES_RESULT" = "success" ] || exit 1
-          [ "$LINT_RESULT" = "success" ] || exit 1
-          if [ "$DOCS_ONLY" = "true" ]; then
-            [ "$DOCS_RESULT" = "success" ] || exit 1
-            [ "$PLAN_RESULT" = "skipped" ] && [ "$FAST_RESULT" = "skipped" ] && [ "$SHARD_RESULT" = "skipped" ] || exit 1
-            exit 0
-          fi
-          [ "$PLAN_RESULT" = "success" ] || exit 1
-          case "$LANE_MODE" in
-            fast)    [ "$FAST_RESULT" = "success" ] ;;
-            sharded) [ "$SHARD_RESULT" = "success" ] ;;
-            *)       echo "unexpected lane mode: ${LANE_MODE:-empty}" >&2; exit 1 ;;
-          esac
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash tests/lib/ci-summary.sh

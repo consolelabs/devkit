@@ -8,7 +8,7 @@ What a maintainer or operator runs around the kit: the test runner, the CI rules
 
 ## CI
 
-`.github/workflows/test.yml` runs on every pull request (`opened`, `synchronize`, `reopened`, `ready_for_review`), on every push to `master`, on `v*` release tags, on a nightly schedule (`0 21 * * *` UTC / 04:00 ICT daily), and on manual `workflow_dispatch`. On every run, a fast `lint` job runs static checks and structural guards on `ubuntu-latest` in parallel with `plan` (`tests/lib/ci-plan.sh`). On a pull request, `plan` sums recorded suite seconds from `tests/run-all.timings` (default `10s` if unlisted) for the suites selected by `tests/run-all.sh --changed <base>`: `<= 180s` runs `test-fast` in 1 shard, `181..400s` in 2 shards, `401..600s` in 3 shards, and `> 600s` (or planning failure) falls back to the 5-shard full matrix. Draft PRs run `ubuntu-latest` only; ready PRs, pushes to `master`, `v*` tags, nightly schedule runs, and manual dispatches run both `ubuntu-latest` and `macos-latest`. Concurrency cancels superseded runs of the same PR without cancelling pushes to `master`, tags, scheduled runs, or manual dispatches, and `test (summary)` gates `lint` plus the selected test lane.
+`.github/workflows/test.yml` runs on every pull request (`opened`, `synchronize`, `reopened`, `ready_for_review`, `labeled`), on every push to `master`, on `v*` release tags, on a nightly schedule (`0 21 * * *` UTC / 04:00 ICT daily), and on manual `workflow_dispatch`. On every run, `changes` detects docs-only PRs (skipping `plan` and the matrix while keeping `lint` and always-on lints) and `lint` runs static checks and structural guards on `ubuntu-latest` in parallel with `plan` (`tests/lib/ci-plan.sh`). On a pull request, `plan` sums recorded suite seconds from `tests/run-all.timings` (default `10s` if unlisted) for the suites selected by `tests/run-all.sh --changed <base>`: `<= 180s` runs `test-fast` in 1 shard, `181..400s` in 2 shards, `401..600s` in 3 shards (capped at 2 on macOS), and `> 600s` (or planning failure) falls back to the full sharded matrix (5 shards on `ubuntu-latest`, 2 shards on `macos-latest`). Draft PRs and PRs touching no macOS-sensitive path without the `macos` label run `ubuntu-latest` only; labelled/macOS-path PRs, pushes to `master`, `v*` tags, nightly schedule runs, and manual dispatches run both `ubuntu-latest` and `macos-latest`. Concurrency cancels superseded runs of the same PR without cancelling pushes to `master`, tags, scheduled runs, or manual dispatches. `test (summary)` (`tests/lib/ci-summary.sh`) gates `lint` plus the selected test lane and treats a macOS shard cancelled before runner assignment (`runner_id` null/0, `runner_name` empty, zero steps) as neutral while failing closed on real macOS failures, post-runner cancels, timeouts, or any ubuntu failure.
 
 ```
   edit on a branch
@@ -19,17 +19,17 @@ What a maintainer or operator runs around the kit: the test runner, the CI rules
        v
   commit --> push --> PR ...... repokit.yml (pr-shape, owners, secret-scan)
        |                        test.yml lint (ubuntu-latest, ~30s)
-       |                        test.yml fast lane (<=600s weight: 1-3 shards; draft=ubuntu, ready=ubuntu+macOS)
-       |                        or 5-shard fallback (>600s weight or plan error)
+       |                        test.yml fast lane (<=600s weight: 1-3 ubuntu / 1-2 macOS;
+       |                        label/path-gated macOS) or full sharded fallback
        v
-  merge to master ............. test.yml full 5-shard matrix (ubuntu + macOS)
+  merge to master ............. test.yml full sharded matrix (5 ubuntu + 2 macOS)
        |
-  nightly (04:00 ICT) ......... test.yml full 5-shard matrix (ubuntu + macOS)
+  nightly (04:00 ICT) ......... test.yml full sharded matrix (5 ubuntu + 2 macOS)
        |
        v
   cutting a release
        |
-       +--> gh workflow run test ........ full 5-shard matrix, on demand
+       +--> gh workflow run test ........ full sharded matrix, on demand
        +--> git push origin v<x.y.z> .... the same full matrix, on the tag
        |
        v
