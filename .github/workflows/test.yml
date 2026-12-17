@@ -8,6 +8,9 @@ name: test
 #   > 600s     -> full 5-shard matrix
 # Draft PRs run on ubuntu-latest only; ready PRs, master pushes, v* tags,
 # nightly schedule (04:00 ICT / 21:00 UTC), and workflow_dispatch run both OSes.
+# Docs-only PRs (the `changes` job below) skip plan and the whole test matrix. Lint and one
+# ubuntu job for the always-on tree-wide lints still run, and `test (summary)` still reports,
+# so branch protection keeps working.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -19,7 +22,8 @@ on:
   workflow_dispatch:
 
 # Least-privilege token: workflow only reads code and runs tests; no writes,
-# no secrets, no PR comments, no release operations, no pull_request_target.
+# no secrets, no PR comments, no release operations. It triggers on the pull_request
+# event only, so a fork PR runs with a read-only token and no secrets.
 permissions:
   contents: read
 
@@ -114,8 +118,51 @@ jobs:
           [ "$fails" -eq 0 ] || { echo "lint: $fails check(s) failed" >&2; exit 1; }
           echo "lint: all ${#selected[@]} checks passed"
 
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.filter.outputs.docs_only }}
+    steps:
+      # Pinned to release SHA to defend against tag-replay supply-chain attack.
+      - name: Checkout repository for the docs-only filter
+        uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # docs_only=true needs BOTH: every changed file sits on the inert path list (docs/**/*.md, root
+      # *.md, LICENSE, issue and PR templates; commands/, skills/, agents/ stay code), AND
+      # bin/test-affected names no suite that references or reads a changed file. Anything
+      # else, any error, and any non-PR event leave it false, so the full lane runs. Greps read
+      # here-strings, never a pipe: grep -q closing early would SIGPIPE a pipe and flip the test.
+      # diff.renames=false makes the selector see a rename as delete plus add, like the file list.
+      - name: Detect a docs-only change
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          docs_only=false
+          if [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
+            files="$(git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...HEAD")" || files=""
+            inert='^(docs/.*\.md|[^/]+\.md|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
+            if [ -n "$files" ] && ! grep -Evq "$inert" <<<"$files"; then
+              if command -v perl >/dev/null \
+                && listing="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false bash bin/test-affected --base "$BASE_SHA" --list 2>&1)" \
+                && grep -Eq '^test-affected: [0-9]+ changed files' <<<"$listing" \
+                && ! grep -Eq '^ +(tests|lib)/.*\.sh ' <<<"$listing"; then
+                docs_only=true
+              fi
+            fi
+          fi
+          echo "docs_only=$docs_only"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
   plan:
     name: plan
+    needs: [changes]
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     outputs:
       mode: ${{ steps.decide.outputs.mode }}
@@ -260,28 +307,61 @@ jobs:
           RUN_ALL_SHARD: ${{ matrix.shard }}/5
         run: bash tests/run-all.sh --all --shard "${RUN_ALL_SHARD:-1/1}" --time
 
+  test-docs:
+    name: test (docs-only, always-on lints)
+    needs: [changes]
+    if: needs.changes.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # Pinned to release SHA to defend against tag-replay supply-chain attack.
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify jq available
+        run: jq --version
+
+      # The diff names no suite, so --changed runs only the `# always:` tree-wide lints. This is
+      # the safety net that lets the docs-only lane skip macOS and the shard fan-out.
+      - name: Run always-on lints (tests/run-all.sh --changed)
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash tests/run-all.sh --changed "$PR_BASE_SHA" --time
+
   test-summary:
     name: test (summary)
-    needs: [plan, lint, test-fast, test]
+    needs: [changes, plan, lint, test-docs, test-fast, test]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify lint and selected test lane passed
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           PLAN_RESULT: ${{ needs.plan.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           LANE_MODE: ${{ needs.plan.outputs.mode }}
+          DOCS_RESULT: ${{ needs.test-docs.result }}
           FAST_RESULT: ${{ needs.test-fast.result }}
           SHARD_RESULT: ${{ needs.test.result }}
           MATRIX_OS: ${{ needs.plan.outputs.matrix_os }}
           FAST_SHARD_TOTAL: ${{ needs.plan.outputs.fast_shard_total }}
         run: |
+          echo "changes: $CHANGES_RESULT (docs_only=${DOCS_ONLY:-none})"
           echo "plan: $PLAN_RESULT (mode=${LANE_MODE:-none}, os=${MATRIX_OS:-none}, fast_shards=${FAST_SHARD_TOTAL:-none})"
           echo "lint: $LINT_RESULT"
+          echo "test-docs: $DOCS_RESULT"
           echo "test-fast: $FAST_RESULT"
           echo "test (sharded): $SHARD_RESULT"
-          [ "$PLAN_RESULT" = "success" ] || exit 1
+          [ "$CHANGES_RESULT" = "success" ] || exit 1
           [ "$LINT_RESULT" = "success" ] || exit 1
+          if [ "$DOCS_ONLY" = "true" ]; then
+            [ "$DOCS_RESULT" = "success" ] || exit 1
+            [ "$PLAN_RESULT" = "skipped" ] && [ "$FAST_RESULT" = "skipped" ] && [ "$SHARD_RESULT" = "skipped" ] || exit 1
+            exit 0
+          fi
+          [ "$PLAN_RESULT" = "success" ] || exit 1
           case "$LANE_MODE" in
             fast)    [ "$FAST_RESULT" = "success" ] ;;
             sharded) [ "$SHARD_RESULT" = "success" ] ;;
