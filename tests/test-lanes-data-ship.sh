@@ -4,6 +4,7 @@
 # Harness and fixtures: tests/lib/lanes-data-stub.sh
 
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=tests/lib/lanes-data-stub.sh
 source "$KIT_DIR/tests/lib/lanes-data-stub.sh"
