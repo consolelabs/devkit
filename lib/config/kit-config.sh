@@ -372,7 +372,7 @@ kit_config_show_legacy_at() { git -C "$1" show "$2:.kit.toml" 2>/dev/null; }
 kit_config_show_at() {
   local out
   if out="$(git -C "$1" show "$2:kit.toml" 2>/dev/null)" \
-     && printf '%s\n' "$out" | grep -qE '^[[:space:]]*\[+[[:space:]]*dev(\.|])'; then
+     && grep -qE '^[[:space:]]*\[+[[:space:]]*dev(\.|])' <<< "$out"; then
     printf '%s\n' "$out"
     return 0
   fi
