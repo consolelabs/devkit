@@ -817,7 +817,7 @@ _route() {
   # needs no equivalent: claude models pass the exact-token tier allowlist below, and a non-claude
   # model becomes a single `harness_argv` array token (never word-split), so it has no injection
   # surface. Effort words for every vendor fit `[A-Za-z0-9_-]` (low/medium/high/xhigh/max/minimal/off).
-  if [ -n "$effort" ] && ! printf '%s' "$effort" | grep -qE '^[A-Za-z0-9_-]+$'; then
+  if [ -n "$effort" ] && ! grep -qE '^[A-Za-z0-9_-]+$' <<< "$effort"; then
     echo "orchestrate: invalid Effort: '$effort' in ${gf:-<no goal file>} (allowed chars: A-Za-z0-9_-); rejecting pre-flight, not dispatching" >&2
     printf '%s\t%s\n' "$model" "$effort"
     return 64
@@ -3441,8 +3441,8 @@ cmd_run() {
         # A box checked on origin with NO `PR #<n>` is a claim, not a completion: it is never retried
         # either (the fast-forward above may already show it checked locally, and a retry would read
         # that as a flip), so the loop halts for a human exactly as before.
-        box_line_is "done" "$rline" && ! printf '%s' "$rline" | grep -qE 'PR #[0-9]+' && bare_remote=1
-        if box_line_is "done" "$rline" && printf '%s' "$rline" | grep -qE 'PR #[0-9]+'; then
+        box_line_is "done" "$rline" && ! grep -qE 'PR #[0-9]+' <<< "$rline" && bare_remote=1
+        if box_line_is "done" "$rline" && grep -qE 'PR #[0-9]+' <<< "$rline"; then
           checked=1
           _say "[orchestrate] [reconcile] $id box is checked on origin with $(printf '%s' "$rline" | grep -oE 'PR #[0-9]+' | head -1); accepting the merged-PR flip."
           # Mirror the merged flip into the LOCAL ROADMAP when the fast-forward could not run

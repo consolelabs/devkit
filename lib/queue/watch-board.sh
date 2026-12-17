@@ -101,7 +101,7 @@ _repo_name() {
 # _has_auto <row-text> -- 0 iff the row carries the `#auto` marker as a whole tag. The
 # surrounding-character check is what keeps `#automation` / `#auto-merge` out.
 _has_auto() {
-  printf '%s' "$1" | grep -qE '(^|[^A-Za-z0-9_-])#auto([^A-Za-z0-9_-]|$)'
+  grep -qE '(^|[^A-Za-z0-9_-])#auto([^A-Za-z0-9_-]|$)' <<< "$1"
 }
 
 # ---- the stale-window reaper --------------------------------------------------------
