@@ -139,10 +139,10 @@ Date: [date]
 Spec: [spec name]
 
 ## Critical Issues (must fix before implementation)
-1. [issue] — [which reviewer found it] — [suggested fix]
+1. [issue] - [which reviewer found it] - [suggested fix]
 
 ## Warnings (address before shipping)
-1. [issue] — [which reviewer] — [suggested fix]
+1. [issue] - [which reviewer] - [suggested fix]
 
 ## Passed
 - [things that look solid]

@@ -23,14 +23,16 @@ SKILLS="backlog-audit memory-tidy gauntlet-proof-audit web-drift repo-audit doc-
 
 # ---- 1. the rule is stated once, in the pattern doc ----
 n="$(grep -c 'Every instance emits only these five words' "$PATTERN")"
-check "audit-loop.md states the five-word rule exactly once (found $n)" "$([ "$n" = 1 ]; echo $?)"
+n_rc=0; [ "$n" = 1 ] || n_rc=1
+check "audit-loop.md states the five-word rule exactly once (found $n)" "$n_rc"
 grep -qF 'goes in the reason' "$PATTERN"
 check "audit-loop.md says the old word goes in the reason" $?
 ! grep -qF 'is UNTESTABLE, never REMOVE' "$PATTERN" && grep -qF '`UNSURE (untestable from here)`, never REMOVE' "$PATTERN"
 check "audit-loop.md no longer makes UNTESTABLE a verdict" $?
 for s in $SKILLS; do
   c="$(grep -c 'Every instance emits only these five words' "$KIT_DIR/skills/$s/SKILL.md")"
-  check "skills/$s does not restate the rule (found $c)" "$([ "$c" = 0 ]; echo $?)"
+  c_rc=0; [ "$c" = 0 ] || c_rc=1
+  check "skills/$s does not restate the rule (found $c)" "$c_rc"
 done
 
 # ---- 2. no skill uses a private verdict word ----
@@ -87,7 +89,7 @@ check "audit-scanner agent agrees: untestable is an UNSURE reason, not a verdict
 GL="$KIT_DIR/commands/greenlight.md"
 ! grep -qF 'stop_waiting_review' "$GL"
 check "greenlight.md does not document stop_waiting_review" $?
-for st in done stop_pr_closed stop_exhausted_retries stop_error; do
+for st in "done" stop_pr_closed stop_exhausted_retries stop_error; do
   grep -qF "\`$st\`" "$GL"
   check "greenlight.md still documents terminal state $st" $?
 done

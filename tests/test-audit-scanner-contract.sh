@@ -42,7 +42,7 @@ roster_is_read_only() {
   { trap '' PIPE; printf '%s\n' "$fm" 2>/dev/null || :; } | grep -qE '^[[:space:]]*-[[:space:]]*(Write|Edit|NotebookEdit)[[:space:]]*$' && { echo "write tool"; rc=1; }
   # Read/Grep/Glob present
   for t in Read Grep Glob; do
-    { trap '' PIPE; printf '%s\n' "$fm" 2>/dev/null || :; } | grep -qE "^[[:space:]]*-[[:space:]]*$t[[:space:]]*\$" || { echo "missing $t"; rc=1; }
+    { trap '' PIPE; printf '%s\n' "$fm" 2>/dev/null || :; } | grep -qE "^[[:space:]]*-[[:space:]]*${t}[[:space:]]*\$" || { echo "missing $t"; rc=1; }
   done
   # every Bash(...) pattern from the read-only verb allowlist
   local pats
@@ -59,7 +59,7 @@ roster_is_read_only() {
 
 echo "=== AC1: agents/audit-scanner.md tools roster is read-only ==="
 
-[ -f "$AGENT" ]; assert "agents/audit-scanner.md exists" $?
+agent_rc=0; [ -f "$AGENT" ] || agent_rc=1; assert "agents/audit-scanner.md exists" "$agent_rc"
 
 REASONS="$(roster_is_read_only "$AGENT")"; RC=$?
 assert "roster is read-only (no bare Bash / Write / Edit; Read+Grep+Glob; Bash verbs allowlisted)" $RC "($REASONS)"

@@ -203,8 +203,8 @@ case "$got" in *RAN-*) no "negative control: a no-mtime cache still saw the flip
 # timing: the hit path is well under the old lookup (the miss path = old cost plus a write)
 cp "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/anchor-root.sh.bak"
 timeit() { # $1=anchor dir  -> p50 microseconds over 25 runs of an off-module hook
-  local i s e ts=()
-  for i in $(seq 25); do
+  local s e ts=()
+  for _ in $(seq 25); do
     s=$EPOCHREALTIME
     (cd "$T/proj" && KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/slop-cleaner.sh" </dev/null >/dev/null 2>&1)
     e=$EPOCHREALTIME; ts+=($(( ${e/./} - ${s/./} )))
