@@ -243,11 +243,11 @@ check_target() {  # fields of one record
   case "$req" in ""|false) required=0 ;; true) required=1 ;;
     *) emit CONFIG "$name" config "required must be true or false, got '$req'"; return ;; esac
   if [ -z "$path" ] && [ -z "$repo" ]; then emit CONFIG "$name" config "set path or repo (owner/name)"; return; fi
-  if [ -n "$repo" ] && ! printf '%s' "$repo" | grep -qE '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; then
+  if [ -n "$repo" ] && ! grep -qE '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' <<< "$repo"; then
     emit CONFIG "$name" config "repo must look like owner/name, got '$repo'"; return
   fi
   if [ -z "$paths" ]; then emit CONFIG "$name" config "paths is empty: list the files to cross-check"; return; fi
-  if [ -n "$sync" ] && printf '%s' "$sync" | grep -qE '[;&|<>`]|\$\('; then
+  if [ -n "$sync" ] && grep -qE '[;&|<>`]|\$\(' <<< "$sync"; then
     emit CONFIG "$name" config "sync_cmd must be one simple command (no ; & | < > backtick or \$( )"; return
   fi
   pats="$(printf '%s' "$paths" | tr '\036' '\n')"
