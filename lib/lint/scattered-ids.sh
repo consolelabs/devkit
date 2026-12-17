@@ -93,12 +93,12 @@ is_exempt() {  # is_exempt <path> <line-text> <id>
   case "$text" in
     *SPEC-%s*|*ID-%s*) return 0 ;;   # a printf substitution: the VALUE is the reserved id
   esac
-  printf '%s\n' "$text" | grep -qE '^[[:space:]]*(Relates-to|Backlog|id|generated-by):' && return 0
-  printf '%s\n' "$text" | grep -qE '<!--[[:space:]]*provenance:' && return 0
-  printf '%s\n' "$text" | grep -qE '^[[:space:]]*#[[:space:]]*provenance:' && return 0
-  printf '%s\n' "$text" | grep -qE '^\|[[:space:]]*[A-Z]+-[0-9]+[[:space:]]*\|' && return 0
-  printf '%s\n' "$text" | grep -qE '^[[:space:]]*#{0,3}[[:space:]]*\[?[0-9]{4}-[0-9]{2}-[0-9]{2}\]?' && return 0
-  printf '%s\n' "$text" | grep -qE 'board[[:space:]]*=[[:space:]]*\[' && return 0
+  grep -qE '^[[:space:]]*(Relates-to|Backlog|id|generated-by):' <<< "$text" && return 0
+  grep -qE '<!--[[:space:]]*provenance:' <<< "$text" && return 0
+  grep -qE '^[[:space:]]*#[[:space:]]*provenance:' <<< "$text" && return 0
+  grep -qE '^\|[[:space:]]*[A-Z]+-[0-9]+[[:space:]]*\|' <<< "$text" && return 0
+  grep -qE '^[[:space:]]*#{0,3}[[:space:]]*\[?[0-9]{4}-[0-9]{2}-[0-9]{2}\]?' <<< "$text" && return 0
+  grep -qE 'board[[:space:]]*=[[:space:]]*\[' <<< "$text" && return 0
   # board-run.sh scaffolds a minimal one-sub-goal megadir; SG-01 is always the
   # first (and only) sub-goal it ever writes, so the heredoc lines that emit
   # it are the real generated value, not a scattered reference.
