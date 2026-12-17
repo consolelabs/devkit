@@ -101,6 +101,8 @@ If the phantom cut fires, surface it as a heads-up at the version step (remember
 The target file is the changelog under `docs/` if the repo keeps one (a thin root stub),
 else the plain root `CHANGELOG.md`.
 
+If the repo has a `changelog.d/` directory, write a fragment there and never edit the changelog file: add `changelog.d/<slug>.md` with one `- <tag>: text` bullet per user-facing change (tags `added changed fixed removed security compat dev`, per `changelog.d/README.md`), skip the version-section steps below, and let the release PR fold fragments (`bash scripts/fragments-rollup.sh`). Otherwise:
+
 If a changelog file exists (or the project follows a changelog convention):
 - Generate an entry from the commits since last release/tag:
   ```
