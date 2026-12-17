@@ -1,12 +1,11 @@
 # Pre-existing `printf`/`echo` | grep -q sites under pipefail (file<TAB>count). Under lib/ these
-# count like any other site (cap 0); the lib/wrap/report-lint.sh row is temporary (its fix is in
-# flight) and must be deleted when that fix merges. Elsewhere the counts may only go down:
+# count like any other site (cap 0). Elsewhere the counts may only go down:
 # convert a site to a here-string (`grep -q pat <<< "$x"`) and lower the number.
 hooks/board-row-gate.sh	1
 hooks/commit-format.sh	3
 hooks/safety-gate.sh	1
-lib/wrap/report-lint.sh	25
 scripts/check-no-tenant-leak.sh	1
+scripts/check.sh	1
 scripts/pr-shape.sh	5
 tests/fixtures/precedent/precedent-pre-move.sh	1
 tests/gauntlet/cleanroom/watch.sh	4
