@@ -9,7 +9,7 @@ The small-producer baseline still held a temporary `lib/wrap/report-lint.sh 25` 
 ## Fix
 
 - Drop the `lib/wrap/report-lint.sh` row and its comment.
-- Add `scripts/check.sh 1`, a pre-existing synced-harness site, the same way `scripts/pr-shape.sh 5` is carried. The file stays byte-identical to `.repokit/base`.
+- Add `scripts/check.sh 1`, a pre-existing synced-harness site, the same way `scripts/pr-shape.sh 5` is carried. This PR leaves `scripts/check.sh` untouched (it already differs from `.repokit/base` in a few local hunks; the `printf | grep -Eq` site is the same in both).
 
 ## Proof
 
