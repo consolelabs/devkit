@@ -74,7 +74,7 @@ task_type_classify() {
   # kit" must not impose eval's metrics+seeds dialect. The evaluation prologue lives in
   # /kit:absorb (proposal-only) + PHILOSOPHY's "Skill routing" rule. Requires kit/skill/
   # command co-occurrence so "absorb the loss" / domain phrasings fall through untouched.
-  if grep -qE 'absor(b|ption)' <<< "$lc" && printf '%s' "$lc" | grep -qE '\bkit\b|\bskill|\bcommand\b|operator estate'; then
+  if grep -qE 'absor(b|ption)' <<< "$lc" && grep -qE '\bkit\b|\bskill|\bcommand\b|operator estate' <<< "$lc"; then
     echo spec-feature; return 0
   fi
 
