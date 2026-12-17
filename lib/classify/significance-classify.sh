@@ -137,7 +137,7 @@ classify_core() {
     SIGNIFICANCE=high; SIG_REASON="full lane"
   else
     for i in "${!_sig_re[@]}"; do
-      if printf '%s' "$lc" | grep -qE "${_sig_re[$i]}"; then
+      if grep -qE "${_sig_re[$i]}" <<< "$lc"; then
         SIGNIFICANCE=high; SIG_REASON="${_sig_name[$i]}"; break
       fi
     done
@@ -146,7 +146,7 @@ classify_core() {
   # 2. Understanding-worthiness: count distinct triggers (text + the impl-notes feed).
   local fired="" n=0
   for i in "${!_wor_re[@]}"; do
-    if printf '%s' "$lc" | grep -qE "${_wor_re[$i]}"; then
+    if grep -qE "${_wor_re[$i]}" <<< "$lc"; then
       fired="$fired ${_wor_name[$i]}"; n=$((n + 1))
     fi
   done

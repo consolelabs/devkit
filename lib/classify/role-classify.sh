@@ -25,31 +25,31 @@ _role_match() {
   local lc; lc="$(printf '%s' "$*" | tr '[:upper:]' '[:lower:]')"
 
   # security: auth / crypto / secrets / injection / access control.
-  if printf '%s' "$lc" | grep -qE 'security|auth(entication|orization)?|\boauth\b|login|password|credential|secret|token|crypto|encrypt|decrypt|hash(ing)?|constant-time|timing attack|injection|\bxss\b|\bcsrf\b|\bssrf\b|sanitiz|input validation|permission|access control|rate.?limit|lockout|vulnerab|\bcve\b|harden'; then
+  if grep -qE 'security|auth(entication|orization)?|\boauth\b|login|password|credential|secret|token|crypto|encrypt|decrypt|hash(ing)?|constant-time|timing attack|injection|\bxss\b|\bcsrf\b|\bssrf\b|sanitiz|input validation|permission|access control|rate.?limit|lockout|vulnerab|\bcve\b|harden' <<< "$lc"; then
     echo "security	auth/crypto/secrets/injection"; return 0; fi
 
   # db-migration: schema + data shape change.
-  if printf '%s' "$lc" | grep -qE 'migrat(e|ion)|schema (change|migration|version)|backfill|\bddl\b|alter table|create table|add (a )?column|drop (a )?column|reindex|\bindex\b .*(add|create|drop)|data model|\borm\b|foreign key'; then
+  if grep -qE 'migrat(e|ion)|schema (change|migration|version)|backfill|\bddl\b|alter table|create table|add (a )?column|drop (a )?column|reindex|\bindex\b .*(add|create|drop)|data model|\borm\b|foreign key' <<< "$lc"; then
     echo "db-migration	schema/migration/backfill"; return 0; fi
 
   # frontend: UI surface.
-  if printf '%s' "$lc" | grep -qE 'frontend|front-end|\bui\b|\bux\b|component|\bcss\b|tailwind|stylesheet|button|modal|form (field|input|layout)|accessib(le|ility)|\ba11y\b|\baria\b|render(ing)?|viewport|responsive|dark mode|\bdom\b'; then
+  if grep -qE 'frontend|front-end|\bui\b|\bux\b|component|\bcss\b|tailwind|stylesheet|button|modal|form (field|input|layout)|accessib(le|ility)|\ba11y\b|\baria\b|render(ing)?|viewport|responsive|dark mode|\bdom\b' <<< "$lc"; then
     echo "frontend	ui/component/css/a11y"; return 0; fi
 
   # performance: make it faster / cheaper.
-  if printf '%s' "$lc" | grep -qE 'performance|latency|throughput|profil(e|ing)|\bslow\b|speed ?up|optimi[sz]e|hot path|bottleneck|\bcache\b|caching|memoiz|n\+1|benchmark|\bp9[59]\b|memory (leak|usage|footprint)'; then
+  if grep -qE 'performance|latency|throughput|profil(e|ing)|\bslow\b|speed ?up|optimi[sz]e|hot path|bottleneck|\bcache\b|caching|memoiz|n\+1|benchmark|\bp9[59]\b|memory (leak|usage|footprint)' <<< "$lc"; then
     echo "performance	latency/profiling/cache"; return 0; fi
 
   # data-etl: move/transform data.
-  if printf '%s' "$lc" | grep -qE 'pipeline|\betl\b|extract.?transform|transform (the )?data|ingest|parse[dr]?|parsing|\bcsv\b|\bjsonl\b|duckdb|dataframe|polars|pandas|aggregate|dedup|normali[sz]e (the )?data|data (load|import|export)'; then
+  if grep -qE 'pipeline|\betl\b|extract.?transform|transform (the )?data|ingest|parse[dr]?|parsing|\bcsv\b|\bjsonl\b|duckdb|dataframe|polars|pandas|aggregate|dedup|normali[sz]e (the )?data|data (load|import|export)' <<< "$lc"; then
     echo "data-etl	pipeline/transform/ingest"; return 0; fi
 
   # infra: deploy / ops / host.
-  if printf '%s' "$lc" | grep -qE 'deploy|\bci\b|\bcd\b|pipeline (yaml|config)|github actions|workflow file|container|docker|compose|kubernetes|\bk8s\b|daemon|launchd|\bplist\b|systemd|terraform|opentofu|\biac\b|cloudflare worker|wrangler|dns record|reverse proxy|caddy|nginx'; then
+  if grep -qE 'deploy|\bci\b|\bcd\b|pipeline (yaml|config)|github actions|workflow file|container|docker|compose|kubernetes|\bk8s\b|daemon|launchd|\bplist\b|systemd|terraform|opentofu|\biac\b|cloudflare worker|wrangler|dns record|reverse proxy|caddy|nginx' <<< "$lc"; then
     echo "infra	deploy/ci/container/iac"; return 0; fi
 
   # api: server contract surface.
-  if printf '%s' "$lc" | grep -qE '\bapi\b|endpoint|\brest\b|\bgraphql\b|\brpc\b|\bgrpc\b|handler|route (handler|path)|request (body|param|schema)|response (body|schema|code)|openapi|swagger|webhook|\bclient sdk\b|api (contract|client|version)'; then
+  if grep -qE '\bapi\b|endpoint|\brest\b|\bgraphql\b|\brpc\b|\bgrpc\b|handler|route (handler|path)|request (body|param|schema)|response (body|schema|code)|openapi|swagger|webhook|\bclient sdk\b|api (contract|client|version)' <<< "$lc"; then
     echo "api	endpoint/handler/contract"; return 0; fi
 
   echo "generic	(no domain keyword matched)"; return 0
