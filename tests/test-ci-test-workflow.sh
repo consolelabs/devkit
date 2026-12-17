@@ -177,13 +177,13 @@ run_plan_case \
   EVENT_NAME=pull_request BASE_SHA="$BASE_SHA" PR_DRAFT=false
 
 run_plan_case \
-  "exact boundary 601s (>600s) -> sharded 5-shard matrix" \
+  "exact boundary 601s (>600s) -> sharded matrix" \
   $'tests/test-exact-601.sh\n' \
   "mode=sharded suite_count=1 total_weight=601 fast_shard_total=1" \
   EVENT_NAME=pull_request BASE_SHA="$BASE_SHA" PR_DRAFT=false
 
 run_plan_case \
-  "huge diff (>600s: 610s) -> sharded 5-shard matrix" \
+  "huge diff (>600s: 610s) -> sharded matrix" \
   $'tests/test-heavy-b.sh\ntests/test-heavy-a.sh\ntests/test-med-b.sh\ntests/test-med-a.sh\ntests/test-tiny-b.sh\ntests/test-tiny-a.sh\ntests/test-unlisted-extra.sh\n' \
   "mode=sharded suite_count=7 total_weight=610 fast_shard_total=1" \
   EVENT_NAME=pull_request BASE_SHA="$BASE_SHA" PR_DRAFT=false
@@ -383,14 +383,18 @@ env \
 gh_rc=$?
 shards_val="$(awk -F= '$1=="fast_shards"{print $2}' "$GH_OUT")"
 os_val="$(awk -F= '$1=="matrix_os"{print $2}' "$GH_OUT")"
+sharded_mat_val="$(awk -F= '$1=="sharded_matrix"{print $2}' "$GH_OUT")"
+fast_mat_val="$(awk -F= '$1=="fast_matrix"{print $2}' "$GH_OUT")"
 if [ "$gh_rc" -eq 0 ] \
    && [ "$shards_val" = "[1, 2, 3]" ] \
    && [ "$os_val" = '["ubuntu-latest","macos-latest"]' ] \
    && jq -e 'type == "array" and length == 3' <<<"$shards_val" >/dev/null \
-   && jq -e 'type == "array" and length == 2' <<<"$os_val" >/dev/null; then
-  ok "GITHUB_OUTPUT emits valid JSON arrays for fast_shards and matrix_os"
+   && jq -e 'type == "array" and length == 2' <<<"$os_val" >/dev/null \
+   && jq -e 'type == "array" and ([.[] | select(.os == "ubuntu-latest")] | length) == 5 and ([.[] | select(.os == "macos-latest")] | length) == 2' <<<"$sharded_mat_val" >/dev/null \
+   && jq -e 'type == "array" and ([.[] | select(.os == "ubuntu-latest")] | length) == 3 and ([.[] | select(.os == "macos-latest")] | length) == 2' <<<"$fast_mat_val" >/dev/null; then
+  ok "GITHUB_OUTPUT emits valid JSON arrays for fast_shards, matrix_os, sharded_matrix (5 ubuntu + 2 macOS), and fast_matrix (3 ubuntu + 2 macOS)"
 else
-  no "GITHUB_OUTPUT contract failed (rc=$gh_rc shards=$shards_val os=$os_val)"
+  no "GITHUB_OUTPUT contract failed (rc=$gh_rc shards=$shards_val os=$os_val sharded_mat=$sharded_mat_val fast_mat=$fast_mat_val)"
 fi
 
 # Real run-all.sh + bin/test-affected integration in a small repo copy
@@ -462,9 +466,10 @@ check_workflow() {
     }' "$wf")"
   [ -z "$unpinned" ] || add_err "unpinned uses ($unpinned)"
 
-  # 2. Least-privilege permissions: contents: read, no write scopes, no pull_request_target (skip comments).
+  # 2. Least-privilege permissions: contents: read, actions: read, no write scopes, no pull_request_target (skip comments).
   grep -qE '^permissions:' "$wf" || add_err "missing permissions block"
   grep -qE '^[[:space:]]+contents:[[:space:]]*read([[:space:]]|$)' "$wf" || add_err "missing contents: read"
+  grep -qE '^[[:space:]]+actions:[[:space:]]*read([[:space:]]|$)' "$wf" || add_err "missing actions: read"
   if awk '!/^[[:space:]]*#/ && ($0 ~ /:[[:space:]]*write([[:space:]]|$)/ || /write-all/) { f=1 } END { exit !f }' "$wf"; then
     add_err "forbidden write permission"
   fi
@@ -568,8 +573,18 @@ check_workflow() {
   ' "$wf"; then
     add_err "plan job missing fetch-depth: 0"
   fi
-  grep -qF 'fromJson(needs.plan.outputs.matrix_os)' "$wf" || add_err "missing dynamic matrix_os"
-  grep -qF 'fromJson(needs.plan.outputs.fast_shards)' "$wf" || add_err "missing dynamic fast_shards"
+  grep -qF 'fromJson(needs.plan.outputs.sharded_matrix)' "$wf" || add_err "missing dynamic sharded_matrix"
+  grep -qF 'fromJson(needs.plan.outputs.fast_matrix)' "$wf" || add_err "missing dynamic fast_matrix"
+  grep -qF 'sharded_matrix: ${{ steps.decide.outputs.sharded_matrix }}' "$wf" || add_err "plan does not output sharded_matrix"
+  grep -qF 'fast_matrix: ${{ steps.decide.outputs.fast_matrix }}' "$wf" || add_err "plan does not output fast_matrix"
+  if awk '
+    /^  test:/ { in_t=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { in_t=0 }
+    in_t && !/^[[:space:]]*#/ && /shard:[[:space:]]*\[1, 2, 3, 4, 5\]/ { f=1 }
+    END { exit !f }
+  ' "$wf"; then
+    add_err "test job still uses static 5-shard matrix"
+  fi
   grep -qF -- '--changed "$PR_BASE_SHA" --shard "${RUN_ALL_SHARD:-1/1}"' "$wf" || add_err "test-fast missing --changed + --shard"
 
   if ! awk '
@@ -587,14 +602,18 @@ check_workflow() {
     in_sum && !/^[[:space:]]*#/ { print }
   ' "$wf")"
   grep -qF 'needs: [changes, plan, lint, test-docs, test-fast, test]' <<<"$sum_body" || add_err "test-summary needs missing changes/plan/lint/test-docs/test-fast/test"
-  grep -qF '[ "$CHANGES_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate CHANGES_RESULT"
-  grep -qF '[ "$DOCS_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate DOCS_RESULT"
-  grep -qF '[ "$PLAN_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate PLAN_RESULT"
-  grep -qF '[ "$LINT_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate LINT_RESULT"
-  grep -qE 'fast\)[[:space:]]*\[ "\$FAST_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary fast arm does not gate FAST_RESULT"
-  grep -qE 'sharded\)[[:space:]]*\[ "\$SHARD_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary sharded arm does not gate SHARD_RESULT"
+  grep -qF 'actions/checkout@' <<<"$sum_body" || add_err "test-summary missing checkout"
+  grep -qF 'CHANGES_RESULT: ${{ needs.changes.result }}' <<<"$sum_body" || add_err "test-summary missing CHANGES_RESULT"
+  grep -qF 'DOCS_RESULT: ${{ needs.test-docs.result }}' <<<"$sum_body" || add_err "test-summary missing DOCS_RESULT"
+  grep -qF 'PLAN_RESULT: ${{ needs.plan.result }}' <<<"$sum_body" || add_err "test-summary missing PLAN_RESULT"
+  grep -qF 'LINT_RESULT: ${{ needs.lint.result }}' <<<"$sum_body" || add_err "test-summary missing LINT_RESULT"
+  grep -qF 'FAST_RESULT: ${{ needs.test-fast.result }}' <<<"$sum_body" || add_err "test-summary missing FAST_RESULT"
+  grep -qF 'SHARD_RESULT: ${{ needs.test.result }}' <<<"$sum_body" || add_err "test-summary missing SHARD_RESULT"
+  grep -qF 'SHARDED_MATRIX: ${{ needs.plan.outputs.sharded_matrix }}' <<<"$sum_body" || add_err "test-summary missing SHARDED_MATRIX"
+  grep -qF 'FAST_MATRIX: ${{ needs.plan.outputs.fast_matrix }}' <<<"$sum_body" || add_err "test-summary missing FAST_MATRIX"
+  grep -qF 'GITHUB_TOKEN: ${{ github.token }}' <<<"$sum_body" || add_err "test-summary missing GITHUB_TOKEN"
+  grep -qF 'bash tests/lib/ci-summary.sh' <<<"$sum_body" || add_err "test-summary does not invoke ci-summary.sh"
   grep -qF 'MACOS_REASON: ${{ needs.plan.outputs.macos_reason }}' <<<"$sum_body" || add_err "test-summary does not read the macOS skip reason"
-  grep -qF 'echo "macos: ${MACOS_LANE:-none}' <<<"$sum_body" || add_err "test-summary does not report the macOS lane"
   grep -qF 'MACOS_LANE: ${{ needs.plan.outputs.macos }}' <<<"$sum_body" || add_err "test-summary does not read the macOS lane"
   grep -qF 'macos: ${{ steps.decide.outputs.macos }}' "$wf" || add_err "plan does not output macos"
   grep -qF 'macos_reason: ${{ steps.decide.outputs.macos_reason }}' "$wf" || add_err "plan does not output macos_reason"
@@ -746,46 +765,31 @@ else
 fi
 
 M8="$TMP/mut-summary-no-plan.yml"
-awk '
-  /^  test-summary:/ { in_sum=1 }
-  /^  [a-zA-Z0-9_-]+:/ && !/^  test-summary:/ { in_sum=0 }
-  in_sum { gsub(/\[ "\$PLAN_RESULT" = "success" \]/, "true") }
-  { print }
-' "$WF" > "$M8"
-neg_mut "test-summary PLAN_RESULT gate bypassed" "$M8"
+grep -v 'PLAN_RESULT:' "$WF" > "$M8"
+neg_mut "test-summary PLAN_RESULT input dropped" "$M8"
 m8_err="$(check_workflow "$M8" || true)"
-if grep -qF "test-summary does not gate PLAN_RESULT" <<<"$m8_err"; then
-  ok "negative control M8 specifically triggered PLAN_RESULT gate check"
+if grep -qF "test-summary missing PLAN_RESULT" <<<"$m8_err"; then
+  ok "negative control M8 specifically triggered missing PLAN_RESULT check"
 else
   no "negative control M8 missing expected error (got: $m8_err)"
 fi
 
 M9="$TMP/mut-summary-no-fast.yml"
-awk '
-  /^  test-summary:/ { in_sum=1 }
-  /^  [a-zA-Z0-9_-]+:/ && !/^  test-summary:/ { in_sum=0 }
-  in_sum { gsub(/\[ "\$FAST_RESULT" = "success" \]/, "true") }
-  { print }
-' "$WF" > "$M9"
-neg_mut "test-summary fast arm bypassed" "$M9"
+grep -v 'FAST_RESULT:' "$WF" > "$M9"
+neg_mut "test-summary FAST_RESULT input dropped" "$M9"
 m9_err="$(check_workflow "$M9" || true)"
-if grep -qF "test-summary fast arm does not gate FAST_RESULT" <<<"$m9_err"; then
-  ok "negative control M9 specifically triggered fast arm check"
+if grep -qF "test-summary missing FAST_RESULT" <<<"$m9_err"; then
+  ok "negative control M9 specifically triggered missing FAST_RESULT check"
 else
   no "negative control M9 missing expected error (got: $m9_err)"
 fi
 
 M10="$TMP/mut-summary-no-sharded.yml"
-awk '
-  /^  test-summary:/ { in_sum=1 }
-  /^  [a-zA-Z0-9_-]+:/ && !/^  test-summary:/ { in_sum=0 }
-  in_sum { gsub(/\[ "\$SHARD_RESULT" = "success" \]/, "true") }
-  { print }
-' "$WF" > "$M10"
-neg_mut "test-summary sharded arm bypassed" "$M10"
+grep -v 'SHARD_RESULT:' "$WF" > "$M10"
+neg_mut "test-summary SHARD_RESULT input dropped" "$M10"
 m10_err="$(check_workflow "$M10" || true)"
-if grep -qF "test-summary sharded arm does not gate SHARD_RESULT" <<<"$m10_err"; then
-  ok "negative control M10 specifically triggered sharded arm check"
+if grep -qF "test-summary missing SHARD_RESULT" <<<"$m10_err"; then
+  ok "negative control M10 specifically triggered missing SHARD_RESULT check"
 else
   no "negative control M10 missing expected error (got: $m10_err)"
 fi
@@ -866,8 +870,8 @@ sed "s/    if: needs.changes.outputs.docs_only == 'true'//" "$WF" > "$M18"
 neg_mut "test-docs job runs on every PR" "$M18"
 
 M19="$TMP/mut-summary-no-docs-gate.yml"
-sed 's/\[ "\$DOCS_RESULT" = "success" \]/true/' "$WF" > "$M19"
-neg_mut "test-summary ignores the test-docs result" "$M19"
+grep -v 'DOCS_RESULT:' "$WF" > "$M19"
+neg_mut "test-summary drops DOCS_RESULT" "$M19"
 
 # macOS lane negative controls.
 M20="$TMP/mut-no-labeled.yml"
@@ -878,9 +882,29 @@ M21="$TMP/mut-no-label-env.yml"
 grep -v 'PR_MACOS_LABEL:' "$WF" > "$M21"
 neg_mut "plan drops the macos label input" "$M21"
 
-M22="$TMP/mut-summary-silent-macos.yml"
-grep -v 'echo "macos: ' "$WF" > "$M22"
-neg_mut "test-summary stops reporting the macOS lane" "$M22"
+M22="$TMP/mut-summary-no-script.yml"
+grep -v 'bash tests/lib/ci-summary.sh' "$WF" > "$M22"
+neg_mut "test-summary drops ci-summary.sh invocation" "$M22"
+
+M25="$TMP/mut-no-actions-read.yml"
+grep -v 'actions: read' "$WF" > "$M25"
+neg_mut "workflow drops actions: read permission" "$M25"
+
+M26="$TMP/mut-no-gh-token.yml"
+grep -v 'GITHUB_TOKEN:' "$WF" > "$M26"
+neg_mut "test-summary drops GITHUB_TOKEN" "$M26"
+
+M27="$TMP/mut-no-sharded-matrix.yml"
+sed 's/fromJson(needs\.plan\.outputs\.sharded_matrix)/[1, 2, 3, 4, 5]/' "$WF" > "$M27"
+neg_mut "test job drops dynamic sharded_matrix" "$M27"
+
+M28="$TMP/mut-no-fast-matrix.yml"
+sed 's/fromJson(needs\.plan\.outputs\.fast_matrix)/[1]/' "$WF" > "$M28"
+neg_mut "test-fast job drops dynamic fast_matrix" "$M28"
+
+M29="$TMP/mut-static-5-shard.yml"
+awk '{ print } /include: \$\{\{ fromJson\(needs\.plan\.outputs\.sharded_matrix\) \}\}/ { print "        shard: [1, 2, 3, 4, 5]" }' "$WF" > "$M29"
+neg_mut "test job reintroduces static 5-shard matrix" "$M29"
 
 M23="$TMP/mut-any-label-cancels.yml"
 sed "s/cancel-in-progress: .*/cancel-in-progress: \${{ github.event_name == 'pull_request' }}/" "$WF" > "$M23"
@@ -931,31 +955,17 @@ changes_case "docs-only diff, no label" true PR_DRAFT=false PR_MACOS_LABEL=false
 changes_case "docs-only diff, macos label on a ready PR" false PR_DRAFT=false PR_MACOS_LABEL=true
 changes_case "docs-only diff, macos label on a draft" true PR_DRAFT=true PR_MACOS_LABEL=true
 
-echo "[7] Behavioral test of extracted test-summary run: block"
-SUM_SCRIPT="$TMP/test-summary.sh"
-awk '
-  /^  test-summary:/ { in_sum=1; next }
-  /^  [a-zA-Z0-9_-]+:/ { in_sum=0; in_run=0 }
-  in_sum && /^[[:space:]]*run:[[:space:]]*\|/ {
-    match($0, /^[ ]*/)
-    run_indent = RLENGTH
-    in_run = 1
-    next
-  }
-  in_sum && in_run {
-    if ($0 ~ /^[[:space:]]*$/) { print ""; next }
-    match($0, /^[ ]*/)
-    if (RLENGTH <= run_indent) { in_run = 0; next }
-    if (min_ind == 0) min_ind = RLENGTH
-    print substr($0, min_ind + 1)
-  }
-' "$WF" > "$SUM_SCRIPT"
+echo "[7] Behavioral test of tests/lib/ci-summary.sh"
+SUM_SCRIPT="$DIR/tests/lib/ci-summary.sh"
 
-if [ -s "$SUM_SCRIPT" ]; then
-  ok "extracted test-summary run: script from .github/workflows/test.yml"
+if [ -x "$SUM_SCRIPT" ]; then
+  ok "tests/lib/ci-summary.sh exists and is executable"
 else
-  no "failed to extract test-summary run: script"
+  no "tests/lib/ci-summary.sh missing or not executable"
 fi
+
+TEST_SHARDED_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":5},{"os":"ubuntu-latest","shard":2,"shard_total":5},{"os":"ubuntu-latest","shard":3,"shard_total":5},{"os":"ubuntu-latest","shard":4,"shard_total":5},{"os":"ubuntu-latest","shard":5,"shard_total":5},{"os":"macos-latest","shard":1,"shard_total":2},{"os":"macos-latest","shard":2,"shard_total":2}]'
+TEST_FAST_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":2},{"os":"ubuntu-latest","shard":2,"shard_total":2},{"os":"macos-latest","shard":1,"shard_total":2},{"os":"macos-latest","shard":2,"shard_total":2}]'
 
 run_summary_case() {
   local label="$1" want_zero="$2" plan_r="$3" lint_r="$4" mode="$5" fast_r="$6" shard_r="$7"
@@ -973,7 +983,9 @@ run_summary_case() {
       SHARD_RESULT="$shard_r" \
       MATRIX_OS='["ubuntu-latest","macos-latest"]' \
       FAST_SHARD_TOTAL="2" \
-      bash -eo pipefail "$SUM_SCRIPT" 2>&1
+      SHARDED_MATRIX="$TEST_SHARDED_MATRIX" \
+      FAST_MATRIX="$TEST_FAST_MATRIX" \
+      bash -uo pipefail "$SUM_SCRIPT" 2>&1
   )" || rc=$?
   if [ "$want_zero" = "0" ]; then
     if [ "$rc" -eq 0 ]; then
@@ -1018,9 +1030,10 @@ macos_summary() {
   : > "$step"
   env CHANGES_RESULT=success DOCS_ONLY=false DOCS_RESULT=skipped PLAN_RESULT=success \
     LINT_RESULT=success LANE_MODE=fast FAST_RESULT="${FAST_OVERRIDE:-success}" SHARD_RESULT=skipped \
-    MATRIX_OS='["ubuntu-latest"]' FAST_SHARD_TOTAL=1 MACOS_LANE="$lane" \
-    MACOS_REASON="fixture reason" GITHUB_STEP_SUMMARY="$step" \
-    bash -eo pipefail "$SUM_SCRIPT" 2>&1
+    MATRIX_OS='["ubuntu-latest"]' FAST_SHARD_TOTAL=1 \
+    SHARDED_MATRIX="$TEST_SHARDED_MATRIX" FAST_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":1}]' \
+    MACOS_LANE="$lane" MACOS_REASON="fixture reason" GITHUB_STEP_SUMMARY="$step" \
+    bash -uo pipefail "$SUM_SCRIPT" 2>&1
 }
 if ms_out="$(macos_summary skip)" && grep -qF "macos: skip (fixture reason)" <<<"$ms_out" \
   && grep -qF "macOS skipped on purpose: fixture reason" "$TMP/step-summary-skip.md"; then
@@ -1038,6 +1051,119 @@ if mr_out="$(macos_summary run)" && grep -qF "macos: run (fixture reason)" <<<"$
   ok "summary on a macOS run writes no skip note"
 else
   no "summary on macOS run: unexpected note or rc ($mr_out)"
+fi
+
+echo "[8] Planned matrix (5 ubuntu / 2 macOS) and 100% real-repo shard coverage"
+push_plan="$(env CI_PLAN_REPO_ROOT="$DIR" EVENT_NAME=push bash "$PLANNER" 2>/dev/null)"
+push_sharded="$(awk -F= '$1=="sharded_matrix"{print $2}' <<<"$push_plan")"
+if jq -e '
+  ([.[] | select(.os == "ubuntu-latest")] | map("\(.shard)/\(.shard_total)") == ["1/5","2/5","3/5","4/5","5/5"])
+  and ([.[] | select(.os == "macos-latest")] | map("\(.shard)/\(.shard_total)") == ["1/2","2/2"])
+' >/dev/null 2>&1 <<<"$push_sharded"; then
+  ok "push event plans 5 ubuntu shards (1/5..5/5) and 2 macOS shards (1/2..2/2)"
+else
+  no "push event sharded_matrix wrong: $push_sharded"
+fi
+
+skip_suites="$TMP/skip-suites.txt"
+printf 'tests/test-tiny-a.sh\n' > "$skip_suites"
+skip_plan="$(env CI_PLAN_REPO_ROOT="$REPO" CI_PLAN_RUN_ALL="$REPO/tests/run-all.sh" \
+  RUN_ALL_TIMINGS_FILE="$REPO/tests/run-all.timings" \
+  STUB_SUITES_FILE="$skip_suites" \
+  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=false \
+  bash "$PLANNER" 2>/dev/null)"
+skip_sharded="$(awk -F= '$1=="sharded_matrix"{print $2}' <<<"$skip_plan")"
+skip_fast="$(awk -F= '$1=="fast_matrix"{print $2}' <<<"$skip_plan")"
+if jq -e '([.[] | select(.os == "ubuntu-latest")] | length) == 5 and ([.[] | select(.os == "macos-latest")] | length) == 0' >/dev/null 2>&1 <<<"$skip_sharded" \
+  && jq -e '([.[] | select(.os == "ubuntu-latest")] | length) == 1 and ([.[] | select(.os == "macos-latest")] | length) == 0' >/dev/null 2>&1 <<<"$skip_fast"; then
+  ok "macos=skip PR omits macos-latest from both sharded_matrix and fast_matrix"
+else
+  no "macos=skip matrices wrong: sharded=$skip_sharded fast=$skip_fast"
+fi
+
+# Verify macOS fast shards are capped at 2 even when weight selects 3 ubuntu shards.
+heavy_fast_suites="$TMP/heavy-fast.txt"
+printf 'tests/test-heavy-b.sh\ntests/test-heavy-a.sh\ntests/test-tiny-b.sh\ntests/test-tiny-a.sh\n' > "$heavy_fast_suites"
+cap_plan="$(env CI_PLAN_REPO_ROOT="$REPO" CI_PLAN_RUN_ALL="$REPO/tests/run-all.sh" \
+  RUN_ALL_TIMINGS_FILE="$REPO/tests/run-all.timings" \
+  STUB_SUITES_FILE="$heavy_fast_suites" \
+  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=false \
+  bash "$PLANNER" 2>/dev/null)"
+cap_fast="$(awk -F= '$1=="fast_matrix"{print $2}' <<<"$cap_plan")"
+if jq -e '
+  ([.[] | select(.os == "ubuntu-latest")] | map("\(.shard)/\(.shard_total)") == ["1/3","2/3","3/3"])
+  and ([.[] | select(.os == "macos-latest")] | map("\(.shard)/\(.shard_total)") == ["1/2","2/2"])
+' >/dev/null 2>&1 <<<"$cap_fast"; then
+  ok "fast lane caps macOS at 2 shards while ubuntu scales to 3 shards"
+else
+  no "fast_matrix macOS cap wrong: $cap_fast"
+fi
+
+# Verify the planned macOS (2) and ubuntu (5) shards each cover 100% of real repo suites with zero overlap.
+REAL_EXP="$TMP/real-repo-suites.txt"
+(
+  cd "$DIR" || exit 1
+  # shellcheck source=tests/lib/suites.sh
+  source "$DIR/tests/lib/suites.sh"
+  for s in $(suite_list); do
+    grep -q '^# runner:' "$s" && continue
+    printf '%s\n' "$s"
+  done
+) | env LC_ALL=C sort > "$REAL_EXP"
+real_total="$(wc -l < "$REAL_EXP" | tr -d ' ')"
+
+verify_planned_os_coverage() {
+  local target_os="$1" exp_shards="$2"
+  local comb="$TMP/cov-$target_os.txt"
+  : > "$comb"
+  local pairs
+  pairs="$(jq -r --arg os "$target_os" '.[] | select(.os == $os) | "\(.shard)/\(.shard_total)"' <<<"$push_sharded")"
+  local count=0 pair
+  while IFS= read -r pair; do
+    [ -n "$pair" ] || continue
+    count=$((count + 1))
+    KIT_RUN_ALL=1 bash "$DIR/tests/run-all.sh" --all --shard "$pair" --list >> "$comb"
+  done <<<"$pairs"
+  local n_comb n_uniq
+  n_comb="$(wc -l < "$comb" | tr -d ' ')"
+  n_uniq="$(env LC_ALL=C sort -u "$comb" | wc -l | tr -d ' ')"
+  if [ "$count" -eq "$exp_shards" ] && [ "$n_comb" -eq "$real_total" ] && [ "$n_uniq" -eq "$real_total" ] \
+    && diff -q "$REAL_EXP" <(env LC_ALL=C sort "$comb") >/dev/null; then
+    ok "planned $target_os shards ($exp_shards) cover 100% of all $real_total repo suites with zero overlap"
+  else
+    no "planned $target_os shard coverage mismatch (count=$count exp=$exp_shards comb=$n_comb uniq=$n_uniq total=$real_total)"
+  fi
+}
+verify_planned_os_coverage "macos-latest" 2
+verify_planned_os_coverage "ubuntu-latest" 5
+
+# Verify macOS 2-shard weight balance is close (within 1.25x).
+w1="$(KIT_RUN_ALL=1 bash "$DIR/tests/run-all.sh" --all --shard 1/2 --list | awk '
+  FILENAME == ARGV[1] { if ($0 !~ /^[[:space:]]*#/ && NF >= 2 && $2 ~ /^[0-9]+$/) rec[$1] = $2 + 0; next }
+  {
+    p = $0; sub(/\.sh$/, "", p)
+    if (index(p, "tests/") == 1) id = substr(p, 7)
+    else { sub(/\/tests\//, "/", p); gsub(/\//, "-", p); id = p }
+    sum += (id in rec) ? rec[id] : 10
+  }
+  END { print sum + 0 }
+' "$DIR/tests/run-all.timings" -)"
+w2="$(KIT_RUN_ALL=1 bash "$DIR/tests/run-all.sh" --all --shard 2/2 --list | awk '
+  FILENAME == ARGV[1] { if ($0 !~ /^[[:space:]]*#/ && NF >= 2 && $2 ~ /^[0-9]+$/) rec[$1] = $2 + 0; next }
+  {
+    p = $0; sub(/\.sh$/, "", p)
+    if (index(p, "tests/") == 1) id = substr(p, 7)
+    else { sub(/\/tests\//, "/", p); gsub(/\//, "-", p); id = p }
+    sum += (id in rec) ? rec[id] : 10
+  }
+  END { print sum + 0 }
+' "$DIR/tests/run-all.timings" -)"
+min_w="$w1"; max_w="$w2"
+if [ "$w1" -gt "$w2" ]; then min_w="$w2"; max_w="$w1"; fi
+if [ "$min_w" -gt 0 ] && [ $((max_w * 100)) -le $((min_w * 125)) ]; then
+  ok "macOS 2-shard weight balanced (${w1}s vs ${w2}s)"
+else
+  no "macOS 2-shard weight skewed (${w1}s vs ${w2}s)"
 fi
 
 echo ""
