@@ -21,8 +21,7 @@
 # Every wiring fails closed: unreadable input or no JSON parser is a refusal. An
 # explicit wiring (--agent) also refuses a payload that lost its command field.
 #
-# JSON is read with jq when present, else python3 (neither: legacy wiring allows
-# with a note, explicit wiring refuses). Nothing else is needed: no network, and
+# JSON is read with jq when present, else python3 (neither: refuse). Nothing else is needed: no network, and
 # no git call unless the command contains the word commit or push. Payloads over
 # 4 MiB are unreadable input.
 #

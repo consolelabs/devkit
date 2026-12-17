@@ -8,4 +8,4 @@ Statuses: `accepted`, `proposed` (drafted, owner approval pending), `open` (stil
 
 | # | Decision | Date | Status |
 |---|---|---|---|
-| (add the first ADR row here) | | | |
+| 0001 to 0041 | The numbered files in this directory are the index; read the status line of each | | |
