@@ -59,9 +59,9 @@ usage() {
 _slugify() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr '/ ' '--' | tr -cd 'a-z0-9._-'; }
 
 # The trust rules for everything read back out of a committed manifest or a queue file.
-_valid_slug() { printf '%s' "$1" | grep -qE '^[a-z0-9][a-z0-9._-]*$'; }
-_valid_rand() { printf '%s' "$1" | grep -qE '^[0-9a-f]{32}$'; }
-_valid_file() { printf '%s' "$1" | grep -qE '^[a-z0-9][a-z0-9._-]*\.(webp|png|gif|jpg)$'; }
+_valid_slug() { grep -qE '^[a-z0-9][a-z0-9._-]*$' <<< "$1"; }
+_valid_rand() { grep -qE '^[0-9a-f]{32}$' <<< "$1"; }
+_valid_file() { grep -qE '^[a-z0-9][a-z0-9._-]*\.(webp|png|gif|jpg)$' <<< "$1"; }
 
 _repo_root() {
   local r

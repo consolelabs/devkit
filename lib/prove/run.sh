@@ -245,7 +245,7 @@ cmd_parity() {
   done <<< "$names"
   actions="$(sed -n 's/^[[:space:]]*action[[:space:]]\{1,\}\([A-Za-z_][A-Za-z0-9_]*\).*/\1/p' "$ROOT/$FILE" | grep -vxE 'init|step' || true)"
   for a in $actions; do
-    printf '%s\n' "$names" | grep -qx "event $a" || miss_s="$miss_s $a"
+    grep -qx "event $a" <<< "$names" || miss_s="$miss_s $a"
   done
   echo "PARITY missing-in-model:${miss_m:- none}"
   echo "PARITY missing-in-sheet:${miss_s:- none}"
