@@ -9,7 +9,7 @@
 # `printf`/`echo` producers can hit SIGPIPE too (a large payload, a closed reader). Under lib/ they
 # count like any other site (cap 0). Elsewhere they are capped per file in
 # `tests/baselines/pipefail-sigpipe-small.tsv`, which may only shrink.
-# Exempt: comments, here-strings (`<<<`), `|| grep`, lines that ignore
+# Exempt: comments, `|| grep`, lines that ignore
 # SIGPIPE in the producer (`{ trap '' PIPE; ...; } | grep -q`), and lines carrying `# pipefail-ok: <reason>`.
 set -uo pipefail
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
@@ -92,7 +92,7 @@ lint() ( # <root>
         for (i = 1; i <= n; i++) {
           raw = lines[i]
           if (raw ~ /^[ \t]*#/ || raw ~ /^[ \t]*$/) continue
-          if (raw ~ /<<</ || raw ~ /#[ \t]*pipefail-ok:[ \t]*[^ \t]/ || raw ~ /trap[ \t]+(\047\047|"")[ \t]+PIPE/) {
+          if (raw ~ /#[ \t]*pipefail-ok:[ \t]*[^ \t]/ || raw ~ /trap[ \t]+(\047\047|"")[ \t]+PIPE/) {
             prev = raw
             continue
           }
@@ -129,6 +129,7 @@ lint() ( # <root>
         scap = (f in sbase) ? sbase[f] : 0
         if (cs > scap) {
           bad = 1
+          small_hits += scap
           new_hits += (cs - scap)
           for (j = 1; j <= cs; j++) {
             print f ":" shit_ln[j] ": pipefail SIGPIPE risk (printf/echo | grep -q; use <<<, capture+case, or # pipefail-ok: <reason>): " shit_text[j]
@@ -199,6 +200,13 @@ expect_red "ratchet control: printf sites above the small baseline (2 > 1) fail"
   "tests/test-small.sh:5: pipefail SIGPIPE risk (printf/echo"
 git -C "$T/tree" rm -qf --cached tests/test-small.sh tests/baselines/pipefail-sigpipe-small.tsv
 rm -f "$T/tree/tests/test-small.sh" "$T/tree/tests/baselines/pipefail-sigpipe-small.tsv"
+
+# Negative control 0b: a here-string on the same line does not hide a second, real pipe site.
+printf '#!/usr/bin/env bash\nset -euo pipefail\nv=hello\nif grep -q a <<< "$v" && git ls-files %s grep -q b; then :; fi\n' "$P" > "$T/tree/lib/mixed.sh"
+git -C "$T/tree" add -A
+expect_red "negative control: here-string plus a real pipe on one line still fails" \
+  "lib/mixed.sh:4: pipefail SIGPIPE risk"
+git -C "$T/tree" rm -qf --cached lib/mixed.sh; rm -f "$T/tree/lib/mixed.sh"
 
 # Negative control 1: unguarded pipe into quiet grep under pipefail fails RED.
 cat > "$T/tree/lib/bad.sh" <<'EOF'

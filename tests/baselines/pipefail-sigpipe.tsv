@@ -46,7 +46,7 @@ tests/test-board-mirror.sh	6
 tests/test-board-run.sh	1
 tests/test-board-sweep-post.sh	2
 tests/test-board-sweep.sh	1
-tests/test-board-work.sh	1
+tests/test-board-work.sh	2
 tests/test-board-writeback.sh	5
 tests/test-board.sh	5
 tests/test-break-it.sh	3
@@ -99,6 +99,7 @@ tests/test-ship-gate-impl-notes.sh	1
 tests/test-ship-gate-review-verdict.sh	1
 tests/test-stable-interface.sh	2
 tests/test-sync-characterize.sh	1
+tests/test-sync-dispatch.sh	2
 tests/test-wave5-ax-ledger.sh	1
 tests/test-weekend-batch.sh	6
 tests/test-whole-spec-dispatch.sh	4

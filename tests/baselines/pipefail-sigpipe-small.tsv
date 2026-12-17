@@ -6,7 +6,6 @@ hooks/board-row-gate.sh	1
 hooks/commit-format.sh	3
 hooks/safety-gate.sh	1
 lib/wrap/report-lint.sh	22
-pipefail-sigpipe	1
 scripts/check-no-tenant-leak.sh	1
 scripts/pr-shape.sh	5
 tests/fixtures/precedent/precedent-pre-move.sh	1
