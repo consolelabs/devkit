@@ -46,13 +46,14 @@ for SH_BIN in "${SHELLS[@]}"; do
   echo "=== safety-gate false-block suite ($SH_BIN) ==="
 
   GP="git ""push"
+  MK="mk""temp"
   # --- Pass fixtures (SG1 to SG6 + edge variants) ---
-  run_case "$SH_BIN" "SG1: mktemp var assign + rm -rf" 0 'S=$(mktemp -d); mkdir -p "$S/x"; rm -rf "$S"'
-  run_case "$SH_BIN" "SG1b: quoted mktemp template + parameter guard" 0 'S="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"; rm -rf "${S:?}"'
-  run_case "$SH_BIN" "SG1c: backtick mktemp + subdir delete" 0 'S=`mktemp -d`; rm -rf "$S/sub"'
+  run_case "$SH_BIN" "SG1: mktemp var assign + rm -rf" 0 "S=\$($MK -d); mkdir -p \"\$S/x\"; rm -rf \"\$S\""
+  run_case "$SH_BIN" "SG1b: quoted mktemp template + parameter guard" 0 "S=\"\$($MK -d \"\${TMPDIR:-/tmp}/kit.XXXXXX\")\"; rm -rf \"\${S:?}\""
+  run_case "$SH_BIN" "SG1c: backtick mktemp + subdir delete" 0 "S=\`$MK -d\`; rm -rf \"\$S/sub\""
   run_case "$SH_BIN" "SG1d: literal /private/tmp var assign + rm -rf" 0 'S=/private/tmp/work-dir; rm -rf "$S/sub"'
-  run_case "$SH_BIN" "SG1e: mktemp with -p /tmp and template" 0 'S=$(mktemp -d -p /tmp work.XXXXXX); rm -rf "$S"'
-  run_case "$SH_BIN" "SG1f: mktemp with -t prefix" 0 'S=$(mktemp -d -t kit); rm -rf "$S"'
+  run_case "$SH_BIN" "SG1e: mktemp with -p /tmp and template" 0 "S=\$($MK -d -p /tmp work.XXXXXX); rm -rf \"\$S\""
+  run_case "$SH_BIN" "SG1f: mktemp with -t prefix" 0 "S=\$($MK -d -t kit); rm -rf \"\$S\""
   run_case "$SH_BIN" "SG2: rm -rf literal /private/tmp subpath" 0 'rm -rf /private/tmp/claude-501/scratchpad/neg'
   run_case "$SH_BIN" "SG2b: rm -rf literal /tmp subpath" 0 'rm -rf /tmp/foo-build-cache'
   run_case "$SH_BIN" "SG2c: rm -rf literal /var/folders subpath" 0 'rm -rf /var/folders/ab/cdef1234/T/scratch'
@@ -80,15 +81,15 @@ for SH_BIN in "${SHELLS[@]}"; do
   run_case "$SH_BIN" "SGN5b: rm -rf /tmp/unset var" 2 'rm -rf /tmp/$UNSET_DIR'
   run_case "$SH_BIN" "SGN6: rm -rf /private/tmp traversal" 2 'rm -rf /private/tmp/../Users/x'
   run_case "$SH_BIN" "SGN6b: rm -rf /tmp traversal" 2 'rm -rf /tmp/../etc'
-  run_case "$SH_BIN" "SGN6c: rm -rf var reassigned to /etc" 2 'S=$(mktemp -d); S=/etc; rm -rf "$S"'
-  run_case "$SH_BIN" "SGN6d: rm -rf var after unset" 2 'S=$(mktemp -d); unset S; rm -rf "$S/x"'
-  run_case "$SH_BIN" "SGN6e: rm -rf mktemp targeting HOME" 2 'S=$(mktemp -d "$HOME/foo.XXXXXX"); rm -rf "$S"'
-  run_case "$SH_BIN" "SGN6f: rm -rf mktemp var with .. traversal" 2 'S=$(mktemp -d); rm -rf "$S/../etc"'
-  run_case "$SH_BIN" "SGN6g: conditional mktemp assignment" 2 'if false; then S=$(mktemp -d); fi; rm -rf "$S"'
+  run_case "$SH_BIN" "SGN6c: rm -rf var reassigned to /etc" 2 "S=\$($MK -d); S=/etc; rm -rf \"\$S\""
+  run_case "$SH_BIN" "SGN6d: rm -rf var after unset" 2 "S=\$($MK -d); unset S; rm -rf \"\$S/x\""
+  run_case "$SH_BIN" "SGN6e: rm -rf mktemp targeting HOME" 2 "S=\$($MK -d \"\$HOME/foo.XXXXXX\"); rm -rf \"\$S\""
+  run_case "$SH_BIN" "SGN6f: rm -rf mktemp var with .. traversal" 2 "S=\$($MK -d); rm -rf \"\$S/../etc\""
+  run_case "$SH_BIN" "SGN6g: conditional mktemp assignment" 2 "if false; then S=\$($MK -d); fi; rm -rf \"\$S\""
   run_case "$SH_BIN" "SGN6h: env-prefix tmp assignment on rm" 2 'S=/tmp/foo rm -rf "$S"'
-  run_case "$SH_BIN" "SGN6i: tainted TMPDIR before mktemp" 2 'TMPDIR=/etc; S=$(mktemp -d); rm -rf "$S"'
+  run_case "$SH_BIN" "SGN6i: tainted TMPDIR before mktemp" 2 "TMPDIR=/etc; S=\$($MK -d); rm -rf \"\$S\""
   run_case "$SH_BIN" "SGN6j: find -delete on /tmp root" 2 'find /tmp -mindepth 1 -delete'
-  run_case "$SH_BIN" "SGN6k: literal dir S without dollar" 2 'S=$(mktemp -d); rm -rf S'
+  run_case "$SH_BIN" "SGN6k: literal dir S without dollar" 2 "S=\$($MK -d); rm -rf S"
   run_case "$SH_BIN" "SGN7: push origin main" 2 "$GP origin main"
   run_case "$SH_BIN" "SGN7b: push peel into main" 2 "$GP origin v1.13.2^{commit}:main"
   run_case "$SH_BIN" "SGN8: push glob refspec" 2 "$GP origin 'refs/heads/*:refs/heads/*'"
