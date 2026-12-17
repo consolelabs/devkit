@@ -83,3 +83,7 @@ ok - 4d negative control: dropping the dedupe line duplicates the bullet
 | Columns that move when a test or spec is added | Specs, Tests | none |
 | Ship-gate inputs | tests/*.sh, docs/specs, lib scripts, ... | lib scripts, commands, agents, skills, hooks |
 | Files a feature PR edits for the changelog | `CHANGELOG.md` (shared) | `changelog.d/<slug>.md` (own file) |
+
+## Rollback
+
+Revert the PR. `CHANGELOG.md` was not edited, so nothing needs restoring there. To refresh the registry after a revert, run `bash lib/registry/feature-registry.sh generate`. To keep the new layout but see refs once, run `bash lib/registry/feature-registry.sh refs`.
