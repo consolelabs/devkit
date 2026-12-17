@@ -20,7 +20,17 @@ Output:
   test-pipefail-sigpipe-lint.sh: 13 passed, 0 failed
 ```
 
-Negative control: with the `scripts/check.sh` row removed the same command exits 1 (`12 passed, 1 failed`, `scripts/check.sh:180: pipefail SIGPIPE risk`). On master before this change it also exits 1 for the same line.
+Negative control: the same command with the `scripts/check.sh` row removed. Master before this change fails the same way.
+
+```text
+Command: bash tests/test-pipefail-sigpipe-lint.sh   # scripts/check.sh row removed
+Exit: 1
+Output:
+  scripts/check.sh:180: pipefail SIGPIPE risk (printf/echo | grep -q; use <<<, capture+case, or # pipefail-ok: <reason>)
+  test-pipefail-sigpipe-lint.sh: 12 passed, 1 failed
+```
+
+Verdict: RED, as expected. The same lint passes on this branch.
 
 ## Risk
 
