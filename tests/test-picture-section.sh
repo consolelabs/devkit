@@ -122,7 +122,7 @@ echo "=== Structural wiring: the 2 surfaces ID-454 touches ==="
 # ============================================================
 
 SPEC_MD="$KIT_DIR/commands/spec.md"
-VALIDATE_MD="$KIT_DIR/commands/spec-validate.md"
+VALIDATE_MD="$KIT_DIR/commands/spec-critique.md"
 
 RC=0; grep -qE '^## Picture$' "$SPEC_MD" || RC=1
 assert_eq "commands/spec.md template has a top-level ## Picture heading" 0 $RC

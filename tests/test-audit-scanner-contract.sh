@@ -24,7 +24,7 @@
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 AGENT="${AUDIT_SCANNER_AGENT_FILE:-$KIT_DIR/agents/audit-scanner.md}"
-DOC_DRIFT="$KIT_DIR/skills/doc-drift/SKILL.md"
+DOC_DRIFT="$KIT_DIR/skills/doc-audit/SKILL.md"
 TOPOLOGY_DRIFT="$KIT_DIR/skills/topology-drift/SKILL.md"
 
 PASS=0; FAIL=0; TOTAL=0
@@ -75,8 +75,8 @@ grep -qi 'general-purpose' "$DOC_DRIFT"
 assert "doc-drift names the general-purpose fallback" $?
 grep -qi 'general-purpose' "$TOPOLOGY_DRIFT"
 assert "topology-drift names the general-purpose fallback" $?
-grep -q 'doc-drift' "$AGENT"
-assert "agent body names doc-drift as a dispatching instance" $?
+grep -q 'doc-audit' "$AGENT"
+assert "agent body names doc-audit as a dispatching instance" $?
 grep -q 'topology-drift' "$AGENT"
 assert "agent body names topology-drift as a dispatching instance" $?
 

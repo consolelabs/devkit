@@ -179,7 +179,7 @@ fi
 
 if want validate-wiring; then
   echo "=== validate-wiring (TASK-3) ==="
-  V="$KIT_DIR/commands/spec-validate.md"
+  V="$KIT_DIR/commands/spec-critique.md"
   assert_eq "Reviewer 4 runs spec-depth.sh check" 0 "$(has "$V" 'spec-depth.sh check')"
   assert_eq "importance lens question" 0 "$(has "$V" 'only importance')"
   assert_eq "standard-with-unknown lens question" 0 "$(has "$V" 'an unknown or a failure mode it cannot test alone')"

@@ -166,7 +166,7 @@ so the existing driver can walk it unmodified):
   stays `sonnet`. `haiku` for trivial mechanical work, DELETE the line to deliberately
   inherit the parent tier. Each sub-goal also names a **`Design:` field**
   (`bearing | obvious`: `bearing` means the executor's spec MUST
-  carry a non-empty `## Design` block and `/kit:spec-validate` refuses VALIDATED
+  carry a non-empty `## Design` block and `/kit:spec-critique` refuses VALIDATED
   without it; omit to default `obvious`) and, for UI sub-goals ONLY, a
   **`Done-mode:` line** (`proof | over-test | quiescence`, consumed as
   a `/kit:ui-design` `$ARGUMENTS` flag; omit for non-UI work).

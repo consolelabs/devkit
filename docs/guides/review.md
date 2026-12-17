@@ -30,13 +30,13 @@ Findings carry a severity: CRITICAL (must fix, blocks ship), HIGH (should fix, c
 |---|---|---|
 | `/kit:review` | One reviewer, one pass: security, architecture, regressions, tests, edge cases | Small changes, solo work, quick iteration |
 | `/kit:review-team` | Three lenses in parallel (security, architecture, test coverage), plus the `kit:advisor` lens, merged into one report | PRs before merge, auth, payments, data. About 1.5 to 2 times the tokens. |
-| `/kit:battery` | A fresh-context acceptance verifier that re-runs the verification commands, a multi-lens review and the advisor, merged into one verdict | A finished branch that needs independent proof. It skips changes under the size floor (150 changed lines by default) unless they touch a hard path. |
+| `/kit:final-review` | A fresh-context acceptance verifier that re-runs the verification commands, a multi-lens review and the advisor, merged into one verdict | A finished branch that needs independent proof. It skips changes under the size floor (150 changed lines by default) unless they touch a hard path. |
 
 The normal lane runs one review pass. The full lane uses `/kit:review-team`. After you fix a FIX THEN SHIP batch on the full lane, the review runs again over the fix diff, at most twice in total.
 
 ## What you do
 
-1. Run `/kit:review` after `/kit:execute`. Use `/kit:review-team` or `/kit:battery` for risky work.
+1. Run `/kit:review` after `/kit:execute`. Use `/kit:review-team` or `/kit:final-review` for risky work.
 2. Fix what it lists. For `/kit:review-team`, each finding has a route: `gated_auto` (the fix is verified, then applied), `manual` (it becomes a board row, because it needs design input) or `advisory` (recorded, nothing owed).
 3. Disagree with a finding? Say it is by design or a false positive. The kit appends a row to `docs/verification/rejected-findings.md`, so the next review lists it as previously rejected and does not raise it again.
 4. Commit the spec. The ship gate reads the `## Review` section at the pushed commit, so an uncommitted review does not count.
@@ -74,7 +74,7 @@ Fix what the review found, then re-run /kit:review (or /kit:review-team), commit
 | `BLOCKED: ship-gate` and DO NOT SHIP | Fix the findings, re-run the review, commit the spec, push again. |
 | The spec and the run ledger disagree on the verdict | The spec was edited after the review. Re-run the review, commit the spec, push again. |
 | `UNRESOLVED AT CAP` after two review rounds | A finding that several lenses raised is still open. Judge it yourself. The kit will not call it SHIP. |
-| `/kit:battery` prints a SKIP line | The change is under the size floor. Use `/kit:verify` or write the proof file ([gates-and-proof.md](gates-and-proof.md)). |
+| `/kit:final-review` prints a SKIP line | The change is under the size floor. Use `/kit:verify` or write the proof file ([gates-and-proof.md](gates-and-proof.md)). |
 | You do not want the verdict check in a repo | Set `review_verdict = false` under `[gate]` in a committed `.kit.toml`. It is on by default. |
 
 ## Related

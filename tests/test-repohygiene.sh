@@ -15,7 +15,7 @@
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SCAN="$KIT_DIR/lib/repohygiene/repohygiene.sh"
-SKILL="$KIT_DIR/skills/repo-hygiene/SKILL.md"
+SKILL="$KIT_DIR/skills/repo-audit/SKILL.md"
 
 PASS=0; FAIL=0; TOTAL=0
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
@@ -748,9 +748,9 @@ echo "-- wiring: registration surfaces --"
 grep -q 'kit:audit-scanner' "$SKILL"; assert "SKILL.md dispatches kit:audit-scanner for Tier 2" $?
 grep -q 'status marker' "$SKILL"; assert "SKILL.md states the mega-goal completion precedence" $?
 grep -q 'general-purpose subagent' "$SKILL"; assert "SKILL.md names the general-purpose fallback" $?
-grep -q 'repo-hygiene' "$KIT_DIR/agents/audit-scanner.md"; assert "audit-scanner names repo-hygiene as a dispatching instance" $?
-grep -q 'repo-hygiene' "$KIT_DIR/docs/patterns/audit-loop.md"; assert "the pattern doc lists repo-hygiene under Known instances" $?
-grep -q "| repo-hygiene |" "$KIT_DIR/docs/reference/skills.md"; assert "skills reference table carries a repo-hygiene row" $?
+grep -q 'repo-audit' "$KIT_DIR/agents/audit-scanner.md"; assert "audit-scanner names repo-audit as a dispatching instance" $?
+grep -q 'repo-audit' "$KIT_DIR/docs/patterns/audit-loop.md"; assert "the pattern doc lists repo-audit under Known instances" $?
+grep -q "| repo-audit |" "$KIT_DIR/docs/reference/skills.md"; assert "skills reference table carries a repo-audit row" $?
 
 echo
 echo "$PASS/$TOTAL passed, $FAIL failed"

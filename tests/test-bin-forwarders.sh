@@ -86,9 +86,11 @@ assert_true "reflect drain reports nothing staged (honest-empty)" "$(grep -q 'no
 out="$("$KIT_DIR/bin/reflect" bogus-verb 2>&1)"; rc=$?
 v=0; [ $rc -eq 1 ] || v=1; assert_true "reflect rejects an unknown verb (exit 1)" "$v"
 
-echo "== session: all five verbs route through the one dispatcher =="
+echo "== session: all five verbs (plus usage/observe alias) route through the one dispatcher =="
+out="$("$KIT_DIR/bin/session" usage --help 2>&1)"
+assert_true "session usage reaches its tool" "$(grep -q 'usage: session-observe' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/session" observe --help 2>&1)"
-assert_true "session observe reaches its tool" "$(grep -q 'usage: session-observe' <<<"$out"; echo $?)"
+assert_true "session observe alias reaches its tool" "$(grep -q 'usage: session-observe' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/session" intel --help 2>&1)"
 assert_true "session intel reaches its tool" "$(grep -q 'usage: session-intel' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/session" recall 2>&1 || true)"

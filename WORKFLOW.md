@@ -14,7 +14,7 @@ return here.
 
 **Full content:** [`docs/WORKFLOW.md`](docs/WORKFLOW.md) -- the phase cycle, the
 V-model lens, the lane×phase depth matrix (lanes: `tiny` / `normal` / `full` /
-`bug` / `backfill`; phases: grill, think, spec, spec-validate, test-plan,
+`bug` / `backfill`; phases: grill, think, spec, spec-critique, test-plan,
 execute, review, docs, ship, retro), gate ledger + ship enforcement, the
 understanding axis, mega-goal delegate execution, and the flow/loop ASCII
 reference all live there. If you grepped THIS file for a lane or phase and

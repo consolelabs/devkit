@@ -38,7 +38,7 @@ collapse them.
 |---|---|---|---|
 | explore (`/kit:think`, `/kit:design`) | scenario sketch: 3-5 survival scenarios, majority from move 2 | situations only, no oracles | the Decision Brief |
 | define (`/kit:grill` phase-0) | the done scenario + 2-3 must-NOT-happen scenarios | the negative space of Done= | the goal draft |
-| contract (`/kit:spec`) | `## Edge Cases` + `## Failure modes` seeded FROM the sketch, extended by a full three-move pass | the reviewed scenario set (spec-validate critiques it) | the spec |
+| contract (`/kit:spec`) | `## Edge Cases` + `## Failure modes` seeded FROM the sketch, extended by a full three-move pass | the reviewed scenario set (spec-critique critiques it) | the spec |
 | verify design (`/kit:test-plan`) | the coverage matrix derived from scenarios + ACs; if the spec carries no scenario set, run the three moves FIRST, write them back, then derive | runnable cases with oracles | tests / gauntlet cards |
 | define a loop (`skills/loop-engineering`) | the loop's own survival set (convergence, non-convergence, bad input, interrupted run, gamed metric) as a mandatory anatomy slot | the loop's spec + its tests | the new engine |
 

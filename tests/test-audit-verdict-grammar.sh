@@ -19,7 +19,7 @@ pass() { printf 'PASS %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1"; FAILED=$((FAILED + 1)); }
 check() { if [ "$2" -eq 0 ]; then pass "$1"; else fail "$1"; fi; }
 
-SKILLS="backlog-reconcile memory-tidy gauntlet-proof-audit web-drift repo-hygiene doc-drift ci-drift topology-drift"
+SKILLS="backlog-audit memory-tidy gauntlet-proof-audit web-drift repo-audit doc-audit ci-drift topology-drift"
 
 # ---- 1. the rule is stated once, in the pattern doc ----
 n="$(grep -c 'Every instance emits only these five words' "$PATTERN")"
@@ -47,7 +47,7 @@ grep -qE '^[[:space:]]*\| OK \(keep\) \|' "$MT" && grep -qE '^[[:space:]]*\| REM
   && grep -qE '^[[:space:]]*\| REMOVE \(stale\) \|' "$MT" && grep -qE '^[[:space:]]*\| UNSURE \|' "$MT"
 check "memory-tidy table: OK (keep), REMOVE (merged into), REMOVE (stale), UNSURE" $?
 
-BR="$KIT_DIR/skills/backlog-reconcile/SKILL.md"
+BR="$KIT_DIR/skills/backlog-audit/SKILL.md"
 grep -qF 'REMOVE (duplicate of' "$BR" && grep -qF 'REMOVE (done' "$BR" && grep -qF 'REMOVE (obsolete' "$BR" && grep -qF 'UNSURE (han' "$BR"
 check "backlog-reconcile sweep: duplicate, done, obsolete, han are reasons" $?
 grep -qF 'ONLY mutation' "$BR" && grep -qF 'backlog.sh set' "$BR" && grep -qF 'shipped' "$BR" && grep -qF 'dropped' "$BR"

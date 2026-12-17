@@ -72,8 +72,8 @@ review.md:review
 grill.md:grill
 pitch.md:pitch
 test-plan-review-team.md:test-plan
-spec-validate.md:Validate
-spec-validate.md:design-record
+spec-critique.md:Validate
+spec-critique.md:design-record
 review-team.md:advisor
 review-team.md:review
 verify.md:verify

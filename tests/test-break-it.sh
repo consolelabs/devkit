@@ -29,7 +29,7 @@
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 A="$KIT_DIR/agents/break-it.md"
-BAT="$KIT_DIR/commands/battery.md"
+BAT="$KIT_DIR/commands/final-review.md"
 WF="$KIT_DIR/docs/WORKFLOW.md"
 META="$KIT_DIR/tests/test-meta-review-verifiers.sh"
 FIX="$KIT_DIR/tests/fixtures/break-it"

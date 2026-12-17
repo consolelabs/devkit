@@ -111,7 +111,7 @@ echo "=== AC3: each of the 9 newly-wired commands genuinely records its own phas
 
 declare -A NEW_PHASE=(
   [spec]='Spec'
-  [spec-validate]='Validate'
+  [spec-critique]='Validate'
   [verify]='verify'
   [think]='Think'
   [design]='Design'

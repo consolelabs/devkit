@@ -12,7 +12,7 @@
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SCAN="$KIT_DIR/lib/docdrift/refcheck.sh"
-SKILL="$KIT_DIR/skills/doc-drift/SKILL.md"
+SKILL="$KIT_DIR/skills/doc-audit/SKILL.md"
 
 PASS=0; FAIL=0; TOTAL=0
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
