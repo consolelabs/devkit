@@ -28,14 +28,14 @@ Output:
   ok: draft PR runs ubuntu-latest only even with a bin/ diff and the macos label
   ok: unreadable PR diff fails safe to both OSes
   ok: non-PR event (push) runs sharded on both OSes even if PR_DRAFT=true
-  ok: PR touching bin/devkit -> macos=run          (also hooks/, install.sh, deploy/macos/, tests/run-all.sh, tests/lib/, test.yml)
+  ok: PR touching bin/devkit -> macos=run          (also a git-quoted bin/ path with a tab, hooks/, install.sh, deploy/macos/, tests/run-all.sh, tests/lib/, test.yml)
   ok: PR touching lib/gate/x.sh -> macos=skip      (also docs/, tests/test-x.sh, scripts/install.sh, sbin/, other.yml)
   ok: negative control rejected: PR types drop labeled
   ok: negative control rejected: plan drops the macos label input
   ok: negative control rejected: test-summary stops reporting the macOS lane
   ok: summary passes a macOS-skipped PR and names the reason
   ok: summary on a macOS run writes no skip note
-test-ci-test-workflow: all 101 passed
+test-ci-test-workflow: all 102 passed
 Verdict: PASS
 ```
 
@@ -69,8 +69,8 @@ Output:
   FAIL: PR touching lib/gate/x.sh -> want macos=skip, got ''
   FAIL: live .github/workflows/test.yml failed invariants: missing labeled PR event type ...
   FAIL: summary on macOS skip: rc or note wrong
-test-ci-test-workflow: 76 passed, 25 FAILED
-Verdict: RED without the change (with it: 101 passed)
+test-ci-test-workflow: 76 passed, 26 FAILED
+Verdict: RED without the change (with it: 102 passed)
 ```
 
 ## Real PR run

@@ -283,7 +283,7 @@ macos_path_case() {
     no "PR touching $path -> want macos=$want, got '${got}'"
   fi
 }
-for p in bin/devkit hooks/x.sh install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml; do
+for p in bin/devkit $'bin/tab\tname' hooks/x.sh install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml; do
   macos_path_case "$p" run
 done
 for p in lib/gate/x.sh docs/a.md tests/test-x.sh scripts/install.sh sbin/x .github/workflows/other.yml; do

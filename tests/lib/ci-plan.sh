@@ -41,7 +41,8 @@ case "$FAST_MAX" in ''|*[!0-9]*) FAST_MAX=600 ;; esac
 
 # Paths where macOS behaves differently enough to test on a PR: the entry points (bin/, hooks/,
 # install.sh), the macOS deploy assets, and the CI lane itself (runner, planner, workflow).
-MACOS_PATHS='^(bin/|hooks/|install\.sh$|deploy/macos/|tests/run-all\.sh$|tests/lib/|\.github/workflows/test\.yml$)'
+# git wraps a path holding a tab, quote or newline in double quotes, hence the optional `"`.
+MACOS_PATHS='^"?(bin/|hooks/|install\.sh$|deploy/macos/|tests/run-all\.sh$|tests/lib/|\.github/workflows/test\.yml$)'
 
 # Sets MACOS (run|skip) and MACOS_REASON. Any doubt about the diff runs macOS.
 decide_macos() {
