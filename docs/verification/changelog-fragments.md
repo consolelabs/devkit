@@ -18,8 +18,8 @@ ok - 3c dev: bullets stay out of the changelog
 ok - 4 rerun with --keep is byte-identical
 ok - 4b rerun after the fold stays identical and the fragment is gone
 ok - 4c a third run with nothing left is a no-op
-ok - 6 an unknown tag exits 1, names file:line, keeps the fragment
-PASS=19 FAIL=0
+ok - 6 an unknown tag lands under Changed with its tag kept
+PASS=21 FAIL=0
 Verdict: PASS
 ```
 

@@ -12,7 +12,7 @@ no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; }
 TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$TMPROOT"' EXIT
 mkroot() { # prints a fresh root holding a small CHANGELOG.md and an empty changelog.d
-  local d; d="$(mktemp -d "$TMPROOT/r.XXXXXX")"
+  local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || return 1
   mkdir -p "$d/changelog.d"
   printf '# c\n' > "$d/changelog.d/README.md"
   cat > "$d/CHANGELOG.md" <<'EOF'
