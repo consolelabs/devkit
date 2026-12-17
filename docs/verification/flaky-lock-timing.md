@@ -15,7 +15,11 @@ Output: 20 of 20 passed; case 10 prints "short child inheriting fd 9 holds lock 
 
 Command: bash tests/run-all.sh --changed master --time
 Exit: 0
-Output: run-all: all 31 suites passed, 0 skipped for missing tooling (test-goal-lock, test-harvest-sweep, test-wrap-report-lint, test-pipefail-sigpipe-lint, test-bash32-parse among them)
+Output: run-all: all 31 suites passed, 0 skipped for missing tooling (test-goal-lock, test-harvest-sweep, test-wrap-report-lint, test-pipefail-sigpipe-lint among them)
+
+Command: bash tests/test-bash32-parse.sh
+Exit: 0
+Output: test-bash32-parse: PASS under /bin/bash (3.2) (281 shipped shell files parsed; wrap session and report-lint runtime verified)
 
 Verdict: GREEN
 ```
