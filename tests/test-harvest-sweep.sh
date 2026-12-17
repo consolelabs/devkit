@@ -3268,7 +3268,7 @@ echo "=== T14b: crash safety (AC3), dry-run guards, overlay cleanup ==="
 # _gate_record keep real state untouched under --dry-run, and a dry run that
 # raises mid-selection still removes its overlay.
 T14B_OUT=$(KIT_DIR="$KIT_DIR" TD="$TD" T5_NOW="$T5_NOW" python3 - <<'PY'
-import contextlib, datetime, glob, importlib.util, io, json, os, shlex, sqlite3, sys, tempfile
+import contextlib, datetime, glob, importlib.util, io, json, os, shlex, shutil, sqlite3, sys, tempfile
 spec = importlib.util.spec_from_file_location("hs", os.path.join(os.environ["KIT_DIR"], "hooks", "harvest_sweep.py"))
 hs = importlib.util.module_from_spec(spec)
 sys.modules["hs"] = hs
@@ -3451,6 +3451,10 @@ P("g_no_runs", os.path.exists(os.path.join(sw, "runs")))
 P("g_cursor_same", read(os.path.join(sw, "cursor.json")) == cur_snap)
 
 # ---- a dry run that raises mid-selection still removes its overlay ----
+# A private temp root: another suite run on the same host shares the system temp dir, and its
+# own dry-run overlay would read as a leak from this one.
+orig_tmp = tempfile.tempdir
+tempfile.tempdir = tempfile.mkdtemp(prefix="hs-overlay-root-")
 pre = set(glob.glob(os.path.join(tempfile.gettempdir(), "harvest-sweep-dry-*")))
 orig_rs = hs.run_selection
 hs.run_selection = lambda **kw: (_ for _ in ()).throw(RuntimeError("abort mid-selection"))
@@ -3462,6 +3466,8 @@ except RuntimeError:
 finally:
     hs.run_selection = orig_rs
 post = set(glob.glob(os.path.join(tempfile.gettempdir(), "harvest-sweep-dry-*")))
+shutil.rmtree(tempfile.tempdir, ignore_errors=True)
+tempfile.tempdir = orig_tmp
 P("o_leaked", ",".join(sorted(post - pre)))
 P("o_env_restored", os.environ["HARVEST_STATE_DIR"] == state)
 PY
