@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-ci-test-workflow.sh -- tests weight-based CI planning, dynamic fast sharding,
-# draft-gated macOS runs, nightly schedule, and security invariants of .github/workflows/test.yml.
+# test-ci-test-workflow.sh -- tests weight-based CI planning, dynamic fast sharding, the macOS
+# lane (label, path, draft and event gating), nightly schedule, and security invariants of test.yml.
 set -uo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -75,6 +75,18 @@ chmod +x "$REPO/tests/run-all.sh"
 
 git -C "$REPO" add tests/
 git -C "$REPO" commit -q -m "test: add fixture timings and stub runner"
+STUB_SHA="$(git -C "$REPO" rev-parse HEAD)"
+
+# macOS lane fixture: HEAD sits on top of a bin/ commit and a plain README commit, so the
+# base picks the diff. PLAIN_BASE...HEAD is README only; STUB_SHA...HEAD adds bin/tool;
+# BASE_SHA...HEAD also adds tests/run-all.sh.
+mkdir -p "$REPO/bin"
+printf '#!/usr/bin/env bash\n' > "$REPO/bin/tool"
+git -C "$REPO" add bin/tool
+git -C "$REPO" commit -q -m "feat: add bin tool"
+PLAIN_BASE="$(git -C "$REPO" rev-parse HEAD)"
+printf 'base\nmore\n' > "$REPO/README.md"
+git -C "$REPO" commit -q -am "docs: edit readme"
 
 run_plan_case() {
   local label="$1" suites_text="$2" expected="$3"
@@ -199,31 +211,83 @@ run_plan_case \
   "mode=fast suite_count=1 total_weight=210 fast_shard_total=1" \
   EVENT_NAME=pull_request BASE_SHA="$BASE_SHA" PR_DRAFT=false
 
-echo "[3] Draft PR OS gating and non-PR full matrix"
-run_plan_case \
-  "draft pull_request runs ubuntu-latest only" \
-  $'tests/test-tiny-a.sh\n' \
-  "mode=fast matrix_os=[\"ubuntu-latest\"]" \
-  EVENT_NAME=pull_request BASE_SHA="$BASE_SHA" PR_DRAFT=true
+echo "[3] macOS lane: off the PR lane unless labelled or a macOS-sensitive path changes"
+UBU='matrix_os=["ubuntu-latest"] macos=skip'
+BOTH='matrix_os=["ubuntu-latest","macos-latest"] macos=run'
 
 run_plan_case \
-  "ready pull_request runs ubuntu-latest and macos-latest" \
+  "plain PR (README only) runs ubuntu-latest only" \
   $'tests/test-tiny-a.sh\n' \
-  "mode=fast matrix_os=[\"ubuntu-latest\",\"macos-latest\"]" \
-  EVENT_NAME=pull_request BASE_SHA="$BASE_SHA" PR_DRAFT=false
+  "mode=fast $UBU" \
+  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=false
 
 run_plan_case \
-  "missing PR_DRAFT fails safe to both OSes" \
+  "PR touching bin/ runs ubuntu-latest and macos-latest" \
   $'tests/test-tiny-a.sh\n' \
-  "mode=fast matrix_os=[\"ubuntu-latest\",\"macos-latest\"]" \
-  EVENT_NAME=pull_request BASE_SHA="$BASE_SHA"
+  "mode=fast $BOTH" \
+  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=false
+
+run_plan_case \
+  "plain PR with the macos label runs both OSes" \
+  $'tests/test-tiny-a.sh\n' \
+  "mode=fast $BOTH" \
+  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=true
+
+run_plan_case \
+  "missing PR_DRAFT and label env: plain PR stays ubuntu-only" \
+  $'tests/test-tiny-a.sh\n' \
+  "mode=fast $UBU" \
+  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE"
+
+run_plan_case \
+  "draft PR runs ubuntu-latest only even with a bin/ diff and the macos label" \
+  $'tests/test-tiny-a.sh\n' \
+  "mode=fast $UBU" \
+  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=true PR_MACOS_LABEL=true
+
+run_plan_case \
+  "unreadable PR diff fails safe to both OSes" \
+  $'tests/test-tiny-a.sh\n' \
+  "mode=sharded $BOTH" \
+  EVENT_NAME=pull_request BASE_SHA="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" PR_DRAFT=false
 
 for ev in push schedule workflow_dispatch; do
   run_plan_case \
     "non-PR event ($ev) runs sharded on both OSes even if PR_DRAFT=true" \
     "" \
-    "mode=sharded suite_count=0 total_weight=0 fast_shard_total=1 matrix_os=[\"ubuntu-latest\",\"macos-latest\"]" \
+    "mode=sharded suite_count=0 total_weight=0 fast_shard_total=1 $BOTH" \
     EVENT_NAME="$ev" PR_DRAFT=true
+done
+
+# Every macOS-sensitive path runs macOS; a near miss does not. Real git diffs in a scratch repo.
+MREPO="$TMP/macos-repo"
+git -C "$TMP" init -q -b master macos-repo
+git -C "$MREPO" config user.name "Test Runner"
+git -C "$MREPO" config user.email "runner@example.com"
+printf 'x\n' > "$MREPO/README.md"
+git -C "$MREPO" add README.md
+git -C "$MREPO" commit -q -m "chore: init"
+macos_path_case() {
+  local path="$1" want="$2" base out got
+  base="$(git -C "$MREPO" rev-parse HEAD)"
+  mkdir -p "$MREPO/$(dirname "$path")"
+  printf '%s\n' "$RANDOM" >> "$MREPO/$path"
+  git -C "$MREPO" add -- "$path"
+  git -C "$MREPO" commit -q -m "test: touch $path"
+  out="$(env CI_PLAN_REPO_ROOT="$MREPO" CI_PLAN_RUN_ALL="$TMP/no-runner" \
+    EVENT_NAME=pull_request BASE_SHA="$base" PR_DRAFT=false bash "$PLANNER" 2>/dev/null)"
+  got="$(awk -F= '$1=="macos"{print $2}' <<<"$out")"
+  if [ "$got" = "$want" ]; then
+    ok "PR touching $path -> macos=$want"
+  else
+    no "PR touching $path -> want macos=$want, got '${got}'"
+  fi
+}
+for p in bin/devkit hooks/x.sh install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml; do
+  macos_path_case "$p" run
+done
+for p in lib/gate/x.sh docs/a.md tests/test-x.sh scripts/install.sh sbin/x .github/workflows/other.yml; do
+  macos_path_case "$p" skip
 done
 
 echo "[4] Negative controls: malformed/unresolvable base and runner errors fall back to sharded"
@@ -373,6 +437,9 @@ check_workflow() {
   # 3. Triggers: pull_request (+ ready_for_review), push master + v*, schedule 0 21 * * *, workflow_dispatch.
   grep -qE '^[[:space:]]+pull_request:' "$wf" || add_err "missing pull_request trigger"
   grep -qE 'ready_for_review' "$wf" || add_err "missing ready_for_review PR event type"
+  grep -qE '^[[:space:]]+types:.*[[ ,]labeled[],]' "$wf" || add_err "missing labeled PR event type (the macos label must re-plan)"
+  grep -qF "PR_MACOS_LABEL: \${{ contains(github.event.pull_request.labels.*.name, 'macos') }}" "$wf" \
+    || add_err "plan does not pass the macos label to ci-plan.sh"
   grep -qE '^[[:space:]]+branches:[[:space:]]*\[master\]' "$wf" || add_err "missing push master branch"
   grep -qE "^[[:space:]]+tags:[[:space:]]*\['v\*'\]" "$wf" || add_err "missing push v* tag"
   grep -qE '^[[:space:]]+schedule:' "$wf" || add_err "missing schedule trigger"
@@ -487,6 +554,8 @@ check_workflow() {
   grep -qF '[ "$LINT_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate LINT_RESULT"
   grep -qE 'fast\)[[:space:]]*\[ "\$FAST_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary fast arm does not gate FAST_RESULT"
   grep -qE 'sharded\)[[:space:]]*\[ "\$SHARD_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary sharded arm does not gate SHARD_RESULT"
+  grep -qF 'MACOS_REASON: ${{ needs.plan.outputs.macos_reason }}' <<<"$sum_body" || add_err "test-summary does not read the macOS skip reason"
+  grep -qF 'echo "macos: ${MACOS_LANE:-none}' <<<"$sum_body" || add_err "test-summary does not report the macOS lane"
 
   # 7b. Docs-only lane: plan and the matrix skip only when `changes` says so, the filter fails
   # closed, and its greps read here-strings (a closed grep -q would SIGPIPE a pipe under pipefail).
@@ -754,6 +823,19 @@ M19="$TMP/mut-summary-no-docs-gate.yml"
 sed 's/\[ "\$DOCS_RESULT" = "success" \]/true/' "$WF" > "$M19"
 neg_mut "test-summary ignores the test-docs result" "$M19"
 
+# macOS lane negative controls.
+M20="$TMP/mut-no-labeled.yml"
+sed 's/, labeled\]/]/' "$WF" > "$M20"
+neg_mut "PR types drop labeled" "$M20"
+
+M21="$TMP/mut-no-label-env.yml"
+grep -v 'PR_MACOS_LABEL:' "$WF" > "$M21"
+neg_mut "plan drops the macos label input" "$M21"
+
+M22="$TMP/mut-summary-silent-macos.yml"
+grep -v 'echo "macos: ' "$WF" > "$M22"
+neg_mut "test-summary stops reporting the macOS lane" "$M22"
+
 echo "[7] Behavioral test of extracted test-summary run: block"
 SUM_SCRIPT="$TMP/test-summary.sh"
 awk '
@@ -834,6 +916,29 @@ run_summary_case "docs-only job skipped" 1 "skipped" "success" ""      "skipped"
 run_summary_case "docs-only but fast ran" 1 "skipped" "success" ""     "success" "skipped" "success" "true" "success"
 run_summary_case "docs-only but plan ran" 1 "success" "success" "fast" "skipped" "skipped" "success" "true" "success"
 run_summary_case "plan skipped, not docs-only" 1 "skipped" "success" "" "skipped" "skipped" "success" "false" "skipped"
+
+# A PR that skips macOS on purpose passes and says why; a macOS run writes no skip note.
+macos_summary() {
+  local lane="$1" step="$TMP/step-summary-$1.md"
+  : > "$step"
+  env CHANGES_RESULT=success DOCS_ONLY=false DOCS_RESULT=skipped PLAN_RESULT=success \
+    LINT_RESULT=success LANE_MODE=fast FAST_RESULT=success SHARD_RESULT=skipped \
+    MATRIX_OS='["ubuntu-latest"]' FAST_SHARD_TOTAL=1 MACOS_LANE="$lane" \
+    MACOS_REASON="fixture reason" GITHUB_STEP_SUMMARY="$step" \
+    bash -eo pipefail "$SUM_SCRIPT" 2>&1
+}
+if ms_out="$(macos_summary skip)" && grep -qF "macos: skip (fixture reason)" <<<"$ms_out" \
+  && grep -qF "macOS skipped on purpose: fixture reason" "$TMP/step-summary-skip.md"; then
+  ok "summary passes a macOS-skipped PR and names the reason"
+else
+  no "summary on macOS skip: rc or note wrong ($ms_out)"
+fi
+if mr_out="$(macos_summary run)" && grep -qF "macos: run (fixture reason)" <<<"$mr_out" \
+  && [ ! -s "$TMP/step-summary-run.md" ]; then
+  ok "summary on a macOS run writes no skip note"
+else
+  no "summary on macOS run: unexpected note or rc ($mr_out)"
+fi
 
 echo ""
 if [ "$FAIL" -gt 0 ]; then

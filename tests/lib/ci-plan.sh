@@ -11,9 +11,12 @@
 #   401s..600s     -> mode=fast,    fast_shards=[1, 2, 3]
 #   > 600s / error -> mode=sharded, fast_shards=[1]
 #
-# OS matrix:
-#   pull_request with PR_DRAFT=true -> ["ubuntu-latest"]
-#   otherwise                       -> ["ubuntu-latest","macos-latest"]
+# OS matrix (macos=run|skip, macos_reason says why):
+#   non-PR event (push, tag, nightly, dispatch)          -> ubuntu + macOS
+#   draft PR                                             -> ubuntu only
+#   PR with the `macos` label (PR_MACOS_LABEL=true)      -> ubuntu + macOS
+#   PR touching a MACOS_PATHS file, or diff unreadable   -> ubuntu + macOS
+#   any other PR                                         -> ubuntu only
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,6 +27,7 @@ TIMINGS_FILE="${RUN_ALL_TIMINGS_FILE:-$REPO_ROOT/tests/run-all.timings}"
 EVENT_NAME="${EVENT_NAME:-}"
 BASE_SHA="${BASE_SHA:-}"
 PR_DRAFT="${PR_DRAFT:-}"
+PR_MACOS_LABEL="${PR_MACOS_LABEL:-}"
 
 DEFAULT_WEIGHT="${CI_PLAN_DEFAULT_WEIGHT:-10}"
 SHARD1_MAX="${CI_PLAN_SHARD1_MAX:-180}"
@@ -35,10 +39,40 @@ case "$SHARD1_MAX" in ''|*[!0-9]*) SHARD1_MAX=180 ;; esac
 case "$SHARD2_MAX" in ''|*[!0-9]*) SHARD2_MAX=400 ;; esac
 case "$FAST_MAX" in ''|*[!0-9]*) FAST_MAX=600 ;; esac
 
-if [ "$EVENT_NAME" = "pull_request" ] && [ "$PR_DRAFT" = "true" ]; then
-  MATRIX_OS='["ubuntu-latest"]'
-else
+# Paths where macOS behaves differently enough to test on a PR: the entry points (bin/, hooks/,
+# install.sh), the macOS deploy assets, and the CI lane itself (runner, planner, workflow).
+MACOS_PATHS='^(bin/|hooks/|install\.sh$|deploy/macos/|tests/run-all\.sh$|tests/lib/|\.github/workflows/test\.yml$)'
+
+# Sets MACOS (run|skip) and MACOS_REASON. Any doubt about the diff runs macOS.
+decide_macos() {
+  local files hit
+  if [ "$EVENT_NAME" != "pull_request" ]; then
+    MACOS=run; MACOS_REASON="${EVENT_NAME:-unknown} event"; return
+  fi
+  if [ "$PR_DRAFT" = "true" ]; then
+    MACOS=skip; MACOS_REASON="draft PR"; return
+  fi
+  if [ "$PR_MACOS_LABEL" = "true" ]; then
+    MACOS=run; MACOS_REASON="PR has the macos label"; return
+  fi
+  case "$BASE_SHA" in ""|-*) MACOS=run; MACOS_REASON="PR diff unreadable"; return ;; esac
+  if ! files="$(git -C "$REPO_ROOT" -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...HEAD" 2>/dev/null)" \
+    || [ -z "$files" ]; then
+    MACOS=run; MACOS_REASON="PR diff unreadable"; return
+  fi
+  hit="$(grep -Em1 "$MACOS_PATHS" <<<"$files")" || hit=""
+  if [ -n "$hit" ]; then
+    MACOS=run; MACOS_REASON="PR touches $hit"
+  else
+    MACOS=skip; MACOS_REASON="PR touches no macOS-sensitive path (add the macos label to run it)"
+  fi
+}
+
+decide_macos
+if [ "$MACOS" = "run" ]; then
   MATRIX_OS='["ubuntu-latest","macos-latest"]'
+else
+  MATRIX_OS='["ubuntu-latest"]'
 fi
 
 emit() {
@@ -51,6 +85,8 @@ emit() {
       printf 'fast_shards=%s\n' "$shards_json"
       printf 'fast_shard_total=%s\n' "$shard_total"
       printf 'matrix_os=%s\n' "$MATRIX_OS"
+      printf 'macos=%s\n' "$MACOS"
+      printf 'macos_reason=%s\n' "$MACOS_REASON"
     } >> "$GITHUB_OUTPUT"
     printf '%s\n' "$msg"
   else
@@ -60,6 +96,8 @@ emit() {
     printf 'fast_shards=%s\n' "$shards_json"
     printf 'fast_shard_total=%s\n' "$shard_total"
     printf 'matrix_os=%s\n' "$MATRIX_OS"
+    printf 'macos=%s\n' "$MACOS"
+    printf 'macos_reason=%s\n' "$MACOS_REASON"
     printf '%s\n' "$msg" >&2
   fi
 }
