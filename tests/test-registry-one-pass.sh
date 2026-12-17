@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-registry-one-pass.sh -- the one-pass reference matcher of lib/registry/feature-registry.sh.
-# The generator answers every feature's Specs, Tests and Dispatched-by cell from one awk pass
-# over the corpus. These cases pin the exact-token semantics that pass must keep (hyphen is a
+# `refs` answers every feature's Specs, Tests and Dispatched-by cell from one awk pass
+# over the corpus (the committed `generate` output carries only Dispatched-by). These cases pin the exact-token semantics that pass must keep (hyphen is a
 # token character, case matters, the boundary is the line start or any non-token character),
 # the cell formatting (alphabetical, `+more` past three, SPEC numbers in version order), and that
 # a regex-bearing token (`foo.sh`, `foo run`) still matches. Each case drives a COPY of the
@@ -25,7 +25,8 @@ printf '{"hooks":{}}\n' > "$D/hooks/hooks.json"
 printf '{}\n' > "$D/settings.json"
 printf '#!/usr/bin/env bash\n# kit-verb: foo run | runs foo\n' > "$D/lib/x/foo.sh"
 
-gen() { ( cd "$D" && bash "$REG" generate "$D/out.md" ); }
+gen() { ( cd "$D" && bash "$REG" refs "$D/out.md" ); }
+gen_committed() { ( cd "$D" && bash "$REG" generate "$1" ); }
 row() { grep -F "$1" "$D/out.md"; } # the table row carrying the given label
 
 # 1. hyphen is a token character: `review` never matches inside `review-team`
@@ -82,14 +83,21 @@ esac
 cp "$D/out.md" "$D/out1.md"; gen
 cmp -s "$D/out.md" "$D/out1.md" && ok "7 double run byte-identical" || no "7 double run"
 
-# 8. overflow stability + real drift negative control:
-#    adding a 5th test file (sorting after the first 3) for a feature that already has >3 tests
-#    must NOT drift FEATURES.md; adding or removing a command MUST still fail `check` RED.
-cp "$D/out.md" "$D/features.md"
+# 8. the committed projection carries no Specs or Tests column, so test and spec edits cannot
+#    drift it (the cause of the merge collisions); adding or removing a command MUST still
+#    fail `check` RED.
+gen_committed "$D/features.md"
+grep -qE '\| (Specs|Tests) \|' "$D/features.md" \
+  && no "8 the committed projection must not carry Specs or Tests columns" \
+  || ok "8 committed projection has no Specs or Tests column"
+row_c() { grep -F "$1" "$D/features.md"; }
+row_c '`scanner` ' | grep -qF '| review, sk (skill) |' \
+  && ok "8 committed projection still carries Dispatched-by" || no "8 committed Dispatched-by"
 printf 'review\n' > "$D/tests/test-z-extra.sh"
+printf 'review\n' > "$D/docs/specs/SPEC-8-extra.md"
 ( cd "$D" && bash "$REG" check "$D/features.md" >/dev/null 2>&1 ) \
-  && ok "8a adding a 5th test past the top-3 cap causes zero FEATURES.md drift" \
-  || no "8a adding a 5th test past the top-3 cap should not drift FEATURES.md"
+  && ok "8a adding a test and a spec naming a feature causes zero FEATURES.md drift" \
+  || no "8a adding a test or a spec should not drift FEATURES.md"
 stub > "$D/commands/brand-new.md"
 ( cd "$D" && bash "$REG" check "$D/features.md" >/dev/null 2>&1 ) \
   && no "8b adding a new command must fail check RED" \
