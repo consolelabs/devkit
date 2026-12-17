@@ -332,7 +332,8 @@ If verdict is DO NOT SHIP: explain what's fundamentally wrong.
 **Deslop strip (OPT-IN, before ship).** When the operator wants the AI-slop strip
 before merge, dispatch `kit:slop-stripper` (agents/slop-stripper.md) with the base ref
 (`git merge-base <default-branch> HEAD`, or the diff range the lenses reviewed). It
-applies surgical, behavior-preserving edits to the branch diff (redundant comments,
+applies surgical, behavior-preserving edits to the branch diff (redundant comments
+and signature-restating docstrings, unused or speculative branch code,
 over-defensive handling, unnecessary casts, flattenable nesting, patterns
 inconsistent with the file) and returns a STRIP REPORT. Never auto-run, and
 `review.apply_findings` does not change that: a strip rewrites the whole diff on
