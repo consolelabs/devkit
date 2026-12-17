@@ -1,6 +1,6 @@
 ---
 name: ui-acceptance-verifier
-description: "Drives a PR preview through its acceptance criteria via `lib/ui-verify/run.mjs`, returning per-criterion PASS / FAIL / NO-CHECK in the `kit:acceptance-verifier` grammar. Dispatched by /kit:battery as the UI lens when the head commit has a preview URL and a `scenario.json`, or directly with the same brief. Scenario layer only: no sign-in pages (every `skip` is NO-CHECK). NOT for no-preview diffs (kit:frontend-reviewer) or pixel/layout judgement. Read-only apart from the runner; it cannot author a scenario, and the runner judges every row."
+description: "Drives a PR preview through its acceptance criteria via `lib/ui-verify/run.mjs`, returning per-criterion PASS / FAIL / NO-CHECK in the `kit:acceptance-verifier` grammar. Dispatched by /kit:final-review as the UI lens when the head commit has a preview URL and a `scenario.json`, or directly with the same brief. Scenario layer only: no sign-in pages (every `skip` is NO-CHECK). NOT for no-preview diffs (kit:frontend-reviewer) or pixel/layout judgement. Read-only apart from the runner; it cannot author a scenario, and the runner judges every row."
 tools:
   - Read
   - Grep

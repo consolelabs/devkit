@@ -32,7 +32,7 @@ The Reflect stage's whole job. Every arrow is code, not intent; the names are th
                                                  │
                                                  ├──►  reflect propose ┐
                                                  │     (aggregate +    │
-  CC transcripts ──┬──►  session observe      ──┤      LLM interpret  │
+  CC transcripts ──┬──►  session usage        ──┤      LLM interpret  │
   ~/.claude/       │     (deterministic)         │      + adversarial  │
   projects/*.jsonl │                             │      refute)        │
                    ├──►  session semantic      ──┤                     │

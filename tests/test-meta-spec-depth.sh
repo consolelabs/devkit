@@ -300,7 +300,7 @@ for VERDICTFILE in "commands/devs-team.md" "commands/visual-team.md"; do
   fi
 done
 
-VALIDATE_CMD="$KIT_DIR/commands/spec-validate.md"
+VALIDATE_CMD="$KIT_DIR/commands/spec-critique.md"
 TOTAL=$((TOTAL + 1))
 if grep -qE "^### Reviewer 5:" "$VALIDATE_CMD" 2>/dev/null; then
   echo -e "  ${GREEN}PASS${NC} spec-validate.md has Reviewer 5 (design/extensibility)"
@@ -355,8 +355,8 @@ SPEC_CMD_F="$KIT_DIR/commands/spec.md"; EXEC_CMD_F="$KIT_DIR/commands/execute.md
 fhas() { grep -qF -- "$2" "$1"; }
 RC=0; fhas "$SPEC_CMD_F" 'fresh-context `general-purpose` subagent' || RC=1
 assert_eq "spec.md dispatches a fresh general-purpose validator" "0" "$RC"
-RC=0; fhas "$SPEC_CMD_F" 'Invoke `kit:spec-validate` through the Skill tool' && fhas "$SPEC_CMD_F" 'READ-ONLY' || RC=1
-assert_eq "spec.md validator prompt: Skill kit:spec-validate, read-only" "0" "$RC"
+RC=0; fhas "$SPEC_CMD_F" 'Invoke `kit:spec-critique` through the Skill tool' && fhas "$SPEC_CMD_F" 'READ-ONLY' || RC=1
+assert_eq "spec.md validator prompt: Skill kit:spec-critique, read-only" "0" "$RC"
 RC=0; fhas "$SPEC_CMD_F" 'Sonnet for Reviewers 1 to 5 and 7 on every lane, Reviewer 6 on Opus' || RC=1
 assert_eq "spec.md validator tier: Sonnet for Reviewers 1-5 and 7 on every lane, Reviewer 6 on Opus" "0" "$RC"
 RC=0; fhas "$SPEC_CMD_F" 'Opus on the full lane' && RC=1
@@ -448,7 +448,7 @@ assert_eq "wrap.md keeps the transcript out of the lead's context" 0 $RC
 
 # Validate by size: a small normal-lane spec records an override instead of the 7-reviewer round;
 # the battery review leg rides Sonnet on normal and Opus on full.
-BATTERY_CMD_F="$KIT_DIR/commands/battery.md"
+BATTERY_CMD_F="$KIT_DIR/commands/final-review.md"
 RC=0; fhas "$SPEC_CMD_F" 'spec.sh depth size' && fhas "$SPEC_CMD_F" 'small spec: normal lane, standard depth, N tasks; post-build review covers it' || RC=1
 assert_eq "spec.md step 5: a small spec records a Validate override, sized by the depth size verb" "0" "$RC"
 RC=0; fhas "$EXEC_CMD_F" 'spec.sh depth size' && fhas "$EXEC_CMD_F" 'small spec: normal lane, standard depth, N tasks; post-build review covers it' || RC=1

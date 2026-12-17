@@ -265,8 +265,8 @@ RC=0; grep -qF 'guardrail = the hard subset' "$ARCH84" || RC=1
 assert_eq "C3 reconciliation present (bounded guardrail)" 0 $RC
 RC=0; grep -qF 'ID-012 P2' "$ARCH84" && grep -qF 'ID-027' "$ARCH84" || RC=1
 assert_eq "folded concerns dispositioned" 0 $RC
-RC=0; grep -qF 'autonomous loop' "$KIT_DIR/commands/spec-validate.md" || RC=1
-assert_eq "spec-validate Reviewer 4 autonomy-gate bullet" 0 $RC
+RC=0; grep -qF 'autonomous loop' "$KIT_DIR/commands/spec-critique.md" || RC=1
+assert_eq "spec-critique Reviewer 4 autonomy-gate bullet" 0 $RC
 RC=0; grep -qF 'the hook-fallback layer is still open' "$ARCH84" && RC=1
 assert_eq "the still-open marker is gone" 0 $RC
 RC=0; grep -qF '"Hook fallback layer"' "$KIT_DIR/AGENTS.md" || RC=1

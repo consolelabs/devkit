@@ -34,7 +34,7 @@ Two dirs hold bash that is not a CC primitive: `tests/` (the suites) and `lib/` 
                  writes: docs/specs/SPEC-NNN-<slug>.md  (Status: DRAFT)
                          docs/research/YYYY-MM-DD-<slug>-{stack,features,architecture,pitfalls}.md
 
-/kit:spec-validate  reads:  docs/specs/SPEC-NNN-<slug>.md
+/kit:spec-critique  reads:  docs/specs/SPEC-NNN-<slug>.md
                      writes: docs/specs/SPEC-NNN-<slug>.md  (Status: VALIDATED) or comments
 
 /kit:execute    reads:  docs/specs/SPEC-NNN-<slug>.md
@@ -117,17 +117,19 @@ Every command and agent mapped to its V-model arm, grouped so the left side (BUI
 | `integration-verifier` | agent | Integration test | test | Verifies cross-task wiring at /execute Step 4 for multi-task specs; read-only |
 | `/kit:ship` | command | Acceptance test (gate) | test | Executes the acceptance check; blocks on DO-NOT-SHIP; bumps version, writes changelog, cuts PR |
 | `acceptance-verifier` | agent | Acceptance test | test | Executes the spec's own `## Verification` section end to end and maps each AC to a passing check; read-only; fills the right arm's previously agent-less Acceptance row (ADR-0028 right-arm parity) |
-| `ui-acceptance-verifier` | agent | UI acceptance test | test | Read-only lens dispatched by `/kit:battery` when the head commit has a preview URL and the lead wrote a `scenario.json`; runs `lib/ui-verify/run.mjs` once, cross-checks that every criterion has a scenario entry, and maps the runner's row set to a verdict in the acceptance-verifier grammar; downstream-facing, advisory inside the battery |
+| `ui-acceptance-verifier` | agent | UI acceptance test | test | Read-only lens dispatched by `/kit:final-review` when the head commit has a preview URL and the lead wrote a `scenario.json`; runs `lib/ui-verify/run.mjs` once, cross-checks that every criterion has a scenario entry, and maps the runner's row set to a verdict in the acceptance-verifier grammar; downstream-facing, advisory inside final review |
 | `system-verifier` | agent | System test | test | Dispatched only by `/kit:verify --full`; runs the whole assembled project test suite, unscoped, as the dynamic mirror of the design phase; read-only; fills the right arm's previously agent-less System-test row (ADR-0028 right-arm parity) |
 | `recheck-verifier` | agent | Re-audit (fresh-context) | test | Dispatched after a right-arm verifier (task-verifier/integration-verifier/acceptance-verifier/system-verifier) returns PASS on a sampled `/kit:execute` run, and on every self-attested row; RE-EXECUTES the recorded verification command in a fresh context and re-judges, never a read-back; the ADR-0028 trust metric ("% of done-claims that survive a fresh-context re-audit") made real; advisory + recorded, never a mid-flight hard block |
 | `/kit:verify` | command | Test re-run (on demand) | test | Read-only re-run of the unit + integration levels (dispatches `task-verifier` + `integration-verifier`) against the active spec; no rebuild, no fix; the right arm on demand |
-| `/kit:battery` | command | Independent verification (finished branch) | test | The full battery: fresh-context acceptance re-execution against a stated baseline + multi-lens review + advisor extra lens, dispatched in parallel at prescribed tiers; findings merged into one verdict, fixes applied by the lead |
+| `/kit:final-review` | command | Independent verification (finished branch) | test | Independent final review: fresh-context acceptance re-execution against a stated baseline + multi-lens review + advisor extra lens, dispatched in parallel at prescribed tiers; findings merged into one verdict, fixes applied by the lead |
+| `/kit:battery` | command | Independent verification (alias) | test | Alias stub (`disable-model-invocation: true`) for `/kit:final-review` |
 
 ### Static quality gates (static verification of each artifact; review, not test execution)
 
 | Entry | Type | V-phase | Arm | Note |
 |---|---|---|---|---|
-| `/kit:spec-validate` | command | Spec review | gate | Adversarial pre-build gate; 7 lenses attack the spec (6 advisory, 1 blocking on the design record); sets Status: VALIDATED |
+| `/kit:spec-critique` | command | Spec review | gate | Adversarial pre-build gate; 7 lenses attack the spec (6 advisory, 1 blocking on the design record); sets Status: VALIDATED |
+| `/kit:spec-validate` | command | Spec review (alias) | gate | Alias stub (`disable-model-invocation: true`) for `/kit:spec-critique` |
 | `/kit:devs-team` | command | Design critique | gate | Opt-in; 5 engineering lenses stress-test the solution design before the spec hardens |
 | `/kit:review` | command | Code review | gate | Single-pass paranoid review; security, architecture, regressions, edge cases |
 | `/kit:review-team` | command | Code review | gate | Parallel variant; dispatches `security-reviewer` (security) plus the `code-reviewer` agent x2 (architecture / test-coverage lenses), a domain lens (`api-reviewer`, `frontend-reviewer`, `infra-reviewer`, `performance-reviewer`) when the diff touches that area, and the `advisor` extra lens |
@@ -141,7 +143,7 @@ Every command and agent mapped to its V-model arm, grouped so the left side (BUI
 | `security-reviewer` | agent | Security review | gate | Deep security analysis; dispatched by `/kit:review-team` as the security reviewer (replacing the generic code-reviewer security lens); also invocable directly for an ad-hoc deep pass |
 | `doc-verifier` | agent | Docs verification | gate | Verifies doc claims against live codebase after /docs updates; read-only; the doc-sync twin of task-verifier |
 | `agent-effectiveness` | agent | Agent-def review | gate | Validates a new/changed agent definition's effectiveness across 4 lenses (tools/description/instructions/tier); dispatched diff-keyed by /kit:draft-agent Step 4.7; read-only, advisory, fail-safe |
-| `break-it` | agent | Adversarial probe (extra lens) | test | Escalation-tier lens dispatched by /kit:battery when the diff carries behavioral code with tests; hunts one concrete input the suite does not constrain and returns PROBE/NO-PROBE; rung 2 of the coverage -> probe -> mutation ladder, before lib/gate/mutation-smoke.sh; read-only, advisory, never writes a test |
+| `break-it` | agent | Adversarial probe (extra lens) | test | Escalation-tier lens dispatched by /kit:final-review when the diff carries behavioral code with tests; hunts one concrete input the suite does not constrain and returns PROBE/NO-PROBE; rung 2 of the coverage -> probe -> mutation ladder, before lib/gate/mutation-smoke.sh; read-only, advisory, never writes a test |
 | `advisor` | agent | Cross-cutting review (extra lens) | gate | Kit-default generic lens at the final integration/UAT boundary; two modes (P5 critique via /review-team Step 2b, P6 over-suggest before the final review); additive to the specialized reviewers, read-only, advisory |
 | `brief-reviewer` | agent | Brief review | gate | Static left-arm reviewer of the design brief / requirement (`DECISION-BRIEF-<slug>.md` or a spec's Problem/Context) for clarity, completeness, and testability before it hardens into a spec; read-only; the mirror the brief row previously lacked (ADR-0028 right-arm parity, ADR-0029) |
 
@@ -169,13 +171,13 @@ Every command and agent mapped to its V-model arm, grouped so the left side (BUI
 | `infra-reviewer` | agent | Code review | gate | Read-only infra-lens reviewer (deploy/rollback safety, CI/CD, container/IaC least-privilege, secrets, idempotent provisioning, blast radius); dispatched by `/kit:review-team` as the infra domain lens |
 | `db-migration-worker` | agent | Code (implement) | build | Write-capable schema-migration implementer (up + DOWN/rollback, batched backfill, index changes; guards long locks, no data drop without explicit ask); dispatched by `/kit:execute` as the builder for the db-migration domain |
 | `data-etl-worker` | agent | Code (implement) | build | Write-capable data-pipeline implementer (ETL, DuckDB SQL transform, idempotent re-runs, schema validation, no silent row drops); dispatched by `/kit:execute` as the builder for the data-etl domain |
-| `audit-scanner` | agent | Estate audit (Tier 2) | cross-phase | Shared read-only evidence scanner for the audit-loop instances (doc-drift, topology-drift skills): receives target set + contract + evidence class, returns per-item verdicts in the audit-loop grammar with quoted evidence; tools roster has no write path, so the propose/apply split holds mechanically in unattended cadence runs |
+| `audit-scanner` | agent | Estate audit (Tier 2) | cross-phase | Shared read-only evidence scanner for the audit-loop instances (doc-audit, topology-drift skills): receives target set + contract + evidence class, returns per-item verdicts in the audit-loop grammar with quoted evidence; tools roster has no write path, so the propose/apply split holds mechanically in unattended cadence runs |
 | `claim-verifier` | agent | Claim verification | cross-phase | Read-only adversarial panel over an ARBITRARY free-text claim: N in-context independent skeptics (default N=3, distinct attack angles, default-refute-if-uncertain, fail-closed), majority-vote structured verdict (HOLDS/REFUTED + tally + threshold + per-skeptic reasons); the semantic half of the citation-guard hook; dispatched on a load-bearing assertion (kit-foldin SG-06) |
 | `/kit:greenlight` | command | Post-push CI lane | cross-phase | Snapshots an open PR's checks via gh, classifies each failure real vs flaky, fixes real ones (fix-agent shape, verified locally before push), retries flaky within a bounded budget; opt-in, report-only, never hard-gates ship or merge |
 | `devops-triage` | agent | Production triage | cross-phase | Read-only bounded root-cause verdict on a production error alert (Workers Logs history + git log/diff/show around the deploy sha); on-demand in kit-adopted repos; NOT local repro or test-failure debugging (that is `/kit:debug`) |
 
 **Classification notes:**
-- The right arm is *test execution*; the static gates are *review*. Both are "verification" loosely, but only the right arm runs tests. `/kit:spec-validate`, `/kit:review`, `/kit:docs` review; `task-verifier`, `integration-verifier`, `/kit:ship` test.
+- The right arm is *test execution*; the static gates are *review*. Both are "verification" loosely, but only the right arm runs tests. `/kit:spec-critique`, `/kit:review`, `/kit:docs` review; `task-verifier`, `integration-verifier`, `/kit:ship` test.
 - `/kit:execute` is the vertex (code); it also dispatches the right-arm test agents (`task-verifier`, `integration-verifier`), which are listed once, under the TEST arm.
 - Cross-phase entries span arms or sit outside the V (debug, maintenance, session routing). Forcing them onto one arm would misrepresent them.
 - A new command or agent adds exactly one row; the parity check asserts row count == live file count to keep this table from drifting.
@@ -191,7 +193,7 @@ Decision test, in order:
 3. Does it **sequence or gate** other steps? -> command.
 4. Is it a **repeatable single-job actor** invoked by a step? -> agent.
 
-The load-bearing reason agents exist is **isolation**, not "sub-functions" (PHILOSOPHY "verify with a fresh context, not self-report"). A job needing neither isolation nor parallelism is steps inside a command, not an agent (that is why `/kit:spec-validate`'s 7 lenses are inline: they share the spec's context).
+The load-bearing reason agents exist is **isolation**, not "sub-functions" (PHILOSOPHY "verify with a fresh context, not self-report"). A job needing neither isolation nor parallelism is steps inside a command, not an agent (that is why `/kit:spec-critique`'s 7 lenses are inline: they share the spec's context).
 
 Two failure modes this rule catches:
 
@@ -313,7 +315,7 @@ a worked example of the placement test, not a new hook: the loop's QA is
 Layer 1 (`/kit:verify` inside the loop) plus the existing `ship-gate` at the
 boundary; rule 1 says prose suffices for the loop's own verify step, rule 2
 already covers the ship boundary. ID-027 (the autonomy-gate lens) lands in
-Layer 1 as a `/kit:spec-validate` Reviewer 4 bullet: a spec whose behavior
+Layer 1 as a `/kit:spec-critique` Reviewer 4 bullet: a spec whose behavior
 runs inside an autonomous loop must not let the loop make a scope /
 architecture / risk decision without a human gate.
 
@@ -665,7 +667,7 @@ guard), and how do I trigger it.
 | `TRIAGING` | intake: intent -> lane + (eventually) an ID | `/assign`, `/think`, "apply SDD", a vague brief | lane chosen |
 | `DESIGNING` | solution exploration (iterative) | full lane, or "let's design" | solution approved |
 | `SPECIFYING` | the spec is being written | `/spec` | spec `DRAFT` exists |
-| `VALIDATING` | adversarial spec review | `/spec-validate` | `VALIDATED` or NEEDS-REVISION |
+| `VALIDATING` | adversarial spec review | `/spec-critique` | `VALIDATED` or NEEDS-REVISION |
 | `BUILDING` | execution sub-machine (builder -> end verifiers -> fix) | `/execute`, `/next` | all tasks + integration PASS |
 | `REVIEWING` | code review | `/review`, `/review-team` | verdict recorded |
 | `DOCUMENTING` | doc sync + doc-verifier | `/docs` | docs match code |
@@ -718,7 +720,7 @@ guard), and how do I trigger it.
 | DESIGNING | "iterate", redirect | per-section approval pending | DESIGNING |
 | DESIGNING | "design is good, write the spec" | solution approved | SPECIFYING |
 | SPECIFYING | `/spec` done | spec `DRAFT` exists | VALIDATING (full) / BUILDING (normal) |
-| VALIDATING | `/spec-validate` verdict | VALIDATED | BUILDING |
+| VALIDATING | `/spec-critique` verdict | VALIDATED | BUILDING |
 | VALIDATING | NEEDS-REVISION | revisions required | SPECIFYING |
 | BUILDING | task FAIL:fixable | retries < 2 | BUILDING (fix-agent) |
 | BUILDING | task FAIL:escalate / retries == 2 | unfixable | BLOCKED |

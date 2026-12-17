@@ -112,9 +112,9 @@ RC=0; grep -qE '^## Design' "$KIT_DIR/commands/spec.md" || RC=1
 assert "Design record: /kit:spec's template carries a '## Design' section" $RC
 
 RC=0
-grep -qiE 'Reviewer 6' "$KIT_DIR/commands/spec-validate.md" || RC=1
-grep -qiE 'BLOCKING' "$KIT_DIR/commands/spec-validate.md" || RC=1
-assert "Design record: /kit:spec-validate Reviewer 6 is a BLOCKING enforcer (WIRED)" $RC
+grep -qiE 'Reviewer 6' "$KIT_DIR/commands/spec-critique.md" || RC=1
+grep -qiE 'BLOCKING' "$KIT_DIR/commands/spec-critique.md" || RC=1
+assert "Design record: /kit:spec-critique Reviewer 6 is a BLOCKING enforcer (WIRED)" $RC
 
 # 2. significance-classify: the `classify` verb is live (called by lib/gate/quiz-gate.sh); the
 #    `record` verb (the ledger-persisting one) is now ALSO live -- wired into /kit:ship Step 8

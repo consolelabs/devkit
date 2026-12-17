@@ -323,12 +323,12 @@ bash "$KIT_DIR/lib/registry/feature-registry.sh" generate "$REG_TMP2" 2>/dev/nul
 cmp -s "$REG_TMP" "$REG_TMP2"
 assert_true "feature-registry generator is deterministic (double run byte-identical, SPEC-219)" $?
 # Skill-dispatcher derivation pin: an agent dispatched only by skills must not
-# show `-`; audit-scanner is dispatched by the doc-drift + topology-drift + ci-drift skills
+# show `-`; audit-scanner is dispatched by the doc-audit + topology-drift + ci-drift skills
 # (cap_list caps the shown names at 3 alphabetically then "+more" for the rest, so a fourth
 # dispatcher shows the stable overflow marker rather than a volatile count or silent drop).
 ASROW=$(grep -E '^\| `audit-scanner` ' "$KIT_DIR/docs/reference/FEATURES.md")
-RC=0; { { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -q 'doc-drift (skill)' && { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -q 'ci-drift (skill)' && { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -qE '\+more *\|'; } || RC=1
-assert_eq "audit-scanner dispatched-by names doc-drift + ci-drift, overflow marker covers the rest" 0 $RC
+RC=0; { { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -q 'doc-audit (skill)' && { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -q 'ci-drift (skill)' && { trap '' PIPE; echo "$ASROW" 2>/dev/null || :; } | grep -qE '\+more *\|'; } || RC=1
+assert_eq "audit-scanner dispatched-by names doc-audit + ci-drift, overflow marker covers the rest" 0 $RC
 rm -f "$REG_TMP" "$REG_TMP2"
 
 # integrations/agent-skills/kit-*/SKILL.md are generated from the manifest and commands/*.md.

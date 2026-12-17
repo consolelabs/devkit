@@ -45,7 +45,7 @@ If `docs/specs/SPEC-NNN-<slug>.md` exists and its Status line says `DRAFT`:
 
 ```
 Spec exists but not yet approved.
-Suggested: /kit:spec-validate to run adversarial review (7 reviewers), then approve.
+Suggested: /kit:spec-critique to run adversarial review (7 reviewers), then approve.
 ```
 
 ### 4. Spec is APPROVED or VALIDATED, tasks remain
@@ -143,7 +143,7 @@ When `$ARGUMENTS` is `--full`, append these blocks after the standard output:
 5. **Recent commits** -- the output of `git log -5 --oneline`.
 6. **Command map by phase**:
    - Think: `/kit:think`, `/kit:design`
-   - Spec: `/kit:spec`, `/kit:spec-validate`
+   - Spec: `/kit:spec`, `/kit:spec-critique`
    - Orchestrate: `/kit:assign` (backlog item -> goal draft -> lane)
    - Build: `/kit:execute`, `/kit:next`
    - Debug: `/kit:debug` (bug lane)

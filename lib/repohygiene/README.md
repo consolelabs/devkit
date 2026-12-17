@@ -1,10 +1,10 @@
 # repohygiene
 
-Tier 1 of the `kit:repo-hygiene` audit loop. It enumerates files inside ONE git repo that
+Tier 1 of the `kit:repo-audit` (formerly `kit:repo-hygiene`) audit loop. It enumerates files inside ONE git repo that
 have decayed and prints one finding per line, each carrying the evidence that proves it. It
 is mechanical and costs no model tokens.
 
-The skill that drives it is `skills/repo-hygiene/SKILL.md`; the contract both implement is
+The skill that drives it is `skills/repo-audit/SKILL.md`; the contract both implement is
 `docs/specs/SPEC-256-repo-hygiene.md`; the pattern is `docs/patterns/audit-loop.md`.
 
 ## Use
