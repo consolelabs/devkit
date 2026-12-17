@@ -1,0 +1,3 @@
+- hooks: a module-off hook now costs about 7 ms instead of 25 ms, and `output-offload` no longer runs after Bash and Edit calls.
+- precedent: `find --surface inventory` answers from a warm cache in about 0.25 s instead of 1.6 s; any changed file or registry row rebuilds it.
+- dev: a PR touching only `bin/` or `hooks/` no longer runs the macOS lane; `install.sh`, `deploy/macos/` and the CI lane files still do.

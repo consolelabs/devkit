@@ -99,6 +99,18 @@ EVENTS_SETTINGS=$(jq -r '.hooks | keys | sort | join(",")' "$KIT_DIR/settings.js
 EVENTS_HOOKS=$(jq -r '.hooks | keys | sort | join(",")' "$KIT_DIR/hooks/hooks.json")
 assert_eq "same event types in both files" "$EVENTS_SETTINGS" "$EVENTS_HOOKS"
 
+# output-offload is a safety net for non-Bash tools; a `*` matcher forks it after every Bash/Edit call.
+# The matcher must name the output-heavy tools only and never match Bash, Edit, Write or TodoWrite.
+OFFLOAD_MATCHER_JQ='[.hooks.PostToolUse[] | select(any(.hooks[]; .command | test("output-offload\\.sh"))) | .matcher // ""] | .[]'
+for _f in hooks/hooks.json settings.json; do
+  _m=$(jq -r "$OFFLOAD_MATCHER_JQ" "$KIT_DIR/$_f")
+  _bad=0
+  [ -n "$_m" ] && [ "$_m" != "*" ] || _bad=1
+  for _t in Bash Edit Write TodoWrite; do printf '%s' "$_t" | grep -Eq "^($_m)\$" && _bad=1; done
+  for _t in Read Grep Glob WebFetch mcp__srv__tool; do printf '%s' "$_t" | grep -Eq "^($_m)\$" || _bad=1; done
+  assert_eq "output-offload matcher in $_f is narrow (not *, skips Bash/Edit/Write, covers Read/Grep/Glob/WebFetch/mcp)" "0" "$_bad"
+done
+
 # ============================================================
 echo ""
 echo "=== Hook executability ==="
