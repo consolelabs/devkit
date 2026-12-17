@@ -131,8 +131,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # docs_only=true needs BOTH: every changed file sits on the inert path list (docs/, root
-      # *.md and images, LICENSE, issue and PR templates; commands/, skills/, agents/ stay code), AND
+      # docs_only=true needs BOTH: every changed file sits on the inert path list (docs/**/*.md, root
+      # *.md, LICENSE, issue and PR templates; commands/, skills/, agents/ stay code), AND
       # bin/test-affected names no suite that references or reads a changed file. Anything
       # else, any error, and any non-PR event leave it false, so the full lane runs.
       - name: Detect a docs-only change
@@ -144,7 +144,7 @@ jobs:
           docs_only=false
           if [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
             files="$(git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...HEAD")" || files=""
-            inert='^(docs/.*\.(md|png|jpe?g|gif|svg)|[^/]+\.md|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
+            inert='^(docs/.*\.md|[^/]+\.md|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
             if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq "$inert"; then
               if command -v perl >/dev/null \
                 && listing="$(bash bin/test-affected --base "$BASE_SHA" --list 2>&1)" \
