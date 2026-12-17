@@ -545,7 +545,7 @@ outcome() {
       $2=="OUTCOME" && $3==p && $4=="start" {
         n=split($5,a," "); for(i=1;i<=n;i++){split(a[i],kv2,"="); if(kv2[1]=="at") v=kv2[2]}
       } END{print v}' "$f")"
-    if [ -n "$start_epoch" ] && printf '%s' "$start_epoch" | grep -qE '^[0-9]+$'; then
+    if [ -n "$start_epoch" ] && grep -qE '^[0-9]+$' <<< "$start_epoch"; then
       dur=$((epoch - start_epoch)); [ "$dur" -ge 0 ] || dur=0
     fi
   fi
@@ -1125,7 +1125,7 @@ inherit() {
   local req set="" ph
   req="$(LANES_KIT_ONLY=1 required full 2>/dev/null)" || { echo "inherit: the kit-root lane data for 'full' is unreadable; refusing, fail-closed" >&2; return 1; }
   for ph in $INHERITABLE; do
-    if printf '%s\n' "$req" | grep -qxF -- "$ph"; then set="$set $ph"; fi
+    if grep -qxF -- "$ph" <<< "$req"; then set="$set $ph"; fi
   done
   [ -n "$set" ] || { echo "inherit: the kit-root lane 'full' requires none of: $INHERITABLE; refusing, fail-closed" >&2; return 1; }
 
@@ -1144,7 +1144,7 @@ inherit() {
   local fails="" st ts r g nl=$'\n'
   while IFS=$'\037' read -r ph st ts r; do
     case "$st" in
-      ran) printf '%s' "$ts" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' \
+      ran) grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' <<< "$ts" \
              || fails="$fails$nl  $ph: last state ran, but its timestamp is malformed" ;;
       none) fails="$fails$nl  $ph: no GATE line in the parent" ;;
       override)

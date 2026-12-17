@@ -91,7 +91,7 @@ safe_slug() {
 # trusted wrapper to DROP a draft rather than stage a printed credential (defense in depth on top
 # of the reviewer-prompt ban + the promote-time scan).
 contains_secret() {
-  printf '%s' "${1:-}" | grep -Eq \
+  grep -Eq <<< "${1:-}" \
     -e 'sk-ant-[A-Za-z0-9_-]{8,}' \
     -e 'sk-[A-Za-z0-9]{20,}' \
     -e 'AKIA[0-9A-Z]{16}' \

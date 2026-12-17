@@ -89,7 +89,7 @@ _keywords() {
 _records_find() {
   local desc="${1:-}" max="${2:-5}"
   [ -n "$desc" ] || { echo "usage: find \"<task description>\" [max]" >&2; return 64; }
-  printf '%s' "$max" | grep -qE '^[1-9][0-9]*$' || { echo "max must be a positive integer" >&2; return 64; }
+  grep -qE '^[1-9][0-9]*$' <<< "$max" || { echo "max must be a positive integer" >&2; return 64; }
   local kws; kws="$(_keywords "$desc")"
   [ -n "$kws" ] || { echo "(no searchable keywords in the description)"; return 0; }
 
@@ -183,7 +183,7 @@ cmd_find() {
       *)
         if [ "$desc_set" -eq 0 ]; then
           desc="$1"; desc_set=1
-        elif [ -z "$max" ] && printf '%s' "$1" | grep -qE '^[1-9][0-9]*$'; then
+        elif [ -z "$max" ] && grep -qE '^[1-9][0-9]*$' <<< "$1"; then
           # legacy call shape: a lone digit-only second positional is still the [max] override
           max="$1"
         else
@@ -199,7 +199,7 @@ cmd_find() {
     records|inventory|all) : ;;
     *) echo "precedent find: unknown --surface '$surface' (want records|inventory|all)" >&2; return 64 ;;
   esac
-  printf '%s' "$limit" | grep -qE '^[1-9][0-9]*$' \
+  grep -qE '^[1-9][0-9]*$' <<< "$limit" \
     || { echo "precedent find: --limit must be a positive integer" >&2; return 64; }
 
   ROOT="$(_resolve_root "$repo_root_flag")"

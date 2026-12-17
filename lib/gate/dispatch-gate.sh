@@ -43,10 +43,10 @@ WORKFLOW="${DISPATCH_GATE_WORKFLOW:-$KIT_ROOT/docs/WORKFLOW.md}"  # bulk lives i
 # lib/goal/goal-registry.sh (cross-session CLI globs). Keep them on one rule.
 gate_normalize_glob() {
   local g="$1"
-  if printf '%s' "$g" | grep -qE '^[A-Za-z0-9._/-]+/\*\*$'; then
+  if grep -qE '^[A-Za-z0-9._/-]+/\*\*$' <<< "$g"; then
     printf '%s\n' "${g%/\*\*}"
-  elif printf '%s' "$g" | grep -qE '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$' \
-       && ! printf '%s' "$g" | grep -qE '(^|/)\.\.?(/|$)'; then
+  elif grep -qE '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$' <<< "$g" \
+       && ! grep -qE '(^|/)\.\.?(/|$)' <<< "$g"; then
     printf '%s\n' "$g"
   else
     printf '?%s\n' "$g"
@@ -98,7 +98,7 @@ gate_disjoint() {
     return 2
   fi
   # Any unprovable glob (marked with ?) forces conservative overlap.
-  if printf '%s\n%s\n' "$pa" "$pb" | grep -q '^?'; then
+  if grep -q '^?' <<< "$pa"$'\n'"$pb"; then
     return 1
   fi
   local x y

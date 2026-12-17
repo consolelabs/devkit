@@ -619,7 +619,7 @@ assert len(d["hooks"]) == 5, d["hooks"]
 
 echo "[108] hooks AC7: text table header carries an event column; --json hooks array carries event per row, one entry per (hook, event) pair"
 htext="$("$CC" hooks --file "$HEFIX")"
-if sed -n '2p' <<<"$htext" | grep -Eq '^ *hook +event +runs' && echo "$hjson" | python3 -c '
+if grep -Eq '^ *hook +event +runs' <<< "$(sed -n '2p' <<<"$htext")" && echo "$hjson" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert all("event" in h for h in d["hooks"]), d["hooks"]
@@ -671,6 +671,7 @@ TFIX="${DIR}/tests/fixtures/timing-sample.jsonl"  # wall 81s; tools Read 2 + sle
 
 echo "[112] timing: tool 68s, model 12s, wall 81s, 3 calls, sleep-poll 1 call / 60s, slowest = the sleep chain"
 tjson="$("$CC" timing --file "$TFIX" --json)"
+ttext="$("$CC" timing --file "$TFIX")" || ttext=""
 if echo "$tjson" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)["timing"]
@@ -679,7 +680,7 @@ assert (t["wall_s"], t["tool_s"], t["model_s"], t["calls"]) == (81, 68, 12, 3), 
 assert (t["sleep_poll_calls"], t["sleep_poll_s"]) == (1, 60), t
 top = d["slowest"][0]
 assert (top["tool"], top["duration_s"], top["target"]) == ("Bash", 60, "sleep 30; sleep 30"), top
-' && "$CC" timing --file "$TFIX" | grep -q 'sleep 30; sleep 30'; then ok "timing numbers and text view match"; else no "timing wrong: $tjson"; fi
+' && grep -q 'sleep 30; sleep 30' <<< "$ttext"; then ok "timing numbers and text view match"; else no "timing wrong: $tjson"; fi
 
 PFIX="$stub/fx/prompts"  # synthetic: proj/main.jsonl (prompts + typed + model-loaded commands), proj/old.jsonl, proj/recent.jsonl
 # Pin the --days fixtures' mtimes: old.jsonl 60 days back, the rest now (the window is a coarse file-mtime cut).

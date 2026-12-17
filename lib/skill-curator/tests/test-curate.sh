@@ -48,7 +48,7 @@ echo "[5] archive recorded absorbed_into in the manifest"
 if grep -qE '^deploy-gcp	.*	deploy-aws$' "$SKILL_CURATOR_SKILLS_DIR/_archive/manifest.tsv" 2>/dev/null; then ok "manifest records absorbed_into=deploy-aws"; else no "manifest wrong: $(cat "$SKILL_CURATOR_SKILLS_DIR/_archive/manifest.tsv" 2>/dev/null)"; fi
 
 echo "[6] the archive code path contains no 'rm' COMMAND (never deletes; comments excluded)"
-if ! sed 's/#.*//' "$DIR/lib/curate.sh" | grep -qE '\brm\b'; then ok "no rm command in curate.sh code"; else no "rm command present: $(sed 's/#.*//' "$DIR/lib/curate.sh" | grep -nE '\brm\b')"; fi
+if ! grep -qE '\brm\b' <<< "$(sed 's/#.*//' "$DIR/lib/curate.sh")"; then ok "no rm command in curate.sh code"; else no "rm command present: $(sed 's/#.*//' "$DIR/lib/curate.sh" | grep -nE '\brm\b')"; fi
 
 echo "[7] restore round-trips deploy-gcp back from _archive/"
 "$CLI" restore deploy-gcp >/dev/null

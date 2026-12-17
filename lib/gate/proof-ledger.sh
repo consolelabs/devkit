@@ -510,8 +510,8 @@ PROOF_ASSET_FETCH="${PROOF_ASSET_FETCH:-curl -q -fsS --proto =https --max-time 1
 # The trust rules for fields a committed manifest rides into the gate (the same shapes
 # bin/proof-asset enforces at write time): a manifest ships in the PR, so its slug and
 # file are validated before either is joined into a filesystem path.
-_visual_slug_ok() { printf '%s' "$1" | grep -qE '^[a-z0-9][a-z0-9._-]*$'; }
-_visual_file_ok() { printf '%s' "$1" | grep -qE '^[a-z0-9][a-z0-9._-]*\.(webp|png|gif|jpg)$'; }
+_visual_slug_ok() { grep -qE '^[a-z0-9][a-z0-9._-]*$' <<< "$1"; }
+_visual_file_ok() { grep -qE '^[a-z0-9][a-z0-9._-]*\.(webp|png|gif|jpg)$' <<< "$1"; }
 
 # _visual_owner_repo <root>: "owner/repo" lowercased from the origin remote, empty when the
 # remote is absent. `git@github.com:o/r.git` and `https://github.com/o/r` resolve the same.
@@ -742,7 +742,7 @@ _check() {
         last_v="$(grep -iE '^[[:space:]]*Verdict:' "$p" | tail -1)"
         has_negctl=1; { [ "$negctl_req" = no ] || grep -qi 'NEGATIVE CONTROL' "$p"; } && has_negctl=0
         has_green=1; [ "$has_out" -eq 0 ] && { _green_marks < "$p" || _has_committed_image "$p" "$snap" "$root" "$head"; } && has_green=0
-        last_ok=1; ! printf '%s' "$last_v" | grep -qiE 'Verdict:[[:space:]]*(INCONCLUSIVE|FAIL)' && last_ok=0
+        last_ok=1; ! grep -qiE 'Verdict:[[:space:]]*(INCONCLUSIVE|FAIL)' <<< "$last_v" && last_ok=0
         if [ "$has_negctl" -eq 0 ] && [ "$has_green" -eq 0 ] && [ "$last_ok" -eq 0 ]; then
           ok=0; break
         fi
@@ -779,7 +779,7 @@ _check() {
         last_v="$(printf '%s' "$content" | grep -iE '^[[:space:]]*Verdict:' | tail -1)"
         has_negctl=1; { [ "$negctl_req" = no ] || grep -qi 'NEGATIVE CONTROL' < <(printf '%s' "$content"); } && has_negctl=0
         has_green=1; [ "$has_out" -eq 0 ] && { _green_marks < <(printf '%s' "$content") || [ "$grp_img" -eq 0 ]; } && has_green=0
-        last_ok=1; ! printf '%s' "$last_v" | grep -qiE 'Verdict:[[:space:]]*(INCONCLUSIVE|FAIL)' && last_ok=0
+        last_ok=1; ! grep -qiE 'Verdict:[[:space:]]*(INCONCLUSIVE|FAIL)' <<< "$last_v" && last_ok=0
         if [ "$has_negctl" -eq 0 ] && [ "$has_green" -eq 0 ] && [ "$last_ok" -eq 0 ]; then
           ok=0; break
         fi
@@ -834,7 +834,7 @@ _check() {
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       case "$f" in deploy/*|tools/*/deploy/*) continue ;; esac   # sanctioned deploy: override-able
-      if printf '%s' "$f" | grep -qE '\.(sh|bash|zsh|py|js|jsx|mjs|cjs|ts|tsx|go|rs|rb|c|h|cc|cpp|hpp|java|php|swift|kt|kts|scala|clj|cljs|ex|exs|lua|pl|pm|r|m|mm|sql)$'; then
+      if grep -qE '\.(sh|bash|zsh|py|js|jsx|mjs|cjs|ts|tsx|go|rs|rb|c|h|cc|cpp|hpp|java|php|swift|kt|kts|scala|clj|cljs|ex|exs|lua|pl|pm|r|m|mm|sql)$' <<< "$f"; then
         src_remainder="${src_remainder}${f}"$'\n'; continue
       fi
       # extensionless file (no dot in basename): treat as source if it is a shebang script.

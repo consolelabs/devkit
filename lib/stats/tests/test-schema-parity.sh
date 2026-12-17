@@ -49,8 +49,8 @@ PY
 )"
 RC=$?
 echo "$OUT"
-if [ "$RC" -eq 0 ] && ! printf '%s' "$OUT" | grep -q MISMATCH \
-   && printf '%s' "$OUT" | grep -q "assert_parity: all 3 real table pairs accepted"; then
+if [ "$RC" -eq 0 ] && ! grep -q MISMATCH <<< "$OUT" \
+   && grep -q "assert_parity: all 3 real table pairs accepted" <<< "$OUT"; then
   ok "P-parity all 3 tables' adapter columns match their DDL, assert_parity accepts them"
 else
   bad "P-parity adapter/DDL mismatch or assert_parity rejected a real pair (rc=$RC)"
@@ -74,7 +74,7 @@ except AssertionError as e:
 PY
 )"
 echo "$NC_OUT"
-if printf '%s' "$NC_OUT" | grep -q '^RAISED:'; then
+if grep -q '^RAISED:' <<< "$NC_OUT"; then
   ok "N-drift reordered columns REJECTED (AssertionError raised)"
 else
   bad "N-drift reordered columns NOT rejected -- the guard would miss the original bug"
@@ -95,7 +95,7 @@ except AssertionError as e:
 PY
 )"
 echo "$NC2_OUT"
-if printf '%s' "$NC2_OUT" | grep -q '^RAISED:'; then
+if grep -q '^RAISED:' <<< "$NC2_OUT"; then
   ok "N-drift-missing dropped column REJECTED (AssertionError raised)"
 else
   bad "N-drift-missing dropped column NOT rejected"
@@ -133,7 +133,7 @@ except AssertionError as e:
 PY
 )"
 echo "$GUARD_OUT"
-if printf '%s' "$GUARD_OUT" | grep -q 'RAISED: forced: parity guard was invoked'; then
+if grep -q 'RAISED: forced: parity guard was invoked' <<< "$GUARD_OUT"; then
   ok "R-load rebuild() invokes assert_parity on the real load path"
 else
   bad "R-load rebuild() did not invoke assert_parity -- guard is dead code"

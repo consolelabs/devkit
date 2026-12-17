@@ -182,7 +182,7 @@ detect_unreferenced() {
   while IFS=$'\t' read -r ts path; do
     [ -n "${path:-}" ] || continue
     [ -f "$path" ] || continue
-    printf '%s\n' "$path" | grep -qE "$D1_EXCLUDE_RE" && continue
+    grep -qE "$D1_EXCLUDE_RE" <<< "$path" && continue
     age=$(days_since "$ts")
     [ "$age" -gt "$STALE_DAYS" ] || continue
     printf '%s\t%s\t%s\n' "$path" "$ts" "$age" >> "$candidates"
@@ -369,11 +369,11 @@ mg_state() {
     while IFS= read -r rec; do
       n="${rec%%:*}"
       lower=$(printf '%s' "${rec#*:}" | tr 'A-Z' 'a-z')
-      if printf '%s\n' "$lower" | grep -qE "(^|[^a-z])${MG_OPEN_RE}([^a-z]|\$)"; then
+      if grep -qE "(^|[^a-z])${MG_OPEN_RE}([^a-z]|\$)" <<< "$lower"; then
         printf 'open\t%s:%s\n' "$f" "$n"; return 0
       fi
       if [ -z "$first_closed" ] \
-         && printf '%s\n' "$lower" | grep -qE "(^|[^a-z])${MG_CLOSED_RE}([^a-z]|\$)"; then
+         && grep -qE "(^|[^a-z])${MG_CLOSED_RE}([^a-z]|\$)" <<< "$lower"; then
         first_closed="$f:$n"
       fi
     done < <(grep -nE "$MG_DECL_RE" "$f" 2>/dev/null)
@@ -513,10 +513,10 @@ detect_misplaced_record() {
     # space into two nonexistent paths and dropped it, and C-quoting hid every non-ASCII one.
     while IFS= read -r -d '' f; do
       case "$f" in "$d"/megagoals/*) continue ;; esac
-      printf '%s\n' "$f" | grep -qE '\.(md|txt)$' || continue
+      grep -qE '\.(md|txt)$' <<< "$f" || continue
       # The control surface's OWN index and log files touch every tool in the repo by
       # design. Judging them by who touched them says "everyone", which is not an owner.
-      printf '%s\n' "$f" | grep -qE "$CONTROL_SURFACE_RE" && continue
+      grep -qE "$CONTROL_SURFACE_RE" <<< "$f" && continue
 
       # One owner wins only when it accounts for at least half the file's own commits, so a
       # minority scope in a file some other surface owns cannot claim it. A file with ONE

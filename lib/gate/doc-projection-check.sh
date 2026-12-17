@@ -30,7 +30,7 @@ live=$(ls "$ROOT"/commands/*.md "$ROOT"/agents/*.md 2>/dev/null | wc -l | tr -d 
 lens=$(sed -n '/^## The V-model lens/,/^## /p' "$ROOT/docs/WORKFLOW.md")
 while IFS= read -r phase; do
   t=${phase/, downstream/}
-  printf '%s' "$lens" | grep -qF "$t" \
+  grep -qF "$t" <<< "$lens" \
     || { echo "doc-projection: V-model lens missing cycle phase '$phase'" >&2; fail=1; }
 done < <(sed -n '/^## The cycle/,/^## The V-model lens/p' "$ROOT/docs/WORKFLOW.md" \
   | grep '^|' | grep -v '^| Phase\|^|---' | awk -F'|' '{print $2}' | sed 's/^ *//;s/ *$//' | grep -v '^$')

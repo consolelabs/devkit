@@ -156,7 +156,7 @@ _hp_re() {
     kit-config) printf '%s' "$_HP_kitconfig" ;;
   esac
 }
-_hp_is_test_path() { printf '%s\n' "$1" | grep -Eq -- "$_HP_testpath"; }
+_hp_is_test_path() { grep -Eq -- "$_HP_testpath" <<< "$1"; }
 # The extra_hard_paths union, loaded once per process (each load reads config and shells out).
 _EXTRA_LOADED=0; _EXTRA_LIST=""
 _load_extras() {
@@ -189,15 +189,15 @@ _path_kind() {
   for k in $_HP_KINDS; do
     case "$k" in
       auth) _hp_is_test_path "$f" && continue
-            [ -n "$_EXEMPT_AUTH" ] && printf '%s\n' "$f" | grep -Eq -e "$_EXEMPT_AUTH" && continue ;;
-      migration) [ -n "$_EXEMPT_MIG" ] && printf '%s\n' "$f" | grep -Eq -e "$_EXEMPT_MIG" && continue ;;
+            [ -n "$_EXEMPT_AUTH" ] && grep -Eq -e "$_EXEMPT_AUTH" <<< "$f" && continue ;;
+      migration) [ -n "$_EXEMPT_MIG" ] && grep -Eq -e "$_EXEMPT_MIG" <<< "$f" && continue ;;
     esac
-    if printf '%s\n' "$f" | grep -Eiq -- "$(_hp_re "$k")"; then printf '%s' "$k"; return 0; fi
+    if grep -Eiq -- "$(_hp_re "$k")" <<< "$f"; then printf '%s' "$k"; return 0; fi
   done
   _load_extras
   while IFS= read -r extra; do
     [ -n "$extra" ] || continue
-    if printf '%s\n' "$f" | grep -Eiq -- "$extra"; then printf 'extra'; return 0; fi
+    if grep -Eiq -- "$extra" <<< "$f"; then printf 'extra'; return 0; fi
   done <<< "$_EXTRA_LIST"
   return 0
 }
@@ -279,13 +279,13 @@ classify_core() {
 
   # 1. backfill: brownfield operating-layer documentation (first, so an in-doc keyword like
   #    "write its AGENTS.md" does not pull the task into the kit-machinery hard-gate).
-  if printf '%s' "$lc" | grep -qE 'backfill|operating[ -]layer|brownfield|document the existing|writes?\b.{0,12}(agents|claude)\.md'; then
+  if grep -qE 'backfill|operating[ -]layer|brownfield|document the existing|writes?\b.{0,12}(agents|claude)\.md' <<< "$lc"; then
     # A backfill phrase that ALSO carries a hard-gate subject ("write its AGENTS.md and disable
     # the safety hooks") must not be down-laned to backfill: it takes the default lane and
     # carries the full suggestion. The pure doc case carries no hard keyword and stays backfill.
     local j hb=""
     for j in "${!_hard_re[@]}"; do
-      if printf '%s' "$lc" | grep -qE "${_hard_re[$j]}"; then hb="${hb:+$hb,}${_hard_name[$j]}"; fi
+      if grep -qE "${_hard_re[$j]}" <<< "$lc"; then hb="${hb:+$hb,}${_hard_name[$j]}"; fi
     done
     if [ -n "$hb" ]; then
       LANE="$def"; SUGGEST="$hb"; REASON="backfill phrase + hard-gate subject ($hb)"; FIRED="$hb"; return 0
@@ -294,7 +294,7 @@ classify_core() {
   fi
 
   # 2. tiny: pure cosmetic, regardless of subject (a typo about auth is still a typo).
-  if printf '%s' "$lc" | grep -qE 'typo|whitespace|re-?word|copy[ -]?edit|comment|rename|formatting|one[ -]liner?|wording|doc(s)? fix|fix .*(typo|wording|comment)'; then
+  if grep -qE 'typo|whitespace|re-?word|copy[ -]?edit|comment|rename|formatting|one[ -]liner?|wording|doc(s)? fix|fix .*(typo|wording|comment)' <<< "$lc"; then
     LANE=tiny; REASON="pure cosmetic"; FIRED=tiny; return 0
   fi
 
@@ -307,7 +307,7 @@ classify_core() {
       _files_touch_machinery && hard="${hard:+$hard,}kit-machinery"
       continue
     fi
-    if printf '%s' "$lc" | grep -qE "${_hard_re[$i]}"; then hard="${hard:+$hard,}${_hard_name[$i]}"; fi
+    if grep -qE "${_hard_re[$i]}" <<< "$lc"; then hard="${hard:+$hard,}${_hard_name[$i]}"; fi
   done
   SUGGEST="$hard"
 
@@ -315,19 +315,19 @@ classify_core() {
   # markdown-only or doc-tree bootstrap work is tiny, but these anchors describe the
   # SUBJECT of the work, not a cosmetic surface, so a README about auth tokens or
   # gate machinery must let the hard-gate win first (review HIGH).
-  if [ -z "$hard" ] && printf '%s' "$lc" | grep -qE 'markdown[ -]only|bootstrap .{0,40}(readme|notes|reading list|learning track)'; then
+  if [ -z "$hard" ] && grep -qE 'markdown[ -]only|bootstrap .{0,40}(readme|notes|reading list|learning track)' <<< "$lc"; then
     LANE=tiny; REASON="doc bootstrap (markdown-only / doc-tree), no hard-gate subject"; FIRED=doc-bootstrap; return 0
   fi
 
   # 4. bug: a defect, not a new feature.
-  if printf '%s' "$lc" | grep -qE '\bbug\b|regression|failing test|broken|crash|defect|hotfix|stack ?trace|exception|fix the|fix a |repro'; then
+  if grep -qE '\bbug\b|regression|failing test|broken|crash|defect|hotfix|stack ?trace|exception|fix the|fix a |repro' <<< "$lc"; then
     LANE=bug; REASON="defect / regression${SUGGEST:+; hard-gate flag(s): $SUGGEST}"; FIRED="bug${SUGGEST:+ $SUGGEST}"; return 0
   fi
 
   # 5. soft-flag count: 4+ -> full, 2-3 -> normal (near-full), else default normal.
   local soft="" n=0
   for i in "${!_soft_re[@]}"; do
-    if printf '%s' "$lc" | grep -qE "${_soft_re[$i]}"; then soft="$soft ${_soft_name[$i]}"; n=$((n + 1)); fi
+    if grep -qE "${_soft_re[$i]}" <<< "$lc"; then soft="$soft ${_soft_name[$i]}"; n=$((n + 1)); fi
   done
   local sl; sl="$(printf '%s' "${soft# }" | tr ' ' ',')"
   if [ "$n" -ge 4 ]; then
@@ -668,7 +668,7 @@ _floor_comment_only() {
   path="$(sed -n "${n}p" "$tmp/paths")"
   [ -n "$path" ] || return 1
   # The winning kind is only the first match; a path that ALSO matches the secret pattern never qualifies.
-  printf '%s\n' "$path" | grep -Eiq -- "$(_hp_re secret)" && return 1
+  grep -Eiq -- "$(_hp_re secret)" <<< "$path" && return 1
   case "${path##*/}" in
     *.sh|*.bash|*.zsh|*.py|*.toml|*.yml|*.yaml|*.tf|Dockerfile|*.dockerfile) ;;
     *) return 1 ;;
@@ -956,16 +956,16 @@ _floor_workflow_additive() {
   path="$(sed -n "${n}p" "$tmp/paths")"; st="$(sed -n "${n}p" "$tmp/status")"; hm="$(sed -n "${n}p" "$tmp/hmode")"
   [ -n "$path" ] || return 1
   [ "$st" = A ] && [ "$hm" = 100644 ] || return 1   # chk:F10 MODE
-  printf '%s\n' "$path" | grep -Eq -e '^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$' || return 1   # chk:F5
+  grep -Eq -e '^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$' <<< "$path" || return 1   # chk:F5
   for k in $_HP_KINDS; do
     [ "$k" != ci ] || continue
-    rc=0; printf '%s\n' "$path" | grep -Eiq -e "$(_hp_re "$k")" || rc=$?
+    rc=0; grep -Eiq -e "$(_hp_re "$k")" <<< "$path" || rc=$?
     [ "$rc" -eq 1 ] || return 1   # chk:F5
   done
   _load_extras
   while IFS= read -r extra; do
     [ -n "$extra" ] || continue
-    rc=0; printf '%s\n' "$path" | grep -Eiq -e "$extra" || rc=$?
+    rc=0; grep -Eiq -e "$extra" <<< "$path" || rc=$?
     [ "$rc" -eq 1 ] || return 1   # chk:F5 EXTRA
   done <<< "$_EXTRA_LIST"
   [ "$(grep -Eic -e '(^|/)\.github/' "$tmp/paths.all")" = 1 ] || return 1   # chk:F9

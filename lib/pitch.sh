@@ -196,7 +196,7 @@ cmd_evidence() {
     echo "Source: \`$proof\`"
     echo
     table="$(awk '/^## Acceptance criteria/{f=1;next} /^## /{f=0} f' "$proof")"
-    if ! printf '%s' "$table" | grep -q '^|'; then
+    if ! grep -q '^|' <<< "$table"; then
       table="$(awk '/^## Confirmation run/{f=1;next} /^## /{f=0} f' "$proof")"
     fi
     if [ -z "$(printf '%s' "$table" | sed '/^[[:space:]]*$/d')" ]; then

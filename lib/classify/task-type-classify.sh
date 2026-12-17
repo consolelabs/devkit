@@ -49,23 +49,23 @@ task_type_classify() {
   lc="$(printf '%s' "$desc" | tr '[:upper:]' '[:lower:]')"
 
   # 1. incident: reactive triage of a fired signal.
-  if printf '%s' "$lc" | grep -qE 'incident|\binc-[0-9]+|triage|(respond to|investigate|silence|ack(nowledge)?) (the )?.{0,20}alert|alert (fired|firing|triggered|storm)|(respond|triage|investigat|recover|mitigat)[a-z]* .{0,20}outage|outage (response|triage|recovery|report)|post-?mortem|\bsev-?(0|1|crit)\b|false positive|on-?call (response|triage|incident|page)'; then
+  if grep -qE 'incident|\binc-[0-9]+|triage|(respond to|investigate|silence|ack(nowledge)?) (the )?.{0,20}alert|alert (fired|firing|triggered|storm)|(respond|triage|investigat|recover|mitigat)[a-z]* .{0,20}outage|outage (response|triage|recovery|report)|post-?mortem|\bsev-?(0|1|crit)\b|false positive|on-?call (response|triage|incident|page)' <<< "$lc"; then
     echo incident; return 0
   fi
 
   # 2. learning: study material -> workbook/self-check.
-  if printf '%s' "$lc" | grep -qE 'learn(ing)? (track|course|day|path)|process day[- ]?[0-9]|course (material|track|day|module|transcript)|(study|learning|practice|math|quant) workbook|workbook (for|on) |study (session|track|plan)|lesson (plan|module|series|[0-9])|flashcard|anki|self-?check'; then
+  if grep -qE 'learn(ing)? (track|course|day|path)|process day[- ]?[0-9]|course (material|track|day|module|transcript)|(study|learning|practice|math|quant) workbook|workbook (for|on) |study (session|track|plan)|lesson (plan|module|series|[0-9])|flashcard|anki|self-?check' <<< "$lc"; then
     echo learning; return 0
   fi
 
   # 3. planning: schedule-anchored prioritization. Tight anchors so
   # "plan the schema migration" still lands on migration.
-  if printf '%s' "$lc" | grep -qE 'plan(ning)? (for )?(the )?(next |this )?(week|sprint|month|quarter)|weekly (plan|priorit|digest)|priorit(ize|ies|y) (the )?(backlog|queue|board|work)|re-?rank|groom (the )?backlog|mega-?goal|scaffold .{0,25}roadmap|(draft|write) (the )?roadmap'; then
+  if grep -qE 'plan(ning)? (for )?(the )?(next |this )?(week|sprint|month|quarter)|weekly (plan|priorit|digest)|priorit(ize|ies|y) (the )?(backlog|queue|board|work)|re-?rank|groom (the )?backlog|mega-?goal|scaffold .{0,25}roadmap|(draft|write) (the )?roadmap' <<< "$lc"; then
     echo planning; return 0
   fi
 
   # 4. operate: a recurring, defined procedure run.
-  if printf '%s' "$lc" | grep -qE 'payroll|run (the )?monthly|monthly close|month-?end (close|run)|quarterly (close|run)|run the .*(procedure|playbook|runbook|radar|sweep)|recurring (run|task|job)|scheduled run|babysit|routine (run|check)|merge (the )?.{0,25}(stack|merge train|pr queue)|wrap.?up .{0,25}session|wrap.?up,? (and )?(commit|push|merge)|session (close|wrap)|lab.?log entry'; then
+  if grep -qE 'payroll|run (the )?monthly|monthly close|month-?end (close|run)|quarterly (close|run)|run the .*(procedure|playbook|runbook|radar|sweep)|recurring (run|task|job)|scheduled run|babysit|routine (run|check)|merge (the )?.{0,25}(stack|merge train|pr queue)|wrap.?up .{0,25}session|wrap.?up,? (and )?(commit|push|merge)|session (close|wrap)|lab.?log entry' <<< "$lc"; then
     echo operate; return 0
   fi
 
@@ -74,19 +74,19 @@ task_type_classify() {
   # kit" must not impose eval's metrics+seeds dialect. The evaluation prologue lives in
   # /kit:absorb (proposal-only) + PHILOSOPHY's "Skill routing" rule. Requires kit/skill/
   # command co-occurrence so "absorb the loss" / domain phrasings fall through untouched.
-  if printf '%s' "$lc" | grep -qE 'absor(b|ption)' && printf '%s' "$lc" | grep -qE '\bkit\b|\bskill|\bcommand\b|operator estate'; then
+  if grep -qE 'absor(b|ption)' <<< "$lc" && grep -qE '\bkit\b|\bskill|\bcommand\b|operator estate' <<< "$lc"; then
     echo spec-feature; return 0
   fi
 
   # NOTE: the `run .* experiment` arm relies on operate (rule 4) being checked FIRST
   # to catch procedure-run phrasings; reorder with care (review F3).
   # 5. eval: measuring or comparing tools/options.
-  if printf '%s' "$lc" | grep -qE 'benchmark|evaluat|\beval\b|compare .*(vs|versus|against)|which (tool|one|option)|is .* better|lab[ -]test|a/b test|(spin up|run|do) .{0,12}(quick )?experiment|experiment to (test|see|check)|trial .{0,16}(library|tool|service|framework)|throwaway (code|prototype|script)'; then
+  if grep -qE 'benchmark|evaluat|\beval\b|compare .*(vs|versus|against)|which (tool|one|option)|is .* better|lab[ -]test|a/b test|(spin up|run|do) .{0,12}(quick )?experiment|experiment to (test|see|check)|trial .{0,16}(library|tool|service|framework)|throwaway (code|prototype|script)' <<< "$lc"; then
     echo eval; return 0
   fi
 
   # 6. research: investigation / survey / landscape (no measured comparison).
-  if printf '%s' "$lc" | grep -qE 'research|investigat|survey|landscape|literature|state of the art|find out (how|whether|if)|cited report|deep[ -]dive .{0,60}(snapshot|write[ -]up|note)|(snapshot|write up) (how|what|the way)'; then
+  if grep -qE 'research|investigat|survey|landscape|literature|state of the art|find out (how|whether|if)|cited report|deep[ -]dive .{0,60}(snapshot|write[ -]up|note)|(snapshot|write up) (how|what|the way)' <<< "$lc"; then
     echo research; return 0
   fi
 
@@ -95,28 +95,28 @@ task_type_classify() {
   # Known precedence consequences (documented, accepted): incident (rule 1) and
   # research (rule 6) pre-empt , "review the incident triage report" is incident
   # work, and "review the research methodology in the diff" routes research.
-  if printf '%s' "$lc" | grep -qE '(review|audit) .{0,24}(\bpr\b|diff|branch|changes|commit|codebase|\bcode\b)|(adversarial|multi-lens|code|security) review\b|review .{0,16}adversari' \
-     && ! printf '%s' "$lc" | grep -qE 'review feedback|(address|respond to|act on|incorporate) .{0,20}review|\bself-review\b|review and (merge|push|ship|close)'; then
+  if grep -qE '(review|audit) .{0,24}(\bpr\b|diff|branch|changes|commit|codebase|\bcode\b)|(adversarial|multi-lens|code|security) review\b|review .{0,16}adversari' <<< "$lc" \
+     && ! grep -qE 'review feedback|(address|respond to|act on|incorporate) .{0,20}review|\bself-review\b|review and (merge|push|ship|close)' <<< "$lc"; then
     echo review; return 0
   fi
 
   # 8. doc: documentation / readme / changelog / comments (a doc about anything is a doc).
-  if printf '%s' "$lc" | grep -qE 'write (the )?(docs|documentation|readme|manual)|update (the )?(docs|documentation|readme|changelog|manual)|document the|\breadme\b|changelog|add (a )?comment|add comments|docstring|explainer|write[ -]?up'; then
+  if grep -qE 'write (the )?(docs|documentation|readme|manual)|update (the )?(docs|documentation|readme|changelog|manual)|document the|\breadme\b|changelog|add (a )?comment|add comments|docstring|explainer|write[ -]?up' <<< "$lc"; then
     echo doc; return 0
   fi
 
   # 9. migration: deployment / data / persistent-state change.
-  if printf '%s' "$lc" | grep -qE 'deploy|rollout|roll out|release to|ship to prod|production|migrat|schema|data[ -]model|database|backfill data|seed data|backup|restore|launchd|\bdaemon\b|provision'; then
+  if grep -qE 'deploy|rollout|roll out|release to|ship to prod|production|migrat|schema|data[ -]model|database|backfill data|seed data|backup|restore|launchd|\bdaemon\b|provision' <<< "$lc"; then
     echo migration; return 0
   fi
 
   # 9b. reconcile (after migration, so explicit migratory phrasing wins; review F6): records-vs-reality drift, cleanup, hygiene sweeps.
-  if printf '%s' "$lc" | grep -qE 'reconcil|(config|state|schema|status|record|convention) drift|drift (audit|check|sweep|report)|clean ?up .{0,30}(estate|backlog|branch|reference|record|status|stash|worktree)|stale (branch|status|row|record|reference)|parity (check|audit)|hygiene|deadwood|prune .{0,20}(stale|branch|deadwood)|audit .* against|sweep (the )?(estate|repo|backlog|branches)|untangle .{0,30}(branch|pr|backlog|estate|stack)|stranded .{0,25}(branch|pr|spec)|orphan(ed)? .{0,20}(branch|pr|worktree)'; then
+  if grep -qE 'reconcil|(config|state|schema|status|record|convention) drift|drift (audit|check|sweep|report)|clean ?up .{0,30}(estate|backlog|branch|reference|record|status|stash|worktree)|stale (branch|status|row|record|reference)|parity (check|audit)|hygiene|deadwood|prune .{0,20}(stale|branch|deadwood)|audit .* against|sweep (the )?(estate|repo|backlog|branches)|untangle .{0,30}(branch|pr|backlog|estate|stack)|stranded .{0,25}(branch|pr|spec)|orphan(ed)? .{0,20}(branch|pr|worktree)' <<< "$lc"; then
     echo reconcile; return 0
   fi
 
   # 10. data-tool: a CLI / API client / scraper / data puller.
-  if printf '%s' "$lc" | grep -qE '(build|write|create|wrap|ship) .{0,24}\bcli\b|command[ -]line (tool|client|utility|interface)|api client|api wrapper|wrap .* api|scraper|scrape|crawl|data pull|pull .* (data|from)|fetch .* (api|from)|integrate .* api|port .* (to a )?cli|connector'; then
+  if grep -qE '(build|write|create|wrap|ship) .{0,24}\bcli\b|command[ -]line (tool|client|utility|interface)|api client|api wrapper|wrap .* api|scraper|scrape|crawl|data pull|pull .* (data|from)|fetch .* (api|from)|integrate .* api|port .* (to a )?cli|connector' <<< "$lc"; then
     echo data-tool; return 0
   fi
 

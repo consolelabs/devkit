@@ -76,7 +76,7 @@ echo "== Outlier adapter samples parse under their contract =="
 # learned-ledger.md: the sample row in adapter-contracts.md must match the 5-column
 # markdown table shape (date | item | kind | home | status).
 ll_sample='| 2026-07-03 | kill-resilient-delegation | decision | research | flushed:research/2026-07-03-megagoal-execution-hygiene.md#7 |'
-if printf '%s' "$ll_sample" | grep -qE '^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| [^|]+ \| (concept|insight|decision) \| [^|]+ \| (queued|flushed:[^|]+) \|$'; then
+if grep -qE '^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| [^|]+ \| (concept|insight|decision) \| [^|]+ \| (queued|flushed:[^|]+) \|$' <<< "$ll_sample"; then
   echo "PASS  learned-ledger.md sample matches its 5-column contract"
   pass=$((pass + 1))
 else

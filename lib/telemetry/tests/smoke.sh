@@ -164,11 +164,11 @@ cat > "$FIXROOT/runs/smoke-rid-001.log" <<'LEDGER'
 2026-07-15T00:01:00Z | GATE | review | ran | verdict=clean findings=0
 LEDGER
 rep="$(env "${env_base[@]}" "KIT_LEDGER_DIR=$FIXROOT" bash "$LANE_TELEMETRY" report 2>/dev/null)"
-printf '%s' "$rep" | grep -q 'smoke-rid-001' \
+grep -q 'smoke-rid-001' <<< "$rep" \
   && ok "7a lane-telemetry report reads the root the resolver returns" \
   || no "7a lane-telemetry did not read the resolved root"
 # The seeded run has lane=normal but classified=full: the aggregator must count it as a misroute.
-printf '%s' "$rep" | grep -q 'lane-misrouted: 1' \
+grep -q 'lane-misrouted: 1' <<< "$rep" \
   && ok "7b the seeded lane misroute is aggregated (chosen != classified)" \
   || no "7b the lane misroute was not aggregated"
 

@@ -218,7 +218,7 @@ while IFS=$'\037' read -r seg mseg wrds fr term; do
   ship0="$nshipc"
   IFS=$'\036' read -ra tok <<< "$wrds"
   # skip leading VAR=value words
-  i=0; while [ "$i" -lt "${#tok[@]}" ] && printf '%s' "${tok[$i]}" | grep -Eq '^[A-Za-z_][A-Za-z0-9_]*='; do i=$((i+1)); done
+  i=0; while [ "$i" -lt "${#tok[@]}" ] && grep -Eq '^[A-Za-z_][A-Za-z0-9_]*=' <<< "${tok[$i]}"; do i=$((i+1)); done
   first="${tok[$i]:-}"; first="${first##*/}"   # /usr/bin/git is git
   segI[$nseg]="$i"; segFr[$nseg]="$fr"; segFirst[$nseg]="${tok[$i]:-}"; segText[$nseg]="$seg"; segMask[$nseg]="$mseg"; segTerm[$nseg]="$term"; segShip[$nseg]=0
   nseg=$((nseg + 1))
@@ -281,7 +281,7 @@ while IFS=$'\037' read -r seg mseg wrds fr term; do
           --repo) pblock "git push --repo replaces the remote the gate reads"; skip=1 ;;
           --recurse-submodules=*) pblock "git push $t pushes submodule refs the gate cannot list" ;;
           -[a-zA-Z][a-zA-Z]*)
-            case "$t" in *f*) force=1 ;; *) printf '%s' "$t" | grep -Eq '^-[unqv]+$' || pblock "git push option '$t' is not understood" ;; esac ;;
+            case "$t" in *f*) force=1 ;; *) grep -Eq '^-[unqv]+$' <<< "$t" || pblock "git push option '$t' is not understood" ;; esac ;;
           -*) pblock "git push option '$t' is not understood" ;;
           *) pos+=("$t") ;;
         esac

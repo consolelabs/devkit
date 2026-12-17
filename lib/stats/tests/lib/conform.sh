@@ -23,11 +23,11 @@ classify() {
   # payload has exactly that shape).
   payload="$(printf '%s' "$line" | sed -E 's/^[^|]*\|[^|]*\| //')"
 
-  if ! printf '%s' "$ts" | grep -qE "$TS_RE"; then
+  if ! grep -qE "$TS_RE" <<< "$ts"; then
     echo "FAIL not an ISO8601 UTC timestamp: '${ts:-<empty>}'"
     return 1
   fi
-  if ! printf '%s' "$verb" | grep -qE "^(${VERBS})\$"; then
+  if ! grep -qE "^(${VERBS})\$" <<< "$verb"; then
     echo "FAIL unknown verb: '${verb:-<empty>}' (want one of ${VERBS})"
     return 1
   fi
@@ -39,17 +39,17 @@ classify() {
   case "$verb" in
     START|START-AMEND)
       for req in lane= classified= type=; do
-        printf '%s' "$payload" | grep -qF -- "$req" || { echo "FAIL $verb payload missing required token '$req'"; return 1; }
+        grep -qF -- "$req" <<< "$payload" || { echo "FAIL $verb payload missing required token '$req'"; return 1; }
       done
       ;;
     TOKENS)
       for req in in= out= cache_read= cache_create=; do
-        printf '%s' "$payload" | grep -qF -- "$req" || { echo "FAIL TOKENS payload missing required token '$req'"; return 1; }
+        grep -qF -- "$req" <<< "$payload" || { echo "FAIL TOKENS payload missing required token '$req'"; return 1; }
       done
       ;;
     DEBT)
       for req in significance= worthiness= verdict=; do
-        printf '%s' "$payload" | grep -qF -- "$req" || { echo "FAIL DEBT payload missing required token '$req'"; return 1; }
+        grep -qF -- "$req" <<< "$payload" || { echo "FAIL DEBT payload missing required token '$req'"; return 1; }
       done
       ;;
     GATE)
@@ -58,7 +58,7 @@ classify() {
       phase="$(printf '%s' "$payload" | awk -F' \\| ' '{print $1}')"
       state="$(printf '%s' "$payload" | awk -F' \\| ' '{print $2}')"
       [ -n "$phase" ] || { echo "FAIL GATE payload missing phase field"; return 1; }
-      printf '%s' "$state" | grep -qE '^(ran|skipped|rejected|override)$' \
+      grep -qE '^(ran|skipped|rejected|override)$' <<< "$state" \
         || { echo "FAIL GATE payload's state field is not ran|skipped|rejected|override: '${state:-<empty>}'"; return 1; }
       ;;
     ACTION)
