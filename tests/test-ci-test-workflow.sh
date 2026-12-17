@@ -411,7 +411,9 @@ check_workflow() {
 
   # 6. Required jobs and lint coverage.
   grep -qE '^  lint:' "$wf" || add_err "missing lint job"
+  grep -qE '^  changes:' "$wf" || add_err "missing changes job"
   grep -qE '^  plan:' "$wf" || add_err "missing plan job"
+  grep -qE '^  test-docs:' "$wf" || add_err "missing test-docs job"
   grep -qE '^  test-fast:' "$wf" || add_err "missing test-fast job"
   grep -qE '^  test:' "$wf" || add_err "missing test job"
   grep -qE '^  test-summary:' "$wf" || add_err "missing test-summary job"
@@ -478,11 +480,45 @@ check_workflow() {
     /^  [a-zA-Z0-9_-]+:/ { in_sum=0 }
     in_sum && !/^[[:space:]]*#/ { print }
   ' "$wf")"
-  grep -qF 'needs: [plan, lint, test-fast, test]' <<<"$sum_body" || add_err "test-summary needs missing lint/plan/test-fast/test"
+  grep -qF 'needs: [changes, plan, lint, test-docs, test-fast, test]' <<<"$sum_body" || add_err "test-summary needs missing changes/plan/lint/test-docs/test-fast/test"
+  grep -qF '[ "$CHANGES_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate CHANGES_RESULT"
+  grep -qF '[ "$DOCS_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate DOCS_RESULT"
   grep -qF '[ "$PLAN_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate PLAN_RESULT"
   grep -qF '[ "$LINT_RESULT" = "success" ]' <<<"$sum_body" || add_err "test-summary does not gate LINT_RESULT"
   grep -qE 'fast\)[[:space:]]*\[ "\$FAST_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary fast arm does not gate FAST_RESULT"
   grep -qE 'sharded\)[[:space:]]*\[ "\$SHARD_RESULT" = "success" \]' <<<"$sum_body" || add_err "test-summary sharded arm does not gate SHARD_RESULT"
+
+  # 7b. Docs-only lane: plan and the matrix skip only when `changes` says so, the filter fails
+  # closed, and its greps read here-strings (a closed grep -q would SIGPIPE a pipe under pipefail).
+  local changes_body
+  changes_body="$(awk '
+    /^  changes:/ { inj=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { inj=0 }
+    inj && !/^[[:space:]]*#/ { print }
+  ' "$wf")"
+  grep -qF -- '--no-renames' <<<"$changes_body" || add_err "changes filter must diff with --no-renames"
+  grep -qF 'GIT_CONFIG_KEY_0=diff.renames' <<<"$changes_body" || add_err "changes filter must run the selector with diff.renames=false"
+  grep -qF 'EVENT_NAME" = "pull_request"' <<<"$changes_body" || add_err "changes filter must gate on the pull_request event"
+  grep -qF 'bin/test-affected' <<<"$changes_body" || add_err "changes filter must consult bin/test-affected"
+  if grep -qE 'printf .*\|[[:space:]]*grep' <<<"$changes_body"; then
+    add_err "changes filter pipes printf into grep (use a here-string)"
+  fi
+  if ! awk '
+    /^  plan:/ { in_p=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { in_p=0 }
+    in_p && /^    if:.*docs_only != .true./ { ok=1 }
+    END { exit !ok }
+  ' "$wf"; then
+    add_err "plan job must skip when docs_only is true"
+  fi
+  if ! awk '
+    /^  test-docs:/ { in_d=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { in_d=0 }
+    in_d && /^    if:.*docs_only == .true./ { ok=1 }
+    END { exit !ok }
+  ' "$wf"; then
+    add_err "test-docs job must run only when docs_only is true"
+  fi
 
   # 8. uv cache and lib/stats virtualenv pre-warm before run-all.sh in both test-fast and test jobs.
   local uv_job job_body prewarm_ln runall_ln
@@ -557,7 +593,7 @@ grep -v -E 'schedule:|cron:' "$WF" > "$M3"
 neg_mut "missing nightly schedule" "$M3"
 
 M4="$TMP/mut-summary-no-lint.yml"
-sed 's/needs: \[plan, lint, test-fast, test\]/needs: [plan, test-fast, test]/' "$WF" > "$M4"
+sed 's/needs: \[changes, plan, lint, test-docs, test-fast, test\]/needs: [changes, plan, test-docs, test-fast, test]/' "$WF" > "$M4"
 neg_mut "test-summary missing lint gate" "$M4"
 
 M5="$TMP/mut-expr-inject.yml"
@@ -697,6 +733,27 @@ else
   no "negative control M14 missing expected error (got: $m14_err)"
 fi
 
+# Docs-only lane negative controls: each mutation must be rejected by check_workflow.
+M15="$TMP/mut-no-renames.yml"
+sed 's/ --no-renames//' "$WF" > "$M15"
+neg_mut "changes filter without --no-renames" "$M15"
+
+M16="$TMP/mut-printf-grep.yml"
+sed "s/! grep -Evq \"\$inert\" <<<\"\$files\"/! printf '%s\\\\n' \"\$files\" | grep -Evq \"\$inert\"/" "$WF" > "$M16"
+neg_mut "changes filter pipes printf into grep" "$M16"
+
+M17="$TMP/mut-plan-no-skip.yml"
+sed "s/    if: needs.changes.outputs.docs_only != 'true'//" "$WF" > "$M17"
+neg_mut "plan job does not skip on docs_only" "$M17"
+
+M18="$TMP/mut-docs-no-gate.yml"
+sed "s/    if: needs.changes.outputs.docs_only == 'true'//" "$WF" > "$M18"
+neg_mut "test-docs job runs on every PR" "$M18"
+
+M19="$TMP/mut-summary-no-docs-gate.yml"
+sed 's/\[ "\$DOCS_RESULT" = "success" \]/true/' "$WF" > "$M19"
+neg_mut "test-summary ignores the test-docs result" "$M19"
+
 echo "[7] Behavioral test of extracted test-summary run: block"
 SUM_SCRIPT="$TMP/test-summary.sh"
 awk '
@@ -725,9 +782,13 @@ fi
 
 run_summary_case() {
   local label="$1" want_zero="$2" plan_r="$3" lint_r="$4" mode="$5" fast_r="$6" shard_r="$7"
+  local changes_r="${8:-success}" docs_only="${9:-false}" docs_r="${10:-skipped}"
   local rc=0 out
   out="$(
     env \
+      CHANGES_RESULT="$changes_r" \
+      DOCS_ONLY="$docs_only" \
+      DOCS_RESULT="$docs_r" \
       PLAN_RESULT="$plan_r" \
       LINT_RESULT="$lint_r" \
       LANE_MODE="$mode" \
@@ -763,6 +824,16 @@ run_summary_case "sharded fail"        1 "success" "success" "sharded" "skipped"
 run_summary_case "sharded skipped"     1 "success" "success" "sharded" "success" "skipped"
 run_summary_case "empty mode"          1 "success" "success" ""        "success" "success"
 run_summary_case "unknown mode"        1 "success" "success" "bogus"   "success" "success"
+run_summary_case "changes fail"        1 "success" "success" "fast"    "success" "skipped" "failure"
+run_summary_case "changes skipped"     1 "success" "success" "fast"    "success" "skipped" "skipped"
+# Docs-only lane: plan and the matrix are skipped, test-docs must have run and passed.
+run_summary_case "docs-only pass"      0 "skipped" "success" ""        "skipped" "skipped" "success" "true" "success"
+run_summary_case "docs-only lint fail" 1 "skipped" "failure" ""        "skipped" "skipped" "success" "true" "success"
+run_summary_case "docs-only job fail"  1 "skipped" "success" ""        "skipped" "skipped" "success" "true" "failure"
+run_summary_case "docs-only job skipped" 1 "skipped" "success" ""      "skipped" "skipped" "success" "true" "skipped"
+run_summary_case "docs-only but fast ran" 1 "skipped" "success" ""     "success" "skipped" "success" "true" "success"
+run_summary_case "docs-only but plan ran" 1 "success" "success" "fast" "skipped" "skipped" "success" "true" "success"
+run_summary_case "plan skipped, not docs-only" 1 "skipped" "success" "" "skipped" "skipped" "success" "false" "skipped"
 
 echo ""
 if [ "$FAIL" -gt 0 ]; then
