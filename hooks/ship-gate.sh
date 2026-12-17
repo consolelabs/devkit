@@ -173,15 +173,16 @@ ENGAGE_RE="$GIT_RE|$GH_RE"
 # `$'..'` quote, a comment, or any unquoted pipe or redirect (the quoted text could be written out or piped
 # to something that runs it).
 _blank_inert_quotes() {
-  awk '
+  awk -v narrow="${1:-}" '
     { s = (NR == 1 ? $0 : s "\n" $0) }
     function inert(seg,   t) {
       if (seg ~ /\$\(|`/) return 0
       t = seg; sub(/^[ \t]+/, "", t)
       while (match(t, /^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/)) t = substr(t, RLENGTH + 1)
       if (t ~ /^printf[ \t]+-v/) return 0
-      return (t ~ /^(echo|printf)([ \t]|$)/ || t ~ /^git[ \t]+commit([ \t]|$)/ \
-              || t ~ /^orca[ \t]+orchestration([ \t]|$)/ || t ~ /^(grep|egrep|fgrep|rg)([ \t]|$)/)
+      if (t ~ /^orca[ \t]+orchestration([ \t]|$)/ || t ~ /^(grep|egrep|fgrep|rg)([ \t]|$)/) return 1
+      if (narrow != "") return 0
+      return (t ~ /^(echo|printf)([ \t]|$)/ || t ~ /^git[ \t]+commit([ \t]|$)/)
     }
     END {
       n = length(s); out = ""; seg = ""; i = 1; risky = 0
@@ -274,9 +275,10 @@ if _hit "$_SHELL_RE" "$CMD" && _hit "$ENGAGE_RE" "$CMD"; then SHELL_HD=1; fi
 _GV='[^`$()[:space:];&|"'"'"'\\]'
 STASH_PUSH_RE='(^|[^[:alnum:]_-])git([[:space:]]+(-[Cc][[:space:]]+'"$_GV"'+|--(git-dir|work-tree|namespace|exec-path)='"$_GV"'*|--no-pager|-p|-P|--paginate|--bare|--no-replace-objects|--literal-pathspecs|--no-optional-locks|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs))*[[:space:]]+stash[[:space:]]+push([[:space:]]|$|[`);&|])'
 _blank_stash() { env LC_ALL=C sed -E "s/$STASH_PUSH_RE/\\1git-stash-push \\5/g"; }
-# The plain view also reads the quoted text of an inert command as blank, so `orca orchestration worker-start
-# --spec '...git push...'` or `grep 'git push' f` does not engage; a push outside the quoted text still does.
-CMD_GIT=$(printf '%s\n' "$CMD_IFS" | _blank_inert_quotes | _blank_stash); _rc=$?
+# The plain view also reads the quoted text of `orca orchestration` and grep/rg as blank (the narrow mode: echo,
+# printf and git commit text still engages here), so `orca orchestration worker-start --spec '...git push...'`
+# or `grep 'git push' f` does not engage; a push outside the quoted text still does.
+CMD_GIT=$(printf '%s\n' "$CMD_IFS" | _blank_inert_quotes narrow | _blank_stash); _rc=$?
 _cap CMD_GIT "$_rc" "$CMD_IFS"
 CMD_ENG=$(printf '%s\n' "$CMD_IFS" | _blank_quoted | _blank_stash); _rc=$?
 _cap CMD_ENG "$_rc" "$CMD_IFS"

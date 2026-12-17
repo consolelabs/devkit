@@ -6,7 +6,7 @@
 # Run: bash tests/test-gate-override-all.sh   (exit 0 = all green)
 
 # shellcheck disable=SC2034  # variables are read inside the eval strings of check()
-set -uo pipefail
+set -u   # no pipefail: the check() strings pipe into grep -q
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 GL="$KIT/lib/gate/gate-ledger.sh"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"
@@ -87,7 +87,7 @@ check "progress still renders" 'gl progress old1 full >/dev/null 2>&1'
 check "descent still renders" 'gl descent old1 full >/dev/null 2>&1'
 check "check reports only the real gaps, never docs" '! gl check full old1 2>&1 | grep -q "docs"'
 check "recording a docs row still works" 'gl record old1 docs ran "again" >/dev/null 2>&1'
-PROJ="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"
+PROJ="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 git init -q -b master "$PROJ"; git -C "$PROJ" config user.email t@t; git -C "$PROJ" config user.name t
 printf '[lane.backfill]\nphases = ["think", "review", "docs"]\nlight = ["think"]\n' > "$PROJ/.kit.toml"
 git -C "$PROJ" add -A; git -C "$PROJ" commit -qm cfg
@@ -113,7 +113,7 @@ mkspec() { # <repo> <slug> <lane>
   printf '# Notes\nNo deviations; matches the spec verbatim\n' > "$1/docs/implementation-notes/$2.md"
   git -C "$1" add -A; git -C "$1" commit -qm spec
 }
-R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"; mkrepo "$R"; mkspec "$R" oashipgate full
+R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R"; mkspec "$R" oashipgate full
 OUT="$(gate "$R" push)"
 check "feature push with 12 unrun gates passes (rc=0)" 'printf "%s" "$OUT" | grep -q "rc=0"'
 check "the push notice (JSON) says the rules are enforced at merge and names override-all" 'jq -r .systemMessage "$LOGD/json.out" | grep -q "enforced at merge" && jq -r .systemMessage "$LOGD/json.out" | grep -q "override-all oashipgate"'
@@ -125,7 +125,7 @@ check "merge block suggests the single override-all command" 'printf "%s" "$OUT"
 check "merge block never asks for docs" '! printf "%s" "$OUT" | grep -q "MISSING-GATE: docs"'
 gl override-all oashipgate "$REASON" --lane full >/dev/null 2>&1
 check "after override-all the merge stage passes" 'gate "$R" merge | grep -q "rc=0"'
-R2="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"; mkrepo "$R2"; mkspec "$R2" oashortreason full
+R2="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R2"; mkspec "$R2" oashortreason full
 gl override-all oashortreason "ok" --lane full >/dev/null 2>&1
 check "RED: a short reason leaves the merge stage blocked (fail closed)" 'gate "$R2" merge | grep -q "rc=2"'
 echo x > "$R2/f.txt"; git -C "$R2" add -A; git -C "$R2" commit -qm c

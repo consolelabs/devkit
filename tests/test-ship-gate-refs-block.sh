@@ -74,10 +74,11 @@ expect_pass "--delete of two plain-named branches" "$A" 'git push origin --delet
 expect_pass "an empty-source delete of a plain name" "$A" 'git push origin :feat/old1'
 
 # Negative controls: each still refuses. `git push` text outside a push segment is never data: in a
-# quoted --spec, a commit message, an echo, a git option or an env value, it refuses (long text goes
+# commit message, an echo, a git option or an env value, it refuses (long text goes
 # through a file instead).
-expect_block "quoted --spec holding git push and a ;" "$A" 'orca orchestration worker-start --task t1 --spec "1. edit the hook; 2. git push -u origin feat/work and open a PR"' "wrapper ('orca')"
-expect_block "quoted --spec holding git push, no separator" "$A" 'orca orchestration worker-start --spec "edit the hook, then git push the branch"' "wrapper ('orca')"
+expect_pass "quoted --spec holding git push and a ; (orca orchestration text goes to an agent)" "$A" 'orca orchestration worker-start --task t1 --spec "1. edit the hook; 2. git push -u origin feat/work and open a PR"'
+expect_pass "quoted --spec holding git push, no separator" "$A" 'orca orchestration worker-start --spec "edit the hook, then git push the branch"'
+expect_block "orca terminal send types into a shell: still refused" "$A" 'orca terminal send --text "git push -u origin feat/work and open a PR"' "wrapper ('orca')"
 expect_block "a commit message that mentions a push" "$A" 'git commit -qm "wip; git push later"' "no answer"
 # The second security review's bypasses (each moved a bare origin's master when the gate passed).
 expect_block "review F1: a delete, then push text piped into bash" "$A" "git push origin --delete feat/old1; echo 'git push origin feat/other:master' | bash" "only command"

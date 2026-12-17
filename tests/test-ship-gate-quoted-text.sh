@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-ship-gate-quoted-text.sh -- push words inside the quoted text of an inert command (orca orchestration,
 # grep, rg, echo, git commit) do not engage hooks/ship-gate.sh; a real push, a push after
-# the quoted text, a pipe into a shell and `orca terminal send` (which types into a shell) still do.
+# the quoted text, echo and commit-message text, a pipe into a shell and `orca terminal send` (which types into a shell) still do.
 #
 # Engagement is read off the exit code at the merge stage on a repo whose full-lane spec has no gates
 # recorded: engaged = 2 (blocked), not engaged = 0.
@@ -9,7 +9,7 @@
 # Run: bash tests/test-ship-gate-quoted-text.sh   (exit 0 = all green)
 
 # shellcheck disable=SC2034  # variables are read inside the eval strings of check()
-set -uo pipefail
+set -u   # no pipefail: the check() strings pipe into grep -q
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"
 export KIT_SHIP_GATE_STAGE=merge
@@ -44,8 +44,8 @@ check "orca orchestration worker-start --spec '...'" '[ "$(rc "orca orchestratio
 check "orca orchestration send --body \"...\"" '[ "$(rc "orca orchestration send --body \"then $GP -u origin HEAD\" --type status")" = 0 ]'
 check "grep for the words" '[ "$(rc "grep -rn '"'"'$GP origin'"'"' docs")" = 0 ]'
 check "rg for the words" '[ "$(rc "rg \"$GP\" docs")" = 0 ]'
-check "echo of the words" '[ "$(rc "echo '"'"'run $GP later'"'"'")" = 0 ]'
-check "git commit message naming the words" '[ "$(rc "git commit -m \"fix: stop the $GP loop\"")" = 0 ]'
+check "echo of the words stays engaged (pinned in test-ship-gate-refs-block)" '[ "$(rc "echo '"'"'run $GP later'"'"'")" = 2 ]'
+check "git commit message naming the words stays engaged (pinned in test-ship-gate-refs-block)" '[ "$(rc "git commit -m \"fix: stop the $GP loop\"")" = 2 ]'
 
 echo "RED: still engaged (blocked, gates missing at the merge stage)"
 check "a real push" '[ "$(rc "$GP -u origin HEAD")" = 2 ]'
