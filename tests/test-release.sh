@@ -58,7 +58,7 @@ fi
 # A real (non-dry) cut on a copy: verify the section header separator and
 # that CHANGELOG.md actually changed on disk.
 cp -R "$FIX" "$FIX.wet"
-WET_OUT="$("$FIX.wet/bin/release" 1.1.0 2>&1)"
+"$FIX.wet/bin/release" 1.1.0 >/dev/null 2>&1
 
 if grep -qE '^## \[1\.1\.0\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$' "$FIX.wet/CHANGELOG.md"; then
   ok "section header uses a hyphen separator, not a stray comma"
