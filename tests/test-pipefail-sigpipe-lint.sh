@@ -32,16 +32,7 @@ lint() ( # <root>
     function trim(s) {
       sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s
     }
-    function is_pipe_quiet_grep(s,    rest) {
-      if (s ~ /^[ \t]*\|[ \t]*grep([ \t]+|$)/) {
-        rest = s
-        sub(/^[ \t]*\|[ \t]*grep/, "", rest)
-      } else if (s ~ /[^|]\|[ \t]*grep([ \t]+|$)/) {
-        rest = s
-        sub(/^.*[^|]\|[ \t]*grep/, "", rest)
-      } else {
-        return 0
-      }
+    function quiet_args(rest) { # <text after "grep">: 1 when the grep is quiet (-q, --quiet, --silent)
       sub(/[;&|].*$/, "", rest)
       return (rest ~ /[ \t]+(-[A-Za-z]*q[A-Za-z]*|--quiet|--silent)([ \t]|$)/)
     }
@@ -96,22 +87,36 @@ lint() ( # <root>
             prev = raw
             continue
           }
-          if (is_pipe_quiet_grep(raw)) {
-            if (raw ~ /^[ \t]*\|[^|]/) {
-              if (!producer_is_small(prev)) {
-                c++; hit_ln[c] = i; hit_text[c] = trim(raw)
-              } else {
-                cs++; shit_ln[cs] = i; shit_text[cs] = trim(raw)
-              }
-            } else {
-              before = raw
-              sub(/\|[ \t]*grep.*$/, "", before)
-              if (!producer_is_small(before)) {
+          scan = raw
+          off = 0
+          if (raw ~ /^[ \t]*grep([ \t]|$)/ && prev ~ /[^|][ \t]*\|[ \t]*$/) {
+            # trailing-pipe continuation: the producer ended the previous line
+            rest = raw
+            sub(/^[ \t]*grep/, "", rest)
+            if (quiet_args(rest)) {
+              seg = prev
+              sub(/\|[ \t]*$/, "", seg)
+              if (!producer_is_small(seg)) {
                 c++; hit_ln[c] = i; hit_text[c] = trim(raw)
               } else {
                 cs++; shit_ln[cs] = i; shit_text[cs] = trim(raw)
               }
             }
+          }
+          while (match(scan, /[^|]\|[ \t]*grep([ \t]|$)/)) {
+            pipe_at = RSTART + 1
+            before = substr(scan, 1, pipe_at - 1)
+            rest = substr(scan, RSTART + RLENGTH - 1)
+            if (quiet_args(rest)) {
+              seg = (before ~ /^[ \t]*$/) ? prev : substr(raw, 1, off + pipe_at - 1)
+              if (!producer_is_small(seg)) {
+                c++; hit_ln[c] = i; hit_text[c] = trim(raw)
+              } else {
+                cs++; shit_ln[cs] = i; shit_text[cs] = trim(raw)
+              }
+            }
+            off += RSTART + RLENGTH - 2
+            scan = substr(scan, RSTART + RLENGTH - 1)
           }
           prev = raw
         }
@@ -207,6 +212,22 @@ git -C "$T/tree" add -A
 expect_red "negative control: here-string plus a real pipe on one line still fails" \
   "lib/mixed.sh:4: pipefail SIGPIPE risk"
 git -C "$T/tree" rm -qf --cached lib/mixed.sh; rm -f "$T/tree/lib/mixed.sh"
+
+# Negative control 0c: a second `| grep -q` on one line is judged on its own producer, not hidden by the first.
+printf '#!/usr/bin/env bash\nset -euo pipefail\nv=hello\nif git ls-files %s grep -q a && git log %s grep -q b; then :; fi\n' "$P" "$P" > "$T/tree/lib/two.sh"
+printf 'lib/two.sh\t1\n' > "$T/tree/tests/baselines/pipefail-sigpipe.tsv"
+git -C "$T/tree" add -A
+expect_red "negative control: two unbounded pipes on one line against a baseline of 1 fails" \
+  "lib/two.sh:4: pipefail SIGPIPE risk"
+git -C "$T/tree" rm -qf --cached lib/two.sh tests/baselines/pipefail-sigpipe.tsv
+rm -f "$T/tree/lib/two.sh" "$T/tree/tests/baselines/pipefail-sigpipe.tsv"
+
+# Negative control 0d: a pipe that ends the line and continues into grep on the next line is found.
+printf '#!/usr/bin/env bash\nset -euo pipefail\nv=hello\nprintf %%s "$v" %s\n  grep -q x || true\n' "$P" > "$T/tree/lib/cont.sh"
+git -C "$T/tree" add -A
+expect_red "negative control: printf piped across a line break into quiet grep fails" \
+  "lib/cont.sh:5: pipefail SIGPIPE risk (printf/echo"
+git -C "$T/tree" rm -qf --cached lib/cont.sh; rm -f "$T/tree/lib/cont.sh"
 
 # Negative control 1: unguarded pipe into quiet grep under pipefail fails RED.
 cat > "$T/tree/lib/bad.sh" <<'EOF'
