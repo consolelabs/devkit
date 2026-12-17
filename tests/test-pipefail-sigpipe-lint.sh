@@ -6,7 +6,10 @@
 # match before `producer` finishes writing. Pre-existing sites are capped per file in
 # `tests/baselines/pipefail-sigpipe.tsv`; any count above baseline (or any new file with a
 # candidate site) fails RED. Scans lib/, hooks/, scripts/, bin/ and tests/ (suites and helpers).
-# Exempt: comments, `printf`/`echo` producers, here-strings (`<<<`), `|| grep`, lines that ignore
+# `printf`/`echo` producers can hit SIGPIPE too (a large payload, a closed reader). Under lib/ they
+# count like any other site (cap 0). Elsewhere they are capped per file in
+# `tests/baselines/pipefail-sigpipe-small.tsv`, which may only shrink.
+# Exempt: comments, here-strings (`<<<`), `|| grep`, lines that ignore
 # SIGPIPE in the producer (`{ trap '' PIPE; ...; } | grep -q`), and lines carrying `# pipefail-ok: <reason>`.
 set -uo pipefail
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
@@ -15,6 +18,7 @@ source "$(dirname "$0")/lib/gardener.sh"
 
 lint() ( # <root>
   local root="$1" baseline="$1/tests/baselines/pipefail-sigpipe.tsv"
+  local sbaseline="$1/tests/baselines/pipefail-sigpipe-small.tsv"
   local files_list
   cd "$root" || exit 2
   files_list="$(mktemp "${TMPDIR:-/tmp}/gardener-pf.XXXXXX")" || exit 2
@@ -24,7 +28,7 @@ lint() ( # <root>
     | awk '/^(lib|hooks|scripts|bin|tests)\// { print }' \
     | env LC_ALL=C sort -u > "$files_list"
 
-  awk -v basefile="$baseline" -v flist="$files_list" '
+  awk -v basefile="$baseline" -v sbasefile="$sbaseline" -v flist="$files_list" '
     function trim(s) {
       sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s
     }
@@ -58,7 +62,15 @@ lint() ( # <root>
         }
         close(basefile)
       }
-      files = 0; pf_files = 0; base_hits = 0; new_hits = 0; bad = 0
+      if (system("test -f \047" sbasefile "\047") == 0) {
+        while ((getline line < sbasefile) > 0) {
+          if (line == "" || line ~ /^#/) continue
+          split(line, kv, "\t")
+          if (kv[1] != "") sbase[kv[1]] = kv[2] + 0
+        }
+        close(sbasefile)
+      }
+      files = 0; pf_files = 0; base_hits = 0; small_hits = 0; new_hits = 0; bad = 0
       while ((getline f < flist) > 0) {
         if (f == "") continue
         files++
@@ -76,6 +88,7 @@ lint() ( # <root>
         pf_files++
         prev = ""; c = 0
         delete hit_ln; delete hit_text
+        cs = 0; delete shit_ln; delete shit_text
         for (i = 1; i <= n; i++) {
           raw = lines[i]
           if (raw ~ /^[ \t]*#/ || raw ~ /^[ \t]*$/) continue
@@ -87,12 +100,16 @@ lint() ( # <root>
             if (raw ~ /^[ \t]*\|[^|]/) {
               if (!producer_is_small(prev)) {
                 c++; hit_ln[c] = i; hit_text[c] = trim(raw)
+              } else {
+                cs++; shit_ln[cs] = i; shit_text[cs] = trim(raw)
               }
             } else {
               before = raw
               sub(/\|[ \t]*grep.*$/, "", before)
               if (!producer_is_small(before)) {
                 c++; hit_ln[c] = i; hit_text[c] = trim(raw)
+              } else {
+                cs++; shit_ln[cs] = i; shit_text[cs] = trim(raw)
               }
             }
           }
@@ -109,10 +126,20 @@ lint() ( # <root>
         } else {
           base_hits += c
         }
+        scap = (f in sbase) ? sbase[f] : 0
+        if (cs > scap) {
+          bad = 1
+          new_hits += (cs - scap)
+          for (j = 1; j <= cs; j++) {
+            print f ":" shit_ln[j] ": pipefail SIGPIPE risk (printf/echo | grep -q; use <<<, capture+case, or # pipefail-ok: <reason>): " shit_text[j]
+          }
+        } else {
+          small_hits += cs
+        }
       }
       close(flist)
-      printf "pipefail-sigpipe: %d files scanned (%d with pipefail), %d baseline, %d new\n", \
-        files, pf_files, base_hits, new_hits
+      printf "pipefail-sigpipe: %d files scanned (%d with pipefail), %d baseline, %d printf/echo baseline, %d new\n", \
+        files, pf_files, base_hits, small_hits, new_hits
       if (files == 0) { print "no shell files scanned"; exit 1 }
       exit bad
     }
@@ -124,14 +151,12 @@ gardener_start "$@"
 mkdir -p "$T/tree/lib" "$T/tree/tests/baselines"
 git -C "$T/tree" init -q --template=
 
-# Positive controls: printf/echo producers, case on captured output, here-string,
-# || grep (not a pipe), # pipefail-ok suppression, and a script without pipefail.
+# Positive controls: case on captured output, here-string, || grep (not a pipe),
+# # pipefail-ok suppression, and a script without pipefail.
 cat > "$T/tree/lib/clean.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 v="hello"
-printf '%s' "$v" | grep -q x || true
-echo "$v" | grep -Eq 'x' || true
 out="$(git ls-files)"
 case "$out" in *x*) : ;; esac
 grep -q x <<< "$out" || true
@@ -145,7 +170,35 @@ set -eu
 git ls-files | grep -q x || true
 EOF
 git -C "$T/tree" add -A
-expect_clean "control: printf/echo, case, here-string, || grep, trap PIPE, pipefail-ok, and non-pipefail pass"
+expect_clean "control: case, here-string, || grep, trap PIPE, pipefail-ok, and non-pipefail pass"
+
+# The fixture sites are built with $P so this file carries no literal `| grep -q` site itself.
+P='|'
+fixture_small() { # <file> <shebang-set-line>: a script with one printf/echo quiet-grep site
+  printf '#!/usr/bin/env bash\n%s\nv=hello\nprintf %%s "$v" %s grep -q x || true\n' "$2" "$P" > "$1"
+}
+
+# Negative control 0: a printf/echo producer under lib/ fails RED (no small-producer exemption).
+fixture_small "$T/tree/lib/small.sh" 'set -euo pipefail'
+git -C "$T/tree" add -A
+expect_red "negative control: printf piped to quiet grep under lib/ fails" \
+  "lib/small.sh:4: pipefail SIGPIPE risk (printf/echo"
+git -C "$T/tree" rm -qf --cached lib/small.sh; rm -f "$T/tree/lib/small.sh"
+
+# Small-producer ratchet: outside lib/ a printf site passes only up to its small baseline.
+fixture_small "$T/tree/tests/test-small.sh" 'set -uo pipefail'
+git -C "$T/tree" add -A
+expect_red "negative control: printf piped to quiet grep outside lib/ with no small baseline fails" \
+  "tests/test-small.sh:4: pipefail SIGPIPE risk (printf/echo"
+printf 'tests/test-small.sh\t1\n' > "$T/tree/tests/baselines/pipefail-sigpipe-small.tsv"
+git -C "$T/tree" add -A
+expect_clean "ratchet control: printf site at its small baseline (1 <= 1) passes"
+printf 'printf %%s "$v" %s grep -q y || true\n' "$P" >> "$T/tree/tests/test-small.sh"
+git -C "$T/tree" add -A
+expect_red "ratchet control: printf sites above the small baseline (2 > 1) fail" \
+  "tests/test-small.sh:5: pipefail SIGPIPE risk (printf/echo"
+git -C "$T/tree" rm -qf --cached tests/test-small.sh tests/baselines/pipefail-sigpipe-small.tsv
+rm -f "$T/tree/tests/test-small.sh" "$T/tree/tests/baselines/pipefail-sigpipe-small.tsv"
 
 # Negative control 1: unguarded pipe into quiet grep under pipefail fails RED.
 cat > "$T/tree/lib/bad.sh" <<'EOF'
