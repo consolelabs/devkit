@@ -92,7 +92,7 @@ check "a symlinked legacy dir is not copied through" "$([ -e "$D/ship-gate.log" 
 
 # 6. a real hook logs there: safety-gate under a pinned root, with and without lib/ beside it
 H=$(new_home)
-cmd="rm -rf ""$H/data"
+cmd="rm -rf ""/nonexistent-log-test/data"
 payload=$(jq -nc --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}')
 printf '%s' "$payload" | env -i PATH="$PATH" HOME="$H" DWARVES_KIT_LOG_DIR="$H/pin" bash "$KIT_DIR/hooks/safety-gate.sh" >/dev/null 2>&1
 check "safety-gate logs into <root>/hooks" "$(grep -c 'BLOCKED' "$H/pin/hooks/safety-gate.log" 2>/dev/null)" "1"
