@@ -912,9 +912,9 @@ awk '
 DREPO="$TMP/docs-repo"
 cp -R "$REAL_REPO" "$DREPO"
 DBASE="$(git -C "$DREPO" rev-parse HEAD)"
-mkdir -p "$DREPO/docs/retro"
-printf 'note\n' > "$DREPO/docs/retro/note.md"
-git -C "$DREPO" add docs/retro/note.md
+mkdir -p "$DREPO/docs/scratch"
+printf 'note\n' > "$DREPO/docs/scratch/note.md"
+git -C "$DREPO" add docs/scratch/note.md
 git -C "$DREPO" commit -q -m "docs: add note"
 changes_case() {
   local label="$1" want="$2" out="$TMP/changes-out.txt"
