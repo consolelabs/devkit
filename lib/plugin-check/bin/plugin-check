@@ -11,6 +11,7 @@
 #   plugin-check status [--no-refresh]
 #   plugin-check update [name]            # dry-run: print the bump commands
 #   plugin-check update [name] --apply    # OPERATOR ONLY: run the bumps
+#   plugin-check wiring [settings.json...] # dead hook paths + kit hooks wired twice; exit 1 on any
 #
 # Resolution is delegated to the official `claude plugin` CLI and the state files it
 # owns. NO `gh`, no hand-rolled GitHub path resolution. See README "How it resolves"
@@ -451,12 +452,118 @@ emit_bump_commands() {
   echo "  claude plugin update -- $qid"
 }
 
+# ---- wiring -----------------------------------------------------------------
+# Reads settings files (default: user settings, then the project's settings and settings.local)
+# and reports two defects that cost a model-context error block per call:
+#   DEAD     a hook command whose script path does not exist
+#   DOUBLED  a kit hook wired by a settings file AND by the installed kit plugin
+# A path is checked only when it resolves fully ($HOME, ~, $CLAUDE_PROJECT_DIR for a project
+# file); anything with another variable is skipped, never guessed dead. Exit 1 on any finding.
+WIRING_KIT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+
+# Script basenames the kit plugin wires, from the kit's own hooks/hooks.json (anchor-root is the wrapper, not a hook).
+kit_hook_names() {
+  local hj="$WIRING_KIT_ROOT/hooks/hooks.json"
+  [ -f "$hj" ] || return 0
+  jq -r '.. | .command? // empty' "$hj" | grep -oE '[A-Za-z0-9_.-]+\.sh' | grep -v '^anchor-root\.sh$' | sort -u || true
+}
+
+kit_plugin_installed() {
+  [ -f "$INSTALLED_JSON" ] || return 1
+  jq -e '(.plugins // {}) | keys[] | select(startswith("kit@"))' "$INSTALLED_JSON" >/dev/null 2>&1
+}
+
+# Echo the path tokens of one hook command: words that contain a slash and end in a script extension.
+command_script_paths() {
+  printf '%s\n' "$1" | tr "\"'();&|<>" '         ' | tr -s ' ' '\n' \
+    | grep -E '/.*\.(sh|bash|py|js|mjs|cjs|ts)$' || true
+}
+
+# Expand $HOME, ~ and (for a project file) $CLAUDE_PROJECT_DIR. A leftover $ means unresolved.
+expand_hook_path() {
+  local p="$1" proj="$2"
+  p="${p//\$\{HOME-\}/$HOME}"; p="${p//\$\{HOME\}/$HOME}"; p="${p//\$HOME/$HOME}"
+  if [ -n "$proj" ]; then
+    p="${p//\$\{CLAUDE_PROJECT_DIR\}/$proj}"; p="${p//\$CLAUDE_PROJECT_DIR/$proj}"
+  fi
+  # shellcheck disable=SC2088  # literal "~/" prefix match is intended
+  case "$p" in "~/"*) p="$HOME/${p#\~/}" ;; esac
+  printf '%s' "$p"
+}
+
+cmd_wiring() {
+  need_jq
+  local files=() f
+  for f in "$@"; do
+    case "$f" in -*) die "wiring: unknown flag '$f' (pass settings.json paths)" ;; esac
+    [ -f "$f" ] || die "wiring: no such file: $f"
+    files+=("$f")
+  done
+  if [ "${#files[@]}" -eq 0 ]; then
+    for f in "$HOME/.claude/settings.json" "$PWD/.claude/settings.json" "$PWD/.claude/settings.local.json"; do
+      [ -f "$f" ] || continue
+      case " ${files[*]-} " in *" $f "*) continue ;; esac
+      files+=("$f")
+    done
+  fi
+  if [ "${#files[@]}" -eq 0 ]; then echo "hook wiring: no settings files found, nothing to check"; exit 0; fi
+
+  local kit_names="" plugin_on=0
+  if kit_plugin_installed; then plugin_on=1; kit_names="$(kit_hook_names)"; fi
+
+  local n_dead=0 n_double=0 n_bad=0 n_cmd=0 ev cmd proj tok exp name dead_done double_done
+  for f in "${files[@]}"; do
+    if ! jq -e . "$f" >/dev/null 2>&1; then
+      echo "UNREADABLE  $f  (not valid JSON; fix the file so it can be checked)"
+      n_bad=$((n_bad+1)); continue
+    fi
+    proj=""
+    if [ "$(basename "$(dirname "$f")")" = ".claude" ]; then
+      proj="$(cd "$(dirname "$f")/.." && pwd)"
+      [ "$proj" = "$HOME" ] && proj=""
+    fi
+    while IFS=$'\t' read -r ev cmd; do
+      [ -n "${cmd:-}" ] || continue
+      n_cmd=$((n_cmd+1))
+      dead_done=0; double_done=0
+      while IFS= read -r tok; do
+        [ -n "$tok" ] || continue
+        exp="$(expand_hook_path "$tok" "$proj")"
+        case "$exp" in
+          *'$'*|*'`'*) ;;
+          *)
+            if [ "$dead_done" = "0" ] && [ ! -e "$exp" ]; then
+              echo "DEAD     $f  [$ev]  the script $exp does not exist  (command: $cmd)"
+              n_dead=$((n_dead+1)); dead_done=1
+            fi ;;
+        esac
+        name="$(basename "$tok")"
+        if [ "$plugin_on" = "1" ] && [ "$double_done" = "0" ] && [[ "$tok" == */hooks/* ]] \
+           && printf '%s\n' "$kit_names" | grep -qxF "$name"; then
+          echo "DOUBLED  $f  [$ev]  $name already runs from the installed kit plugin  (command: $cmd)"
+          n_double=$((n_double+1)); double_done=1
+        fi
+      done < <(command_script_paths "$cmd")
+    done < <(jq -r '(.hooks // {}) | to_entries[] | .key as $ev | .value[]? | .hooks[]? | select(.command? != null) | [$ev, (.command | gsub("[\t\n]"; " "))] | join("\t")' "$f")
+  done
+
+  if [ $((n_dead + n_double + n_bad)) -gt 0 ]; then
+    echo
+    echo "Hook wiring has problems: $n_dead dead path(s), $n_double doubled hook(s), $n_bad unreadable file(s)."
+    echo "Delete the entry named on each line from that settings file; the kit plugin already wires its own hooks."
+    exit 1
+  fi
+  echo "hook wiring OK: ${#files[@]} file(s), $n_cmd hook command(s), no dead path, no doubled kit hook"
+  exit 0
+}
+
 # ---- dispatch ---------------------------------------------------------------
 main() {
   local cmd="${1:-status}"
   case "$cmd" in
     status) shift || true; cmd_status "$@" ;;
     update) shift; cmd_update "$@" ;;
+    wiring) shift; cmd_wiring "$@" ;;
     -h|--help|help)
       cat <<'EOF'
 plugin-check , which adopted Claude Code plugins are outdated, in one glance.
@@ -465,6 +572,9 @@ plugin-check , which adopted Claude Code plugins are outdated, in one glance.
   plugin-check status [--no-refresh] freshness table (refreshes the catalog first)
   plugin-check update [name]         print the exact bump command(s); runs nothing
   plugin-check update [name] --apply OPERATOR ONLY: run the bumps via the official CLI
+  plugin-check wiring [file...]      settings hook commands whose script is missing, or that
+                                     the kit plugin already wires; exit 1 and name file + entry
+                                     (default files: ~/.claude/settings.json, ./.claude/settings*.json)
 
 STATUS column: current (installed sha == upstream sha, proven), OUTDATED (sha differs),
 unknown (offline / no sha / version-less / directory-source dev tree). It prints "current"
@@ -474,7 +584,7 @@ Resolution is delegated to the official `claude plugin` CLI + the state files it
 (no gh, no hand-rolled GitHub path math). See README "How it resolves".
 EOF
       ;;
-    *) die "unknown command '$cmd' (use: status | update | --help)" ;;
+    *) die "unknown command '$cmd' (use: status | update | wiring | --help)" ;;
   esac
 }
 
