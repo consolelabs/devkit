@@ -509,7 +509,7 @@ _ADOPT_AWK_MAP_HDR='
 _adopt_ere_ok() {
   local rc=0
   [ -n "$1" ] || return 0
-  printf '' | grep -Eq -- "$1" 2>/dev/null || rc=$?
+  grep -Eq -- "$1" </dev/null 2>/dev/null || rc=$?
   [ "$rc" -le 1 ]
 }
 
