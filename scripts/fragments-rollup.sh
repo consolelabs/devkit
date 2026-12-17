@@ -12,7 +12,9 @@
 #   - fixed: what stopped breaking
 # Tags: added changed fixed removed security compat dev. A bullet lands at the end of the
 # matching `### Heading` under [Unreleased] (created when missing); `dev:` bullets stay out
-# of the changelog. Fragments run in file-name order (LC_ALL=C), bullets in file order, so the
+# of the changelog. Any other tag (the repokit template names `app:` and `cli:`) lands under
+# `### Changed` with its tag kept (`- app: text`), so a PR that passed pr-shape never breaks
+# the release. Fragments run in file-name order (LC_ALL=C), bullets in file order, so the
 # output is deterministic. A bullet already present in [Unreleased] is skipped, so a rerun
 # changes nothing. Folded fragments are deleted unless --keep. README.md is never a fragment.
 # Exit 0 done or nothing to do, 1 bad fragment or missing CHANGELOG.md/[Unreleased], 64 usage.
@@ -27,7 +29,7 @@ while [ "$#" -gt 0 ]; do
     --root) [ "$#" -ge 2 ] || { echo "fragments-rollup: --root needs a directory" >&2; exit 64; }
             root="$2"; shift 2 ;;
     --keep) keep=1; shift ;;
-    -h | --help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "usage: fragments-rollup.sh [--root DIR] [--keep]" >&2; exit 64 ;;
   esac
 done
@@ -55,12 +57,11 @@ trap 'rm -rf "$work"' EXIT
 # joined into its bullet with \001.
 awk '
   FNR == 1 { if (prev) printf "\n"; prev = 0; name = FILENAME; sub(/.*\//, "", name) }
+  { sub(/\r$/, "") }
   /^[ \t]*$/ { next }
-  /^- [a-z][a-z0-9-]*: ./ {
+  /^- [a-z][a-z0-9-]*:[ \t]+[^ \t]/ {
     tag = $0; sub(/^- /, "", tag); sub(/:.*/, "", tag)
-    if (tag !~ /^(added|changed|fixed|removed|security|compat|dev)$/) {
-      printf "fragments-rollup: %s:%d: unknown tag \"%s\" (added changed fixed removed security compat dev)\n", name, FNR, tag > "/dev/stderr"; bad = 1; next }
-    text = $0; sub(/^- [a-z][a-z0-9-]*: /, "", text)
+    text = $0; sub(/^- [a-z][a-z0-9-]*:[ \t]+/, "", text)
     if (prev) printf "\n"
     printf "%s\t%s", tag, text; prev = 1; next
   }
@@ -71,7 +72,9 @@ awk '
 
 # Pass 2: place each record at the end of its subsection under [Unreleased].
 awk -v recs="$work/records" '
+  function known(tag) { return tag ~ /^(added|changed|fixed|removed|security|compat)$/ }
   function head(tag) {
+    if (!known(tag)) return "### Changed"
     if (tag == "added") return "### Added"
     if (tag == "changed") return "### Changed"
     if (tag == "fixed") return "### Fixed"
@@ -80,7 +83,10 @@ awk -v recs="$work/records" '
     return "### COMPAT (contract surfaces, per forge kit-versioning.md)"
   }
   function key(h) { return h ~ /^### COMPAT/ ? "### COMPAT" : h }
-  function show(i,   t) { t = txt[i]; gsub(/\001/, "\n  ", t); return "- " t }
+  function show(i,   t) {
+    t = txt[i]; gsub(/\001/, "\n  ", t)
+    return "- " (known(rtag[i]) ? "" : rtag[i] ": ") t
+  }
   BEGIN {
     n = split("added changed fixed removed security compat", order, " ")
     while ((getline line < recs) > 0) {
@@ -114,10 +120,10 @@ awk -v recs="$work/records" '
       for (o = 1; o <= n; o++) {
         h = head(order[o]); if (key(h) in sub_first) continue
         c = 0
-        for (i = 1; i <= nrec; i++) if (fresh[i] && rtag[i] == order[o]) c++
+        for (i = 1; i <= nrec; i++) if (fresh[i] && head(rtag[i]) == h) c++
         if (c == 0) continue
         print ""; print h
-        for (i = 1; i <= nrec; i++) if (fresh[i] && rtag[i] == order[o]) print show(i)
+        for (i = 1; i <= nrec; i++) if (fresh[i] && head(rtag[i]) == h) print show(i)
       }
     }
   }

@@ -11,9 +11,8 @@ no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; }
 
 TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$TMPROOT"' EXIT
-N=0
 mkroot() { # prints a fresh root holding a small CHANGELOG.md and an empty changelog.d
-  N=$((N + 1)); local d="$TMPROOT/r$N"
+  local d; d="$(mktemp -d "$TMPROOT/r.XXXXXX")"
   mkdir -p "$d/changelog.d"
   printf '# c\n' > "$d/changelog.d/README.md"
   cat > "$d/CHANGELOG.md" <<'EOF'
@@ -100,14 +99,32 @@ UNREL="$(awk '/^## \[Unreleased\]/{p=1} /^## \[1/{p=0} p' "$R/CHANGELOG.md")"
 grep -qx -- '- now different' <<<"$UNREL" \
   && ok "5 an empty [Unreleased] receives the bullet under a new heading" || { no "5 empty unreleased"; cat "$R/CHANGELOG.md"; }
 
-# 6. bad input refuses with exit 1 and changes nothing
+# 6. a tag outside the set (the repokit template names app: and cli:) lands under Changed with
+# its tag kept, so a PR that passed pr-shape never breaks the release
+R="$(mkroot)"
+printf -- '- app: sign-in waits longer\n' > "$R/changelog.d/app.md"
+roll "$R" >/dev/null 2>&1; RC=$?
+CHG="$(awk '/^### Changed/{p=1;next} /^### |^## /{p=0} p' "$R/CHANGELOG.md")"
+{ [ "$RC" -eq 0 ] && grep -qx -- '- app: sign-in waits longer' <<<"$CHG"; } \
+  && ok "6 an unknown tag lands under Changed with its tag kept" || no "6 unknown tag (rc=$RC)"
+
+# 6a. bad input refuses with exit 1, names file:line, and changes nothing
 R="$(mkroot)"; cp "$R/CHANGELOG.md" "$R/before"
-printf -- '- bogus: nope\n' > "$R/changelog.d/bad.md"
+printf 'plain prose, no bullet\n' > "$R/changelog.d/bad.md"
 roll "$R" >/dev/null 2>"$R/err"; RC=$?
 { [ "$RC" -eq 1 ] && cmp -s "$R/CHANGELOG.md" "$R/before" && [ -f "$R/changelog.d/bad.md" ] && grep -q 'bad.md:1' "$R/err"; } \
-  && ok "6 an unknown tag exits 1, names file:line, keeps the fragment" || no "6 unknown tag (rc=$RC)"
-printf 'plain prose, no bullet\n' > "$R/changelog.d/bad.md"
-roll "$R" >/dev/null 2>&1; [ $? -eq 1 ] && ok "6b an untagged line exits 1" || no "6b untagged line"
+  && ok "6a an untagged line exits 1, names file:line, keeps the fragment" || no "6a untagged line (rc=$RC)"
+printf -- '- added:   \n' > "$R/changelog.d/bad.md"
+roll "$R" >/dev/null 2>&1; [ $? -eq 1 ] && cmp -s "$R/CHANGELOG.md" "$R/before" \
+  && ok "6b a bullet with empty text exits 1" || no "6b empty bullet"
+
+# 6e. CRLF fragments fold without carriage returns, blank lines included
+R="$(mkroot)"
+printf -- '- added: crlf one\r\n\r\n- fixed: crlf two\r\n' > "$R/changelog.d/crlf.md"
+roll "$R" >/dev/null 2>&1; RC=$?
+{ [ "$RC" -eq 0 ] && grep -qx -- '- crlf one' "$R/CHANGELOG.md" && ! grep -q $'\r' "$R/CHANGELOG.md"; } \
+  && ok "6e a CRLF fragment folds clean, no carriage return in CHANGELOG.md" || no "6e CRLF (rc=$RC)"
+R="$(mkroot)"
 rm -f "$R/changelog.d/bad.md"
 printf '# Changelog\n' > "$R/CHANGELOG.md"; printf -- '- added: x\n' > "$R/changelog.d/x.md"
 roll "$R" >/dev/null 2>&1; [ $? -eq 1 ] && ok "6c a CHANGELOG without [Unreleased] exits 1" || no "6c no unreleased"
