@@ -53,7 +53,7 @@ awk '/^### Added/{p=1} /^## \[1.0.0\]/{p=0} p' "$R/CHANGELOG.md" | head -5 | cmp
   && ok "2 one fragment lands after the last Added bullet" || { no "2 placement"; cat "$R/CHANGELOG.md"; }
 { [ ! -e "$R/changelog.d/one.md" ] && [ -f "$R/changelog.d/README.md" ]; } \
   && ok "2b the folded fragment is deleted, README.md stays" || no "2b fragment cleanup"
-grep -c 'first release' "$R/CHANGELOG.md" | grep -qx 1 \
+[ "$(grep -c 'first release' "$R/CHANGELOG.md")" -eq 1 ] \
   && ok "2c released sections are not touched" || no "2c released section"
 
 # 3. ordering: file-name order, then file order; new headings in canonical order
@@ -96,7 +96,8 @@ R="$(mkroot)"
 printf '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n\n### Added\n- first release\n' > "$R/CHANGELOG.md"
 printf -- '- changed: now different\n' > "$R/changelog.d/c.md"
 roll "$R" >/dev/null
-awk '/^## \[Unreleased\]/{p=1} /^## \[1/{p=0} p' "$R/CHANGELOG.md" | grep -qx -- '- now different' \
+UNREL="$(awk '/^## \[Unreleased\]/{p=1} /^## \[1/{p=0} p' "$R/CHANGELOG.md")"
+grep -qx -- '- now different' <<<"$UNREL" \
   && ok "5 an empty [Unreleased] receives the bullet under a new heading" || { no "5 empty unreleased"; cat "$R/CHANGELOG.md"; }
 
 # 6. bad input refuses with exit 1 and changes nothing

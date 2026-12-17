@@ -91,8 +91,10 @@ grep -qE '\| (Specs|Tests) \|' "$D/features.md" \
   && no "8 the committed projection must not carry Specs or Tests columns" \
   || ok "8 committed projection has no Specs or Tests column"
 row_c() { grep -F "$1" "$D/features.md"; }
-row_c '`scanner` ' | grep -qF '| review, sk (skill) |' \
-  && ok "8 committed projection still carries Dispatched-by" || no "8 committed Dispatched-by"
+case "$(row_c '`scanner` ')" in
+  *'| review, sk (skill) |'*) ok "8 committed projection still carries Dispatched-by" ;;
+  *) no "8 committed Dispatched-by" ;;
+esac
 printf 'review\n' > "$D/tests/test-z-extra.sh"
 printf 'review\n' > "$D/docs/specs/SPEC-8-extra.md"
 ( cd "$D" && bash "$REG" check "$D/features.md" >/dev/null 2>&1 ) \
