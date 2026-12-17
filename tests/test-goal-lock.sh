@@ -428,37 +428,40 @@ else
 fi
 
 # ---- 10. inherited fd 9 holds lock after parent KILL; closed fd 9 (9>&-) does not ----
+# The child holds fd 9 until the test drops a release file, and a non-blocking flock probe
+# reads the hold. A fixed child sleep raced the clock: a loaded runner spent most of it before
+# the next caller started, so the measured wait fell under the floor. The trailing write keeps
+# bash from exec-ing the last command, which would make the child the parent itself.
 lf="$SANDBOX/inherit.lock"
 "$BASH_BIN" -c '
   set -euo pipefail
   . "$1"
   goal_lock "$2"
-  : > "$3"
-  sleep 0.6
-  : > "$4"
-' _ "$LOCK_LIB" "$lf" "$SANDBOX/inh.ready" "$SANDBOX/inh.done" >/dev/null 2>&1 &
+  "$BASH" -c '\''echo $$ > "$1.tmp" && mv "$1.tmp" "$1"; i=0; while [ ! -e "$2" ] && [ "$i" -lt 1500 ]; do sleep 0.02; i=$((i + 1)); done'\'' _ "$3" "$4"
+  : > "$3.done"
+' _ "$LOCK_LIB" "$lf" "$SANDBOX/inh.child" "$SANDBOX/inh.release" >/dev/null 2>&1 &
 parent_pid=$!
 BG_PIDS+=("$parent_pid")
 i=0
-while [ ! -e "$SANDBOX/inh.ready" ] && [ "$i" -lt 80 ]; do sleep 0.05; i=$((i + 1)); done
-# Find the sleep child before killing only the parent shell.
-sleep 0.05
+while [ ! -s "$SANDBOX/inh.child" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+child_pid="$(cat "$SANDBOX/inh.child" 2>/dev/null || true)"
+[ -n "$child_pid" ] && BG_PIDS+=("$child_pid")
 kill -KILL "$parent_pid" 2>/dev/null || true
 wait "$parent_pid" 2>/dev/null || true
-t0="$(now_ms)"
-spawn_timed 60 "$SANDBOX/inh.out" "$SANDBOX/inh.err" env GOAL_LOCK_TIMEOUT=5 "$BASH_BIN" -c '
+probe=0
+"$PERL_BIN" -MFcntl=:flock -e 'open(my $f, ">>", $ARGV[0]) or exit 2; exit(flock($f, LOCK_EX|LOCK_NB) ? 0 : 3)' "$lf" || probe=$?
+spawn_timed 150 "$SANDBOX/inh.out" "$SANDBOX/inh.err" env GOAL_LOCK_TIMEOUT=10 "$BASH_BIN" -c '
   set -euo pipefail
   . "$1"
   goal_lock "$2"
   echo ACQUIRED
 ' _ "$LOCK_LIB" "$lf"
+: > "$SANDBOX/inh.release"
 rc=0; wait "$RUN_PID" || rc=$?
-t1="$(now_ms)"
-elapsed=$((t1 - t0))
-if [ "$rc" -eq 0 ] && [ "$elapsed" -ge 350 ]; then
-  pass "short child inheriting fd 9 holds lock after parent KILL (${elapsed}ms wait)"
+if [ -n "$child_pid" ] && [ "$probe" -eq 3 ] && [ "$rc" -eq 0 ] && [ "$(cat "$SANDBOX/inh.out")" = ACQUIRED ]; then
+  pass "short child inheriting fd 9 holds lock after parent KILL, next caller acquires on release"
 else
-  fail "inherited fd 9 test failed (rc=$rc elapsed=${elapsed}ms)"
+  fail "inherited fd 9 test failed (child=${child_pid:-none} probe=$probe rc=$rc)"
 fi
 
 lf="$SANDBOX/closefd.lock"
