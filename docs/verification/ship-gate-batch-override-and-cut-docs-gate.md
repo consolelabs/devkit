@@ -65,6 +65,7 @@ docs gate cut: no lane requires it, old rows still parse
   PASS a project lane override that still lists docs is accepted, not 'unknown phase'
   PASS and it still requires docs for that project
 ship-gate: a feature push is never blocked on ledger gaps; the merge stage blocks and names override-all
+  PASS feature push with the stage env UNSET (the real hook) passes (rc=0)
   PASS feature push with 12 unrun gates passes (rc=0)
   PASS the push notice (JSON) says the rules are enforced at merge and names override-all
   PASS the notice lists the missing gates, never docs
@@ -79,7 +80,7 @@ ship-gate: a feature push is never blocked on ledger gaps; the merge stage block
   PASS RED: a force push (--force-with-lease) with gates missing is blocked even at the push stage
   PASS RED: a force push (-uf) with gates missing is blocked even at the push stage
 
-passed 53, failed 0
+passed 54, failed 0
 ### quoted
 not engaged: push words inside the quoted text of an inert command
   PASS orca orchestration worker-start --spec '...'
