@@ -52,12 +52,11 @@ design-record
 test-plan
 build
 review
-docs
 ship
 reflect"
 SORTED_REQ="$(printf '%s\n' "$REQUIRED_FULL" | sort)"
 SORTED_EXP="$(printf '%s\n' "$EXPECTED_REQUIRED" | sort)"
-assert_eq "required full = the 12 measure-twice matrix rows, normalized" "$SORTED_REQ" "$SORTED_EXP"
+assert_eq "required full = the 11 measure-twice matrix rows, normalized" "$SORTED_REQ" "$SORTED_EXP"
 
 echo ""
 echo "=== AC2: each required name has a command that records it by its OWN literal name ==="
@@ -73,7 +72,6 @@ declare -A OWNER=(
   [test-plan]='test-plan.md:test-plan'
   [build]='execute.md:build'
   [review]='review.md:review'
-  [docs]='docs.md:Docs'
   [ship]='ship.md:Ship'
   [reflect]='retro.md:Reflect'
 )

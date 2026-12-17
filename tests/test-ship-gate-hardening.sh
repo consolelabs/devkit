@@ -5,6 +5,7 @@
 # text to a hook on stdin. The cases with no push in them live in test-guard-hardening.sh. KIT_UNDER_TEST
 # points the suite at another kit tree.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT="${KIT_UNDER_TEST:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"   # quality gates are opt-in; exercise them ON
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/ship-hardening.XXXXXX")" || exit 1

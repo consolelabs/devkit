@@ -41,6 +41,8 @@
 #                                       (bench-plane prerequisite); repeat with a
 #                                       different phase= for per-stage model stamping
 #   override <rid> <phase> <reason>    record a human override for a gate
+#   override-all <rid> "<reason>" [--lane <l>] [--kit-lanes] [--phases a,b]
+#                                       one audited override per missing required gate (via=all)
 #   plan-record <rid> <lane> [--ran <phase>[:<reason>]]... [--skipped <phase>:<reason>]...
 #               [--override <phase>:<reason>]...
 #                                       dispose EVERY phase of the lane's plan in one call
@@ -624,6 +626,69 @@ _override_via() {
   fi
   mkdir -p "$RUNS_DIR"
   append_run_line "$rid" "$(printf '%s | GATE | %s | override | %s | via=%s' "$(now)" "$phase" "$reason" "$via")"
+}
+
+# override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases p1,p2,...]
+# One audited override for every required gate of the lane that has no ran|override entry yet, so a
+# hard-path push is not 12 hand calls with 12 invented reasons. The lane defaults to the run's
+# effective lane; --kit-lanes reads kit and operator lane data only (the hard-path floor's view,
+# pair it with --lane full). --phases limits the set and refuses a phase that is not missing.
+# The reason must be substantive (10+ chars, not a placeholder or one repeated character); the one
+# reason is written on each row, tagged `via=all`, so the shared-reason guard of override() does not
+# apply here and every row still names the bulk writer. A refusal writes nothing.
+override_all() {
+  local usage='usage: override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases p1,p2,...]'
+  local rid="${1:-}"; [ -n "$rid" ] && [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }
+  local reason; reason="$(oneline "$2")"; shift 2
+  local lane="" kl="" only="" ph
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --lane) [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }; lane="$2"; shift 2 ;;
+      --kit-lanes) kl=1; shift ;;
+      --phases) [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }; only="$2"; shift 2 ;;
+      *) echo "override-all: unexpected argument '$1'" >&2; echo "$usage" >&2; return 64 ;;
+    esac
+  done
+  reason="$(printf '%s' "$reason" | sed -E 's/ [|] via=[a-z-]+$//')"
+  if [ "${#reason}" -lt 10 ] || grep -Eq '^(.)\1*$' <<< "$reason" || grep -Eq '^<[^>]*>$' <<< "$reason"; then
+    echo "override-all refused: the reason must be 10+ characters and say why the gates do not apply (a placeholder or one repeated character does not)" >&2
+    return 64
+  fi
+  [ -n "$lane" ] || lane="$(_effective_lane "$rid")"
+  [ -n "$lane" ] || { echo "override-all: no lane in the ledger for '$rid'; pass --lane <lane>" >&2; return 64; }
+  local req
+  if ! req="$(LANES_KIT_ONLY="$kl" required "$lane" 2>/dev/null)"; then
+    echo "override-all: unknown lane '$lane' (no valid [lane.$lane] data in kit.toml); refusing, fail-closed" >&2
+    return 1
+  fi
+  local f; f="$(ledger_file "$rid")"
+  local missing="" phase
+  while IFS= read -r phase; do
+    [ -n "$phase" ] || continue
+    if [ ! -f "$f" ] || ! awk -F' [|] ' -v p="$phase" '$2=="GATE" && $3==p {s=$4} END{exit !(s=="ran"||s=="override")}' "$f"; then
+      missing="$missing${missing:+ }$phase"
+    fi
+  done <<< "$req"
+  if [ -n "$only" ]; then
+    local want=""
+    for ph in ${only//,/ }; do
+      ph="$(normalize_phase "$ph")"
+      case " $missing " in
+        *" $ph "*) want="$want${want:+ }$ph" ;;
+        *) echo "override-all refused: '$ph' is not a missing required gate of lane '$lane' for '$rid' (missing: ${missing:-none})" >&2; return 64 ;;
+      esac
+    done
+    missing="$want"
+  fi
+  if [ -z "$missing" ]; then echo "override-all: no missing required gate for lane '$lane' in '$rid'; nothing written"; return 0; fi
+  mkdir -p "$RUNS_DIR"
+  local n=0 rc
+  for phase in $missing; do
+    append_run_line "$rid" "$(printf '%s | GATE | %s | override | %s | via=all' "$(now)" "$phase" "$reason")" \
+      || { rc=$?; echo "override-all: write of '$phase' failed (exit $rc) after $n row(s); re-run the same call to finish" >&2; return "$rc"; }
+    n=$((n + 1))
+  done
+  echo "override-all: recorded $n audited override(s) for lane '$lane' in '$rid': $missing"
 }
 
 # review-verdict <rid>: the LAST verdict the review commands recorded for this run, one of SHIP,
@@ -1940,12 +2005,13 @@ _vr_dispatch() {
 # sessions reach for most. The other verbs print their own `usage:` line when called bare.
 usage() {
   cat <<'EOF'
-usage: gate-ledger.sh {required|start|record|action|actions|tokens|debt|debt-response|outcome|outcome-read|mutation|config|override|plan-record|record-batch|inherit|check|show|review-verdict|plan|progress|rid|descent|history|report|validate-round|lane} ...
+usage: gate-ledger.sh {required|start|record|action|actions|tokens|debt|debt-response|outcome|outcome-read|mutation|config|override|override-all|plan-record|record-batch|inherit|check|show|review-verdict|plan|progress|rid|descent|history|report|validate-round|lane} ...
 
   start [--amend] <rid> <chosen-lane> <classified-lane> <chosen-type> [classified-type] [repo]
   start --amend --lower --reason "<text>" <rid> <lighter-lane> ...   lowering needs both flags
   record <rid> <phase> <ran|skipped|rejected> [reason]
   override <rid> <phase> <reason>
+  override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases p1,p2,...]   one reason for every missing required gate
   actions <rid> <prefix> [--count]     read back ACTION lines whose text starts with <prefix>
   record-batch <rid> <lane> [--evidence-default "<text>"] <phase>=<ran|skipped|override>:<evidence> ...
   debt <rid> significance=<low|high> worthiness=<low|high> verdict=<tap|log|not-significant> [response=<engage|defer|accept>] [reason=...]
@@ -2008,6 +2074,7 @@ case "$cmd" in
   mutation) mutation "$@" ;;
   config)   config_stamp "$@" ;;
   override) override "$@" ;;
+  override-all) override_all "$@" ;;
   plan-record) plan_record "$@" ;;
   record-batch) record_batch "$@" ;;
   inherit)  inherit "$@" ;;

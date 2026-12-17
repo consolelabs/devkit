@@ -7,6 +7,7 @@
 # The skill-manifest binary is a stub that follows the contract (docs/contract.md "Front-door diff rule"
 # and the `check: <path>: [<class>] <msg>` stderr line); an optional case runs the real binary.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ADV="$KIT/lib/gate/front-door-advisory.sh"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"

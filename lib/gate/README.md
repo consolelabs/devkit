@@ -65,6 +65,7 @@ gate ledger check full "$rid"                # exit 0 iff every required gate's 
 gate ledger progress "$rid" full             # step k/n + checklist
 gate ledger inherit "$rid" full --from <spec-rid>   # a task branch carries its spec's gates
 gate ledger record-batch "$rid" full think=ran:"design PR" reflect=override:"at wrap"   # several gates, one call
+gate ledger override-all "$rid" "<reason>" --lane full --kit-lanes   # one audited reason for every missing required gate
 ```
 
 ### Recording many gates at once
@@ -104,7 +105,7 @@ TS | MUTATION| verdict=flag|clean|skip [k=v ...]
 | `skipped` | a deliberate skip, or an incomplete round | no |
 | `rejected` | a validate round closed NEEDS-REVISION | no |
 
-An `override` row ends in a `| via=<source>` field naming the writer: `hand` (the `override` verb), `plan` (`plan-record`), `batch` (`record-batch`), `inherit` (`inherit`), `lane-lower` (`start --amend --lower`). The reason stays field 5. A row written before the field existed has none and reads as `hand`. A trailing `| via=` typed into a reason is dropped, so only the verb stamps it. Readers that join fields 5 to the end strip a trailing ` | via=<token>`. The dashboard `override-rate` alert counts only `hand` overrides on required phases.
+An `override` row ends in a `| via=<source>` field naming the writer: `hand` (the `override` verb), `plan` (`plan-record`), `batch` (`record-batch`), `inherit` (`inherit`), `all` (`override-all`), `lane-lower` (`start --amend --lower`). The reason stays field 5. A row written before the field existed has none and reads as `hand`. A trailing `| via=` typed into a reason is dropped, so only the verb stamps it. Readers that join fields 5 to the end strip a trailing ` | via=<token>`. The dashboard `override-rate` alert counts `hand` and `all` overrides on required phases.
 
 `check()` decides on each required phase's LATEST `| GATE |` row, so a later `skipped` or
 `rejected` undoes an earlier `ran`, and a later `ran` clears a rejection. Ledgers written before
@@ -116,6 +117,8 @@ the ship-gate all ignore it (they key on `$2=="GATE"`). A TOKENS, DEBT, OUTCOME 
 can never fake, satisfy, or mask a gate. Keep that property when adding a marker verb.
 
 ### The review verdict rule (`ship-rules.sh`)
+
+**Stage.** `hooks/ship-gate.sh` runs the ledger-completeness rules (required lane gates, validate-by-size, the hard-path floor, the full-lane notes file) as blocks only at the merge stage (`KIT_SHIP_GATE_STAGE=merge`, set by the wrap verbs; mega-merge runs the same rules directly). A plain feature-branch push is the PreToolUse hook at the `push` stage: those gaps print as a notice and the push goes through so a PR can open for CI and review. A force push always runs at the merge stage. The default-branch refusal, an unparsable push, the proof-of-done check and the review verdict below block at both stages.
 
 `hooks/ship-gate.sh` refuses a `git push` or `gh pr create` while the branch spec's last review
 verdict is `DO NOT SHIP`. `ship_rule_review_verdict` finds the spec the way the lane check does
@@ -290,7 +293,7 @@ check, decide which one you are, and say so.
 
 **3. An override is not a skeleton key.** Two guards you will hit. A reason already used to
 override a *different* gate in the same run is rejected (exit 65), because one reason pasted
-across every gate defeats the audit trail. And a proof-of-done override does **not** excuse
+across every gate defeats the audit trail. The one sanctioned bulk form is `override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases a,b]`: it writes one `via=all` row per missing required gate with the same reason, needs a reason of 10+ characters that is not a placeholder, refuses a `--phases` entry that is not missing, writes nothing on a refusal, and counts as a hand override on the dashboard. A hard-path floor refusal prints the exact call (`--lane full --kit-lanes`). And a proof-of-done override does **not** excuse
 changed source files: it covers docs and sanctioned `deploy/` paths only. Overriding a branch
 that touches `.sh`/`.py`/`.go` still blocks, by name.
 

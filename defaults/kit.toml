@@ -188,11 +188,11 @@ phases = ["build", "review"]
 light  = ["build", "review"]
 
 [lane.normal]                   # [impl] lib/gate/lane-data.sh
-phases = ["think", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship"]
-light  = ["think", "validate", "design-record", "test-plan", "docs"]
+phases = ["think", "spec", "validate", "design-record", "test-plan", "build", "review", "ship"]
+light  = ["think", "validate", "design-record", "test-plan"]
 
 [lane.full]                     # [impl] lib/gate/lane-data.sh
-phases = ["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship", "reflect"]
+phases = ["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "ship", "reflect"]
 light  = ["ui-design"]
 
 [lane.bug]                      # [impl] lib/gate/lane-data.sh
@@ -200,7 +200,7 @@ phases = ["test-plan", "build", "review", "ship", "debug"]
 light  = ["test-plan", "ship"]
 
 [lane.backfill]                 # [impl] lib/gate/lane-data.sh
-phases = ["think", "spec", "validate", "review", "docs"]
+phases = ["think", "spec", "validate", "review"]
 light  = ["think", "spec", "validate", "review"]
 
 [lanes]                         # [impl] lib/classify/lane-classify.sh, lib/gate/lane-data.sh

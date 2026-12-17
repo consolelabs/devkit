@@ -97,6 +97,9 @@ _gh_merge_transient() {
 # branch of that name, which in a detached scratch worktree is absent or stale. Fails closed: a missing gate or a non-zero
 # exit prints "<label>: ship-gate blocked the push" plus the gate's own reason on stderr and
 # returns 2. WRAP_LAND_SHIP_GATE overrides the gate path (tests only; announced when set).
+# The wrap verbs push to merge, so the gate runs at the merge stage (KIT_SHIP_GATE_STAGE=merge): the ledger
+# rules block here, and only here, where the plain feature-branch push hook defers them. A caller that only
+# opens a draft PR sets KIT_SHIP_GATE_STAGE=push for the call.
 _ship_gate_check() {
   local dir="$1" branch="$2" label="$3" gate gate_err gate_rc
   gate="${WRAP_LAND_SHIP_GATE:-$SELF_DIR/../../hooks/ship-gate.sh}"
@@ -108,7 +111,7 @@ _ship_gate_check() {
   fi
   # Stdout is dropped (a hook can print a JSON systemMessage there); stderr is the reason.
   gate_err="$(jq -n --arg cwd "$dir" --arg cmd "git push origin HEAD:refs/heads/${branch}" '{cwd: $cwd, tool_input: {command: $cmd}}' \
-    | CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SELF_DIR/../.." && pwd)}" bash "$gate" 2>&1 >/dev/null)"; gate_rc=$?
+    | KIT_SHIP_GATE_STAGE="${KIT_SHIP_GATE_STAGE:-merge}" CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SELF_DIR/../.." && pwd)}" bash "$gate" 2>&1 >/dev/null)"; gate_rc=$?
   if [ "$gate_rc" -ne 0 ]; then
     echo "     ${label}: ship-gate blocked the push" >&2
     [ -z "$gate_err" ] || printf '%s\n' "$gate_err" >&2

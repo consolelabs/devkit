@@ -202,7 +202,7 @@ _VIA_TAIL = re.compile(r" \| via=([a-z-]+)$")
 
 def split_via(reason):
     """(reason, via) from a GATE row's text after the state. An override row ends in a
-    ` | via=<source>` field naming its writer (hand, plan, batch, inherit, lane-lower); an
+    ` | via=<source>` field naming its writer (hand, plan, batch, inherit, all, lane-lower); an
     older row has none. via is None when the row carries no tag."""
     m = _VIA_TAIL.search(reason)
     return (reason[:m.start()], m.group(1)) if m else (reason, None)

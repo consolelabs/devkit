@@ -78,7 +78,7 @@ Pick a lane before you start. Smaller work skips ceremony.
 |--------|------|------|
 | tiny   | typo, copy, comment, one obvious edit | edit, verify, done. No spec. |
 | normal | one bounded feature or fix | /spec (+ fresh-context /spec-validate on large specs only), /execute, /review, /ship |
-| full   | touches auth, authz, hooks, data model, data loss, audit/security, an external provider, an API contract, a migration, or weakens validation | /think, /spec (+ fresh-context /spec-validate), /execute, /review-team, /docs, /ship, /retro |
+| full   | touches auth, authz, hooks, data model, data loss, audit/security, an external provider, an API contract, a migration, or weakens validation | /think, /spec (+ fresh-context /spec-validate), /execute, /review-team, /ship, /retro |
 | bug    | a defect, regression, or failing test (not a new feature) | /debug (root cause before any fix), then /review |
 | backfill | brownfield: review an existing codebase and write the operating-layer docs (AGENTS.md / CLAUDE.md / specs) | review the code, write the docs. Doc-output only; no app-behavior change, no app-code edits. /spec optional. |
 
@@ -165,7 +165,7 @@ Three precedence facts, already true in code, pinned in the suites:
 2. **bug + incident** (`fix the prod crash, alert firing`): the incident loop's
    root-cause-before-fix IS the bug lane's debug discipline; incident supplies the
    loop content + INC-NNN artifact, bug supplies the bug-lane plan (6 phases, 3 required gates: build, review, debug).
-3. **Degenerate lanes**: tiny (2 phases: build + review since SPEC-076) and backfill (5 phases) bound the ceremony
+3. **Degenerate lanes**: tiny (2 phases: build + review since SPEC-076) and backfill (4 phases) bound the ceremony
    for ANY type; a heavy type on a tiny diff stays tiny (see fact 1).
 
 A loop is right-sized or it is wrong: a research loop that feels like ceremony for a research
@@ -186,7 +186,7 @@ migration (same dry-run + rollback shape); agent-org config rides spec-feature l
 | Test plan (default for normal/full) | /kit:test-plan, then /kit:test-plan-review-team --light (the full team at blind-spot) | `## Test plan` written into the spec, in the type's dialect (test-design-standard §5b), plus its `## Test plan critique` | advisory default (normal/full); tiny exempt |
 | Build    | /kit:execute or /kit:next | tasks checked, end verifiers PASS | verification pipeline (one builder, one end verification pass, fix; max 2) |
 | Review   | /kit:review or /kit:review-team | review verdict recorded; full lane loops per SPEC-231 | advisory (default-run + bounded loop on full: SPEC-231, docs/patterns/review-fix-loop.md) |
-| Docs     | /kit:docs | README/CHANGELOG match code | advisory |
+| Docs     | /kit:docs | README/CHANGELOG match code | not a lane gate (cut: zero catches); `repokit doc-check` and `pr-checks` enforce freshness |
 | Ship     | /kit:ship | tagged + PR | ship gate (refuses a push or PR while the spec's last `## Review` verdict is DO NOT SHIP; `[gate] review_verdict`), push-to-main blocker |
 | Reflect  | /kit:retro | docs/retro/v<version>.md written | advisory |
 | Debug (off-cycle) | /kit:debug (records the `debug` gate on a confirmed root cause only) | root cause recorded, fix verified (human-confirmed only when `debug.confirm_fix=true`) | iron law + guess-fix guard (anti-rationalization) |
@@ -390,11 +390,15 @@ that validates it):
 **Enforcement is at ship, never mid-flight (ADR-0024 + PHILOSOPHY).** Each phase's
 review RUNS and records (`bash lib/gate/gate-ledger.sh record <rid> <phase> ran`);
 mid-flight a failing review is advisory and does NOT halt the run. The only wall is at
-ship: `hooks/ship-gate.sh` refuses a push whose lane has a `measure-twice` phase with
-no `ran`/`override` entry (the lane's required set is read from the
+ship: at the merge stage `hooks/ship-gate.sh` (run by the wrap verbs and, as the same rules, by
+mega-merge) refuses a merge whose lane has a `measure-twice` phase with
+no `ran`/`override` entry. A plain feature-branch push (the PreToolUse hook, `KIT_SHIP_GATE_STAGE` unset) only
+prints those gaps as a notice, so a PR opens for CI and review without ceremony; a force push, a push onto a
+default branch, a missing proof of done and a DO NOT SHIP review verdict still block at push. Many open gates close
+with one audited call, `gate-ledger.sh override-all <rid> "<reason>" --lane <lane>` (the lane's required set is read from the
 `[lane.<name>]` data in `kit.toml` via `lib/gate/lane-data.sh`; the lane x phase matrix is the human view).
 So the full lane inherits full-coverage review for free from bare `/kit:*`,
-with the hard gate at push and advisory records throughout.
+with the hard gate at merge and advisory records throughout.
 
 ### Pre-code cross-family spec/ADR critique
 
@@ -499,7 +503,6 @@ the V-model lens above. Every cell is one of:
 | Test plan (default) | skip | run-lite | measure-twice | run-lite | skip |
 | Build | run-lite | measure-twice | measure-twice | measure-twice | skip |
 | Review | run-lite | measure-twice | measure-twice | measure-twice | run-lite |
-| Docs | skip | run-lite | measure-twice | skip | measure-twice |
 | Ship | skip | measure-twice | measure-twice | run-lite | skip |
 | Reflect | skip | skip | measure-twice | skip | skip |
 | Debug (off-cycle) | skip | skip | skip | measure-twice | skip |
@@ -532,8 +535,9 @@ the V-model lens above. Every cell is one of:
 - **backfill / Spec = run-lite**: `/kit:spec` is optional for backfill (the lane
   table says "Doc-output only; no app-behavior change"). run-lite reflects
   "optional but encouraged for non-trivial backfills."
-- **backfill / Docs = measure-twice**: docs ARE the output of a backfill run
-  (AGENTS.md, CLAUDE.md, specs). This is the one phase that must be done fully.
+- **Docs is not a lane phase**: `stats anomalies` flagged the gate for a cut (780 runs, 0 true
+  catches), and `repokit doc-check` / `pr-checks` already enforce doc freshness
+  deterministically. `/kit:docs` still records an optional `docs` row; historical rows stay readable.
 - **backfill / Build = skip**: the lane table explicitly prohibits app-code
   edits; Build (the verification pipeline executing tasks) does not apply.
 - **Design record / normal = run-lite, not measure-twice**: a normal-lane spec is only

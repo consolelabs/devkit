@@ -156,12 +156,17 @@ lane_project_applies() {
 }
 
 # The set of phase names any kit lane knows (kit root file only).
+# `docs` left every kit lane (zero catches; repokit doc-check enforces freshness) but stays a
+# known name, so a committed project override that still lists it keeps working.
 _ld_known_phases() {
   local l raw
-  for l in $LANE_NAMES; do
-    raw="$(_kit_toml_get "$(_ld_kit_file)" "lane.$l" phases)"
-    _ld_array "$raw" 2>/dev/null
-  done | sort -u
+  {
+    for l in $LANE_NAMES; do
+      raw="$(_kit_toml_get "$(_ld_kit_file)" "lane.$l" phases)"
+      _ld_array "$raw" 2>/dev/null
+    done
+    echo docs
+  } | sort -u
 }
 
 # _ld_kit_has_required <lane>: 0 when the kit root lane has at least one required phase.

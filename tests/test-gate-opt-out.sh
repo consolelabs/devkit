@@ -9,6 +9,7 @@
 # on, and the safety gate ignores the block entirely. Runs the REAL hooks with
 # CLAUDE_PLUGIN_ROOT pointed at this checkout, the same path a live push/commit/stop hits.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMP"' EXIT
 export CLAUDE_PLUGIN_ROOT="$KIT_DIR" KIT_CONFIG_ROOT="$KIT_DIR" KIT_CONFIG_OPERATOR="$KIT_DIR/tests/fixtures/gates-on"

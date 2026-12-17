@@ -117,10 +117,10 @@ def collect_runs(log_dir):
                 seen = sum(1 for p in req if r["gates"].get(p, ("",))[0] in ("pass", "override"))
                 conf = (seen, len(req))
         r["conformance"] = conf
-        # A hand override of a gate the lane requires: the alert signal. Bulk writers (plan,
+        # A hand or override-all override of a gate the lane requires: the alert signal. Bulk writers (plan,
         # batch, inherit, lane-lower) and light phases are not a person skipping a required gate.
         r["hand_required_overrides"] = sum(
-            1 for p in req if r["gates"].get(p, ("",))[0] == "override" and r["via"].get(p) == "hand")
+            1 for p in req if r["gates"].get(p, ("",))[0] == "override" and r["via"].get(p) in ("hand", "all"))
         r["misfire"] = bool(lane and r["meta"].get("classified") and lane != r["meta"]["classified"])
         out.append(r)
     return sorted(out, key=lambda r: r["t1"], reverse=True)
@@ -483,7 +483,7 @@ def efficiency_rankings(sessions, min_cost=1.0):
 DEFAULT_ALERTS = [
     {"id": "override-rate", "metric": "hand_override_rate", "op": ">", "threshold": 0.15,
      "severity": "warn", "note": "required gates being overridden by hand too often; "
-     "plan, batch, inherit and lane-lower overrides do not count; check reasons in the stream"},
+     "plan, batch, inherit and lane-lower overrides do not count (override-all counts); check reasons in the stream"},
     {"id": "misfire-rate", "metric": "misfire_rate", "op": ">", "threshold": 0.2,
      "severity": "warn", "note": "lane chosen disagrees with classifier too often (feed for keyword fixes)"},
     {"id": "skip-rate", "metric": "skip_rate", "op": ">", "threshold": 0.5,

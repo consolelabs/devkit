@@ -89,7 +89,9 @@ case_parity_after_flip() {
   local d bad
   d="$(diff <(_annotate < "$BASELINE") <(capture | _annotate) | grep -E '^[<>]' || true)"
   [ -n "$d" ] || { fail parity-after-flip "no difference: the flip did not land"; return; }
-  bad="$(printf '%s\n' "$d" | grep -vE '^[<>] (plan|required|progress|descent) normal: .*(validate|review)' || true)"
+  # The docs cut also drops docs from normal, full and backfill, which renumbers ship/reflect and shortens step N/M.
+  bad="$(printf '%s\n' "$d" | grep -vE '^[<>] (plan|required|progress|descent) normal: .*(validate|review)' \
+    | grep -vE '^[<>] (plan|required|progress|descent) (normal|full|backfill): .*(docs|ship|reflect|step [0-9]+/[0-9]+|review +\(|▶review)' || true)"
   if [ -z "$bad" ]; then pass parity-after-flip
   else fail parity-after-flip "unexpected changed lines: $(printf '%s' "$bad" | head -4 | tr '\n' '~')"; fi
 }
@@ -354,7 +356,7 @@ case_override_empty_phases() {
 phases = []'
   local got err
   got="$(KIT_PROJECT_ROOT="$ROOT" gl required full 2>/dev/null | tr '\n' ' ')"; err="$(KIT_PROJECT_ROOT="$ROOT" gl required full 2>&1 >/dev/null)"
-  if [ "$got" = "think design design-critique spec validate design-record test-plan build review docs ship reflect " ] \
+  if [ "$got" = "think design design-critique spec validate design-record test-plan build review ship reflect " ] \
      && printf '%s' "$err" | grep -q 'sets no phases'; then pass override-empty-phases
   else fail override-empty-phases "required full = '$got' err='$err'"; fi
 }

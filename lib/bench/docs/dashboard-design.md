@@ -41,7 +41,7 @@ appear in output).
 
 Metrics available: runs, repos, gate_records, ran, skipped, overridden,
 override_rate, hand_overridden, hand_override_rate, skip_rate, misfires, misfire_rate, full_conformance, conf_known.
-`hand_override_rate` counts overrides tagged `via=hand` (or untagged, an old row) on phases the
+`hand_override_rate` counts overrides tagged `via=hand` or `via=all` (or untagged, an old row) on phases the
 run's lane requires, over all gate records; plan, batch, inherit and lane-lower overrides are not
 a person waiving a required gate. `override_rate` still counts every override.
 Default rules ship in code (`DEFAULT_ALERTS`) and as `examples/alerts.json`;

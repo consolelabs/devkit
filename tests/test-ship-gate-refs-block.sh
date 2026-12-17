@@ -5,6 +5,7 @@
 # for" in an adopted repo, and passes in a repo that never adopted the kit. Drives the hook with
 # crafted stdin, the same harness as test-ship-gate-fail-closed.sh.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1

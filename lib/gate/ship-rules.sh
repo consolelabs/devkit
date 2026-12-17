@@ -214,6 +214,10 @@ ship_rule_floor() {
     printf '%s\n' "$gaps" | sed 's/^/  /'
     echo "Run the missing gate(s), or log an explicit override (recorded for audit):"
     echo "  bash \"$ledger\" override $rid_q <phase> \"<reason>\""
+    if [ "$(printf '%s\n' "$gaps" | grep -c '^MISSING-GATE:')" -gt 1 ]; then
+      echo "Several gates are missing: one command overrides all of them with one audited reason (10+ chars, one row per gate):"
+      echo "  bash \"$ledger\" override-all $rid_q \"<reason>\" --lane full --kit-lanes"
+    fi
   } >&2
   return 2
 }

@@ -13,6 +13,7 @@
 #
 # Run: bash tests/test-spec-find.sh     Exit 0 = all pass.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 # shellcheck disable=SC2046  # unset takes a word-split list of var names on purpose
 unset $(git rev-parse --local-env-vars)
 SF_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; HOME="$SF_HOME"; export HOME

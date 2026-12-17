@@ -118,6 +118,20 @@ def test_hand_override_rate_counts_only_hand_on_required_phases():
         assert alert["firing"] is True and alert["value"] == m["hand_override_rate"]
 
 
+def test_override_all_rows_count_as_hand_overrides_on_required_phases():
+    """override-all is a person waiving required gates in bulk: it must stay visible to the alert."""
+    with tempfile.TemporaryDirectory() as d:
+        runs_dir = Path(d, "runs")
+        runs_dir.mkdir()
+        t = (NOW - dtm.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        rows = [f"{t} | START | lane=normal classified=normal type=spec-feature repo=demo"]
+        rows += [f"{t} | GATE | {p} | override | one shared reason | via=all" for p in ("spec", "build", "ship")]
+        (runs_dir / "bulkall.log").write_text("\n".join(rows) + "\n")
+        runs = dashboard.collect_runs(d)
+        m = dashboard.fleet_metrics(runs, dashboard.collect_events(d), 30)
+        assert m["hand_overridden"] == 3 and m["overridden"] == 3
+
+
 def test_bulk_overrides_alone_do_not_fire_the_alert():
     with tempfile.TemporaryDirectory() as d:
         runs_dir = Path(d, "runs")

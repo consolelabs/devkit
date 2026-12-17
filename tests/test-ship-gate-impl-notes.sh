@@ -4,6 +4,7 @@
 # <spec-basename>.md in the pushed commit, with at least one non-title line. Drives
 # hooks/ship-gate.sh with crafted stdin (same harness as test-ship-gate-coverage-map.sh).
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"   # quality gates are opt-in; exercise them ON
 PASS=0; FAIL=0

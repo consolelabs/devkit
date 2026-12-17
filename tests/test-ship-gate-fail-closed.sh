@@ -2,6 +2,7 @@
 # test-ship-gate-fail-closed.sh -- the lane arm fails CLOSED on spec-exists-no-lane in an adopted
 # repo, and stays fail-open everywhere else. Drives hooks/ship-gate.sh with crafted stdin.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"   # quality gates are opt-in; this suite exercises them ON
 PASS=0; FAIL=0
