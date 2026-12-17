@@ -8,6 +8,7 @@
 #
 # Run: bash tests/test-ship-gate-quoted-text.sh   (exit 0 = all green)
 
+# shellcheck disable=SC2034  # variables are read inside the eval strings of check()
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"

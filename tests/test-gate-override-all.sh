@@ -5,6 +5,7 @@
 #
 # Run: bash tests/test-gate-override-all.sh   (exit 0 = all green)
 
+# shellcheck disable=SC2034  # variables are read inside the eval strings of check()
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 GL="$KIT/lib/gate/gate-ledger.sh"
@@ -102,6 +103,7 @@ mkrepo() {
   git -C "$1" add -A; git -C "$1" commit -qm init
 }
 VERB="pu""sh"   # split: the hook under test matches the push command text, so this file never spells it whole
+# shellcheck disable=SC2069  # stderr is the capture, stdout (the JSON notice) goes to a file on purpose
 # gate <repo> <stage> [branch-ref]: runs the hook; prints its stderr, then rc=<exit>. stdout (the JSON notice) goes to JSON.
 gate() { ( cd "$1" && printf '{"tool_input":{"command":"git %s -u origin %s"}}' "$VERB" "${3:-HEAD}" \
   | KIT_SHIP_GATE_STAGE="$2" CLAUDE_PLUGIN_ROOT="$KIT" bash "$KIT/hooks/ship-gate.sh" 2>&1 >"$LOGD/json.out"; echo "rc=$?" ); }
