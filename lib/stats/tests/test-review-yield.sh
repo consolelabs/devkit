@@ -251,7 +251,7 @@ BROKEN_OUT="$(env \
   STATS_DB_REMOVED="$HFIX/lens.duckdb" \
   uv run stats review-yield --json 2>&1)"
 echo "-- RED (broken) run output: $BROKEN_OUT --"
-if printf '%s' "$BROKEN_OUT" | grep -q '"fp_rate_approx": 0.0'; then
+if grep -q '"fp_rate_approx": 0.0' <<< "$BROKEN_OUT"; then
   ok "H-nc-deliberate-break RED: the broken query fabricates a 0.0-rate row from zero real data"
 else
   bad "H-nc-deliberate-break did not reproduce the fabricated-row bug -- NC may be vacuous"

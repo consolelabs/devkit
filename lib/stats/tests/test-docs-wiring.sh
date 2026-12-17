@@ -94,7 +94,7 @@ README_ORPHANS="$(unwired_claims README.md)"
 SKILL_CLAIMED="$(claimed_commands ../../skills/stats/SKILL.md)"
 [ -n "$SKILL_CLAIMED" ] && ok "../../skills/stats/SKILL.md contains live 'uv run stats <verb>' invocations" \
   || bad "../../skills/stats/SKILL.md has no live CLI invocation example"
-echo "$SKILL_CLAIMED" | grep -qx "anomalies" && ok "../../skills/stats/SKILL.md invokes the anomalies (feedback-loop) command" \
+grep -qx "anomalies" <<< "$SKILL_CLAIMED" && ok "../../skills/stats/SKILL.md invokes the anomalies (feedback-loop) command" \
   || bad "../../skills/stats/SKILL.md never invokes 'ledger anomalies'"
 
 # b3. `ledger anomalies --propose` actually feeds the cc-backlog staging buffer (work-intake
@@ -116,9 +116,9 @@ with open(staging) as fh:
     print("HAS-BLOCK" if "## [staged] Wiring-check fixture anomaly" in fh.read() else "NO-BLOCK")
 PY
 )"
-echo "$WI_OUT" | grep -q "^staged$" && ok "ledger anomalies --propose path stages a proposal (work-intake fed)" \
+grep -q "^staged$" <<< "$WI_OUT" && ok "ledger anomalies --propose path stages a proposal (work-intake fed)" \
   || bad "propose path did not stage (got: $WI_OUT)"
-echo "$WI_OUT" | grep -q "HAS-BLOCK" && ok "staged proposal lands in the cc-backlog buffer format" \
+grep -q "HAS-BLOCK" <<< "$WI_OUT" && ok "staged proposal lands in the cc-backlog buffer format" \
   || bad "staged proposal missing the expected ## [staged] block"
 
 # ---- (c) OVER-CLAIM negative control (must be CAUGHT, load-bearing) -----------------------
@@ -128,7 +128,7 @@ printf '\n# NC injection (temp only, never touches the real README)\n`uv run sta
   >> "$NC_DIR/README.md"
 
 NC_ORPHANS="$(unwired_claims "$NC_DIR/README.md")"
-if [ -n "$NC_ORPHANS" ] && printf '%s\n' "$NC_ORPHANS" | grep -qx "zzz-nonexistent"; then
+if [ -n "$NC_ORPHANS" ] && grep -qx "zzz-nonexistent" <<< "$NC_ORPHANS"; then
   ok "OVER-CLAIM NC: fabricated 'ledger zzz-nonexistent' claim is CAUGHT"
 else
   bad "OVER-CLAIM NC did NOT catch the fabricated claim (check is vacuous): got '$NC_ORPHANS'"
