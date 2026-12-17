@@ -53,7 +53,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # inventory_cache, when loaded by path
-import inventory_cache  # noqa: E402
+import inventory_cache  # noqa: E402 reason: sys.path insert above must run first
 
 # ---------------------------------------------------------------------------
 # SECRET_SHAPE_RE and LINE_CAP mirror lib/session/recall/session_recall.py:189-211

@@ -31,7 +31,7 @@ now() { python3 -c 'import time; print(time.perf_counter())'; }
 for args in "widget ledger" "--json widget gadget" "--clauses --quiet widget sync; gadget backup"; do
   # shellcheck disable=SC2086 # $args is a word list on purpose
   want="$(PRECEDENT_NO_CACHE=1 q $args)"
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # $args is a word list on purpose
   cold="$(q $args)"; warm="$(q $args)"
   [ "$cold" = "$want" ] && [ "$warm" = "$want" ] && ok "golden: cold and warm equal the uncached output ($args)" || no "golden differs for '$args'"
 done

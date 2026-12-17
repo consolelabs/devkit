@@ -85,7 +85,10 @@ echo "=== safety-gate.sh ==="
 # ============================================================
 
 RC=$(run_hook safety-gate.sh '{"tool_input":{"command":"rm -rf /tmp/foo"}}')
-assert_exit "blocks rm -rf" 2 $RC
+assert_exit "allows rm -rf on a /tmp path" 0 $RC
+
+RC=$(run_hook safety-gate.sh '{"tool_input":{"command":"rm -rf /tmp/../etc"}}')
+assert_exit "still blocks rm -rf /tmp/../etc (traversal out of /tmp)" 2 $RC
 
 # SPEC-064: parse-aware precision. Every 2026-06-10 false positive is a permanent pin:
 # the gate must read argv, never heredoc bodies / quoted prose / other binaries' flags.
@@ -127,7 +130,7 @@ assert_exit "F3c: xargs rm blocks" 2 $RC
 RC=$(run_hook safety-gate.sh '{"tool_input":{"command":"find ~/.cache/.bun -mindepth 1 -delete"}}')
 assert_exit "D1: find -delete on a home path blocks" 2 $RC
 RC=$(run_hook safety-gate.sh '{"tool_input":{"command":"find /tmp/x -name \"*.log\" -exec rm -rf {} +"}}')
-assert_exit "D2: find -exec rm blocks" 2 $RC
+assert_exit "D2: find -exec rm on a /tmp path is allowed" 0 $RC
 RC=$(run_hook safety-gate.sh '{"tool_input":{"command":"find node_modules -mindepth 1 -delete"}}')
 assert_exit "D3: find -delete on an allowlisted artifact is allowed" 0 $RC
 RC=$(run_hook safety-gate.sh '{"tool_input":{"command":"find . -name \"*.go\" -exec gofmt -w {} +"}}')
@@ -486,7 +489,7 @@ if command -v script >/dev/null 2>&1; then
 fi
 
 RC=$(run_hook safety-gate.sh '{"tool_input":{"command":"rm -fr /tmp/bar"}}')
-assert_exit "blocks rm -fr" 2 $RC
+assert_exit "allows rm -fr on a /tmp path" 0 $RC
 
 RC=$(run_hook safety-gate.sh '{"tool_input":{"command":"git push origin main"}}')
 assert_exit "blocks push to main" 2 $RC

@@ -78,7 +78,7 @@ assert_contains "T1: fire prints LANE-DEESCALATE naming the lane" "LANE-DEESCALA
 assert_contains "T1: fire names the changed-line count" "changed line(s)" "$OUT"
 assert_contains "T1: fire opens with a plain sentence" "Tip: this change was only" "$OUT"
 assert_contains "T1: fire tells the reader what to do in plain words" "Try tiny next time" "$OUT"
-TOTAL=$((TOTAL+1)); if printf '%s' "$OUT" | grep -qF 'consider `tiny` lane next time'; then echo -e "  ${RED}FAIL${NC} T1: old wording is gone"; FAIL=$((FAIL+1)); else echo -e "  ${GREEN}PASS${NC} T1: old wording is gone"; PASS=$((PASS+1)); fi
+TOTAL=$((TOTAL+1)); if grep -qF 'consider `tiny` lane next time' <<<"$OUT"; then echo -e "  ${RED}FAIL${NC} T1: old wording is gone"; FAIL=$((FAIL+1)); else echo -e "  ${GREEN}PASS${NC} T1: old wording is gone"; PASS=$((PASS+1)); fi
 assert "T1: fire still exits 0" $([ "$EXIT" -eq 0 ] && echo 0 || echo 1)
 
 RID="lane-deesc-fire-test"
