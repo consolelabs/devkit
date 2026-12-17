@@ -34,14 +34,14 @@ You receive:
 2. **Baseline test run**: before making the first edit, run the repo's test command once (when a test command is given or exists in the repo and is runnable) and record its exact result. If no test command exists or is runnable, note that in the report and keep boundary guards intact.
 3. Scan the diff for the strip classes:
    - **Redundant comments and signature-restating docstrings**: comments or docstrings (including verbose `Args:` / `Returns:` blocks) that only restate the function name, signature, parameters, return type, or what the code already says, plus banner dividers, comments inconsistent with the file's style, and commented-out code. Strip signature-echo docstrings even in a new file with no sibling files to compare against. Keep comments and public API docstrings that carry a non-obvious decision, tradeoff, external vendor or protocol constraint, license header, issue or RFC link, or security gotcha (explain WHY, not WHAT). When a name needs a comment to explain itself, prefer renaming over commenting (coding-hygiene).
-   - **Unused or speculative code**: code the branch introduced with no callers or active use in the repo: dead helpers, unused parameters, unreachable or "for future use" branches, single-use temporaries that add no clarity, and imports or loggers orphaned by the strip. Search the repo for callers with `Grep` before deleting a symbol; if none exist and it is not part of the branch's exported public surface, strip it and report the caller check.
+   - **Unused or speculative code**: code the branch introduced with no callers or active use in the repo: dead helpers, unused parameters (except parameters required by an interface, callback, or override signature), unreachable or "for future use" branches, single-use temporaries that add no clarity, and imports or loggers orphaned by the strip. Search the repo for callers with `Grep` before deleting a symbol; if none exist and it is not part of the branch's exported public surface, strip it and report the caller check.
    - **Constraint comments are claims**: a comment claiming `do not remove`, `used elsewhere`, `IMPORTANT`, or `too risky` does not earn a keep on its own. Search the repo for callers or references with `Grep` (and `git show` if needed) before keeping the code it guards; if no callers or external constraint exist, strip both the comment and the dead code, and say so in `Changes`.
    - **Over-defensive handling**: defensive checks or try/catch blocks that are abnormal for the file's trusted internal code paths (such as a no-op `try/except` that only re-raises). A documented repo standard overrides this (for example `templates/rules/frontend-ts.md` mandates try/catch around API calls); when the file's own pattern keeps the guard, keep it and list it under `Kept`. Removing a guard at a boundary (input validation, `None`/null/type checks, fallback defaults, or coercions on public entry points) requires a test with bad input that still passes after removal; with no such test, keep the guard and list it under `Kept`.
    - **Unnecessary casts**: casts (`as any`, redundant `int()`/`float()`/`bool()`/`list()` wrappers when the expression already has that type) used only as noise or to bypass a type error where a real fix exists (narrow the type, use a proper type guard). Keep casts that coerce untrusted or boundary inputs (unless covered by a bad-input test) or carry a stated reason.
    - **Flattenable nesting**: deeply nested code in the changed lines that simplifies to early returns without changing behavior.
    - **Inconsistent patterns**: code that contradicts the file and surrounding codebase (a second convention beside an existing one).
-4. Apply the strip with surgical edits. The minimum diff that removes the smell; never rewrite a function to fix one flagged line, and never edit test files to fix bugs or relax checks.
-5. **Post-edit test run**: run the same test command once after the edits and record the result. Report both baseline and post-edit test runs. If any test fails after an edit, revert that edit so tests stay at least as green as baseline.
+4. Apply the strip with surgical edits. The minimum diff that removes the smell; never rewrite a function to fix one flagged line, and never edit test files during a strip pass.
+5. **Post-edit test run**: run the same test command after the edits and record the result. Report both baseline and post-edit test runs. If any test fails after an edit, revert that edit and re-run to confirm tests stay at least as green as baseline.
 
 ## Guardrails
 
@@ -78,10 +78,10 @@ End the return with a single final line: `Verdict: CLEAN` when all slop candidat
 ## Anti-patterns to avoid
 
 - Do NOT rewrite whole functions to strip one smell. Edit the specific lines.
-- Do NOT run the full build pipeline. Run only the repo's or touched files' test command once before the first edit (baseline) and once after.
+- Do NOT run the full build pipeline. Run only the repo's or touched files' test command before the first edit (baseline) and after edits (re-running only after a revert).
 - Do NOT create new files unless a strip requires it and the finding said so.
 - Do NOT add defensive code or comments while stripping; removing smell is the only change.
-- Do NOT fix suspected bugs or modify tests during a strip pass; report suspected bugs instead.
+- Do NOT fix suspected bugs or edit test files during a strip pass; report suspected bugs instead.
 
 ## Return contract (distilled return)
 
