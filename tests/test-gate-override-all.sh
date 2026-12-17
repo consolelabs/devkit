@@ -106,7 +106,7 @@ VERB="pu""sh"   # split: the hook under test matches the push command text, so t
 # shellcheck disable=SC2069  # stderr is the capture, stdout (the JSON notice) goes to a file on purpose
 # gate <repo> <stage> [branch-ref]: runs the hook; prints its stderr, then rc=<exit>. stdout (the JSON notice) goes to JSON.
 gate() { ( cd "$1" && printf '{"tool_input":{"command":"git %s -u origin %s"}}' "$VERB" "${3:-HEAD}" \
-  | KIT_SHIP_GATE_STAGE="$2" CLAUDE_PLUGIN_ROOT="$KIT" bash "$KIT/hooks/ship-gate.sh" 2>&1 >"$LOGD/json.out"; echo "rc=$?" ); }
+  | env -u KIT_SHIP_GATE_STAGE ${2:+KIT_SHIP_GATE_STAGE="$2"} CLAUDE_PLUGIN_ROOT="$KIT" bash "$KIT/hooks/ship-gate.sh" 2>&1 >"$LOGD/json.out"; echo "rc=$?" ); }
 mkspec() { # <repo> <slug> <lane>
   git -C "$1" switch -qc "feat/$2"
   printf '# Spec: x\nStatus: DRAFT\nLane: %s\n' "$3" > "$1/docs/specs/SPEC-001-$2.md"
@@ -114,6 +114,8 @@ mkspec() { # <repo> <slug> <lane>
   git -C "$1" add -A; git -C "$1" commit -qm spec
 }
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R"; mkspec "$R" oashipgate full
+OUT="$(gate "$R" "")"
+check "feature push with the stage env UNSET (the real hook) passes (rc=0)" 'printf "%s" "$OUT" | grep -q "rc=0"'
 OUT="$(gate "$R" push)"
 check "feature push with 12 unrun gates passes (rc=0)" 'printf "%s" "$OUT" | grep -q "rc=0"'
 check "the push notice (JSON) says the rules are enforced at merge and names override-all" 'jq -r .systemMessage "$LOGD/json.out" | grep -q "enforced at merge" && jq -r .systemMessage "$LOGD/json.out" | grep -q "override-all oashipgate"'
