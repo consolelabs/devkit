@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # negctl.sh (VER-03) - the negative control in one command: green, break one thing, red, restore, green.
 #
-#   bash scripts/negctl.sh "<test command>" "<mutate command>"
+#   bash scripts/negctl.sh [--timeout <seconds>] "<test command>" "<mutate command>"
 #   bash scripts/negctl.sh --help
 #
 # Example:
@@ -24,19 +24,50 @@
 # git cannot be restored by checkout: it is named and left in place.
 #
 # Exit codes: 0 green, red, green; 1 a step failed; 2 refused (dirty tree,
-# not a git work tree); 64 bad usage. bash 3.2 safe.
+# not a git work tree); 64 bad usage; 124 test command timed out (process group killed). bash 3.2 safe.
 set -euo pipefail
 
 usage() {
     awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
 }
 
-case "${1-}" in
--h | --help)
-    usage
-    exit 0
+timeout_secs="${NEGCTL_TIMEOUT:-0}"
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    --timeout)
+        [ "$#" -ge 2 ] || { echo "negctl: --timeout needs a positive integer" >&2; exit 64; }
+        timeout_secs="$2"
+        shift 2
+        ;;
+    --timeout=*)
+        timeout_secs="${1#--timeout=}"
+        shift
+        ;;
+    --)
+        shift
+        break
+        ;;
+    -*)
+        echo "negctl: unknown option: $1 (see --help)" >&2
+        exit 64
+        ;;
+    *)
+        break
+        ;;
+    esac
+done
+
+case "$timeout_secs" in
+'' | *[!0-9]*)
+    echo "negctl: --timeout must be a non-negative integer in seconds (got \"$timeout_secs\")" >&2
+    exit 64
     ;;
 esac
+
 if [ "$#" -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then
     echo "negctl: need exactly two arguments, a test command and a mutate command (see --help)" >&2
     exit 64
@@ -59,6 +90,7 @@ out="$work/out"
 created="$work/created"
 : >"$created"
 child=""
+watchdog=""
 mutating=0
 created_known=0
 restore_failed=0
@@ -67,16 +99,24 @@ tracked_changes() { git -c core.quotepath=off diff HEAD --no-renames --name-only
 untracked_files() { git -c core.quotepath=off ls-files --others --exclude-standard | env LC_ALL=C sort; }
 show_tail() { tail -n 15 "$out" | sed 's/^/    /' >&2; }
 
-# The test runs as a background job in its own process group, so a signal to
-# negctl can stop the whole test tree before the restore starts.
+# The test runs as a background job in its own process group, so a signal or
+# timeout can stop the whole test tree before the restore starts.
 kill_child() {
+    if [ -n "$watchdog" ]; then
+        kill "$watchdog" 2>/dev/null || true
+        wait "$watchdog" 2>/dev/null || true
+        watchdog=""
+    fi
     [ -n "$child" ] || return 0
     kill -TERM -- "-$child" 2>/dev/null || kill -TERM "$child" 2>/dev/null || true
+    kill -KILL -- "-$child" 2>/dev/null || kill -KILL "$child" 2>/dev/null || true
     wait "$child" 2>/dev/null || true
     child=""
 }
 
 run_test() {
+    local timeout_flag="$work/timed_out"
+    rm -f "$timeout_flag"
     set -m
     (
         trap - INT TERM HUP
@@ -84,9 +124,34 @@ run_test() {
     ) >"$out" 2>&1 </dev/null &
     child=$!
     set +m
+    if [ "$timeout_secs" -gt 0 ]; then
+        (
+            sp=""
+            trap '[ -n "$sp" ] && kill "$sp" 2>/dev/null || true; exit 0' TERM INT
+            sleep "$timeout_secs" &
+            sp=$!
+            wait "$sp" 2>/dev/null || exit 0
+            : >"$timeout_flag"
+            kill -TERM -- "-$child" 2>/dev/null || kill -TERM "$child" 2>/dev/null || true
+            sleep 1 &
+            sp=$!
+            wait "$sp" 2>/dev/null || true
+            kill -KILL -- "-$child" 2>/dev/null || kill -KILL "$child" 2>/dev/null || true
+        ) >/dev/null 2>&1 &
+        watchdog=$!
+    fi
     rc=0
     wait "$child" || rc=$?
+    if [ -n "$watchdog" ]; then
+        kill "$watchdog" 2>/dev/null || true
+        wait "$watchdog" 2>/dev/null || true
+        watchdog=""
+    fi
     child=""
+    if [ -f "$timeout_flag" ]; then
+        echo "negctl: timed out after ${timeout_secs}s (killed process group, exit 124)" >>"$out"
+        rc=124
+    fi
 }
 
 on_signal() {
@@ -163,6 +228,11 @@ trap 'on_signal 129' HUP
 
 echo "negctl: 1/4 test before the change" >&2
 run_test
+if [ "$rc" -eq 124 ]; then
+    show_tail
+    echo "negctl: timed out after ${timeout_secs}s before the change, nothing was mutated" >&2
+    exit 124
+fi
 if [ "$rc" -ne 0 ]; then
     show_tail
     die "the test is not green before the change, nothing was mutated"
@@ -205,6 +275,11 @@ fi
 
 echo "negctl: 4/4 test after the restore" >&2
 run_test
+if [ "$rc" -eq 124 ]; then
+    show_tail
+    echo "negctl: timed out after ${timeout_secs}s after the restore" >&2
+    exit 124
+fi
 if [ "$rc" -ne 0 ]; then
     show_tail
     die "the test is not green after the restore"

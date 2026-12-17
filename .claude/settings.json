@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/agent-lessons.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/agent-lessons.sh\" --agent claude"
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/agent-guard.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/agent-guard.sh\" --agent claude"
           }
         ]
       }

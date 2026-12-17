@@ -16,7 +16,8 @@
 # add a step that runs a file from head/, and never give this workflow a
 # secret or a write scope. Each action is pinned to a commit sha, with its
 # tag in a trailing comment: a moved tag cannot change what runs. Bump the
-# sha and the tag together.
+# sha and the tag together. If the runner lacks shellcheck, a pinned,
+# sha256-checked release is unpacked into RUNNER_TEMP before pr-shape runs.
 # allow-unsafe-pr-checkout lets actions/checkout fetch a fork PR's head under
 # pull_request_target. It is safe here only because head/ is read as data.
 # This covers these harness checks only: a test job that runs the PR's code
@@ -26,8 +27,8 @@ name: repokit
 on:
   pull_request_target:
     # edited: a fixed title or body re-runs pr-shape, because a plain re-run
-    # replays the old event payload.
-    types: [opened, synchronize, reopened, edited]
+    # replays the old event payload; ready_for_review checks final sha on ready.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
 
 permissions:
   contents: read
@@ -40,7 +41,10 @@ concurrency:
 
 jobs:
   pr-shape:
+    # Draft PRs wait for ready_for_review so pr-shape runs on the final sha.
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check scripts at the base sha
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -56,14 +60,63 @@ jobs:
           allow-unsafe-pr-checkout: true
           fetch-depth: 0
           persist-credentials: false
+      - name: Install pinned shellcheck
+        env:
+          SHELLCHECK_VERSION: "0.11.0"
+          SHELLCHECK_SHA256_LINUX_AMD64: "sha256:b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
+          SHELLCHECK_SHA256_LINUX_ARM64: "sha256:68a8133197a50beb8803f8d42f9908d1af1c5540d4bb05fdfca8c1fa47decefc"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
+        run: |
+          set -euo pipefail
+          # Skip only when the shellcheck on PATH is the pinned version; any
+          # other version is ignored and the pinned release is installed.
+          if command -v shellcheck >/dev/null 2>&1; then
+            have="$(shellcheck --version 2>/dev/null || true)"
+            if printf '%s\n' "$have" | grep -Fxq "version: ${SHELLCHECK_VERSION#v}"; then
+              exit 0
+            fi
+          fi
+          os="$(uname -s)"
+          arch="$(uname -m)"
+          case "${os}:${arch}" in
+            Linux:x86_64 | Linux:amd64)
+              asset="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.gz"
+              sha="${SHELLCHECK_SHA256_LINUX_AMD64#sha256:}"
+              ;;
+            Linux:aarch64 | Linux:arm64)
+              asset="shellcheck-v${SHELLCHECK_VERSION}.linux.aarch64.tar.gz"
+              sha="${SHELLCHECK_SHA256_LINUX_ARM64#sha256:}"
+              ;;
+            *)
+              echo "shellcheck: no pinned binary for ${os}/${arch}; pre-install shellcheck on this runner" >&2
+              exit 1
+              ;;
+          esac
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$asset" \
+            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/${asset}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            printf '%s  %s\n' "$sha" "$RUNNER_TEMP/$asset" | sha256sum -c -
+          else
+            printf '%s  %s\n' "$sha" "$RUNNER_TEMP/$asset" | shasum -a 256 -c -
+          fi
+          tar -xzf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP"
+          rm -f "$RUNNER_TEMP/$asset"
+          echo "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}" >> "$GITHUB_PATH"
       - name: PR shape
         working-directory: head
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_HEAD_REF: ${{ github.head_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash ../base/scripts/pr-shape.sh
+      - name: Doc freshness
+        working-directory: head
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: if [ -f ../base/scripts/doc-gate.sh ]; then bash ../base/scripts/doc-gate.sh; fi
       - name: Every script and workflow has an owner
         working-directory: head
         run: bash ../base/scripts/check-owners.sh
@@ -72,4 +125,6 @@ jobs:
         run: bash ../base/scripts/secret-scan.sh
       - name: No tenant leak in the repo
         working-directory: head
+        env:
+          REPOKIT_CONFIG_DIR: ../base
         run: if [ -f ../base/scripts/check-no-tenant-leak.sh ]; then bash ../base/scripts/check-no-tenant-leak.sh; fi

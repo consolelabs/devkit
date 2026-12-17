@@ -18,10 +18,12 @@
 | `scripts/check-no-tenant-leak.sh` | Fail when internal tenant identifiers leak into tracked files | @consolelabs | |
 | `scripts/check-owners.sh` | Fail when any tracked script, git hook, or workflow has no owner row | @consolelabs | |
 | `scripts/check.sh` | Local pre-push check: owners, secret scan, tenant leak, PR shape, and fast kit integrity tests | @consolelabs | |
+| `scripts/doc-gate.sh` | Doc freshness gate of a PR: runs `repokit doc-check --changed` over the diff when a trusted repokit is on PATH, else skips | @consolelabs | |
 | `scripts/doctor.sh` | Check git, bash, gh, `.githooks/` path, and hook exec bits; `--fix` enables git hooks | @consolelabs | |
 | `scripts/negctl.sh` | Negative control runner: green, mutate, require red, restore, require green; prints proof block | @consolelabs | |
 | `scripts/pr-merge.sh` | Merge guard: squash-merge only green, non-draft, conflict-free PRs with MRG-04 and MRG-06 checks | @consolelabs | |
-| `scripts/pr-shape.sh` | PR shape check: title, proof, issue link, dashes, shellcheck, evidence links, changelog, rule mirror | @consolelabs | |
+| `scripts/pr-shape.sh` | PR shape check: title, proof, issue link, dashes, shellcheck, evidence links, changelog, proof index, rule mirror | @consolelabs | |
+| `scripts/proof-index.sh` | Generate the verification proof index from `docs/verification/*.md` (`--out`, `--check`) so feature PRs never edit shared index lines | @consolelabs | |
 | `scripts/release-notes.sh` | Print release notes for one CHANGELOG.md section from tagged lines | @consolelabs | |
 | `scripts/secret-scan.sh` | Grep scanner over tracked files for leaked keys, tokens, or secret files | @consolelabs | |
 | `scripts/sync-generated.sh` | Check or idempotently regenerate tracked generated files (FEATURES.md, codex pins, agent-skills, Cursor mirror) | @consolelabs | |
@@ -31,12 +33,13 @@
 | Path | What it does | Owner | Sponsor |
 |---|---|---|---|
 | `.githooks/pre-commit` | Refuse a commit on the default branch | @consolelabs | |
-| `.githooks/pre-push` | Run `scripts/check.sh` before a push leaves the machine | @consolelabs | |
+| `.githooks/pre-push` | Run `scripts/check.sh --static` before a push leaves the machine | @consolelabs | |
 
 ## Workflows
 
 | Path | What it does | Owner | Sponsor |
 |---|---|---|---|
 | `.github/workflows/release.yml` | Verifies VERSION against v* tag, extracts CHANGELOG.md notes, builds checksummed tarball, and creates or updates the GitHub Release | @consolelabs | |
-| `.github/workflows/repokit.yml` | Runs pr-shape, owners check, secret-scan, and tenant-leak check sequentially on every PR using base-branch scripts on ubuntu-latest | @consolelabs | |
+| `.github/workflows/repokit.yml` | Runs pr-shape, the doc freshness gate, owners check, secret-scan, and tenant-leak check sequentially on every PR using base-branch scripts on ubuntu-latest | @consolelabs | |
+| `.github/workflows/repokit-docs.yml` | Reconciles roadmap rows with issue state and, when the doc precheck wakes, runs the doc-sync skill and opens the one chore/doc-sync PR, on ubuntu-latest | @consolelabs | |
 | `.github/workflows/test.yml` | Runs fast `lint` plus weight-planned `tests/run-all.sh --changed` (1-3 fast shards, draft-gated macOS) on PRs and full 5-shard matrix on `master`, `v*` tags, nightly schedule, and manual dispatch | @consolelabs | |

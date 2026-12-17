@@ -6,10 +6,17 @@
 #
 # Generic structural rules only (no private tenant names in git).
 # Optional repo-local config files (newline-separated; blank lines and lines
-# starting with # are ignored):
+# starting with # are ignored), read from ${REPOKIT_CONFIG_DIR:-.}:
 #   .repokit/tenant-allowlist.txt (path prefixes or file-path EREs to skip)
-#   .repokit/tenant-denylist.txt  (extra ERE patterns to flag)
-#   TENANT_DENYLIST_FILE=/path/to/patterns.txt (extra ERE patterns when set)
+#   .repokit/tenant-denylist.txt  (extra ERE patterns to flag, and path lines)
+#   TENANT_DENYLIST_FILE=/path/to/patterns.txt (same format, when set)
+# A denylist line `path:<glob> # <redirect>` flags every tracked file whose
+# path matches the glob and prints the redirect (where that file belongs). A
+# glob with no / matches the file name at any depth; one with a / matches the
+# whole path, and * crosses folders. Example:
+#   path:PRICING-*  # keep pricing in the commercial repo, not here
+# In CI the job sets REPOKIT_CONFIG_DIR=../base, so the lists come from the base
+# branch and a PR cannot delete or allowlist the rule that would catch it.
 # A false positive gets `tenant-leak: allow <reason>` on the same line.
 # Exit 0 clean, 1 leaks found or scan error, 2 not in a git work tree.
 set -euo pipefail
@@ -27,6 +34,10 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
     exit 2
 }
 cd "$ROOT" || exit 2
+
+CFG="${REPOKIT_CONFIG_DIR:-.}"
+ALLOWLIST_FILE="$CFG/.repokit/tenant-allowlist.txt"
+DENYLIST_FILE="$CFG/.repokit/tenant-denylist.txt"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/tenant-leak.XXXXXX")" || exit 1
 trap 'rm -rf "$work"' EXIT
@@ -46,9 +57,9 @@ base_excludes=(
 allowlist_regexes=()
 ALLOWLIST_COMBINED=""
 
-if [ -e ".repokit/tenant-allowlist.txt" ]; then
-    if [ ! -f ".repokit/tenant-allowlist.txt" ] || [ ! -r ".repokit/tenant-allowlist.txt" ]; then
-        echo "check-no-tenant-leak: .repokit/tenant-allowlist.txt cannot be read" >&2
+if [ -e "$ALLOWLIST_FILE" ]; then
+    if [ ! -f "$ALLOWLIST_FILE" ] || [ ! -r "$ALLOWLIST_FILE" ]; then
+        echo "check-no-tenant-leak: $ALLOWLIST_FILE cannot be read" >&2
         exit 1
     fi
     while IFS= read -r line || [ -n "$line" ]; do
@@ -65,14 +76,14 @@ if [ -e ".repokit/tenant-allowlist.txt" ]; then
             p="${trimmed#./}"
             case "$p" in
             "" | . | /* | :* | *..*)
-                echo "check-no-tenant-leak: invalid path in .repokit/tenant-allowlist.txt: $trimmed" >&2
+                echo "check-no-tenant-leak: invalid path in $ALLOWLIST_FILE: $trimmed" >&2
                 exit 1
                 ;;
             esac
             base_excludes+=(":(exclude,literal)$p")
             ;;
         esac
-    done <".repokit/tenant-allowlist.txt"
+    done <"$ALLOWLIST_FILE"
     if [ "${#allowlist_regexes[@]}" -gt 0 ]; then
         ALLOWLIST_COMBINED="$(IFS='|'; printf '%s' "${allowlist_regexes[*]}")"
     fi
@@ -213,16 +224,50 @@ scan_rule "email" \
     '(git|noreply)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z0-9._%+-]+@(users\.noreply\.github\.com|example\.(com|org|net|invalid)|localhost\.localdomain|[A-Za-z0-9.-]+\.(test|example|invalid|localhost)|[0-9]+x\.(png|jpg|jpeg|webp|icns))' \
     0
 
-# 3. Optional repo-local denylist files (.repokit/tenant-denylist.txt and TENANT_DENYLIST_FILE)
+# 3. Optional repo-local denylist files (tenant-denylist.txt and TENANT_DENYLIST_FILE)
+
+# scan_path_rule <glob> <redirect>: flag each tracked file whose path matches.
+scan_path_rule() {
+    local glob="$1" redirect="$2" f=""
+    while IFS= read -r -d '' f; do
+        is_allowlisted_path "$f" && continue
+        # shellcheck disable=SC2254 # reason: the allowlist glob must expand as a pattern
+        case "$glob" in
+        */*) case "$f" in $glob) ;; *) continue ;; esac ;;
+        *) case "${f##*/}" in $glob) ;; *) continue ;; esac ;;
+        esac
+        printf 'LEAK[commercial-file] %s: %s\n' "$f" "${redirect:-matches path:$glob}" >&2
+        FOUND=1
+    done <"$work/files"
+}
+
 load_denylist() {
     local dfile="$1"
-    local line="" trimmed=""
+    local line="" trimmed="" glob="" redirect=""
     local -a patterns=()
     while IFS= read -r line || [ -n "$line" ]; do
         line="${line%$'\r'}"
         trimmed="$(printf '%s' "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
         case "$trimmed" in
         "" | \#*) continue ;;
+        path:*)
+            glob="${trimmed#path:}"
+            redirect=""
+            case "$glob" in
+            *"#"*)
+                redirect="${glob#*#}"
+                glob="${glob%%#*}"
+                ;;
+            esac
+            glob="$(printf '%s' "$glob" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            redirect="$(printf '%s' "$redirect" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            if [ -z "$glob" ]; then
+                echo "check-no-tenant-leak: empty path: glob in $dfile" >&2
+                exit 1
+            fi
+            scan_path_rule "$glob" "$redirect"
+            continue
+            ;;
         esac
         patterns+=("$trimmed")
     done <"$dfile"
@@ -233,12 +278,12 @@ load_denylist() {
     fi
 }
 
-if [ -e ".repokit/tenant-denylist.txt" ]; then
-    if [ ! -f ".repokit/tenant-denylist.txt" ] || [ ! -r ".repokit/tenant-denylist.txt" ]; then
-        echo "check-no-tenant-leak: .repokit/tenant-denylist.txt cannot be read" >&2
+if [ -e "$DENYLIST_FILE" ]; then
+    if [ ! -f "$DENYLIST_FILE" ] || [ ! -r "$DENYLIST_FILE" ]; then
+        echo "check-no-tenant-leak: $DENYLIST_FILE cannot be read" >&2
         exit 1
     fi
-    load_denylist ".repokit/tenant-denylist.txt"
+    load_denylist "$DENYLIST_FILE"
 fi
 
 if [ -n "${TENANT_DENYLIST_FILE-}" ]; then

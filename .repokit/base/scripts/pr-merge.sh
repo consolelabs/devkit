@@ -4,6 +4,10 @@
 #   bash scripts/pr-merge.sh <number>            check, then merge and delete the branch
 #   bash scripts/pr-merge.sh --wait <number>     wait for pending checks, then check and merge
 #   bash scripts/pr-merge.sh --dry-run <number>  print the verdict, merge nothing
+#   bash scripts/pr-merge.sh --dry-run --all     print one verdict line per open PR, merge nothing
+#   bash scripts/pr-merge.sh --refresh <number>  re-request stale runs and exit 1
+#   bash scripts/pr-merge.sh --expect-head=<sha> <number>
+#   bash scripts/pr-merge.sh --require-check=<name> <number>
 #   bash scripts/pr-merge.sh --allow-harness-change=<head sha> <number>
 #   bash scripts/pr-merge.sh --help
 #
@@ -13,7 +17,8 @@
 # the wait: on a timeout it exits 1 and names the checks still pending.
 # PR_MERGE_POLL_SECS sets the poll interval (default 15).
 # It also refuses (MRG-06) a PR that changes the harness: scripts/, .github/,
-# .githooks/, .claude/, .repokit/, .cursor/rules/, _meta/next-id, a
+# .githooks/, .claude/, .agents/, .codex/, .gemini/, .repokit/ (except the one exact
+# path .repokit/doc-state.json, which doc-check --changed guards), .cursor/rules/, _meta/next-id, a
 # .gitattributes, kit.toml or repokit.toml (the settings the guards read, the
 # secret-scan exclusions among them) or the preset file they name, unless a
 # person who read that diff names the PR head sha in the flag above: the guard
@@ -36,21 +41,397 @@
 # With two or more maintainers, or no list, the rules above stand.
 # The merge is pinned to the head that was judged, so a push after the check
 # makes GitHub refuse it.
-# Needs gh. Exit 0 merged (or dry run clean), 1 refused, 2 bad usage.
+# A PR head behind its base branch merges only when GitHub says MERGEABLE and
+# no file changed on the base since the merge base is also changed by the PR
+# (local git, full lists; a lookup that fails refuses). CI on the base branch
+# is the safety net, so turn off "Require branches to be up to date before
+# merging" in branch protection. With ci = "local" no CI runs on the base, so
+# a behind PR is refused as before. PR_MERGE_REMOTE names the remote to fetch
+# (default origin).
+# Needs gh and git. Exit 0 merged (or dry run clean), 1 refused, 2 bad usage.
+
+# Contract 3 adds the docs-only overlap carve-out and one-pass squashed stack
+# rebuild with byte-identical diff carry-over. Contract 4 adds cadence routing
+# from [repo.gates] in Go: independent_check_context is required on door, wave and
+# strict PRs, and --cadence-check names a fallback check for door and wave PRs.
+# This Bash fallback cannot resolve the cadence, so it fails closed: it refuses a
+# base config that sets independent_check_context or a preset and rejects
+# --cadence-check.
+#
+# sha256_hex_pipe: compute lowercase sha256 hex digest from stdin.
+sha256_hex_pipe() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum | awk '{print $1}'
+    else
+        shasum -a 256 | awk '{print $1}'
+    fi
+}
+
+short_oid() {
+    printf '%s' "${1:-}" | cut -c1-12
+}
+
+# doc_only_paths: exit 0 when every path on stdin is documentation whose clean
+# textual merge is safe to trust: docs/**/*.md, changelog.d/*.md, or top-level *.md.
+doc_only_paths() {
+    local path seen=0
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        seen=1
+        case "$path" in
+        docs/*.md) ;;
+        changelog.d/*/*.md) return 1 ;;
+        changelog.d/*.md) ;;
+        */*) return 1 ;;
+        *.md) ;;
+        *) return 1 ;;
+        esac
+    done
+    [ "$seen" -eq 1 ]
+}
+
+# diff_binary_sha256 <base_spec> <head_spec>: prints sha256 hex of raw binary diff,
+# or empty if diff is empty. Exits non-zero if git diff fails.
+diff_binary_sha256() {
+    local base_spec="$1" head_spec="$2" tmp_bytes sum
+    tmp_bytes="$(mktemp "${TMPDIR:-/tmp}/pr-merge-diff.XXXXXX")" || return 1
+    if ! git diff --binary --no-renames "$base_spec" "$head_spec" >"$tmp_bytes" 2>/dev/null; then
+        rm -f "$tmp_bytes"
+        return 1
+    fi
+    if [ ! -s "$tmp_bytes" ]; then
+        rm -f "$tmp_bytes"
+        return 0
+    fi
+    sum="$(sha256_hex_pipe <"$tmp_bytes")"
+    rm -f "$tmp_bytes"
+    printf '%s' "$sum"
+}
+
+# detect_squashed_stack <merge_base> <base_oid> <head_oid>
+# Outputs the newest first-parent ancestor S strictly between merge_base and
+# head_oid^ whose 3-way merge-tree with base_oid equals base_oid^{tree}.
+detect_squashed_stack() {
+    local mb="$1" base_oid="$2" head_oid="$3" base_tree anc cand mt_out mt_first mt_rc
+    [ -n "$mb" ] && [ -n "$base_oid" ] && [ -n "$head_oid" ] || return 0
+    base_tree="$(git rev-parse --verify --quiet "${base_oid}^{tree}" 2>/dev/null || true)"
+    [ -n "$base_tree" ] || return 0
+    anc="$(git rev-list --first-parent --max-count=64 "${mb}..${head_oid}^" 2>/dev/null || true)"
+    [ -n "$anc" ] || return 0
+    while IFS= read -r cand; do
+        [ -n "$cand" ] || continue
+        mt_rc=0
+        mt_out="$(git -c merge.renames=false merge-tree --write-tree --no-messages --merge-base="$mb" "$base_oid" "$cand" 2>/dev/null)" || mt_rc=$?
+        [ "$mt_rc" -eq 0 ] || continue
+        mt_first="$(printf '%s\n' "$mt_out" | sed -n 1p)"
+        if [ "$mt_first" = "$base_tree" ]; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done <<EOF
+$anc
+EOF
+}
+
+STACK_ACTIVE=0
+STACK_SOURCE_HEAD=""
+STACK_BASE=""
+STACK_BASE_OID=""
+STACK_REBUILT_TREE=""
+STACK_OWNED_DIFF_SHA=""
+STACK_REBUILT_DIFF_SHA=""
+STACK_OWNED_FILES=""
+STACK_DRIFT_SHARED=""
+STACK_DRIFT_DIFF=""
+STACK_DRIFT_STATE="ok"
+
+# stack_plain_merge_drift <merge_base> <stack_base> <base_oid> <head_oid> <rebuilt_tree> <owned_names>
+# Exits 0 only when no owned file changed in merge_base..stack_base or rebuilt content matches a plain merge-base merge.
+stack_plain_merge_drift() {
+    local mb="$1" sb="$2" base_oid="$3" head_oid="$4" rebuilt_tree="$5" owned_names="$6"
+    local lower_raw lower_files mt_out mt_rc plain_out plain_tree plain_rc diff_out f
+    local -a shared_arr=()
+    STACK_DRIFT_SHARED=""
+    STACK_DRIFT_DIFF=""
+    STACK_DRIFT_STATE="ok"
+    if ! lower_raw="$(git diff --no-renames --name-only "$mb" "$sb" 2>/dev/null)"; then
+        STACK_DRIFT_STATE="err"
+        return 1
+    fi
+    lower_files="$(printf '%s\n' "$lower_raw" | awk 'NF' | LC_ALL=C sort -u)"
+    STACK_DRIFT_SHARED="$(LC_ALL=C comm -12 <(printf '%s\n' "$lower_files") <(printf '%s\n' "$owned_names") | awk 'NF')"
+    [ -n "$STACK_DRIFT_SHARED" ] || return 0
+    if [ -z "$rebuilt_tree" ]; then
+        mt_rc=0
+        mt_out="$(git -c merge.renames=false merge-tree --write-tree --no-messages --merge-base="$sb" "$base_oid" "$head_oid" 2>/dev/null)" || mt_rc=$?
+        rebuilt_tree="$(printf '%s\n' "$mt_out" | sed -n 1p)"
+        if [ "$mt_rc" -ne 0 ] || [ -z "$rebuilt_tree" ]; then
+            STACK_DRIFT_STATE="plain_failed"
+            return 1
+        fi
+    fi
+    plain_rc=0
+    plain_out="$(git -c merge.renames=false merge-tree --write-tree --no-messages --merge-base="$mb" "$base_oid" "$head_oid" 2>/dev/null)" || plain_rc=$?
+    plain_tree="$(printf '%s\n' "$plain_out" | sed -n 1p)"
+    if [ "$plain_rc" -ne 0 ] || [ -z "$plain_tree" ]; then
+        STACK_DRIFT_STATE="plain_failed"
+        return 1
+    fi
+    while IFS= read -r f; do
+        [ -n "$f" ] && shared_arr+=("$f")
+    done <<EOF
+$STACK_DRIFT_SHARED
+EOF
+    if ! diff_out="$(git diff --no-renames --name-only "$rebuilt_tree" "$plain_tree" -- "${shared_arr[@]}" 2>/dev/null)"; then
+        STACK_DRIFT_STATE="err"
+        return 1
+    fi
+    STACK_DRIFT_DIFF="$(printf '%s\n' "$diff_out" | awk 'NF' | LC_ALL=C sort -u)"
+    if [ -n "$STACK_DRIFT_DIFF" ]; then
+        STACK_DRIFT_STATE="differs"
+        return 1
+    fi
+    return 0
+}
+
+# behind_base_check <behind_by> <mergeable> <base branch> <head oid> <pr number> <ci mode> [<head_ref> <is_cross_repo>]
+# judges a PR head that is behind its base or plans a squashed-stack rebuild.
+behind_base_check() {
+    local behind="$1" mergeable="$2" base="$3" head_oid="$4" pr="$5" ci_mode="$6"
+    local head_ref="${7:-}" is_cross_repo="${8:-false}"
+    local remote="${PR_MERGE_REMOTE:-origin}" base_oid merge_base main_raw pr_raw main_files pr_files overlap overlap_list
+    local mt_out merged_tree mt_rc stack_base owned_raw main_since_raw owned_status owned_names main_since_files stack_overlap stack_overlap_list owned_hash rebuilt_hash drift_list
+    STACK_ACTIVE=0
+    STACK_SOURCE_HEAD=""
+    STACK_BASE=""
+    STACK_BASE_OID=""
+    STACK_REBUILT_TREE=""
+    STACK_OWNED_DIFF_SHA=""
+    STACK_REBUILT_DIFF_SHA=""
+    STACK_OWNED_FILES=""
+    case "$behind" in
+    '' | *[!0-9]*)
+        echo "could not read how far the PR head is behind $base (got \"$behind\"), so the behind-base check fails closed. Fix: gh auth status, then run again"
+        return 1
+        ;;
+    esac
+    [ "$behind" -gt 0 ] || return 0
+    if [ "$ci_mode" = "local" ]; then
+        echo "the PR head is $behind commit(s) behind $base, and with ci = \"local\" no CI runs on $base to catch a bad combination. Fix: gh pr update-branch $pr"
+        return 1
+    fi
+    if [ "$mergeable" != "MERGEABLE" ] && [ "$mergeable" != "CONFLICTING" ]; then
+        echo "the PR head is $behind commit(s) behind $base and GitHub reports mergeable=${mergeable:-empty}, not MERGEABLE. Fix: gh pr update-branch $pr"
+        return 1
+    fi
+    if ! git fetch --quiet --no-tags "$remote" "refs/heads/$base" >/dev/null 2>&1 ||
+        ! base_oid="$(git rev-parse --verify --quiet 'FETCH_HEAD^{commit}')"; then
+        if [ "$mergeable" = "CONFLICTING" ]; then
+            echo "the PR head is $behind commit(s) behind $base and GitHub reports mergeable=${mergeable:-empty}, not MERGEABLE. Fix: gh pr update-branch $pr"
+            return 1
+        fi
+        echo "the PR head is $behind commit(s) behind $base and $base could not be fetched from $remote, so the overlap check fails closed. Fix: git remote -v, gh auth status, then run again, or gh pr update-branch $pr"
+        return 1
+    fi
+    if ! git fetch --quiet --no-tags "$remote" "refs/pull/$pr/head" >/dev/null 2>&1 ||
+        ! git cat-file -e "$head_oid^{commit}" 2>/dev/null; then
+        if [ "$mergeable" = "CONFLICTING" ]; then
+            echo "the PR head is $behind commit(s) behind $base and GitHub reports mergeable=${mergeable:-empty}, not MERGEABLE. Fix: gh pr update-branch $pr"
+            return 1
+        fi
+        echo "the PR head is $behind commit(s) behind $base and head $head_oid could not be fetched from $remote, so the overlap check fails closed. Fix: git fetch $remote refs/pull/$pr/head, then run again, or gh pr update-branch $pr"
+        return 1
+    fi
+    if ! merge_base="$(git merge-base "$base_oid" "$head_oid" 2>/dev/null)" || [ -z "$merge_base" ]; then
+        if [ "$mergeable" = "CONFLICTING" ]; then
+            echo "the PR head is $behind commit(s) behind $base and GitHub reports mergeable=${mergeable:-empty}, not MERGEABLE. Fix: gh pr update-branch $pr"
+            return 1
+        fi
+        echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+        return 1
+    fi
+
+    stack_base="$(detect_squashed_stack "$merge_base" "$base_oid" "$head_oid")"
+    if [ -n "$stack_base" ]; then
+        if [ "$is_cross_repo" = "true" ]; then
+            echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")), but cross-repository fork PRs cannot be force-pushed by pr-merge. Fix: rebase and push from the fork"
+            return 1
+        fi
+        if [ -z "$head_ref" ] || [ "$head_ref" = "$base" ]; then
+            echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")), but headRefName (\"$head_ref\") is missing or unsafe to push. Fix: gh pr update-branch $pr"
+            return 1
+        fi
+        if ! owned_raw="$(git diff --no-renames --name-only "$stack_base" "$head_oid" 2>/dev/null)" ||
+            ! main_since_raw="$(git diff --no-renames --name-only "$stack_base" "$base_oid" 2>/dev/null)" ||
+            ! owned_status="$(git diff --name-status "$stack_base" "$head_oid" 2>/dev/null)"; then
+            echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+            return 1
+        fi
+        owned_names="$(printf '%s\n' "$owned_raw" | awk 'NF' | LC_ALL=C sort -u)"
+        if [ -z "$owned_names" ]; then
+            echo "the PR head is $behind commit(s) behind $base and has no PR-owned changes past squashed base $(short_oid "$stack_base"). Fix: close or update PR $pr"
+            return 1
+        fi
+        main_since_files="$(printf '%s\n' "$main_since_raw" | awk 'NF' | LC_ALL=C sort -u)"
+        stack_overlap="$(LC_ALL=C comm -12 <(printf '%s\n' "$main_since_files") <(printf '%s\n' "$owned_names") | awk 'NF')"
+        if [ -n "$stack_overlap" ]; then
+            if ! printf '%s\n' "$stack_overlap" | doc_only_paths; then
+                stack_overlap_list="$(printf '%s\n' "$stack_overlap" | paste -sd ',' - | sed 's/,/, /g')"
+                echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")) and these files changed on both sides since the stack base: $stack_overlap_list. Fix: gh pr update-branch $pr"
+                return 1
+            fi
+        fi
+        mt_rc=0
+        mt_out="$(git -c merge.renames=false merge-tree --write-tree --no-messages --merge-base="$stack_base" "$base_oid" "$head_oid" 2>/dev/null)" || mt_rc=$?
+        merged_tree="$(printf '%s\n' "$mt_out" | sed -n 1p)"
+        if [ "$mt_rc" -ne 0 ] || [ -z "$merged_tree" ]; then
+            echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")) and does not merge cleanly onto $base. Fix: gh pr update-branch $pr, then resolve the conflict"
+            return 1
+        fi
+        if ! stack_plain_merge_drift "$merge_base" "$stack_base" "$base_oid" "$head_oid" "$merged_tree" "$owned_names"; then
+            case "$STACK_DRIFT_STATE" in
+            plain_failed)
+                drift_list="$(printf '%s\n' "$STACK_DRIFT_SHARED" | paste -sd ',' - | sed 's/,/, /g')"
+                echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")) and owned file(s) also changed in the squashed base ($drift_list) cannot be verified against a plain merge-base merge (fails closed). Fix: gh pr update-branch $pr"
+                return 1
+                ;;
+            differs)
+                drift_list="$(printf '%s\n' "$STACK_DRIFT_DIFF" | paste -sd ',' - | sed 's/,/, /g')"
+                echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")) and rebuilt content for $drift_list differs from a plain merge-base merge (a revert or edit hidden from GitHub's PR diff). Fix: gh pr update-branch $pr, then re-review"
+                return 1
+                ;;
+            *)
+                echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+                return 1
+                ;;
+            esac
+        fi
+        if ! owned_hash="$(diff_binary_sha256 "$stack_base" "$head_oid")" ||
+            ! rebuilt_hash="$(diff_binary_sha256 "$base_oid" "$merged_tree")" ||
+            [ -z "$owned_hash" ] || [ -z "$rebuilt_hash" ]; then
+            echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+            return 1
+        fi
+        STACK_ACTIVE=1
+        STACK_SOURCE_HEAD="$head_oid"
+        STACK_BASE="$stack_base"
+        STACK_BASE_OID="$base_oid"
+        STACK_REBUILT_TREE="$merged_tree"
+        STACK_OWNED_DIFF_SHA="$owned_hash"
+        STACK_REBUILT_DIFF_SHA="$rebuilt_hash"
+        STACK_OWNED_FILES="$(printf '%s\n' "$owned_status" | awk -F'\t' '{ for (i = 2; i <= NF; i++) if ($i != "") print $i }' | awk '!seen[$0]++')"
+        echo "behind_by=$behind, stacked on squashed base $(short_oid "$stack_base"); rebuilt diff sha256=$(short_oid "$rebuilt_hash") (source=$(short_oid "$head_oid"))"
+        return 0
+    fi
+
+    if [ "$mergeable" != "MERGEABLE" ]; then
+        echo "the PR head is $behind commit(s) behind $base and GitHub reports mergeable=${mergeable:-empty}, not MERGEABLE. Fix: gh pr update-branch $pr"
+        return 1
+    fi
+
+    if ! main_raw="$(git diff --no-renames --name-only "$merge_base" "$base_oid" 2>/dev/null)" ||
+        ! pr_raw="$(git diff --no-renames --name-only "$merge_base" "$head_oid" 2>/dev/null)"; then
+        echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+        return 1
+    fi
+    main_files="$(printf '%s\n' "$main_raw" | awk 'NF' | LC_ALL=C sort -u)"
+    pr_files="$(printf '%s\n' "$pr_raw" | awk 'NF' | LC_ALL=C sort -u)"
+    overlap="$(LC_ALL=C comm -12 <(printf '%s\n' "$main_files") <(printf '%s\n' "$pr_files") | awk 'NF')"
+    if [ -n "$overlap" ]; then
+        overlap_list="$(printf '%s\n' "$overlap" | paste -sd ',' - | sed 's/,/, /g')"
+        if ! printf '%s\n' "$overlap" | doc_only_paths; then
+            echo "the PR head is $behind commit(s) behind $base and these files changed on both sides since the merge base: $overlap_list. Fix: gh pr update-branch $pr"
+            return 1
+        fi
+        mt_rc=0
+        merged_tree="$(git -c merge.renames=false merge-tree --write-tree --no-messages "$base_oid" "$head_oid" 2>/dev/null)" || mt_rc=$?
+        merged_tree="$(printf '%s\n' "$merged_tree" | sed -n 1p)"
+        if [ "$mt_rc" -eq 1 ]; then
+            echo "the PR head is $behind commit(s) behind $base and these documentation files changed on both sides and do not merge cleanly: $overlap_list. Fix: gh pr update-branch $pr, then resolve the conflict"
+            return 1
+        elif [ "$mt_rc" -ne 0 ] || [ -z "$merged_tree" ]; then
+            echo "the PR head is $behind commit(s) behind $base and both sides changed: $overlap_list; git merge-tree --write-tree could not run (exit $mt_rc, git 2.38 or newer needed), so the check fails closed. Fix: gh pr update-branch $pr"
+            return 1
+        fi
+        echo "behind_by=$behind, MERGEABLE, overlapping files since merge-base: $overlap_list; docs-only overlap, clean merge -> allowed; CI on $base is the safety net"
+        return 0
+    fi
+    echo "behind_by=$behind, MERGEABLE, 0 overlapping files since the merge base, so the behind PR may merge; CI on $base is the safety net"
+}
+
+CARRIED_DIFF_HASH=""
+
+# diff_identical_carry_over <base> <prev_sha> <head_sha> <pr>
+# Exits 0 and sets CARRIED_DIFF_HASH when PR-owned binary diffs match byte-for-byte.
+diff_identical_carry_over() {
+    local base="$1" prev_sha="$2" head_sha="$3" pr="$4"
+    local remote="${PR_MERGE_REMOTE:-origin}" base_oid prev_mb prev_s prev_base prev_hash head_mb head_s head_base head_hash prev_owned_raw prev_owned head_owned_raw head_owned
+    CARRIED_DIFF_HASH=""
+    [ -n "$base" ] && [ -n "$prev_sha" ] && [ "$prev_sha" != "unknown" ] && [ -n "$head_sha" ] && [ "$prev_sha" != "$head_sha" ] || return 1
+    git fetch --quiet --no-tags "$remote" "refs/heads/$base" >/dev/null 2>&1 || return 1
+    base_oid="$(git rev-parse --verify --quiet 'FETCH_HEAD^{commit}' 2>/dev/null || true)"
+    [ -n "$base_oid" ] || return 1
+    if ! git cat-file -e "${head_sha}^{commit}" 2>/dev/null; then
+        git fetch --quiet --no-tags "$remote" "refs/pull/$pr/head" >/dev/null 2>&1 || true
+        git cat-file -e "${head_sha}^{commit}" 2>/dev/null || return 1
+    fi
+    if ! git cat-file -e "${prev_sha}^{commit}" 2>/dev/null; then
+        git fetch --quiet --no-tags "$remote" "$prev_sha" >/dev/null 2>&1 || true
+        git cat-file -e "${prev_sha}^{commit}" 2>/dev/null || return 1
+    fi
+    prev_mb="$(git merge-base "$base_oid" "$prev_sha" 2>/dev/null || true)"
+    [ -n "$prev_mb" ] || return 1
+    prev_s="$(detect_squashed_stack "$prev_mb" "$base_oid" "$prev_sha")"
+    if [ -n "$prev_s" ]; then
+        prev_owned_raw="$(git diff --no-renames --name-only "$prev_s" "$prev_sha" 2>/dev/null)" || return 1
+        prev_owned="$(printf '%s\n' "$prev_owned_raw" | awk 'NF' | LC_ALL=C sort -u)"
+        stack_plain_merge_drift "$prev_mb" "$prev_s" "$base_oid" "$prev_sha" "" "$prev_owned" || return 1
+    fi
+    prev_base="${prev_s:-$prev_mb}"
+    prev_hash="$(diff_binary_sha256 "$prev_base" "$prev_sha" || true)"
+    [ -n "$prev_hash" ] || return 1
+
+    if [ "${STACK_ACTIVE:-0}" -eq 1 ] && [ "$head_sha" = "${STACK_SOURCE_HEAD:-}" ] && [ -n "${STACK_REBUILT_DIFF_SHA:-}" ]; then
+        head_hash="$STACK_REBUILT_DIFF_SHA"
+    else
+        head_mb="$(git merge-base "$base_oid" "$head_sha" 2>/dev/null || true)"
+        [ -n "$head_mb" ] || return 1
+        head_s="$(detect_squashed_stack "$head_mb" "$base_oid" "$head_sha")"
+        if [ -n "$head_s" ]; then
+            head_owned_raw="$(git diff --no-renames --name-only "$head_s" "$head_sha" 2>/dev/null)" || return 1
+            head_owned="$(printf '%s\n' "$head_owned_raw" | awk 'NF' | LC_ALL=C sort -u)"
+            stack_plain_merge_drift "$head_mb" "$head_s" "$base_oid" "$head_sha" "" "$head_owned" || return 1
+        fi
+        head_base="${head_s:-$head_mb}"
+        head_hash="$(diff_binary_sha256 "$head_base" "$head_sha" || true)"
+    fi
+    [ -n "$head_hash" ] && [ "$prev_hash" = "$head_hash" ] || return 1
+    CARRIED_DIFF_HASH="$head_hash"
+    return 0
+}
 
 # Dual mode: a repokit binary on PATH does this job in Go (typed TOML, gh JSON).
 # REPOKIT_FORCE_BASH=1 keeps the hardened Bash fallback below for tests and
 # hosts without repokit. The --help probe keeps an older repokit (one without
 # this verb) on the Bash path instead of delegating into an unknown command.
-if [ "${REPOKIT_FORCE_BASH:-0}" != "1" ] && repokit pr-merge --help </dev/null >/dev/null 2>&1; then
-    exec repokit pr-merge "$@"
+if [ "${REPOKIT_FORCE_BASH:-0}" != "1" ] && rk="$(command -v repokit 2>/dev/null)" &&
+    case "$rk" in /*) true ;; *) false ;; esac &&
+    rk_dir="$(cd "$(dirname "$rk")" 2>/dev/null && pwd -P)" &&
+    top="$(cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" 2>/dev/null && pwd -P)" &&
+    case "$rk_dir/" in "$top"/*) false ;; *) true ;; esac &&
+    "$rk" pr-merge --help </dev/null 2>/dev/null | grep -qx 'pr-merge contract: 4'; then
+    exec "$rk" pr-merge "$@"
 fi
 
 set -euo pipefail
 
 dry=0
+all_prs=0
 wait=0
+refresh=0
 allow=""
+expect_head=""
+require_checks=""
 timeout=900
 timeout_set=0
 number=""
@@ -64,8 +445,48 @@ while [ $# -gt 0 ]; do
         exit 0
         ;;
     --dry-run) dry=1 ;;
+    --cadence-check | --cadence-check=*)
+        echo "pr-merge: --cadence-check needs a repokit binary with pr-merge contract 4 on PATH; the Bash fallback cannot resolve the PR cadence" >&2
+        exit 2
+        ;;
+    --all) all_prs=1 ;;
     --wait) wait=1 ;;
+    --refresh) refresh=1 ;;
     --allow-harness-change=*) allow="${arg#--allow-harness-change=}" ;;
+    --expect-head | --expect-head=*)
+        if [ "$arg" = "--expect-head" ]; then
+            [ $# -gt 0 ] || {
+                echo "pr-merge: --expect-head needs a commit sha" >&2
+                exit 2
+            }
+            expect_head="$1"
+            shift
+        else
+            expect_head="${arg#--expect-head=}"
+        fi
+        [ -n "$expect_head" ] || {
+            echo "pr-merge: --expect-head needs a commit sha" >&2
+            exit 2
+        }
+        ;;
+    --require-check | --require-check=*)
+        if [ "$arg" = "--require-check" ]; then
+            [ $# -gt 0 ] || {
+                echo "pr-merge: --require-check needs a check name" >&2
+                exit 2
+            }
+            val="$1"
+            shift
+        else
+            val="${arg#--require-check=}"
+        fi
+        [ -n "$val" ] || {
+            echo "pr-merge: --require-check needs a check name" >&2
+            exit 2
+        }
+        require_checks="${require_checks}${require_checks:+
+}${val}"
+        ;;
     --timeout | --timeout=*)
         if [ "$arg" = "--timeout" ]; then
             [ $# -gt 0 ] || {
@@ -93,6 +514,56 @@ while [ $# -gt 0 ]; do
     *) number="$arg" ;;
     esac
 done
+if [ "$all_prs" -eq 1 ]; then
+    if [ "$dry" -eq 0 ]; then
+        echo "pr-merge: --all requires --dry-run (batch merge is not allowed)" >&2
+        exit 2
+    fi
+    if [ -n "$number" ]; then
+        echo "pr-merge: --all takes no PR number" >&2
+        exit 2
+    fi
+    if [ "$wait" -eq 1 ] || [ "$refresh" -eq 1 ] || [ -n "$expect_head" ]; then
+        echo "pr-merge: --all cannot be combined with --wait, --refresh or --expect-head" >&2
+        exit 2
+    fi
+    open_prs="$(gh pr list --state open --limit 100 --json number --jq '.[].number')" || {
+        echo "pr-merge: gh pr list failed" >&2
+        exit 1
+    }
+    if [ -z "$open_prs" ]; then
+        echo "pr-merge: no open PRs"
+        exit 0
+    fi
+    any_fail=0
+    while IFS= read -r pr_n; do
+        [ -n "$pr_n" ] || continue
+        sub_args=("--dry-run")
+        if [ -n "$require_checks" ]; then
+            while IFS= read -r rc_name; do
+                [ -n "$rc_name" ] || continue
+                sub_args+=("--require-check=$rc_name")
+            done <<EOF
+$require_checks
+EOF
+        fi
+        sub_rc=0
+        sub_out="$(REPOKIT_FORCE_BASH=1 bash "$0" "${sub_args[@]}" "$pr_n" 2>&1)" || sub_rc=$?
+        if [ "$sub_rc" -eq 0 ]; then
+            echo "PR #$pr_n: WOULD MERGE"
+        else
+            any_fail=1
+            reason="$(printf '%s\n' "$sub_out" | awk '/^  refused: /{sub(/^  refused: /, ""); print; exit}')"
+            if [ -z "$reason" ]; then
+                reason="$(printf '%s\n' "$sub_out" | head -n 1)"
+            fi
+            echo "PR #$pr_n: REFUSED ($reason)"
+        fi
+    done <<EOF
+$open_prs
+EOF
+    exit "$any_fail"
+fi
 case "$number" in
 '' | *[!0-9]*)
     echo "pr-merge: give a PR number: bash scripts/pr-merge.sh <number>" >&2
@@ -213,9 +684,9 @@ toml_read() {
             if (!open && !done) unsupported = 1
         }
         BEGIN {
-            n = split("profile preset ci door_paths product_paths runner_labels maintainers test_commands secret_scan_exclude waiver ci.mode ci.trust ci.cancel_superseded ci.affected_only ci.nightly_cold ci.xcode ci.xcode.logic_target waiver.id waiver.reason waiver.expires", names, " ")
+            n = split("profile preset ci door_paths product_paths runner_labels maintainers test_commands secret_scan_exclude board_id_prefix waiver ci.mode ci.trust ci.cancel_superseded ci.affected_only ci.nightly_cold ci.xcode ci.xcode.logic_target waiver.id waiver.reason waiver.expires gates gates.mode gates.wave_branch_prefixes gates.feature_pr_require_proof gates.feature_pr_require_independent_check gates.door_pr_require_proof gates.door_pr_require_independent_check gates.wave_pr_require_proof gates.wave_pr_require_independent_check gates.independent_check_context gates.merge_rerun_local_tests", names, " ")
             for (i = 1; i <= n; i++) known[names[i]] = 1
-            tables["ci"] = 1; tables["ci.xcode"] = 1; tables["waiver"] = 1
+            tables["ci"] = 1; tables["ci.xcode"] = 1; tables["waiver"] = 1; tables["gates"] = 1
         }
         {
             raw = $0
@@ -280,12 +751,12 @@ toml_fix() { echo "write $1 as a bare key with double-quoted values: no single q
 
 lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 
-# Keep only the newest entry per (type, workflow, check name), ordered by start
+# Keep only the newest entry per (type, workflow, app, check name), ordered by start
 # time then completion time with unfinished/zero-time checks ("0001-...") ranked
 # newest, so an earlier CANCELLED run superseded by a newer SUCCESS does not
 # block merge while an in-progress run or a newer FAILURE always blocks.
 # shellcheck disable=SC2016
-latest_checks='(def ts($d): map(select(. != null and . != "" and (startswith("0001-") | not))) | first // $d; (.statusCheckRollup // []) | group_by([.__typename // "", .workflowName // "", .name // .context // ""]) | map(sort_by([([.startedAt, .createdAt] | ts("9999")), ([.completedAt] | ts("9999"))]) | last))'
+latest_checks='(def ts($d): map(select(. != null and . != "" and (startswith("0001-") | not))) | first // $d; (.statusCheckRollup // []) | group_by([.__typename // "", .workflowName // "", .app.slug // "", .name // .context // ""]) | map(sort_by([([.startedAt, .createdAt] | ts("9999")), ([.completedAt] | ts("9999"))]) | last))'
 
 # A check run that has not concluded, or a status that is pending, is pending.
 # An empty rollup is pending too: right after a PR opens no check has registered
@@ -316,12 +787,44 @@ fi
 
 draft="$(view isDraft .isDraft)"
 head="$(view headRefOid .headRefOid)"
+head_ref="$(view headRefName '.headRefName // empty')"
+is_cross_repo="$(view isCrossRepository '.isCrossRepository // false')"
 mergeable="$(view mergeable .mergeable)"
+body="$(view body '.body // ""')"
+# Fetch statusCheckRollup once and evaluate all jq expressions locally.
+# shellcheck disable=SC2016
+rollup_json="$(view statusCheckRollup '{"statusCheckRollup": (.statusCheckRollup // [])}')"
 # A check is good when its newest entry concluded SUCCESS, SKIPPED or NEUTRAL.
 # A check run still in progress has an empty conclusion, so it counts as not good.
 # shellcheck disable=SC2016
 not_green_expr="[${latest_checks}"'[] | select((.conclusion // .state // "") as $c | ($c != "SUCCESS" and $c != "SKIPPED" and $c != "NEUTRAL")) | (.name // .context)] | join(", ")'
-not_green="$(view statusCheckRollup "$not_green_expr")"
+not_green="$(jq -r "$not_green_expr" <<<"$rollup_json")"
+# shellcheck disable=SC2016
+latest_count="$(jq -r "${latest_checks} | length" <<<"$rollup_json")"
+# #19b: duplicate check producers from rollup (two workflows/types/apps for one check name)
+# and from REST check-runs on head (two GitHub Apps for one check name).
+# shellcheck disable=SC2016
+dup_rollup_expr="[${latest_checks}"' | group_by(.name // .context // "")[] | select(length > 1) | (.[0].name // .[0].context)] | unique | .[]'
+dup_names="$(jq -r "$dup_rollup_expr" <<<"$rollup_json" 2>/dev/null || true)"
+if [ -n "$head" ] && [ "${latest_count:-0}" -gt 0 ]; then
+    if cr_lines="$(gh api "repos/{owner}/{repo}/commits/$head/check-runs" --paginate --jq '.check_runs[] | "\(.name)\t\(.app.slug // "")"' 2>/dev/null)"; then
+        dup_apps="$(printf '%s\n' "$cr_lines" | awk -F'\t' '
+            $1 != "" && $2 != "" {
+                key = $1 SUBSEP $2
+                if (!(key in seen)) {
+                    seen[key] = 1
+                    cnt[$1]++
+                }
+            }
+            END {
+                for (n in cnt) if (cnt[n] > 1) print n
+            }' | sort)"
+        if [ -n "$dup_apps" ]; then
+            dup_names="$(printf '%s\n%s\n' "$dup_names" "$dup_apps" | awk 'NF' | sort -u)"
+        fi
+    fi
+fi
+dup_list="$(printf '%s\n' "$dup_names" | awk 'NF' | paste -sd ',' - | sed 's/,/, /g')"
 
 # The changed files come from the REST API, all pages, with the old name of a
 # renamed file, so a script moved out of scripts/ still counts. A list that
@@ -340,7 +843,8 @@ if changed="$(gh api "repos/{owner}/{repo}/pulls/$number/files" --paginate --jq 
         door_candidates="${door_candidates}${path}
 "
         case "$path" in
-        scripts/* | .github/* | .githooks/* | .claude/* | .repokit/* | .cursor/rules/* | _meta/next-id | .gitattributes | */.gitattributes | kit.toml | repokit.toml) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
+        .repokit/doc-state.json) ;;
+        scripts/* | .github/* | .githooks/* | .claude/* | .agents/* | .codex/* | .gemini/* | .repokit/* | .cursor/rules/* | _meta/next-id | .gitattributes | */.gitattributes | kit.toml | repokit.toml) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
         esac
     done <<EOF
 $changed
@@ -360,6 +864,7 @@ fi
 # malformed fails closed.
 door_hits=""
 door_unreadable=""
+cadence_unresolved=""
 door_fix="gh auth status, then run again"
 door_cfg_name=""
 base="$(view baseRefName '.baseRefName // empty')"
@@ -411,9 +916,18 @@ maintainers=""
 preset=""
 if [ -n "$door_cfg_name" ]; then
     cfg_bad=""
+    # Bash cannot resolve the cadence, so a base config that names an independent
+    # check, in any spelling (key in [repo.gates], dotted gates.<key>, inline
+    # gates = { ... }), or that names a preset (which may set one) is refused
+    # (fails closed). An explicit empty string sets nothing and is ignored.
+    ic_set="$(printf '%s\n' "$toml" | awk '
+        /^[ \t]*#/ { next }
+        /independent_check_context["\047]?[ \t]*=[ \t]*("""|\047\047\047|"[^"]|\047[^\047])/ { print "x"; exit }')"
+    if [ -n "$ic_set" ]; then cadence_unresolved="independent_check_context"; fi
     door_paths="$(printf '%s\n' "$toml" | toml_list door_paths)" || cfg_bad="door_paths"
     maintainers="$(printf '%s\n' "$toml" | toml_list maintainers)" || cfg_bad="maintainers"
     preset="$(printf '%s\n' "$toml" | toml_list preset string)" || cfg_bad="preset"
+    if [ -n "$preset" ]; then cadence_unresolved="${cadence_unresolved:+$cadence_unresolved and }preset"; fi
     if [ -n "$cfg_bad" ]; then
         door_unreadable="$cfg_bad in $door_cfg_name"
         toml="the value is not in the form this script reads"
@@ -423,6 +937,56 @@ if [ -n "$door_cfg_name" ]; then
         solo="$maintainers"
     fi
 fi
+# The CI mode decides the behind-base rule: ci = "local" runs no CI on the base
+# branch. It is the string ci = "local", or mode = "local" in [repo.ci] of
+# kit.toml ([ci] of repokit.toml).
+ci_mode="github"
+if [ -n "$door_cfg_name" ] && [ -z "$door_unreadable" ]; then
+    if ci_v="$(printf '%s\n' "$toml" | toml_list ci string)"; then
+        [ "$ci_v" != "local" ] || ci_mode="local"
+    else
+        ci_table="[repo.ci]"
+        [ "$door_cfg_name" != "repokit.toml" ] || ci_table="[ci]"
+        ci_v="$(printf '%s\n' "$toml" | awk -v want="$ci_table" '
+            /^[ \t]*\[/ { t = $0; sub(/#.*/, "", t); gsub(/[ \t]/, "", t); in_ci = (t == want); next }
+            in_ci && /^[ \t]*mode[ \t]*=/ { v = $0; sub(/^[^=]*=[ \t]*/, "", v); sub(/[ \t]*(#.*)?$/, "", v); gsub(/"/, "", v); print v; exit }')"
+        [ "$ci_v" != "local" ] || ci_mode="local"
+    fi
+fi
+refusals=""
+refuse() { refusals="${refusals}  refused: $1
+"; }
+
+# #40.4, #112, and docs-only overlap carve-out: evaluate behind-base before
+# matching preset/doors so stacked PRs match against PR-owned paths only.
+if [ -n "$base" ] && [ -n "$head" ]; then
+    behind="$(gh api "repos/{owner}/{repo}/compare/$base...$head" --jq '.behind_by // 0' 2>/dev/null || true)"
+    behind_tmp="$(mktemp "${TMPDIR:-/tmp}/pr-merge-behind.XXXXXX")"
+    behind_rc=0
+    behind_base_check "$behind" "$mergeable" "$base" "$head" "$number" "$ci_mode" "$head_ref" "$is_cross_repo" >"$behind_tmp" || behind_rc=$?
+    behind_msg="$(cat "$behind_tmp")"
+    rm -f "$behind_tmp"
+    if [ "$behind_rc" -eq 0 ]; then
+        if [ -n "$behind_msg" ]; then echo "pr-merge: $behind_msg"; fi
+    else
+        refuse "$behind_msg"
+    fi
+fi
+
+if [ -z "$files_unread" ] && [ "$STACK_ACTIVE" -eq 1 ] && [ -n "$STACK_OWNED_FILES" ]; then
+    harness_hits=""
+    door_candidates="$STACK_OWNED_FILES"
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        case "$path" in
+        .repokit/doc-state.json) ;;
+        scripts/* | .github/* | .githooks/* | .claude/* | .agents/* | .codex/* | .gemini/* | .repokit/* | .cursor/rules/* | _meta/next-id | .gitattributes | */.gitattributes | kit.toml | repokit.toml) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
+        esac
+    done <<EOF
+$door_candidates
+EOF
+fi
+
 # The preset file holds CI levels the checks read, so it is harness too (MRG-06).
 # A roundabout path (a//b, a/../b) cannot be compared: its file name decides.
 while [ "${preset#./}" != "$preset" ]; do preset="${preset#./}"; done
@@ -457,14 +1021,238 @@ $door_candidates
 EOF
 fi
 
-refusals=""
-refuse() { refusals="${refusals}  refused: $1
-"; }
+# #40.4: --expect-head refuses if the live PR head moved.
+if [ -n "$expect_head" ] && [ "$head" != "$expect_head" ]; then
+    refuse "expected head $expect_head, but PR #$number head is now $head. Fix: inspect the new commits (gh pr diff $number) and pass --expect-head=$head"
+fi
+
+# #19b: duplicate check producers on the PR head.
+if [ -n "$dup_list" ]; then
+    refuse "duplicate check producers on PR head: $dup_list. Fix: remove or rename the duplicate workflow or GitHub App so each check name has one producer"
+fi
+
+# #19a & #19c: stale check runs (started before newest base commit touching CI rules) and --refresh.
+base_ci_at=""
+if [ -n "$base" ] && { [ "${latest_count:-0}" -gt 0 ] || [ -n "$require_checks" ]; }; then
+    for ci_path in .github/workflows scripts/pr-shape.sh scripts/secret-scan.sh scripts/check-no-tenant-leak.sh kit.toml repokit.toml; do
+        ci_date="$(gh api "repos/{owner}/{repo}/commits?sha=$base&path=$ci_path&per_page=1" --jq '.[0].commit.committer.date // empty' 2>/dev/null || true)"
+        case "$ci_date" in
+        '' | null | 0001-*) continue ;;
+        esac
+        if [ -z "$base_ci_at" ] || [[ "$base_ci_at" < "$ci_date" ]]; then
+            base_ci_at="$ci_date"
+        fi
+    done
+fi
+if [ -n "$base_ci_at" ] && [ "${latest_count:-0}" -gt 0 ]; then
+    # shellcheck disable=SC2016
+    stale_expr="[${latest_checks}"'[] | (.name // .context // "") as $n | ([.startedAt, .createdAt] | map(select(. != null and . != "" and (startswith("0001-") | not))) | first // "") as $st | select($st != "") | "\($n)\t\($st)\t\(.detailsUrl // "")\t\(.workflowName // "")"] | .[]'
+        stale_rows="$(jq -r "$stale_expr" <<<"$rollup_json" 2>/dev/null || true)"
+        stale_names=""
+        stale_run_ids=""
+        stale_wfs=""
+        while IFS=$'\t' read -r s_name s_start s_url s_wf; do
+            [ -n "$s_name" ] || continue
+            if [ -n "$require_checks" ] && ! printf '%s\n' "$require_checks" | grep -Fxq -- "$s_name"; then
+                continue
+            fi
+            if [[ "$s_start" < "$base_ci_at" ]]; then
+                stale_names="${stale_names}${stale_names:+, }$s_name"
+                if [ -n "$s_wf" ]; then
+                    stale_wfs="${stale_wfs}${stale_wfs:+
+}$s_wf"
+                fi
+                case "$s_url" in
+                */actions/runs/*)
+                    rid="${s_url#*/actions/runs/}"
+                    rid="${rid%%/*}"
+                    case "$rid" in
+                    '' | *[!0-9]*) ;;
+                    *)
+                        if ! printf '%s\n' "$stale_run_ids" | grep -Fxq -- "$rid"; then
+                            stale_run_ids="${stale_run_ids}${stale_run_ids:+
+}$rid"
+                        fi
+                        ;;
+                    esac
+                    ;;
+                esac
+            fi
+        done <<EOF
+$stale_rows
+EOF
+        if [ -n "$stale_names" ]; then
+            if [ "$refresh" -eq 1 ]; then
+                if [ -z "$stale_run_ids" ] && [ -n "$head" ]; then
+                    run_rows="$(gh run list --commit "$head" --json databaseId,workflowName --jq '.[] | "\(.databaseId)\t\(.workflowName)"' 2>/dev/null || true)"
+                    while IFS=$'\t' read -r rid rwf; do
+                        [ -n "$rid" ] || continue
+                        if [ -z "$stale_wfs" ] || printf '%s\n' "$stale_wfs" | grep -Fxq -- "$rwf"; then
+                            if ! printf '%s\n' "$stale_run_ids" | grep -Fxq -- "$rid"; then
+                                stale_run_ids="${stale_run_ids}${stale_run_ids:+
+}$rid"
+                            fi
+                        fi
+                    done <<EOF
+$run_rows
+EOF
+                fi
+                if [ -n "$stale_run_ids" ]; then
+                    rerun_list=""
+                    while IFS= read -r rid; do
+                        [ -n "$rid" ] || continue
+                        gh run rerun "$rid" >/dev/null || {
+                            echo "pr-merge: gh run rerun $rid failed" >&2
+                            exit 1
+                        }
+                        rerun_list="${rerun_list}${rerun_list:+, }$rid"
+                    done <<EOF
+$stale_run_ids
+EOF
+                    echo "pr-merge: re-run requested for stale runs on PR #$number ($stale_names): $rerun_list" >&2
+                    exit 1
+                else
+                    refuse "stale checks (started before base CI change at $base_ci_at): $stale_names, and no Actions run ID could be re-requested. Fix: gh pr update-branch $number or rerun the checks"
+                fi
+            else
+                refuse "stale checks (started before base CI change at $base_ci_at): $stale_names. Fix: gh pr update-branch $number or rerun the checks (or run with --refresh)"
+            fi
+        fi
+fi
+
 if [ "$draft" = "true" ]; then refuse "the PR is a draft. Fix: gh pr ready $number"; fi
 if [ -n "$not_green" ]; then refuse "checks are red or pending: $not_green. Fix: gh pr checks $number, fix the failure or wait (or run this again with --wait)"; fi
+# No check at all is not green: right after a push no check has registered, and
+# nothing has tested the head. ci = "local" registers no check on GitHub.
+if [ "${latest_count:-0}" -eq 0 ] && [ "$ci_mode" != "local" ]; then refuse "no check has registered on the PR head yet, so nothing has tested it. Fix: wait for CI to start (gh pr checks $number), or run this again with --wait"; fi
+CARRIED_REFUSE=""
+
+find_carried_check() {
+    local head_oid="$1" req="$2" cands="" cand src_msg rev_cands cr_rows cr_meta st conc best_start slug_cnt slug_raw slug_list
+    CARRIED_REFUSE=""
+    [ -n "$base" ] && [ -n "$head_oid" ] || return 1
+    if git cat-file -e "${head_oid}^{commit}" 2>/dev/null; then
+        src_msg="$(git log -1 --format=%B "$head_oid" 2>/dev/null || true)"
+        cand="$(printf '%s\n' "$src_msg" | sed -nE 's/^Repokit-Stack-Source:[[:space:]]*([0-9a-fA-F]{7,64})[[:space:]]*$/\1/p' | sed -n 1p)"
+        [ -z "$cand" ] || cands="$cand"
+    fi
+    # shellcheck disable=SC2016
+    rev_cands="$(view reviews '(.reviews // []) | map(select(.state == "APPROVED" and (.commit.oid // "") != "")) | sort_by(.submittedAt) | reverse | .[].commit.oid' 2>/dev/null || true)"
+    while IFS= read -r cand; do
+        [ -n "$cand" ] && [ "$cand" != "unknown" ] && [ "$cand" != "$head_oid" ] || continue
+        if ! printf '%s\n' "$cands" | grep -Fxq -- "$cand"; then
+            cands="${cands}${cands:+
+}$cand"
+        fi
+    done <<EOF
+$rev_cands
+EOF
+    while IFS= read -r cand; do
+        [ -n "$cand" ] || continue
+        diff_identical_carry_over "$base" "$cand" "$head_oid" "$number" || continue
+        # shellcheck disable=SC2016
+        cr_rows="$(gh api "repos/{owner}/{repo}/commits/$cand/check-runs" --paginate --jq '.check_runs[] | "\(.name)\t\(.conclusion // .state // "")\t\(.completed_at // .started_at // "")\t\(.started_at // .completed_at // "")\t\(.app.slug // "")"' 2>/dev/null || true)"
+        cr_meta="$(printf '%s\n' "$cr_rows" | awk -F'\t' -v r="$req" '
+            $1 == r {
+                rank = $3
+                if (!found || rank >= best_ts) {
+                    best_ts = rank
+                    best_c = $2
+                    best_start = ($4 != "" ? $4 : $3)
+                    found = 1
+                }
+                if ($5 != "" && !seen_slug[$5]++) {
+                    slug_cnt++
+                    slugs = (slugs == "" ? $5 : slugs "\n" $5)
+                }
+            }
+            END {
+                if (!found) {
+                    print "MISSING"
+                    print ""
+                    print ""
+                    print "0"
+                    print ""
+                } else {
+                    printf "FOUND\n%s\n%s\n%d\n", best_c, best_start, slug_cnt + 0
+                    if (slugs != "") {
+                        gsub(/\n/, ",", slugs)
+                        print slugs
+                    } else {
+                        print ""
+                    }
+                }
+            }')"
+        {
+            IFS= read -r st
+            IFS= read -r conc
+            IFS= read -r best_start
+            IFS= read -r slug_cnt
+            IFS= read -r slug_raw
+        } <<<"$cr_meta"
+        [ "$st" = "FOUND" ] || continue
+        if [ "${slug_cnt:-0}" -gt 1 ]; then
+            slug_list="$(printf '%s' "$slug_raw" | tr ',' '\n' | awk 'NF' | LC_ALL=C sort -u | paste -sd ',' - | sed 's/,/, /g')"
+            if [ -z "$CARRIED_REFUSE" ]; then
+                CARRIED_REFUSE="duplicate check producers on carried commit $(short_oid "$cand") for \"$req\" ($slug_list). Fix: remove or rename the duplicate workflow or GitHub App so each check name has one producer"
+            fi
+            continue
+        fi
+        case "$(lower "$conc")" in
+        success | skipped | neutral)
+            if [ "$ci_mode" = "local" ]; then
+                if [ -z "$CARRIED_REFUSE" ]; then
+                    CARRIED_REFUSE="required check \"$req\" cannot be carried over from $(short_oid "$cand") with ci = \"local\" (no CI runs on $base to catch a bad combination). Fix: run \"$req\" on the PR head, or drop --require-check"
+                fi
+                continue
+            fi
+            if [ -n "${base_ci_at:-}" ] && [ -n "$best_start" ] && [[ "$best_start" < "$base_ci_at" ]]; then
+                if [ -z "$CARRIED_REFUSE" ]; then
+                    CARRIED_REFUSE="stale carried check \"$req\" on $(short_oid "$cand") (started at $best_start, before base CI change at $base_ci_at). Fix: gh pr update-branch $number or rerun the checks"
+                fi
+                continue
+            fi
+            echo "pr-merge: carried over required check \"$req\" from $(short_oid "$cand") to $(short_oid "$head_oid") (diff sha256=$(short_oid "$CARRIED_DIFF_HASH"))"
+            return 0
+            ;;
+        esac
+    done <<EOF
+$cands
+EOF
+    return 1
+}
+
+if [ -n "$require_checks" ]; then
+    # shellcheck disable=SC2016
+    latest_status_expr="[${latest_checks}"'[] | "\(.name // .context // "")\t\(.conclusion // .state // "")"] | .[]'
+    latest_statuses="$(jq -r "$latest_status_expr" <<<"$rollup_json" 2>/dev/null || true)"
+    while IFS= read -r req; do
+        [ -n "$req" ] || continue
+        req_state="$(printf '%s\n' "$latest_statuses" | awk -F'\t' -v r="$req" '$1 == r { print $2; found=1; exit } END { if (!found) print "__MISSING__" }')"
+        case "$req_state" in
+        __MISSING__)
+            if ! find_carried_check "$head" "$req"; then
+                if [ -n "$CARRIED_REFUSE" ]; then
+                    refuse "$CARRIED_REFUSE"
+                else
+                    refuse "required check \"$req\" has not registered on the PR. Fix: name a check GitHub reports on the PR, or drop --require-check"
+                fi
+            fi
+            ;;
+        SUCCESS | SKIPPED | NEUTRAL) ;;
+        *) refuse "required check \"$req\" is not green. Fix: gh pr checks $number, fix the failure or wait (or run this again with --wait)" ;;
+        esac
+    done <<EOF
+$require_checks
+EOF
+fi
 case "$mergeable" in
 MERGEABLE) ;;
-CONFLICTING) refuse "the PR has a merge conflict. Fix: gh pr update-branch $number, or merge main into the branch and resolve" ;;
+CONFLICTING)
+    if [ "$STACK_ACTIVE" -ne 1 ]; then
+        refuse "the PR has a merge conflict. Fix: gh pr update-branch $number, or merge main into the branch and resolve"
+    fi
+    ;;
 *) refuse "GitHub has not computed mergeability yet ($mergeable). Fix: wait a minute and run again, or run with --wait" ;;
 esac
 if [ -n "$files_unread" ]; then refuse "MRG-04 $files_unread, so a door or harness path could be missed; --allow-harness-change does not clear this. Fix: gh auth status, then run again; a PR over the 3000 files GitHub lists has to be split"; fi
@@ -476,10 +1264,14 @@ if [ -n "$harness_hits" ] && [ "$allow" != "$head" ]; then
     fi
 fi
 
+if [ -n "$cadence_unresolved" ]; then
+    refuse "MRG-03 the base $door_cfg_name sets $cadence_unresolved, which this Bash fallback cannot resolve into the required checks of the PR cadence. Fix: put a repokit binary with pr-merge contract 4 on PATH; --require-check does not clear this refusal"
+fi
+
+second_yes=""
 if [ -n "$door_unreadable" ]; then
     refuse "MRG-04 $door_unreadable could not be read from the base branch, so the door paths are unknown: $toml. Fix: $door_fix"
 elif [ -n "$door_hits" ] && [ -z "$solo" ]; then
-    body="$(view body '.body // ""')"
     author="$(view author '.author.login')"
     second=""
     while IFS= read -r line; do
@@ -491,6 +1283,7 @@ elif [ -n "$door_hits" ] && [ -z "$solo" ]; then
     done <<EOF
 $body
 EOF
+    second_yes="$second"
     # The latest decision of each reviewer counts; a comment does not change it.
     # One line per approver: login, the commit they approved, their tie to the repo.
     # shellcheck disable=SC2016
@@ -516,7 +1309,17 @@ EOF
         if [ -z "$yes_sha" ]; then
             refuse "MRG-04 #$second has not approved the PR (door paths changed: $door_hits). Fix: ask #$second to approve it (their latest review must be an approval), then run again"
         elif [ "$yes_sha" != "$head" ]; then
-            refuse "MRG-04 #$second approved an older commit ($yes_sha), and the PR head is now $head. Fix: ask #$second to read the new commits and approve again"
+            if diff_identical_carry_over "$base" "$yes_sha" "$head" "$number"; then
+                echo "pr-merge: MRG-04 carried over #$second approval from $(short_oid "$yes_sha") to $(short_oid "$head") (diff sha256=$(short_oid "$CARRIED_DIFF_HASH"))"
+                if [ -z "$maintainers" ]; then
+                    case "$yes_tie" in
+                    OWNER | MEMBER | COLLABORATOR) ;;
+                    *) refuse "MRG-04 #$second is not an owner, member or collaborator of this repo (GitHub says $yes_tie). Fix: ask a person with access to approve, or list maintainers in $door_cfg_name" ;;
+                    esac
+                fi
+            else
+                refuse "MRG-04 #$second approved an older commit ($yes_sha), and the PR head is now $head. Fix: ask #$second to read the new commits and approve again"
+            fi
         elif [ -z "$maintainers" ]; then
             case "$yes_tie" in
             OWNER | MEMBER | COLLABORATOR) ;;
@@ -534,7 +1337,84 @@ if [ -n "$refusals" ]; then
     exit 1
 fi
 if [ "$dry" -eq 1 ]; then
-    echo "pr-merge: PR #$number would merge (green, not a draft, no conflict)"
+    if [ "$STACK_ACTIVE" -eq 1 ]; then
+        echo "pr-merge: PR #$number would rebuild stack onto $base and merge (green, not a draft, no conflict)"
+    else
+        echo "pr-merge: PR #$number would merge (green, not a draft, no conflict)"
+    fi
     exit 0
 fi
-gh pr merge "$number" --squash --delete-branch --match-head-commit "$head"
+
+merge_head="$head"
+stack_trailers=""
+if [ "$STACK_ACTIVE" -eq 1 ]; then
+    orig_msg="$(git log -1 --format=%B "$head" 2>/dev/null | awk '{ lines[NR] = $0 } END { while (NR > 0 && lines[NR] ~ /^[ \t\r\f\v]*$/) NR--; for (i = 1; i <= NR; i++) print lines[i] }')"
+    [ -n "$orig_msg" ] || orig_msg="rebuild stack PR head $(short_oid "$head")"
+    orig_author_name="$(git log -1 --format=%an "$head" 2>/dev/null || true)"
+    [ -n "$orig_author_name" ] || orig_author_name="repokit-merge"
+    orig_author_email="$(git log -1 --format=%ae "$head" 2>/dev/null || true)"
+    [ -n "$orig_author_email" ] || orig_author_email="repokit-merge@localhost"
+    stack_trailers="Repokit-Stack-Source: $head
+Repokit-Stack-Base: $STACK_BASE
+Repokit-Diff-Sha256: $STACK_REBUILT_DIFF_SHA"
+    rebuilt_sha="$(git -c "user.name=$orig_author_name" -c "user.email=$orig_author_email" commit-tree "$STACK_REBUILT_TREE" -p "$STACK_BASE_OID" -m "$orig_msg" -m "$stack_trailers")" || {
+        echo "pr-merge: git commit-tree $STACK_REBUILT_TREE failed" >&2
+        exit 1
+    }
+    remote="${PR_MERGE_REMOTE:-origin}"
+    push_out=""
+    if ! push_out="$(git push --quiet --force-with-lease="refs/heads/${head_ref}:${head}" "$remote" "${rebuilt_sha}:refs/heads/${head_ref}" 2>&1)"; then
+        echo "pr-merge: git push --force-with-lease ${rebuilt_sha}:refs/heads/${head_ref} failed: $push_out" >&2
+        exit 1
+    fi
+    merge_head="$rebuilt_sha"
+    echo "pr-merge: rebuilt stack PR #$number head $(short_oid "$head") -> $(short_oid "$rebuilt_sha") onto $base (diff sha256=$(short_oid "$STACK_REBUILT_DIFF_SHA"))"
+fi
+
+# SPEC-002 A4: append Repokit-* trailers to the squash commit body.
+trailers="Repokit-Merge: pr-merge bash
+Repokit-Head: $merge_head"
+if [ -n "$harness_hits" ] && [ "$allow" = "$head" ]; then
+    if [ "$STACK_ACTIVE" -eq 0 ] || [ "$STACK_REBUILT_DIFF_SHA" = "$STACK_OWNED_DIFF_SHA" ]; then
+        trailers="${trailers}
+Repokit-Harness-Ok: $merge_head"
+    fi
+fi
+if [ -n "$door_hits" ] && [ -z "$solo" ] && [ -n "$second_yes" ]; then
+    trailers="${trailers}
+Repokit-Second-Yes: $second_yes"
+fi
+if [ -n "$stack_trailers" ]; then
+    trailers="${trailers}
+${stack_trailers}"
+fi
+trimmed_body="$(printf '%s' "$body" | awk '{ lines[NR] = $0 } END { while (NR > 0 && lines[NR] ~ /^[ \t\r\f\v]*$/) NR--; for (i = 1; i <= NR; i++) print lines[i] }')"
+if [ -n "$trimmed_body" ]; then
+    squash_body="${trimmed_body}
+
+${trailers}"
+else
+    squash_body="$trailers"
+fi
+
+merge_out=""
+if ! merge_out="$(gh pr merge "$number" --squash --delete-branch --match-head-commit "$merge_head" --body "$squash_body" 2>&1)"; then
+    if [ "$(view state '.state // empty')" = "MERGED" ]; then
+        printf '%s\n' "$merge_out"
+        echo "pr-merge: PR #$number merged, but branch cleanup failed: $merge_out" >&2
+    else
+        printf '%s\n' "$merge_out" >&2
+        exit 1
+    fi
+else
+    if [ -n "$merge_out" ]; then
+        printf '%s\n' "$merge_out"
+    fi
+fi
+
+# #40.4: post-merge readback verifies the merge commit exists on GitHub.
+merge_oid="$(view mergeCommit '.mergeCommit.oid // empty')"
+if [ -z "$merge_oid" ] || [ "$merge_oid" = "null" ]; then
+    echo "pr-merge: PR #$number merge returned, but post-merge readback found no merge commit. Fix: inspect gh pr view $number --json state,mergeCommit" >&2
+    exit 1
+fi

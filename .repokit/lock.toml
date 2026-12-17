@@ -1,7 +1,27 @@
-version = "v0.2.0"
+version = "v0.9.0"
 
 [[file]]
   path = ".claude/memory/MEMORY.md"
+  status = "written"
+
+[[file]]
+  path = ".claude/memory/checks-go-stale-after-ci-rule-change.md"
+  status = "written"
+
+[[file]]
+  path = ".claude/memory/ci-true-in-tests.md"
+  status = "written"
+
+[[file]]
+  path = ".claude/memory/guards-match-command-text.md"
+  status = "written"
+
+[[file]]
+  path = ".claude/memory/negative-control-must-compile.md"
+  status = "written"
+
+[[file]]
+  path = ".claude/memory/queued-runs-missing-from-gh-run-list.md"
   status = "written"
 
 [[file]]
@@ -9,7 +29,15 @@ version = "v0.2.0"
   status = "written"
 
 [[file]]
+  path = ".codex/hooks.json"
+  status = "written"
+
+[[file]]
   path = ".cursor/rules/repokit.mdc"
+  status = "written"
+
+[[file]]
+  path = ".gemini/settings.json"
   status = "written"
 
 [[file]]
@@ -29,6 +57,10 @@ version = "v0.2.0"
   status = "written"
 
 [[file]]
+  path = ".github/workflows/repokit-docs.yml"
+  status = "written"
+
+[[file]]
   path = ".github/workflows/repokit.yml"
   status = "written"
 
@@ -37,19 +69,39 @@ version = "v0.2.0"
   status = "written"
 
 [[file]]
+  path = "CHANGELOG.md"
+  status = "kept"
+
+[[file]]
+  path = "changelog.d/README.md"
+  status = "written"
+
+[[file]]
   path = "docs/SYSTEM-DESIGN.md"
   status = "written"
+
+[[file]]
+  path = "docs/decisions/README.md"
+  status = "written"
+
+[[file]]
+  path = "docs/product/design/guideline.md"
+  status = "kept"
 
 [[file]]
   path = "docs/team/OWNERS.md"
   status = "written"
 
 [[file]]
-  path = "docs/team/release.md"
+  path = "docs/team/TEAM-WORKFLOW.md"
   status = "written"
 
 [[file]]
-  path = "docs/team/TEAM-WORKFLOW.md"
+  path = "docs/team/onboarding.md"
+  status = "written"
+
+[[file]]
+  path = "docs/team/release.md"
   status = "written"
 
 [[file]]
@@ -85,6 +137,10 @@ version = "v0.2.0"
   status = "written"
 
 [[file]]
+  path = "scripts/doc-gate.sh"
+  status = "written"
+
+[[file]]
   path = "scripts/doctor.sh"
   status = "written"
 
@@ -98,6 +154,10 @@ version = "v0.2.0"
 
 [[file]]
   path = "scripts/pr-shape.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/proof-index.sh"
   status = "written"
 
 [[file]]

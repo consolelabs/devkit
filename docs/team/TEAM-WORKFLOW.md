@@ -38,7 +38,7 @@ How contributors and coding agents ship changes to `consolelabs/devkit` while st
 | PR template and conventional title (MRG-01, MRG-02) | Consistent sections (What, Demo, Proof, Bookkeeping) and conventional titles keep reviews fast and commit history readable. |
 | Merge guard, one-way doors, and harness guard (MRG-03, MRG-04, MRG-06) | `scripts/pr-merge.sh` refuses drafts, zero or failing/pending checks, conflicts, unapproved `door_paths` edits, and harness edits without a second maintainer's approval of the head commit. |
 | PR shape CI and script ownership (CI-01, CI-05) | `.github/workflows/repokit.yml` runs base-branch scripts on `pull_request_target` without executing PR code, and `scripts/check-owners.sh` ensures every script, hook, and workflow has an owner in `docs/team/OWNERS.md`. |
-| Changelog and release channel (REL-01, REL-02, REL-04) | Release tooling (`scripts/release-notes.sh`, `pr-shape` changelog support) and `docs/team/release.md` keep releases documented and repeatable. |
+| Changelog and release channel (REL-01, REL-02, REL-04) | Release tooling (`scripts/release-notes.sh`, `pr-shape` changelog support) and `docs/team/release.md` keep releases documented and repeatable. A feature or fix PR adds a `changelog.d/<slug>.md` fragment of tagged bullets (`- tag: summary`); only a release PR edits `CHANGELOG.md`. |
 
 ## One-way doors
 

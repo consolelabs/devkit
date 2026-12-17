@@ -19,7 +19,7 @@ Run `bash scripts/check.sh` before every push (VER-01). Fill this table with thi
 - No em/en dashes (U+2014/U+2013) in added lines.
 - Work comes from GitHub issues made with the Task form `.github/ISSUE_TEMPLATE/task.yml` (PLAN-01). Link work (PLAN-04): `Closes #<n>` or `no-board-row: <reason, 10+ chars>`.
 - Non-doc changes require one proof file `docs/verification/<slug>.md` (VER-02, VER-03) with `Exit:`, `Output:` followed by a non-empty output line, `Verdict: RED`, and `"negative control"` (generate via `bash scripts/negctl.sh "<test cmd>" "<break cmd>"`), or body line `no-proof: <reason, 10+ chars>` for no-behavior changes (VER-05). Keep evidence in the PR, never on an evidence branch (VER-04).
-- Changes under `product_paths` in `kit.toml` `[repo]` require a tagged bullet (`- tag: summary`) under `## [Unreleased]` in `CHANGELOG.md` (REL-01, REL-02) or `no-changelog: <reason, 10+ chars>`.
+- Feature and fix PRs never edit `CHANGELOG.md`; a user-facing change adds a fragment `changelog.d/<issue-or-slug>.md` of tagged bullets (`- tag: summary`). Only a release PR edits `CHANGELOG.md` (REL-01, REL-02).
 - `bash scripts/secret-scan.sh` and `bash scripts/check-no-tenant-leak.sh` run on every PR (BLD-06); mark false positives inline with `secret-scan: allow <reason>`.
 
 ## Merge and one-way doors
@@ -47,3 +47,5 @@ Run `bash scripts/check.sh` before every push (VER-01). Fill this table with thi
 
 - Never commit secrets, keys, or tokens. Stop and ask a maintainer before anything touching access.
 - Never add a step to `.github/workflows/repokit.yml` that runs a file from a PR head.
+- Never restart or reconfigure a shared machine or service; stop at the first authentication failure and report.
+- Run long background work as one script with an explicit shell, start and end lines per step, and a time limit; if a build tool sits at 0% CPU for several minutes, stop and report instead of retrying.
