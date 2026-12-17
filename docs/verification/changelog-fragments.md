@@ -47,7 +47,7 @@ ok - a real cut folds the fragment into the new section and commits its deletion
 ok - --dry-run keeps the fragment and leaves the tree clean
 ok - a failing rollup aborts the release: VERSION, HEAD, tags and tree untouched
 ok - negative control: without the rollup call the bad fragment does not stop the release
-PASS=12 FAIL=0
+PASS=13 FAIL=0
 Verdict: PASS
 ```
 

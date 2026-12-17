@@ -44,15 +44,6 @@ fi
 ! git rev-parse -q --verify "refs/tags/v$VER" >/dev/null \
   || { echo "tag v$VER already exists" >&2; exit 1; }
 
-# Fold changelog.d fragments into [Unreleased] before anything reads CHANGELOG.md, so a PR's
-# fragment never misses the cut. A failed rollup stops the release before VERSION moves. A dry
-# run keeps the fragments (the checkout below restores CHANGELOG.md only).
-if [ -f scripts/fragments-rollup.sh ]; then
-  ROLL_ARGS=(); [ "$DRY" = 1 ] && ROLL_ARGS=(--keep)
-  bash scripts/fragments-rollup.sh ${ROLL_ARGS[@]+"${ROLL_ARGS[@]}"} \
-    || { echo "release refused: scripts/fragments-rollup.sh failed; fix the fragment and rerun" >&2; exit 1; }
-fi
-
 # Paid sources NEVER live in this repo (it is public; the private
 # dwarves-kit-stream repo is created when the first paid module ships).
 # An in-repo stream/ dir is a foot-gun: refuse it, point at --stream-src.
@@ -60,6 +51,16 @@ if [ -d stream ]; then
   echo "REFUSED: stream/ exists inside this (public) repo. Paid sources live in the" >&2
   echo "private dwarves-kit-stream checkout; pass it via STREAM_SRC=<path>." >&2
   exit 1
+fi
+
+# Fold changelog.d fragments into [Unreleased] after every refusal above (a refused cut changes
+# no file) and before anything reads CHANGELOG.md, so a PR's fragment never misses the cut. A
+# failed rollup stops the release before VERSION moves. A dry run keeps the fragments (the
+# checkout below restores CHANGELOG.md only).
+if [ -f scripts/fragments-rollup.sh ]; then
+  ROLL_ARGS=(); [ "$DRY" = 1 ] && ROLL_ARGS=(--keep)
+  bash scripts/fragments-rollup.sh ${ROLL_ARGS[@]+"${ROLL_ARGS[@]}"} \
+    || { echo "release refused: scripts/fragments-rollup.sh failed; fix the fragment and rerun" >&2; exit 1; }
 fi
 
 echo "== channel 1 · public (free core) =="

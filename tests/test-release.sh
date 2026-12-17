@@ -157,6 +157,18 @@ else
   no "failing rollup did not fail closed (rc=$brc)"
 fi
 
+# A refused cut changes no file: the in-repo stream/ refusal runs before the rollup touches anything.
+mkfrag "$FIX.stream"
+mkdir -p "$FIX.stream/stream"
+CL_BEFORE="$(cat "$FIX.stream/CHANGELOG.md")"
+"$FIX.stream/bin/release" 1.1.0 --dry-run >/dev/null 2>&1; src=$?
+if [ "$src" -ne 0 ] && [ "$(cat "$FIX.stream/CHANGELOG.md")" = "$CL_BEFORE" ] && [ -f "$FIX.stream/changelog.d/frag.md" ]; then
+  ok "a refusal before the rollup (stream/ present) leaves CHANGELOG.md and fragments untouched"
+else
+  no "the rollup ran before a refusal (rc=$src)"
+fi
+rm -rf "$FIX.stream"
+
 # Negative control: with the rollup call neutered, the same bad fragment no longer stops the cut.
 sed 's|bash scripts/fragments-rollup.sh|true|' "$FIX.bad/bin/release" > "$FIX.bad/bin/release.nc"
 chmod +x "$FIX.bad/bin/release.nc"
