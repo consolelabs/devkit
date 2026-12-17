@@ -80,6 +80,9 @@ if [ -n "$src" ]; then
 else
   input="$(cat)"
 fi
+# Quiet greps read a here-string, never `printf | grep -q`: under pipefail, grep -q exits on its
+# match, printf can still be writing on a loaded macOS host (seen: printf=141 grep=0 on a 613
+# byte report), and that SIGPIPE fails the pipeline, so a line that is present reads as missing.
 
 # A follow-through report (commands/wrap.md step 10) is the second report of one pass. Its
 # first `## ` heading is `## Follow-through:`. It owes no `**Seam:**` line, because the seams
@@ -148,8 +151,8 @@ while IFS= read -r line; do
     *'**Needs you:**'*)
       # A first wrap report's NOTHING names what the needs-you walk read, so an unwalked
       # NOTHING cannot pass: `NOTHING (walked: digest 4 replies, miner 2 actions)`.
-      if [ "$wrap_report" = 1 ] && printf '%s' "$line" | grep -q 'NOTHING' \
-         && ! printf '%s' "$line" | grep -qE 'NOTHING \(walked: [^)]*[0-9][^)]*\)'; then
+      if [ "$wrap_report" = 1 ] && grep -q 'NOTHING' <<< "$line" \
+         && ! grep -qE 'NOTHING \(walked: [^)]*[0-9][^)]*\)' <<< "$line"; then
         echo "line ${lineno}: Needs you says NOTHING without naming the walk; write NOTHING (walked: digest <n> replies, miner <m> actions)" >&2
         echo "  ${line}" >&2
         findings=$((findings + 1))
@@ -174,14 +177,14 @@ while IFS= read -r line; do
 
   lower="$(printf '%s' "$line" | tr '[:upper:]' '[:lower:]')"
 
-  if printf '%s' "$lower" | grep -qE "$PERMISSION_RE"; then
+  if grep -qE "$PERMISSION_RE" <<< "$lower"; then
     echo "line ${lineno}: asks permission instead of naming a blocker; run it and report it in What happened" >&2
     echo "  ${line}" >&2
     findings=$((findings + 1))
     continue
   fi
 
-  if printf '%s' "$lower" | grep -qE "$SELF_RUNNABLE_RE" && ! printf '%s' "$lower" | grep -qE "$BLOCKER_RE"; then
+  if grep -qE "$SELF_RUNNABLE_RE" <<< "$lower" && ! grep -qE "$BLOCKER_RE" <<< "$lower"; then
     echo "warn line ${lineno}: names a command the kit can run, with no blocker stated" >&2
     echo "  ${line}" >&2
     warns=$((warns + 1))
@@ -200,7 +203,7 @@ done <<< "$input"
 # once per bullet instead of once per line, which is the whole point of the form: a report
 # with a bare path and a commit buried as the second of three items used to slip through
 # because only the first item on the line got read closely.
-if ! printf '%s' "$input" | grep -q '\*\*Built:\*\*'; then
+if ! grep -q '\*\*Built:\*\*' <<< "$input"; then
   echo "line 0: no '**Built:**' line; step 7b (build the candidates) owes an outcome" >&2
   echo "  add one of: '**Built:** <what>', '**Built:** NOTHING: no candidates', '**Built:** SKIPPED: <why>', or a bare '**Built:**' header followed by '- ' bullets" >&2
   findings=$((findings + 1))
@@ -344,15 +347,15 @@ else
     _l_idx=0
     for _l_item in "${built_items[@]}"; do
       _l_idx=$((_l_idx + 1))
-      printf '%s' "$_l_item" | grep -qE 'lane=[a-z]+' || continue
+      grep -qE 'lane=[a-z]+' <<< "$_l_item" || continue
       _l_close=""
-      printf '%s' "$_l_item" | grep -qE '[(,][[:space:]]*verified:' && _l_close="verified"
-      printf '%s' "$_l_item" | grep -qE '[(,][[:space:]]*reported:' && _l_close="${_l_close:+$_l_close+}reported"
+      grep -qE '[(,][[:space:]]*verified:' <<< "$_l_item" && _l_close="verified"
+      grep -qE '[(,][[:space:]]*reported:' <<< "$_l_item" && _l_close="${_l_close:+$_l_close+}reported"
       _l_want=""
       case "$_l_item" in BUILT\ *) _l_want="verified" ;; REPORTED\ *) _l_want="reported" ;; esac
       if [ -z "$_l_close" ]; then
         echo "line 0: '**Built:**' item ${_l_idx} names a lane with no closure; add 'verified: <check>, <commit or PR>' for a build, or 'reported: <one-line why>' for one left in the report" >&2
-      elif printf '%s' "$_l_item" | grep -qE 'lane=full' && [ "$_l_close" != "reported" ]; then
+      elif grep -qE 'lane=full' <<< "$_l_item" && [ "$_l_close" != "reported" ]; then
         if [ "$follow_report" = 1 ] && [ "$_l_close" = "verified" ]; then
           # Step 10 built it; the only valid close is an open PR the operator reviews.
           _l_reviewed=0
@@ -389,7 +392,7 @@ else
       _p_target="$(printf '%s' "$_p_item" \
         | sed -E 's/^.*NEW \(precedent: [^)]*\): *//; s/^.*ENHANCE +//; s/PROSE-ONLY:.*$//; s/[[:space:]]*\([^)]*\)[[:space:]]*$//' \
         | tr '[:upper:]' '[:lower:]')"
-      if printf '%s' "$_p_target" | grep -qE "$PROSE_TARGET_RE"; then
+      if grep -qE "$PROSE_TARGET_RE" <<< "$_p_target"; then
         prose_count=$((prose_count + 1))
       fi
     done
@@ -452,7 +455,7 @@ if [ "$follow_report" = 0 ] && [ "$sweep_report" = 0 ]; then
     source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/config/kit-config.sh" 2>/dev/null || true
     case " $(kit_config_get_root decide.points "" 2>/dev/null) " in
       *' wrap-7b '*)
-        if ! printf '%s' "$input" | grep -qF 'flick wrap-7b:'; then
+        if ! grep -qF 'flick wrap-7b:' <<< "$input"; then
           echo "line 0: decide.points lists wrap-7b but the report has no 'flick wrap-7b:' row; run 'bin/wrap flick-7b' at step 7b and put its line in FYI as a STATE row" >&2
           findings=$((findings + 1))
         fi ;;
@@ -466,11 +469,11 @@ fi
 # skill this command runs, so a dropped step -1 loses that skill with no trace in the report.
 if [ "$follow_report" = 1 ]; then
   : # the seams ran in the first report; a follow-through report owes no Seam line
-elif ! printf '%s' "$input" | grep -q '\*\*Seam:\*\*'; then
+elif ! grep -q '\*\*Seam:\*\*' <<< "$input"; then
   echo "line 0: no '**Seam:**' line; step -1 (the before/after seams) owes an outcome" >&2
   echo "  add one of: '**Seam:** <side> <skill> ran: <outcome>', '**Seam:** NOTHING: no seam configured', '**Seam:** SKIPPED: <why>'" >&2
   findings=$((findings + 1))
-elif ! printf '%s' "$input" | grep -qE '\*\*Seam:\*\*[[:space:]]*(NOTHING|SKIPPED|[^[:space:]])'; then
+elif ! grep -qE '\*\*Seam:\*\*[[:space:]]*(NOTHING|SKIPPED|[^[:space:]])' <<< "$input"; then
   echo "line 0: '**Seam:**' is empty; name the side and skill that ran, or NOTHING, or SKIPPED with a reason" >&2
   findings=$((findings + 1))
 fi
@@ -522,7 +525,7 @@ while IFS= read -r _f_line; do
   esac
 
   _f_lower="$(printf '%s' "$_f_item" | tr '[:upper:]' '[:lower:]')"
-  if printf '%s' "$_f_lower" | grep -qiE "$FYI_ASK_RE"; then
+  if grep -qiE "$FYI_ASK_RE" <<< "$_f_lower"; then
     echo "line ${_f_lineno}: that is an ask; move it to Needs you as DECIDE or RUN" >&2
     echo "  - ${_f_item}" >&2
     findings=$((findings + 1))
@@ -608,30 +611,30 @@ if [ -n "$gather_file" ]; then
     _pw_ok=0
     case "$_pw_kind" in
       merge)
-        printf '%s\n' "$input" | grep -qE "(^|[^0-9])${_pw_val}([^0-9]|$)" && _pw_ok=1 ;;
+        grep -qE "(^|[^0-9])${_pw_val}([^0-9]|$)" <<< "$input" && _pw_ok=1 ;;
       flip)
-        printf '%s\n' "$input" | grep -qF -- "$_pw_val" && _pw_ok=1 ;;
+        grep -qF -- "$_pw_val" <<< "$input" && _pw_ok=1 ;;
       flip_any)
-        printf '%s\n' "$input" | grep -qiE '\b(board|flip|[A-Z]{2,}-[0-9]+)\b' && _pw_ok=1 ;;
+        grep -qiE '\b(board|flip|[A-Z]{2,}-[0-9]+)\b' <<< "$input" && _pw_ok=1 ;;
       carry)
         _pw_base="${_pw_val##*/}"
-        if printf '%s\n' "$input" | grep -qF -- "$_pw_val" || printf '%s\n' "$input" | grep -qF -- "$_pw_base"; then
+        if grep -qF -- "$_pw_val" <<< "$input" || grep -qF -- "$_pw_base" <<< "$input"; then
           _pw_ok=1
         fi ;;
       carry_commits)
-        printf '%s\n' "$input" | grep -qiE '\b(stray|carry|ahead)\b' && _pw_ok=1 ;;
+        grep -qiE '\b(stray|carry|ahead)\b' <<< "$input" && _pw_ok=1 ;;
       clean)
         case "$_pw_val" in
           /*)
             _pw_base="${_pw_val##*/}"
-            if printf '%s\n' "$input" | grep -qF -- "$_pw_val" || printf '%s\n' "$input" | grep -qF -- "$_pw_base"; then
+            if grep -qF -- "$_pw_val" <<< "$input" || grep -qF -- "$_pw_base" <<< "$input"; then
               _pw_ok=1
             fi ;;
           *)
-            printf '%s\n' "$input" | grep -qF -- "$_pw_val" && _pw_ok=1 ;;
+            grep -qF -- "$_pw_val" <<< "$input" && _pw_ok=1 ;;
         esac ;;
       clean_pull)
-        printf '%s\n' "$input" | grep -qiE '\b(pull|fast-forward|behind)\b' && _pw_ok=1 ;;
+        grep -qiE '\b(pull|fast-forward|behind)\b' <<< "$input" && _pw_ok=1 ;;
     esac
     if [ "$_pw_ok" -eq 0 ]; then
       echo "line 0: planned write (${_pw_kind}) from gather is omitted from report: ${_pw_val}; state what wrap merged, flipped, carried, or cleaned (or would in a dry run)" >&2
