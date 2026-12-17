@@ -25,6 +25,5 @@ Never restore the newer `origin/main` copy: it still differs from the merge base
 ## At release time
 
 1. Preview the notes: `bash scripts/release-notes.sh Unreleased` prints the fragments, in file name order, ahead of any entries already under `## [Unreleased]`.
-2. Fold the fragments into `CHANGELOG.md` under the new `## [<version>] - YYYY-MM-DD` heading. This lists them: `find changelog.d -maxdepth 1 -name '*.md' ! -name README.md | LC_ALL=C sort | xargs cat`.
-3. Delete the folded fragment files in the same release commit. Keep this `README.md`.
-4. Open the release PR with a title such as `chore(release): cut the next version`. Only a release PR may edit `CHANGELOG.md`: its title starts `release:`, `chore(release):` or `chore: release`, its diff adds a versioned `## [<version>]` heading, or its body has a line `changelog-release-ok: <reason, 10+ characters>`.
+2. Run `bin/release <version>`. It runs `bash scripts/fragments-rollup.sh` first, which moves each fragment bullet into `## [Unreleased]` in `CHANGELOG.md` and deletes the folded files (this `README.md` stays), then cuts the new `## [<version>] - YYYY-MM-DD` heading and commits the deletions with the release. Do not fold by hand. `bin/release <version> --dry-run` keeps the fragments, and `bash scripts/fragments-rollup.sh --keep` previews the fold alone.
+3. Open the release PR with a title such as `chore(release): cut the next version`. Only a release PR may edit `CHANGELOG.md`: its title starts `release:`, `chore(release):` or `chore: release`, its diff adds a versioned `## [<version>]` heading, or its body has a line `changelog-release-ok: <reason, 10+ characters>`.
