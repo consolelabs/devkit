@@ -4,11 +4,7 @@ Four-zone operate-contract. `$K` = `${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devki
 
 ## Enforcement boundary
 
-- **Claude Code** enforces everything (`hooks/hooks.json` / `settings.json`).
-- **Codex, Antigravity (`agy`), and Devin** enforce 12 PreToolUse/Stop guards via `hooks/anchor-root.sh --runtime <codex|agy|devin>` (`docs/reference/agent-runtimes.md`).
-- **Other runtimes** are **advisory only**.
-
-Layering: `docs/reference/architecture.md` ("Hook fallback layer"), `docs/reference/PHILOSOPHY.md`, `CLAUDE.md`.
+**Claude Code** enforces everything. **Codex, Antigravity (`agy`), and Devin** enforce 12 PreToolUse/Stop guards via `hooks/anchor-root.sh --runtime`; other runtimes are **advisory only**. Layering: `docs/reference/architecture.md` ("Hook fallback layer").
 
 ## 1. Read in this order
 
@@ -26,7 +22,6 @@ Smallest verifiable increment, verified locally, committed. Routing: design -> `
 2. **Read spec**, implement minimal diff, verify locally (`## Verification`), never claim unrun checks.
 3. **Commit:** conventional, <=72 chars, no spec/ticket IDs in subject (`commit-format`; `ship-gate`, `push-to-main`).
 
-- **One rid:** `"$K/lib/gate/gate-ledger.sh" rid` (branch slug; refuses default/detached).
 - **Show the road, then your position on it:** `gate-ledger.sh plan|progress|record|descent|outcome` (`HOOK-ENFORCED` at ship); `review-team` (`lib/`, `hooks/`); `battery-gate.sh`; `spec-next.sh reserve`; `proof-table-gen.sh` (`docs/WORKFLOW.md`, `docs/verification/README.md`).
 - **Pre-code spec/ADR critique:** `full` lane and critique-path changes require one fresh-context, different-model-family adversarial critique before code dispatch (`spec-critique` in `docs/WORKFLOW.md`; `tiny`/`normal`/`bug`/`backfill` exempt).
 
@@ -34,9 +29,8 @@ Smallest verifiable increment, verified locally, committed. Routing: design -> `
 
 AC met, verifier ran check against `Done =`, review recorded, proof captured (`Output:` or image; `ship-gate` refuses words alone).
 
-- **Fast tests:** `tests/test-<name>.sh`; regressions via `tests/run-all.sh --changed --time`; never `--all` locally (`docs/reference/operations.md`).
+- **Fast tests:** `tests/run-all.sh --changed --time`; never `--all` locally (`docs/reference/operations.md`).
 - **Deployable-done:** `stateful` diffs (`proof-ledger.sh classify`) owe `deploy-proof` + `UAT` (`proof-ledger.sh check`); inert/library/refactor/docs unchanged.
-- **Understanding axis (ADR-0031):** advisory only; never blocks builds.
 
 ## 4. Pause if (ask a human)
 
@@ -46,16 +40,17 @@ Stop before:
 - **Validation removal** (weakening/deleting a test, hook, or guardrail).
 - **Risk-classification change** (lighter lane or dropped phase).
 - **Privacy / security** (secrets, credentials, access scope, outbound data).
+- **Shared machines** (restarting or reconfiguring one; stop at the first authentication failure and report).
+
+Long background work: one script, explicit shell, start and end lines per step, a time limit; a tool at 0% CPU for minutes means stop and report.
 
 ## Self-intro
 
 `/kit:` commands and dispatched agents open once with `[kit:<name>] <one-line purpose>` (`docs/MANUAL.md`).
 
-## Kit boundaries
+## More detail
 
-- `lib/<subsystem>/` modules, `<subsystem> <verb>`, `stats` read plane, `install.sh --with` (`docs/WORKFLOW.md`, `docs/reference/install.md`).
-- `devkit` (process), `learning-kit` (learning), `context-kit` (knowledge tree; ADR-0036).
-- `/goal` (`commands/assign.md`): Context = Zone 1, Constraints = CLAUDE.md/AGENTS.md, Rules = Zone 2, Validation = Spec `## Verification`, Done-when = Zone 3 + `## After state`, Pause-if = Zone 4.
+Rid, module layout, the three kits, the `/goal` zone map, understanding axis: `docs/team/agent-context.md`.
 
 ## Contributor harness
 

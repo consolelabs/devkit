@@ -385,3 +385,15 @@ Source: extends ADR-0005 (verify-then-trust), SPEC-041 (the implementation-notes
 SPEC-042/044/045 (proof of done + task-type contract + consumer-repo enforcement). This adds
 the scientific-method spine, the per-work-item directory layout, and the quality-loop verify
 contract on top of that lineage.
+
+## Harness rules from the repokit template
+
+- Keep no hand-edited index or proof counts in `docs/verification/` (`INDEX.md`, `index.md`, `MATERIAL-INDEX.md`). Generate an index on demand with `bash scripts/proof-index.sh`; `pr-shape` refuses hand-edited proof index files unless the PR body carries `proof-index-ok: <reason, 10+ characters>`.
+- A negative control block that ends `Verdict: PASS` is also accepted when the same block records a line-start non-zero `Exit:` line (for example `Exit: 1`). A bare `Verdict: PASS` with `Exit: 0` fails.
+- `scripts/negctl.sh` takes `--timeout <seconds>` for a break that might hang.
+- An absence check (secret scan, leak scan, forbidden-marker check) also needs a planted positive control, so a broken search cannot pass.
+- A wrapper script that runs another test tool exits non-zero when the captured log holds a failure, even if the wrapped tool exited 0.
+- For code that keeps state across runs or reads structured input, test two runs with different settings and one malformed input.
+- Before the first verification run, write down the verdict rule (what counts as `FAIL`), where unrelated edge cases go (follow-up issues), and the round limit (default 3 fix/review rounds).
+- Run the full-suite verification step alone on the machine, with no parallel builds competing for disk, CPU or locks.
+- Do not wrap an unexplained failure in retries. Retry only a step with a documented cause, with a fixed cap and a log line on every retry. Timing bounds warn on shared runners and fail only when hardware timing is on (`REPOKIT_STRICT_TIMING=1`).

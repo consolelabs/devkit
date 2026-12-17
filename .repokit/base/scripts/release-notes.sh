@@ -9,10 +9,15 @@
 # tag in front of each line, and drop a heading left with no entries. Exit 1
 # when the section is missing, an entry has no tag, or nothing is left for a
 # reader. A section from before the tags began has untagged entries and is
-# refused too. Needs bash and awk only.
+# refused too.
+#
+# Unreleased also reads the fragments changelog.d/*.md (README.md excluded)
+# next to the changelog file, in file name order, ahead of the section's own
+# entries: feature PRs add a fragment instead of editing CHANGELOG.md. The
+# same tag rules apply, and fragments alone are enough. Needs bash and awk only.
 set -euo pipefail
 
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
 case "${1-}" in
 -h | --help)
@@ -39,16 +44,36 @@ case "$section" in
 v[0-9]*.[0-9]*.[0-9]*) section="${section#v}" ;;
 esac
 
+# Fragment lines for Unreleased, in file name order (C locale).
+fragments=""
+if [ "$section" = "Unreleased" ]; then
+    frag_dir="$(dirname "$file")/changelog.d"
+    if [ -d "$frag_dir" ]; then
+        while IFS= read -r frag; do
+            [ -n "$frag" ] || continue
+            fragments="${fragments}$(cat "$frag")
+"
+        done <<EOF
+$(find "$frag_dir" -maxdepth 1 -type f -name '*.md' ! -name README.md | LC_ALL=C sort)
+EOF
+    fi
+fi
+
 # Pass 1 prints the section body. Pass 2 refuses an untagged entry and drops dev: entries.
-body="$(awk -v want="## [$section]" '
+# Fragments with no Unreleased section are the notes on their own.
+if ! body="$(awk -v want="## [$section]" '
     /^## / || /^\[[^]]+\]: / { if (on) exit; on = (index($0, want) == 1); found = found || on; next }
     on { print }
-    END { if (!found) exit 3 }' "$file")" || {
-    echo "release-notes: no '## [$section]' section in $file" >&2
-    exit 1
-}
+    END { if (!found) exit 3 }' "$file")"; then
+    if [ -n "$fragments" ]; then
+        body=""
+    else
+        echo "release-notes: no '## [$section]' section in $file" >&2
+        exit 1
+    fi
+fi
 
-printf '%s\n' "$body" | awk '
+printf '%s%s\n' "$fragments" "$body" | awk '
     /^### / { head = $0; next }
     /^[-*] / {
         if ($0 !~ /^[-*] [a-z][a-z0-9-]*: /) bad = 1

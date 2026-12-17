@@ -38,9 +38,9 @@ How a public repo takes changes from maintainers and from outside contributors, 
 | Proof with a negative control (VER-02, VER-03) | A maintainer can re-run the proof. A test that never went red proves nothing. |
 | PR template (MRG-01) | Four sections, so a reviewer finds the demo and the proof in the same place every time. |
 | Conventional title (MRG-02) | The title becomes the commit subject on main. |
-| Merge guard (MRG-03) | A script refuses a draft, a red or pending check and a conflict, whoever runs it. |
+| Merge guard (MRG-03) | A script refuses a draft, a red or pending check and a conflict, whoever runs it. A head behind the base merges only when no file changed on both sides, so CI on the base is the safety net: turn off "Require branches to be up to date before merging". |
 | Branch protection (MRG-05) | Only a maintainer merges, and the required checks hold even for a maintainer in a hurry. |
-| The harness guards itself (MRG-06) | A PR that edits the guard could edit the guard's own refusal. A change to `scripts/`, `.github/`, `.githooks/`, `.claude/`, `.repokit/`, `.cursor/rules/`, `_meta/next-id`, a `.gitattributes`, `kit.toml`, `repokit.toml` or the `preset` file needs a maintainer to read it and name its head sha at merge. |
+| The harness guards itself (MRG-06) | A PR that edits the guard could edit the guard's own refusal. A change to `scripts/`, `.github/`, `.githooks/`, `.claude/`, `.agents/`, `.codex/`, `.gemini/`, `.repokit/` (except `.repokit/doc-state.json`), `.cursor/rules/`, `_meta/next-id`, a `.gitattributes`, `kit.toml`, `repokit.toml` or the `preset` file needs a maintainer to read it and name its head sha at merge. |
 | PR checks with no PR code (CI-01) | `pull_request_target` takes the workflow and the check scripts from the base branch, so a fork PR cannot change what checks it. |
 | No owned runner for a fork PR (CI-09) | A fork PR could run its own code on a self-hosted runner. GitHub-hosted runners are free on a public repo and thrown away after each job. |
 | Owners (CI-05) | A script or workflow nobody owns is a script nobody fixes. |

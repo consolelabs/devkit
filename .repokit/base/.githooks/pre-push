@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# pre-push - run scripts/check.sh before a push leaves the machine (BLD-07, VER-01).
+# pre-push - run scripts/check.sh --static before a push leaves the machine (BLD-07, VER-01).
+# Static means the guards, PR shape and the static steps (format and vet on the
+# changed code): no build and no tests, so a push takes seconds. CI runs the
+# build and tests; run bash scripts/check.sh by hand for everything. A repo with
+# ci = "local" has no CI, so check.sh runs everything there.
 # Git runs it when core.hooksPath is .githooks: bash scripts/doctor.sh --fix
 # sets that once per clone. A push that only deletes branches is not checked.
 # CI stays the wall, because a clone can skip its hooks.
@@ -65,8 +69,8 @@ if [ ! -f "$root/scripts/check.sh" ]; then
     printf 'Fix: run repokit init to add it, or copy scripts/check.sh from the default branch, then push again\n' >&2
     exit 1
 fi
-if ! bash "$root/scripts/check.sh" >&2; then
-    printf 'pre-push: VER-01 scripts/check.sh failed, so the push is refused.\n' >&2
+if ! bash "$root/scripts/check.sh" --static >&2; then
+    printf 'pre-push: VER-01 scripts/check.sh --static failed, so the push is refused.\n' >&2
     printf 'Fix: read the FAILED lines above, fix them, commit, then push again\n' >&2
     exit 1
 fi
