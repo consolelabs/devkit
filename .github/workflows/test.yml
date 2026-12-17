@@ -8,9 +8,9 @@ name: test
 #   > 600s     -> full 5-shard matrix
 # Draft PRs run on ubuntu-latest only; ready PRs, master pushes, v* tags,
 # nightly schedule (04:00 ICT / 21:00 UTC), and workflow_dispatch run both OSes.
-# Docs-only PRs (the `changes` job below) skip plan and the whole test matrix: lint plus one
-# ubuntu job that runs the always-on tree-wide lints still run, and `test (summary)` still
-# reports, so branch protection keeps working.
+# Docs-only PRs (the `changes` job below) skip plan and the whole test matrix. Lint and one
+# ubuntu job for the always-on tree-wide lints still run, and `test (summary)` still reports,
+# so branch protection keeps working.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -132,7 +132,7 @@ jobs:
           persist-credentials: false
 
       # docs_only=true needs BOTH: every changed file sits on the inert path list (docs/, root
-      # *.md, LICENSE, issue and PR templates; commands/, skills/, agents/ stay code), AND
+      # *.md and images, LICENSE, issue and PR templates; commands/, skills/, agents/ stay code), AND
       # bin/test-affected names no suite that references or reads a changed file. Anything
       # else, any error, and any non-PR event leave it false, so the full lane runs.
       - name: Detect a docs-only change
@@ -143,10 +143,12 @@ jobs:
         run: |
           docs_only=false
           if [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
-            files="$(git -c core.quotepath=off diff --name-only "$BASE_SHA...HEAD")" || files=""
-            inert='^(docs/.*|[^/]+\.md|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
+            files="$(git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...HEAD")" || files=""
+            inert='^(docs/.*\.(md|png|jpe?g|gif|svg)|[^/]+\.md|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
             if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Evq "$inert"; then
-              if listing="$(bash bin/test-affected --base "$BASE_SHA" --list 2>&1)" \
+              if command -v perl >/dev/null \
+                && listing="$(bash bin/test-affected --base "$BASE_SHA" --list 2>&1)" \
+                && printf '%s\n' "$listing" | grep -Eq '^test-affected: [0-9]+ changed files' \
                 && ! printf '%s\n' "$listing" | grep -Eq '^ +(tests|lib)/.*\.sh '; then
                 docs_only=true
               fi
