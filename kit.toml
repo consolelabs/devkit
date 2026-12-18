@@ -14,11 +14,11 @@ maintainers = ["tieubao"] # boundary-ok: the GitHub login the merge guard compar
 # Paths where a change is hard to undo. Keep in step with the door table in AGENTS.md (MRG-04).
 # scripts/, .github/, .githooks/, .claude/ and this file are guarded separately by MRG-06.
 # devkit inherits this list into its full-lane floor.
-door_paths = ["hooks/", "lib/gate/", "install.sh", "SECURITY.md", "LICENSE"]
+protected_paths = ["hooks/", "lib/gate/", "install.sh", "SECURITY.md", "LICENSE"]
 
 # Empty on purpose: CHANGELOG.md is Keep a Changelog prose (### Added, ### COMPAT), not the
 # lowercase tag prefixes REL-01 reads. Set ["bin/", "hooks/", "lib/"] once the format aligns.
-product_paths = []
+changelog_paths = []
 
 # GitHub-hosted runners: free on a public repo, and no private runner is exposed to fork PRs.
 runner_labels = ["ubuntu-latest"]
@@ -28,6 +28,12 @@ test_commands = ["bash tests/run-all.sh"]
 
 # Synthetic fake-token fixture exercised by tests/test-harvest-sweep.sh.
 secret_scan_exclude = ["tests/fixtures/harvest-sweep/credential-evidence.txt"]
+
+# Readiness probes stay advisory (warn) so ordinary PRs are not blocked by repo-wide
+# env-var or doc-link sweeps while the summary still surfaces gaps in CI Step Summaries.
+[repo.readiness]
+contributor_cold_start = "warn"
+agent_context = "warn"
 
 [[repo.waiver]]
 id = "BLD-05"

@@ -54,7 +54,7 @@ Rid, module layout, the three kits, the `/goal` zone map, understanding axis: `d
 
 ## Contributor harness
 
-Mirrored in `docs/team/TEAM-WORKFLOW.md` (BLD-01, BLD-02): `scripts/doctor.sh --fix` (BLD-07), `scripts/check.sh` (VER-01, BLD-06, CI-01, CI-05), templates/proof/PRs (PLAN-01, PLAN-04, VER-02, VER-03, VER-04, VER-05, MRG-01, MRG-02), `scripts/pr-merge.sh` (BLD-03, MRG-03, MRG-04, MRG-06), lessons/Cursor/docs/release (BLD-04, BLD-08, IDEA-01, DSN-01, DSN-02, REL-01, REL-02, REL-04).
+Mirrored in `docs/team/TEAM-WORKFLOW.md` (BLD-01, BLD-02): `scripts/doctor.sh --fix` (BLD-07), `scripts/check.sh` (VER-01, BLD-06, CI-01, CI-05), templates/proof/PRs (PLAN-01, PLAN-04, VER-02, VER-03, VER-04, VER-05, VER-06, MRG-01, MRG-02), `scripts/pr-merge.sh` (BLD-03, MRG-03, MRG-04, MRG-06), lessons/Cursor/docs/release (BLD-04, BLD-08, IDEA-01, DSN-01, DSN-02, REL-01, REL-02, REL-04).
 
 | Door | Paths | Second yes |
 |---|---|---|

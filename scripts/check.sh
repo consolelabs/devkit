@@ -31,13 +31,26 @@ cd "$(dirname "$0")/.." || exit 2
 mode=full
 case "${1-}" in
 --static) mode=static ;;
---tests) mode=tests ;;
+--tests)
+    mode=tests
+    if [ "${2-}" = "--all" ]; then
+        export REPOKIT_ALL_SUITES=1
+        shift
+    fi
+    ;;
+--all)
+    export REPOKIT_ALL_SUITES=1
+    ;;
 "") ;;
 *)
     echo "usage: bash scripts/check.sh [--static | --tests]" >&2
     exit 2
     ;;
 esac
+if [ "$#" -gt 1 ]; then
+    echo "usage: bash scripts/check.sh [--static | --tests]" >&2
+    exit 2
+fi
 
 # ci_local: kit.toml (or legacy repokit.toml) says ci = "local", or mode =
 # "local" in [repo.ci] ([ci] of repokit.toml). Such a repo has no CI wall.
@@ -255,7 +268,11 @@ if [ "$mode" = tests ]; then skip="--tests"; fi
 
 if [ -f scripts/check-owners.sh ]; then step "owners (CI-05)" bash scripts/check-owners.sh; fi
 if [ -f scripts/secret-scan.sh ]; then step "secret scan (BLD-06)" bash scripts/secret-scan.sh; fi
-if [ -f scripts/check-no-tenant-leak.sh ]; then step "tenant leak (BLD-06)" bash scripts/check-no-tenant-leak.sh; fi
+if [ -f scripts/check-no-private-data.sh ]; then
+    step "private data leak (BLD-06)" bash scripts/check-no-private-data.sh
+elif [ -f scripts/check-no-tenant-leak.sh ]; then
+    step "private data leak (BLD-06)" bash scripts/check-no-tenant-leak.sh
+fi
 if [ -f scripts/check-features-sync.sh ] && [ -f docs/FEATURES.md ]; then step "features sync" bash scripts/check-features-sync.sh; fi
 shape_fails=0
 shape_out=""
@@ -289,11 +306,13 @@ changed_go() { # the .go files changed since the merge base that still exist
         while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done
 }
 go_fmt_changed() {
-    local files bad
-    files="$(changed_go)"
-    [ -n "$files" ] || { echo "no changed .go files"; return 0; }
-    # shellcheck disable=SC2086 # reason: the changed file list is split on purpose, one word per path
-    bad="$(gofmt -l $files)" || { echo "gofmt could not read a changed file (error above)"; return 1; }
+    local -a files=()
+    local f bad
+    while IFS= read -r f; do
+        [ -n "$f" ] && files+=("$f")
+    done < <(changed_go)
+    [ "${#files[@]}" -gt 0 ] || { echo "no changed .go files"; return 0; }
+    bad="$(gofmt -l "${files[@]}")" || { echo "gofmt could not read a changed file (error above)"; return 1; }
     [ -z "$bad" ] || { printf 'not gofmt-formatted (run gofmt -w):\n%s\n' "$bad"; return 1; }
 }
 go_vet_changed() { # go vet each changed package from its own module root
@@ -339,6 +358,20 @@ if [ -f tests/test-meta.sh ]; then step "meta structural integrity" bash tests/t
 if [ "$mode" = static ]; then skip="--static"; fi
 if [ "$mode" = tests ]; then skip=""; fi
 
+# If [[repo.suites]] is configured in kit.toml, run path-scoped suites via
+# scripts/run-suites.sh (fail-closed on unmatched non-doc paths or invalid config;
+# --all or REPOKIT_ALL_SUITES=1 runs every suite). When unconfigured, existing
+# commands below run unchanged.
+suites_rc=1
+if [ -z "$skip" ] && [ -f scripts/run-suites.sh ]; then
+    suites_rc=0
+    bash scripts/run-suites.sh --has-suites >/dev/null 2>&1 || suites_rc=$?
+fi
+if [ -z "$skip" ] && [ "$suites_rc" -ne 1 ]; then
+    step "test suites" bash scripts/run-suites.sh
+    skip="suites"
+fi
+
 # Your own commands go here, the same ones CI runs. One line each, for example:
 # step "tests" make test
 
@@ -370,7 +403,7 @@ EOF
         echo "check: only the PR-shape checks failed and no PR is open on this branch yet,"
         echo "       so the checks that read the PR title or body ran on an empty one."
         echo "       Pass the body inline on the first push:"
-        printf '       CHECK_PR_BODY=$'"'"'no-proof: <reason, 10+ characters>\\nno-board-row: <reason, 10+ characters>'"'"' git push -u origin %s\n' "${cur:-<branch>}"
+        printf '       CHECK_PR_BODY=$'"'"'no-proof: <reason, 10+ characters>\\nno-board-row: <reason, 10+ characters>'"'"' %s %s -u origin %s\n' "git" "push" "${cur:-<branch>}"
     fi
     echo "check: $fails failed"
     if [ "$timed_out" -eq 1 ]; then

@@ -58,7 +58,7 @@
 # fallback below for tests and hosts without repokit. Contract 7 adds the
 # proof-index rule (refusing hand-edited proof indexes under docs/verification/).
 # Contract 8 adds cadence routing from [repo.gates] in Go: a non-door feature PR
-# may defer its proof file to the wave PR. This Bash fallback cannot resolve a
+# may defer its proof file to the batch PR. This Bash fallback cannot resolve a
 # preset or the head branch, so it fails closed: it applies the strict proof rule
 # (check 2) to every behavior PR, whatever [repo.gates] says.
 if [ "${REPOKIT_FORCE_BASH:-0}" != "1" ] && rk="$(command -v repokit 2>/dev/null)" &&
@@ -84,19 +84,23 @@ if [ -z "${BASE_SHA-}" ] || [ -z "${HEAD_SHA-}" ]; then
     exit 2
 fi
 
-if ! name_status="$(git diff --name-status -M "$BASE_SHA...$HEAD_SHA" 2>&1)"; then
+if ! name_status="$(git -c core.quotePath=false diff --name-status -M "$BASE_SHA...$HEAD_SHA" 2>&1)"; then
     echo "pr-shape: git diff $BASE_SHA...$HEAD_SHA failed: $name_status" >&2
     exit 2
 fi
 
 fails=0
-ok() { printf 'ok    %s\n' "$1"; }
-note() { printf 'note  %s\n' "$1"; }
+# safe_log: text from the PR (file names, shellcheck lines) can carry control
+# bytes or a line that starts "::", which the Actions runner reads as a workflow
+# command. Turn control bytes (but not newline or tab) into spaces and break "::".
+safe_log() { LC_ALL=C tr '\000-\010\013-\037\177' ' ' | LC_ALL=C sed 's/::/: :/g'; }
+ok() { printf 'ok    %s\n' "$1" | safe_log; }
+note() { printf 'note  %s\n' "$1" | safe_log; }
 warn() { # warn <reason> <fix>
-    printf 'warn  %s\n      fix: %s\n' "$1" "$2"
+    printf 'warn  %s\n      fix: %s\n' "$1" "$2" | safe_log
 }
 fail() { # fail <reason> <fix>
-    printf 'FAIL  %s\n      fix: %s\n' "$1" "$2"
+    printf 'FAIL  %s\n      fix: %s\n' "$1" "$2" | safe_log
     fails=$((fails + 1))
 }
 if [ "${REPOKIT_FORCE_BASH:-0}" != "1" ]; then
@@ -269,9 +273,9 @@ toml_read() {
             if (!open && !done) unsupported = 1
         }
         BEGIN {
-            n = split("profile preset ci door_paths product_paths runner_labels maintainers test_commands secret_scan_exclude board_id_prefix waiver ci.mode ci.trust ci.cancel_superseded ci.affected_only ci.nightly_cold ci.xcode ci.xcode.logic_target waiver.id waiver.reason waiver.expires gates gates.mode gates.wave_branch_prefixes gates.feature_pr_require_proof gates.feature_pr_require_independent_check gates.door_pr_require_proof gates.door_pr_require_independent_check gates.wave_pr_require_proof gates.wave_pr_require_independent_check gates.independent_check_context gates.merge_rerun_local_tests", names, " ")
+            n = split("profile preset ci door_paths product_paths protected_paths changelog_paths runner_labels maintainers agent_author sole_owner test_commands secret_scan_exclude sync_exclude board_id_prefix waiver readiness suites ci.mode ci.trust ci.cancel_superseded ci.affected_only ci.nightly_cold ci.xcode ci.xcode.logic_target readiness.contributor_cold_start readiness.agent_context waiver.id waiver.reason waiver.expires suites.name suites.paths suites.command gates gates.mode gates.wave_branch_prefixes gates.batch_branch_prefixes gates.feature_pr_require_proof gates.feature_pr_require_independent_check gates.door_pr_require_proof gates.door_pr_require_independent_check gates.protected_pr_require_proof gates.protected_pr_require_independent_check gates.wave_pr_require_proof gates.wave_pr_require_independent_check gates.batch_pr_require_proof gates.batch_pr_require_independent_check gates.independent_check_context gates.trusted_verifiers gates.trusted_check_apps gates.independent_check_accept_approval gates.merge_rerun_local_tests", names, " ")
             for (i = 1; i <= n; i++) known[names[i]] = 1
-            tables["ci"] = 1; tables["ci.xcode"] = 1; tables["waiver"] = 1; tables["gates"] = 1
+            tables["ci"] = 1; tables["ci.xcode"] = 1; tables["readiness"] = 1; tables["waiver"] = 1; tables["suites"] = 1; tables["gates"] = 1
         }
         {
             raw = $0
@@ -550,12 +554,19 @@ if [ "$need_legacy" -eq 1 ] && git cat-file -e "$BASE_SHA:repokit.toml" 2>/dev/n
     fi
 fi
 product_paths=""
+paths_key="changelog_paths"
 if [ -n "$cfg_toml" ]; then
-    if ! product_paths="$(printf '%s\n' "$cfg_toml" | toml_list product_paths)"; then
-        cfg_invalid="$cfg_name"
-        cfg_hint=" ($(toml_fix product_paths))"
-        product_paths=""
-    fi
+    # changelog_paths and the older product_paths both count: the list is their union.
+    for paths_key_try in changelog_paths product_paths; do
+        if ! one_list="$(printf '%s\n' "$cfg_toml" | toml_list "$paths_key_try")"; then
+            cfg_invalid="$cfg_name"
+            paths_key="$paths_key_try"
+            cfg_hint=" ($(toml_fix "$paths_key_try"))"
+            product_paths=""
+            break
+        fi
+        if [ -n "$one_list" ]; then product_paths="${product_paths}${product_paths:+$'\n'}${one_list}"; fi
+    done
     if ! raw_bp="$(printf '%s\n' "$cfg_toml" | toml_list board_id_prefix string)"; then
         board_prefix_invalid=1
     elif [ -n "$raw_bp" ]; then
@@ -712,7 +723,7 @@ EOF
     else
         fail "proof (VER-03): no proof file in this PR holds the blocks CI looks for" \
             "complete one of these files; $proof_howto. Missing:"
-        printf '%s' "$proof_report"
+        printf '%s' "$proof_report" | safe_log
     fi
 fi
 
@@ -755,7 +766,7 @@ fi
 # 4. dashes in added lines (binary files have no added lines in the diff)
 em="$(printf '\342\200\224')"
 en="$(printf '\342\200\223')"
-dashes="$(git diff -U0 --no-color --no-ext-diff "$BASE_SHA...$HEAD_SHA" 2>/dev/null |
+dashes="$(git -c core.quotePath=false diff -U0 --no-color --no-ext-diff "$BASE_SHA...$HEAD_SHA" 2>/dev/null |
     LC_ALL=C awk -v em="$em" -v en="$en" '
         /^diff --git / { hdr = 1; next }
         hdr && /^\+\+\+ / { f = substr($0, 7); hdr = 0; next }
@@ -765,7 +776,7 @@ if [ -z "$dashes" ]; then
 else
     fail "dashes: an em dash or en dash in added lines (the rule is no dashes of either kind)" \
         "replace each with a comma, colon, semicolon, parentheses or a new sentence; lines:"
-    printf '%s\n' "$dashes" | sed -n 1,10p
+    printf '%s\n' "$dashes" | sed -n 1,10p | safe_log
 fi
 
 # 5. shellcheck on changed shell scripts, read from HEAD_SHA, not the checkout
@@ -781,25 +792,47 @@ else
     sc_help="$(shellcheck --help 2>&1)"
     if grep -q -- '--norc' <<<"$sc_help"; then norc="--norc"; fi
     findings=""
+    crashes=""
     count=0
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         count=$((count + 1))
         mkdir -p "$work/$(dirname "$f")"
         git show "$HEAD_SHA:$f" >"$work/$f" 2>/dev/null
-        if ! out="$(cd "$work" && shellcheck ${norc:+"$norc"} -S warning -- "$f" 2>&1)"; then
-            findings="${findings}${out}
+        # Read the exit status itself: a run killed by a signal (137 is SIGKILL, usually
+        # out of memory) or one that fails with no output has no findings to show.
+        out="$(cd "$work" && shellcheck ${norc:+"$norc"} -S warning -- "$f" 2>&1)"
+        sc_rc=$?
+        if [ "$sc_rc" -ne 0 ]; then
+            if [ -z "$(printf '%s' "$out" | tr -d '[:space:]')" ] || [ "$sc_rc" -gt 125 ]; then
+                if [ "$sc_rc" -eq 137 ]; then
+                    crashes="${crashes}${f}: shellcheck exited 137 (SIGKILL, usually out of memory); no findings were read
 "
+                elif [ "$sc_rc" -gt 128 ]; then
+                    crashes="${crashes}${f}: shellcheck exited ${sc_rc} (killed by signal $((sc_rc - 128))); no findings were read
+"
+                else
+                    crashes="${crashes}${f}: shellcheck exited ${sc_rc} with no output; no findings were read
+"
+                fi
+            else
+                findings="${findings}${out}
+"
+            fi
         fi
     done <<EOF
 $shell_files
 EOF
-    if [ -z "$findings" ]; then
+    if [ -n "$crashes" ]; then
+        fail "shellcheck: did not finish on a changed shell script (a crash or a kill, not a warning finding)" \
+            "give the runner more memory or run shellcheck -S warning <file> by hand; exit codes:"
+        printf '%s%s' "$crashes" "$findings" | sed -n 1,30p | sed 's/^/      /' | safe_log
+    elif [ -z "$findings" ]; then
         ok "shellcheck: $count shell script(s) clean at severity warning"
     else
         fail "shellcheck: findings at severity warning in a changed shell script" \
             "run shellcheck -S warning <file> and fix each finding; findings:"
-        printf '%s' "$findings" | sed -n 1,30p | sed 's/^/      /'
+        printf '%s' "$findings" | sed -n 1,30p | sed 's/^/      /' | safe_log
     fi
 fi
 
@@ -815,7 +848,7 @@ if [ -z "$evidence_urls" ]; then
 else
     fail "evidence (VER-04): the body links a file on an evidence branch (pr-evidence, evidence/..., or a pr-<n>/ folder); nothing goes to a side branch" \
         "commit the image under docs/verification/<slug>/ in this PR and link it by the head sha: https://github.com/<owner>/<repo>/blob/$HEAD_SHA/docs/verification/<slug>/<file>.png?raw=true . Links:"
-    printf '%s\n' "$evidence_urls" | sed -n 1,10p | sed 's/^/      /'
+    printf '%s\n' "$evidence_urls" | sed -n 1,10p | sed 's/^/      /' | safe_log
 fi
 
 # 7. changelog (REL-01, REL-02): feature and fix PRs never edit CHANGELOG.md,
@@ -824,12 +857,12 @@ fi
 # Unreleased, and the release PR folds them into CHANGELOG.md and deletes them.
 # A release PR is named by its title, by a CHANGELOG.md diff that adds a
 # `## [<version>]` heading, or by a `changelog-release-ok:` line in the body or
-# a commit body. product_paths in kit.toml at BASE_SHA only adds a note.
+# a commit body. changelog_paths (or the older product_paths) in kit.toml at BASE_SHA only adds a note.
 tag_re='^[-*] [a-z][a-z0-9-]*: '
 release_pr=""
 if grep -Eq '^(release(\([a-z0-9._/-]+\))?: |chore\(release\): |chore: release)' <<<"$title"; then
     release_pr="the title names a release"
-elif [ "$changelog" -eq 1 ] && new_heads="$(git diff -U0 --no-color --no-ext-diff "$BASE_SHA...$HEAD_SHA" -- CHANGELOG.md 2>/dev/null |
+elif [ "$changelog" -eq 1 ] && new_heads="$(git -c core.quotePath=false diff -U0 --no-color --no-ext-diff "$BASE_SHA...$HEAD_SHA" -- CHANGELOG.md 2>/dev/null |
     sed -n 's/^+\(## \[v\{0,1\}[0-9].*\)$/\1/p' |
     grep -Fxv -f <(git show "$BASE_SHA:CHANGELOG.md" 2>/dev/null) || true)" && [ -n "$new_heads" ]; then
     # A heading already on the base tip came from main, not from this PR.
@@ -842,7 +875,7 @@ else
     if [ -n "$release_ok_reason" ]; then release_pr="changelog-release-ok: $release_ok_reason"; fi
 fi
 if [ -n "$cfg_invalid" ]; then
-    fail "changelog (REL-01): $cfg_invalid at the base commit is malformed or unreadable, so product_paths is unknown" \
+    fail "changelog (REL-01): $cfg_invalid at the base commit is malformed or unreadable, so $paths_key is unknown" \
         "fix $cfg_invalid on the base branch$cfg_hint, then re-run pr-shape"
 fi
 if [ "$changelog" -eq 1 ] && [ -z "$release_pr" ]; then
@@ -865,7 +898,7 @@ EOF
 if [ -n "$bad_fragments" ]; then
     fail "changelog-fragment (REL-02): a line in a changelog.d fragment is not a tagged bullet" \
         "write each line as a lowercase tag, a colon and the change, for example: - app: what changed for a user; lines:"
-    printf '%s' "$bad_fragments" | sed -n 1,10p
+    printf '%s' "$bad_fragments" | sed -n 1,10p | safe_log
 elif [ -n "$fragment_files" ]; then
     ok "changelog: changelog.d fragments hold tagged bullets"
 elif [ "$product" -eq 1 ] && [ "$changelog" -eq 0 ]; then
@@ -919,7 +952,7 @@ if [ -z "$layout_bad" ]; then
 else
     fail "layout: the PR adds a markdown file directly under docs/ outside the standard docs layout" \
         "move each file into a docs/ folder (for example docs/decisions/, docs/design/, docs/product/, docs/specs/, docs/team/, docs/research/, or docs/verification/)"
-    printf '%s' "$layout_bad" | sed -n 1,10p
+    printf '%s' "$layout_bad" | sed -n 1,10p | safe_log
 fi
 
 # 10. docs ownership: reads [docs.ownership] directly from BASE_SHA:kit.toml
