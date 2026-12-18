@@ -124,6 +124,11 @@ Verdict: RED
 
 The live probe's own negative control is step 3 (the probe can print a file) plus the no-op guard rows in step 4.
 
+## Rollback
+
+- A live `install` prints its backup path (`<config>.bak.<YYYYmmdd-HHMMSS>.<suffix>`). Roll back by copying it over the config, for example `cp -p ~/.config/devin/config.json.bak.<stamp>.<suffix> ~/.config/devin/config.json`, then restart any open Devin or agy session.
+- This PR changes no live config. Reverting the PR removes `bin/agent-hooks` and its test; the configs keep whatever entries they hold.
+
 ## Cleanup
 
 The decoys were deleted, the three probe workers stopped, and `orca-review-cleanup` removed the worktrees `probe-guard-agy`, `probe-guard-devin`, `probe-guard-codex` and their branches.
