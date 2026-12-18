@@ -188,6 +188,27 @@ want "cache: project A has the module on" slop-cleaner ran
 got="$(cd "$T/proj2" && KIT_PROJECT_ROOT="$T/proj2" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/slop-cleaner.sh" </dev/null)"
 [ -z "$got" ] && ok "cache: project B (no config) is not served project A's answer" || no "cache: project B served A's answer (got [$got])"
 
+# legacy operator config: with only ~/.config/dwarves-kit/kit.toml present, a devkit/kit.toml created
+# later must invalidate the cached answer (both candidate paths are in the cache key, present or not)
+runx() { (cd "$T/proj" && unset KIT_CONFIG_OPERATOR && XDG_CONFIG_HOME="$T/xdg" KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/slop-cleaner.sh" </dev/null; echo "rc=$?"); }
+legacy_seq() { # $1=kit copy to run -> prints the answer after devkit/kit.toml appears
+  reset; rm -rf "$T/cache" "$T/xdg"; mkdir -p "$T/xdg/dwarves-kit" "$T/xdg/devkit"
+  printf '[modules]\ncosmetic = false\n' > "$T/xdg/dwarves-kit/kit.toml"; touch -t 202001010000 "$T/xdg/dwarves-kit/kit.toml"; backdate
+  runx "$1" >/dev/null; runx "$1" >/dev/null
+  printf '[modules]\ncosmetic = true\n' > "$T/xdg/devkit/kit.toml"
+  runx "$1"
+}
+got="$(legacy_seq "$T/kit")"
+case "$got" in *RAN-*) ok "cache: a devkit/kit.toml created after a legacy dwarves-kit one is seen" ;; *) no "cache: stale after devkit/kit.toml appeared next to a legacy config (got [$got])" ;; esac
+# negative control: the old probe list (built from the already-switched legacy path) never watches devkit/kit.toml
+mkdir -p "$T/oldprobe/hooks" "$T/oldprobe/lib/config"
+cp "$T/kit/hooks/"*.sh "$T/oldprobe/hooks/"; cp "$T/kit/lib/config/modules.tsv" "$T/kit/lib/config/hook-module-cache.sh" "$T/oldprobe/lib/config/"
+sed 's|"\$_ob/devkit/kit.toml" "\$_ob/dwarves-kit/kit.toml")|"$_o/kit.toml" "${_o%/devkit}/dwarves-kit/kit.toml")|' "$KIT/lib/config/hook-module.sh" > "$T/oldprobe/lib/config/hook-module.sh"
+grep -q '_o%/devkit}/dwarves-kit/kit.toml")' "$T/oldprobe/lib/config/hook-module.sh" && ok "negative control compiles: the old probe list is back in the copy" || no "negative control did not compile: the old probe list is not in the copy"
+got="$(legacy_seq "$T/oldprobe")"
+case "$got" in *RAN-*) no "negative control: the old probe list still saw devkit/kit.toml appear" ;; *) ok "negative control: the old probe list serves the stale answer, so the regression test would fail it" ;; esac
+reset; rm -rf "$T/cache" "$T/xdg"
+
 # negative control: a cache with no mtime key serves the stale answer, so the flip is missed
 mkdir -p "$T/nokey/hooks" "$T/nokey/lib/config"
 cp "$T/kit/hooks/"*.sh "$T/nokey/hooks/"; cp "$T/kit/lib/config/modules.tsv" "$T/kit/lib/config/hook-module.sh" "$T/nokey/lib/config/"

@@ -520,7 +520,7 @@ cmd_wiring() {
     proj=""
     if [ "$(basename "$(dirname "$f")")" = ".claude" ]; then
       proj="$(cd "$(dirname "$f")/.." && pwd)"
-      [ "$proj" = "$HOME" ] && proj=""
+      [ "$proj" = "$(cd "$HOME" && pwd)" ] && proj=""
     fi
     while IFS=$'\t' read -r ev cmd; do
       [ -n "${cmd:-}" ] || continue
@@ -529,6 +529,11 @@ cmd_wiring() {
       while IFS= read -r tok; do
         [ -n "$tok" ] || continue
         exp="$(expand_hook_path "$tok" "$proj")"
+        case "$exp" in
+          *'$'*|*'`'*|/*) ;;
+          # relative: it runs from the project root, never from where plugin-check was started
+          *) if [ -n "$proj" ]; then exp="$proj/$exp"; else exp='$unresolved'; fi ;;
+        esac
         case "$exp" in
           *'$'*|*'`'*) ;;
           *)

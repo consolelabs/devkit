@@ -37,9 +37,10 @@ _files=("$_tsv"); _layers="t"
 _r="$HOME/.claude/devkit"; [ -d "$_r/lib" ] || [ ! -d "$HOME/.claude/dwarves-kit" ] || _r="$HOME/.claude/dwarves-kit"   # the old root until install.sh re-runs
 _r="${KIT_CONFIG_ROOT:-${DEVKIT:-${DEVKIT_HOME:-${DWARVES_KIT:-${DWARVES_KIT_HOME:-$_r}}}}}"
 # The operator file: KIT_CONFIG_OPERATOR, else ~/.config/devkit, else the old ~/.config/dwarves-kit.
-_o="${XDG_CONFIG_HOME:-$HOME/.config}/devkit"
-[ -f "$_o/kit.toml" ] || [ ! -f "${_o%/devkit}/dwarves-kit/kit.toml" ] || _o="${_o%/devkit}/dwarves-kit"
-_probe=("$HOME/.claude/devkit/lib" "$HOME/.claude/dwarves-kit" "$_r/defaults/kit.toml" "$_r/kit.toml" "$_o/kit.toml" "${_o%/devkit}/dwarves-kit/kit.toml")
+_ob="${XDG_CONFIG_HOME:-$HOME/.config}"; _o="$_ob/devkit"
+[ -f "$_o/kit.toml" ] || [ ! -f "$_ob/dwarves-kit/kit.toml" ] || _o="$_ob/dwarves-kit"
+# Both candidates go in the cache key, present or not, so creating devkit/kit.toml later is seen.
+_probe=("$HOME/.claude/devkit/lib" "$HOME/.claude/dwarves-kit" "$_r/defaults/kit.toml" "$_r/kit.toml" "$_ob/devkit/kit.toml" "$_ob/dwarves-kit/kit.toml")
 _o="${KIT_CONFIG_OPERATOR:-$_o}"
 if [ -f "$_r/defaults/kit.toml" ]; then _r="$_r/defaults"
 elif [ -L "$_r/kit.toml" ] && [ -f "$_r/lib/../defaults/kit.toml" ]; then _r="$_r/lib/../defaults"; fi

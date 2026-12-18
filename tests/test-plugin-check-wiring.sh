@@ -63,6 +63,29 @@ settings "$PROJ/.claude/settings.json" 'bash "$CLAUDE_PROJECT_DIR/scripts/live.s
 run "$PROJ/.claude/settings.json"
 [ "$rc" = 0 ] && ok "own script with the plugin installed exits 0" || no "own script exit was $rc: $out"
 
+echo "== relative hook path resolves against the project root, not the caller's cwd =="
+OTHER="$WORK/otherdir"; mkdir -p "$OTHER"
+settings "$PROJ/.claude/settings.json" 'bash scripts/live.sh'
+out="$(cd "$OTHER" && "$PC" wiring "$PROJ/.claude/settings.json" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "live relative scripts/live.sh from another cwd exits 0" || no "live relative path flagged from another cwd: rc=$rc $out"
+settings "$PROJ/.claude/settings.json" 'bash scripts/missing.sh'
+out="$(cd "$OTHER" && "$PC" wiring "$PROJ/.claude/settings.json" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && grep -q "/proj/scripts/missing.sh" <<<"$out" && ok "missing relative scripts/missing.sh exits 1 and names the project path" || no "missing relative path not flagged against the project: rc=$rc $out"
+mkdir -p "$OTHER/scripts"; touch "$OTHER/scripts/missing.sh"
+out="$(cd "$OTHER" && "$PC" wiring "$PROJ/.claude/settings.json" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && ok "a same-named file in the caller's cwd does not hide a dead project script" || no "cwd file hid the dead script: rc=$rc $out"
+rm -rf "$OTHER/scripts"
+settings "$HOME/.claude/settings.json" 'bash scripts/live.sh'
+out="$(cd "$PROJ" && "$PC" wiring "$HOME/.claude/settings.json" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "a relative path in the user settings has no project root and is skipped" || no "user-settings relative path was not skipped: rc=$rc $out"
+# negative control: the old behaviour (relative path tested against cwd) flags the live script
+OLD="$WORK/old-plugin-check"
+sed 's|\*) if \[ -n "\$proj" \]; then exp="\$proj/\$exp"; else exp=.\$unresolved.; fi ;;|*) ;;|' "$KIT/lib/plugin-check/bin/plugin-check" > "$OLD"
+if grep -q 'exp="\$proj/\$exp"' "$OLD"; then no "negative control did not compile: the project-root fix is still in the copy"; else ok "negative control compiles: the project-root fix is removed from the copy"; fi
+settings "$PROJ/.claude/settings.json" 'bash scripts/live.sh'
+out="$(cd "$OTHER" && bash "$OLD" wiring "$PROJ/.claude/settings.json" 2>&1)"; rc=$?
+[ "$rc" = 1 ] && grep -q DEAD <<<"$out" && ok "negative control: without the fix a live relative script is called DEAD from another cwd" || no "negative control: the old code did not misreport: rc=$rc $out"
+
 echo "== bad input =="
 echo '{ not json' > "$PROJ/.claude/settings.local.json"
 run "$PROJ/.claude/settings.local.json"
