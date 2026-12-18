@@ -117,5 +117,29 @@ test-orchestrate-orca                          ok (105s)
 test-shared-lookups                            ok (1s)
 test-suppression-creep                         ok (0s)
 test-bash32-parse                              ok (3s)
+```
+
+## Row 6: --backend auto, orca_permission_mode, pin .orchestrate/backend
+
+Covers `tc_permission_pin` and `tc_backend_auto` in `tests/test-orchestrate-orca.sh`:
+- `orca_permission_mode = "bypass"` in kit-root/operator `kit.toml` satisfies the bypass attestation when `ORCA_PERMISSION_MODE` is unset; project `.kit.toml` setting it is ignored (exit 64).
+- `--backend auto` (default): picks headless `claude` and logs why when `task-list` fails, `--version` fails, Orca version < `1.4.209`, or `orca_permission_mode` is unset; picks `orca` when Orca >= `1.4.209` is reachable and bypass is attested.
+- `.orchestrate/backend` is pinned on first non-dry run; subsequent runs read the pin and never switch mid-run when Orca goes down (`orca-unreachable`) or comes up; conflicting explicit `--backend` exits 64.
+- Negative control: repo `.kit.toml` / `kit.toml` with `[mega] backend = "orca"` (plus `orca_permission_mode = "bypass"`) or `backend = "claude"` changes nothing.
+- Note: `defaults/kit.toml` and `lib/config/module-registry.md` were left untouched because open PR 1338 modifies both files; `_orca_permission_mode` reads `[mega] orca_permission_mode` from operator/kit-root via `_kit_toml_get`.
+
+```
+Command: nice -n 10 bash tests/run-all.sh --only orchestrate --no-cache --time && nice -n 10 bash tests/run-all.sh --only config-registry --no-cache --time && nice -n 10 bash bin/test-affected --no-cache
+Exit: 0
+Output:
+test-orchestrate-gate-dispatch                 ok (23s)
+test-orchestrate-hardening                     ok (12s)
+test-orchestrate-orca                          ok (111s)
+test-orchestrate-redact-inode                  ok (1s)
+test-orchestrate-serial-join                   ok (58s)
+test-orchestrate-tiered                        ok (27s)
+test-orchestrate                               ok (64s)
+test-config-registry                           ok (14s)
+test-affected: 37 selected, 37 pass, 0 cached, 0 fail, 0 timeout, 1 uncovered
 Verdict: PASS
 ```

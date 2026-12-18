@@ -638,6 +638,18 @@ tc_permission_pin() {
   expect_match "$(cat "$W/o.out")" 'bypass-permissions' "the refusal tells the operator what to set"
   ORCA_PERMISSION_MODE= ORCA_MAX_TICKS=0 orun >"$W/o.out" 2>&1; expect "$?" 64 "no attestation is refused"
   expect "$(ls "$STATE/calls.log" 2>/dev/null)" "" "no Orca call before the refusal"
+  mkdir -p "$W/cfgroot-bypass" "$W/cfgroot-empty" "$W/cfgproj-bypass"
+  printf '[mega]\norca_permission_mode = "bypass"\n' > "$W/cfgroot-bypass/kit.toml"
+  printf '[mega]\norca_permission_mode = "bypass"\n' > "$W/cfgproj-bypass/.kit.toml"
+  env -u ORCA_PERMISSION_MODE KIT_CONFIG_ROOT="$W/cfgroot-bypass" KIT_PROJECT_ROOT="$W/cfgproj" \
+    ORCA_MAX_TICKS=0 ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" BOARD_WORK_CMD="$TMP/bw" \
+    bash "$ORCH" run "$MEGA" --backend orca >"$W/o.out" 2>&1
+  expect "$?" 0 "kit-root [mega] orca_permission_mode=bypass satisfies attestation"
+  mkcase
+  env -u ORCA_PERMISSION_MODE KIT_CONFIG_ROOT="$W/cfgroot-empty" KIT_PROJECT_ROOT="$W/cfgproj-bypass" \
+    ORCA_MAX_TICKS=0 ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" BOARD_WORK_CMD="$TMP/bw" \
+    bash "$ORCH" run "$MEGA" --backend orca >"$W/o.out" 2>&1
+  expect "$?" 64 "project .kit.toml orca_permission_mode=bypass is ignored"
   case_end
 }
 
@@ -790,8 +802,107 @@ EOF
   case_end
 }
 
+# ---- auto backend + pin .orchestrate/backend (build plan row 6) ------------------------------
+tc_backend_auto() {
+  case_begin backend-auto
+  cat > "$TMP/claude-flip-auto" <<'EOF'
+#!/usr/bin/env bash
+prompt=$(cat)
+id=$(printf '%s' "$prompt" | grep -oE 'SG-[0-9]+' | head -1)
+awk -v id="$id" '{ if ($0 ~ ("^- \\[ \\] " id " ")) sub(/\[ \]/, "[x]"); print }' "$MOCK_ROADMAP" > "$MOCK_ROADMAP.tmp" && mv "$MOCK_ROADMAP.tmp" "$MOCK_ROADMAP"
+EOF
+  chmod +x "$TMP/claude-flip-auto"
+
+  mk_one_sg() {
+    mkcase
+    printf '# Mega-goal: auto fixture\n## Sub-goals\n- [ ] SG-01 only , auto , PR #__\n' > "$MEGA/ROADMAP.md"
+    mkdir -p "$W/cfgroot" "$W/cfgproj"
+  }
+
+  # 1. Stub Orca down (task-list fails) -> picks headless claude, logs why, pins claude.
+  mk_one_sg
+  printf '[mega]\norca_permission_mode = "bypass"\n' > "$W/cfgroot/kit.toml"
+  out=$(env -u ORCA_PERMISSION_MODE ORCA_STUB_FAIL_VERB=task-list ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" \
+    CLAUDE_CMD="$TMP/claude-flip-auto" MOCK_ROADMAP="$MEGA/ROADMAP.md" KIT_CONFIG_ROOT="$W/cfgroot" \
+    bash "$ORCH" run "$MEGA" --backend auto 2>&1)
+  expect "$?" 0 "auto with failing task-list completes on headless claude"
+  expect_match "$out" 'backend: auto -> claude \(orca orchestration task-list --json failed\)' "logs why task-list fallback happened"
+  expect "$(cat "$MEGA/.orchestrate/backend" 2>/dev/null)" "claude" "pins .orchestrate/backend to claude"
+
+  # 2. Stub Orca unreachable (--version fails) and version too old -> picks headless, logs why.
+  mk_one_sg
+  printf '[mega]\norca_permission_mode = "bypass"\n' > "$W/cfgroot/kit.toml"
+  out=$(env -u ORCA_PERMISSION_MODE ORCA_CMD="$TMP/failing-orca" CLAUDE_CMD="$TMP/claude-flip-auto" \
+    MOCK_ROADMAP="$MEGA/ROADMAP.md" KIT_CONFIG_ROOT="$W/cfgroot" bash "$ORCH" run "$MEGA" --backend auto 2>&1)
+  expect "$?" 0 "auto with unreachable orca completes on headless claude"
+  expect_match "$out" 'backend: auto -> claude \(orca --version failed' "logs why --version fallback happened"
+
+  mk_one_sg
+  printf '[mega]\norca_permission_mode = "bypass"\n' > "$W/cfgroot/kit.toml"
+  sset version 1.4.100
+  out=$(env -u ORCA_PERMISSION_MODE ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" CLAUDE_CMD="$TMP/claude-flip-auto" \
+    MOCK_ROADMAP="$MEGA/ROADMAP.md" KIT_CONFIG_ROOT="$W/cfgroot" bash "$ORCH" run "$MEGA" --backend auto 2>&1)
+  expect "$?" 0 "auto with old orca completes on headless claude"
+  expect_match "$out" 'backend: auto -> claude \(orca version .* < 1\.4\.209\)' "logs why old-version fallback happened"
+
+  # 3. Stub Orca up + kit-root orca_permission_mode=bypass + no --backend flag -> picks orca, pins orca.
+  mk_one_sg
+  printf '[mega]\norca_permission_mode = "bypass"\n' > "$W/cfgroot/kit.toml"
+  out=$(env -u ORCA_PERMISSION_MODE ORCA_MAX_TICKS=1 ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" \
+    BOARD_WORK_CMD="$TMP/bw" CLAUDE_CMD="$TMP/poison/claude" POISON_SENTINEL="$W/sentinel" \
+    KIT_CONFIG_ROOT="$W/cfgroot" KIT_PROJECT_ROOT="$W/cfgproj" bash "$ORCH" run "$MEGA" 2>&1)
+  expect "$?" 0 "default run (auto) with Orca up and bypass attested picks orca"
+  expect_match "$out" 'backend: auto -> orca' "logs auto -> orca"
+  expect "$(cat "$MEGA/.orchestrate/backend" 2>/dev/null)" "orca" "pins .orchestrate/backend to orca"
+  expect_match "$(calls)" 'worker-start' "orca started a worker"
+  expect "$(cat "$W/sentinel" 2>/dev/null)" "" "poison claude never called"
+
+  # 4. Resume reads .orchestrate/backend and never re-decides (even when Orca goes down or up).
+  out=$(env -u ORCA_PERMISSION_MODE ORCA_STUB_FAIL_VERB=task-list ORCA_ERROR_LIMIT=2 ORCA_CMD="$STUB" \
+    ORCA_STUB_STATE="$STATE" BOARD_WORK_CMD="$TMP/bw" CLAUDE_CMD="$TMP/poison/claude" \
+    POISON_SENTINEL="$W/sentinel" KIT_CONFIG_ROOT="$W/cfgroot" bash "$ORCH" run "$MEGA" 2>&1)
+  expect "$?" 1 "pinned orca stays on orca when Orca goes down (halting orca-unreachable)"
+  expect_match "$out" 'orca-unreachable: task-list' "resume did not switch mid-run to headless"
+  expect "$(cat "$W/sentinel" 2>/dev/null)" "" "poison claude never called on pinned orca resume"
+
+  # Conflicting explicit --backend on a pinned run refuses with exit 64.
+  env -u ORCA_PERMISSION_MODE KIT_CONFIG_ROOT="$W/cfgroot" bash "$ORCH" run "$MEGA" --backend claude >"$W/c.out" 2>&1
+  expect "$?" 64 "explicit --backend claude on orca-pinned run is refused"
+
+  # Pinned claude stays on claude even when Orca comes up and bypass is attested.
+  mk_one_sg
+  mkdir -p "$MEGA/.orchestrate"
+  printf 'claude\n' > "$MEGA/.orchestrate/backend"
+  printf '[mega]\norca_permission_mode = "bypass"\n' > "$W/cfgroot/kit.toml"
+  env -u ORCA_PERMISSION_MODE ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" CLAUDE_CMD="$TMP/claude-flip-auto" \
+    MOCK_ROADMAP="$MEGA/ROADMAP.md" KIT_CONFIG_ROOT="$W/cfgroot" bash "$ORCH" run "$MEGA" >"$W/c.out" 2>&1
+  expect "$?" 0 "pinned claude resumes on claude even when Orca is up"
+  expect "$(ls "$STATE/calls.log" 2>/dev/null)" "" "pinned claude makes zero Orca calls"
+
+  # 5. Negative control: repo .kit.toml / kit.toml with backend key changes nothing.
+  mk_one_sg
+  printf '[mega]\nbackend = "orca"\norca_permission_mode = "bypass"\n' > "$W/cfgproj/.kit.toml"
+  printf '[dev.mega]\nbackend = "orca"\norca_permission_mode = "bypass"\n' > "$W/cfgproj/kit.toml"
+  env -u ORCA_PERMISSION_MODE ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" CLAUDE_CMD="$TMP/claude-flip-auto" \
+    MOCK_ROADMAP="$MEGA/ROADMAP.md" KIT_CONFIG_ROOT="$W/cfgroot" KIT_PROJECT_ROOT="$W/cfgproj" \
+    bash "$ORCH" run "$MEGA" >"$W/c.out" 2>&1
+  expect "$?" 0 "negative control: repo .kit.toml backend=orca + bypass leaves kit-root empty on claude"
+  expect "$(cat "$MEGA/.orchestrate/backend" 2>/dev/null)" "claude" "negative control: pinned claude, not orca"
+  expect "$(ls "$STATE/calls.log" 2>/dev/null)" "" "negative control: zero Orca calls"
+
+  mk_one_sg
+  printf '[mega]\norca_permission_mode = "bypass"\n' > "$W/cfgroot/kit.toml"
+  printf '[mega]\nbackend = "claude"\n' > "$W/cfgproj/.kit.toml"
+  env -u ORCA_PERMISSION_MODE ORCA_MAX_TICKS=1 ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" \
+    BOARD_WORK_CMD="$TMP/bw" KIT_CONFIG_ROOT="$W/cfgroot" KIT_PROJECT_ROOT="$W/cfgproj" \
+    bash "$ORCH" run "$MEGA" >"$W/c.out" 2>&1
+  expect "$?" 0 "negative control: repo .kit.toml backend=claude ignored when kit-root enables orca"
+  expect "$(cat "$MEGA/.orchestrate/backend" 2>/dev/null)" "orca" "negative control: pinned orca, not claude"
+  case_end
+}
+
 # ONLY="AC4 AC8" runs just those cases; unset runs every case.
-CASES="stub-contract AC1 AC2 AC3 AC4 AC5 AC6 AC7 AC8 AC9 AC10 AC13 AC15 AC16 rule-order start-failure status-and-dry-run terminal-halts start-guard occupied-unknown gate-bang gate-per-dispatch footer-type lock-start env-validate backoff permission-pin reset-safety view-fallback mutation-check per-sg-agent fan-in"
+CASES="stub-contract AC1 AC2 AC3 AC4 AC5 AC6 AC7 AC8 AC9 AC10 AC13 AC15 AC16 rule-order start-failure status-and-dry-run terminal-halts start-guard occupied-unknown gate-bang gate-per-dispatch footer-type lock-start env-validate backoff permission-pin reset-safety view-fallback mutation-check per-sg-agent fan-in backend-auto"
 for c in $CASES; do
   if [ -z "${ONLY:-}" ] || printf ' %s ' "$ONLY" | grep -q " $c "; then "tc_${c//-/_}"; fi
 done

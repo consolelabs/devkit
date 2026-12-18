@@ -573,13 +573,14 @@ orca_run() {  # dir dry
   # Permission mode is pinned to bypass, the mode Arm A uses. `worker-start` has no permission option
   # and Orca has no read verb for the launch mode, so the operator attests it and the run refuses
   # without the attestation.
-  [ "${ORCA_PERMISSION_MODE:-}" = bypass ] || {
-    echo "orchestrate: --backend orca needs Orca's Claude agent launch set to bypass-permissions (the mode Arm A pins with CLAUDE_FLAGS). Orca offers no CLI option or read verb for it: set it in Orca, then export ORCA_PERMISSION_MODE=bypass." >&2
+  [ "$(_orca_permission_mode)" = bypass ] || {
+    echo "orchestrate: --backend orca needs Orca's agent launch set to bypass-permissions (the mode Arm A pins with CLAUDE_FLAGS). Orca offers no CLI option or read verb for it: set it in Orca, then set [mega] orca_permission_mode = \"bypass\" in kit-root/operator kit.toml or export ORCA_PERMISSION_MODE=bypass." >&2
     return 64; }
   out=$("$ORCA_CMD" --version 2>/dev/null) || { echo "orchestrate: orca-unreachable: --version exit $?" >&2; return 1; }
   _orca_version_ok "$out" || { echo "orchestrate: orca-too-old: $(printf '%s' "$out" | head -1) (need $ORCA_MIN_VERSION or later)" >&2; return 64; }
   od=$(_orca_dir "$dir"); _TICK_ACTED=0
   _orca_lock_take "$dir" || return $?
+  [ -f "$dir/.orchestrate/backend" ] || { mkdir -p "$dir/.orchestrate"; printf '%s\n' orca > "$dir/.orchestrate/backend"; }
   # shellcheck disable=SC2064
   trap "_orca_lock_release $(printf '%q' "$dir")" EXIT
   while :; do
@@ -693,6 +694,7 @@ _orca_reset_body() {  # dir
   ts=$(date +%s)
   mv -f "$od/map.tsv" "$od/map.tsv.reset-$ts" 2>/dev/null
   mv -f "$od/run" "$od/run.reset-$ts" 2>/dev/null
+  [ -f "$dir/.orchestrate/backend" ] && mv -f "$dir/.orchestrate/backend" "$dir/.orchestrate/backend.reset-$ts" 2>/dev/null || true
   if [ -n "$bad" ]; then echo "orca-reset: could not settle:$bad" >&2; return 1; fi
   _say "[orchestrate] orca-reset: run $run settled; map moved aside."
 }

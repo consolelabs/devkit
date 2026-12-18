@@ -19,10 +19,11 @@
 #                  detects (backlog.sh present -> both, else roadmap). Event-sourced + derived;
 #                  ROADMAP.md stays canonical, the repo-wide BACKLOG cockpit is never touched.
 #   --step/--stream are opt-in; default behavior is unchanged (Mechanism A).
-#   orchestrate.sh run <dir> --backend orca   OPT-IN trial: Orca Tasks + supervised workers instead of
-#                  one `claude -p` per sub-goal (also MEGA_BACKEND=orca; the flag wins; allowed:
-#                  claude|orca). lib/queue/orca-backend.sh is sourced ONLY then; the default path never
-#                  loads it and never calls $ORCA_CMD.
+#   orchestrate.sh run <dir> --backend orca|claude|auto   `auto` (default) picks `orca` when
+#                  orca >= 1.4.209 is reachable and kit-root/operator `[mega] orca_permission_mode =
+#                  "bypass"`, else falls back to headless `claude` (also MEGA_BACKEND; flag wins).
+#                  The chosen backend is pinned in .orchestrate/backend. lib/queue/orca-backend.sh is
+#                  sourced ONLY when running on `orca`; the headless path never loads it or calls $ORCA_CMD.
 #   orchestrate.sh status <dir>       derived per-sub-goal state under the Orca backend (TSV); with no Orca
 #                  run, a read-only claude-backend report (roadmap counts, running sub-goals, last events, driver)
 #   orchestrate.sh orca-reset <dir>   stop and release this run's Orca Dispatches, block its Tasks
@@ -762,6 +763,19 @@ _harness_allowed() {
   v=$(_kit_toml_get "$(kit_config_operator)" mega enabled_agent_clis)
   [ -n "$v" ] && { printf '%s' "$v"; return 0; }
   _kit_toml_get "$(kit_config_root)" mega enabled_agent_clis
+}
+
+# Operator/kit-root-only attestation for Orca bypass permission mode (`[mega] orca_permission_mode`).
+# Never reads a project .kit.toml or kit.toml. Explicit ORCA_PERMISSION_MODE env var wins when set.
+_orca_permission_mode() {
+  local v=""
+  if [ -n "${ORCA_PERMISSION_MODE+x}" ]; then
+    printf '%s' "$ORCA_PERMISSION_MODE"
+    return 0
+  fi
+  v=$(_kit_toml_get "$(kit_config_operator)" mega orca_permission_mode)
+  [ -n "$v" ] && { printf '%s' "$v"; return 0; }
+  _kit_toml_get "$(kit_config_root)" mega orca_permission_mode
 }
 
 # The goal file's `Harness:` header, lowercased, defaulting to `claude`. This is the ONE
@@ -3040,14 +3054,53 @@ _orca_load() {
   . "${ORCA_BACKEND_LIB:-$ORCH_DIR/orca-backend.sh}" || { echo "orchestrate: cannot load the Orca backend" >&2; return 1; }
 }
 
+_ORCA_AUTO_MIN_VERSION="1.4.209"
+_orca_version_ge() {  # version-text min-version
+  local v a b c ma mb mc
+  v=$(printf '%s' "$1" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1); [ -n "$v" ] || return 1
+  IFS=. read -r a b c <<<"$v"; IFS=. read -r ma mb mc <<<"$2"
+  [ $((a * 1000000 * 1000000 + b * 1000000 + c)) -ge $((ma * 1000000 * 1000000 + mb * 1000000 + mc)) ]
+}
+
+# Resolve `--backend auto` into _AUTO_BACKEND (orca|claude) and _AUTO_REASON.
+# Checks kit-root/operator [mega] orca_permission_mode FIRST so an unconfigured run never invokes
+# $ORCA_CMD and never loads orca-backend.sh. Never reads any repo .kit.toml.
+_AUTO_BACKEND="" _AUTO_REASON=""
+_resolve_auto_backend() {
+  local perm ver ocmd="${ORCA_CMD:-orca}"
+  perm=$(_orca_permission_mode)
+  if [ "$perm" != bypass ]; then
+    _AUTO_BACKEND="claude"
+    _AUTO_REASON="mega.orca_permission_mode is not 'bypass'"
+    return 0
+  fi
+  ver=$("$ocmd" --version </dev/null 2>/dev/null) || {
+    _AUTO_BACKEND="claude"
+    _AUTO_REASON="orca --version failed (orca unreachable)"
+    return 0
+  }
+  if ! _orca_version_ge "$ver" "$_ORCA_AUTO_MIN_VERSION"; then
+    _AUTO_BACKEND="claude"
+    _AUTO_REASON="orca version '$(printf '%s' "$ver" | head -1)' < $_ORCA_AUTO_MIN_VERSION"
+    return 0
+  fi
+  if ! "$ocmd" orchestration task-list --json </dev/null >/dev/null 2>&1; then
+    _AUTO_BACKEND="claude"
+    _AUTO_REASON="orca orchestration task-list --json failed"
+    return 0
+  fi
+  _AUTO_BACKEND="orca"
+  _AUTO_REASON="orca $(printf '%s' "$ver" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1) reachable, bypass attested"
+}
+
 cmd_run() {
-  local dir="" dry=0 step=0 stream=0 board_arg="" forced_pick="" backend="${MEGA_BACKEND:-claude}"
+  local dir="" dry=0 step=0 stream=0 board_arg="" forced_pick="" backend="${MEGA_BACKEND:-auto}" backend_flag=""
   local noclaim_log=""   # one line per no-claim retry spent this run (bash 3.2: no assoc arrays)
   local bare_remote=0    # set per cycle: origin carries this sub-goal's box checked with no PR #
   while [ $# -gt 0 ]; do
     case "$1" in
-      --backend)  backend="${2:-}"; [ $# -gt 0 ] && shift ;;   # the flag wins over MEGA_BACKEND
-      --backend=*) backend="${1#--backend=}" ;;
+      --backend)  backend="${2:-}"; backend_flag="$backend"; [ $# -gt 0 ] && shift ;;   # the flag wins over MEGA_BACKEND
+      --backend=*) backend="${1#--backend=}"; backend_flag="$backend" ;;
       --dry-run)  dry=1 ;;
       --step)     step=1 ;;
       --stream)   stream=1 ;;
@@ -3059,15 +3112,41 @@ cmd_run() {
     esac
     shift
   done
-  # Backend allowlist, exact tokens (no kit.toml key on purpose: a committed file must not switch
+  # Backend allowlist, exact tokens (no repo .kit.toml key on purpose: a committed file must not switch
   # a run onto another runtime).
   case "$backend" in
-    claude|orca) ;;
-    *) echo "orchestrate: backend must be claude|orca (got: '$backend')" >&2; return 64 ;;
+    claude|orca|auto) ;;
+    *) echo "orchestrate: backend must be claude|orca|auto (got: '$backend')" >&2; return 64 ;;
   esac
   [ -d "$dir" ] || { echo "no such megagoal dir: '$dir'" >&2; return 64; }
   local roadmap="$dir/ROADMAP.md"
   [ -f "$roadmap" ] || { echo "no ROADMAP.md in '$dir'" >&2; return 64; }
+  # Pin .orchestrate/backend: every later tick and resume reads it instead of re-deciding.
+  local pinfile="$dir/.orchestrate/backend" pinned=""
+  if [ -f "$pinfile" ]; then
+    pinned=$(tr -d '[:space:]' < "$pinfile" 2>/dev/null || true)
+    case "$pinned" in
+      claude|orca) ;;
+      *) echo "orchestrate: invalid pinned backend '$pinned' in $pinfile (expected claude|orca)" >&2; return 64 ;;
+    esac
+    if [ -n "$backend_flag" ] && [ "$backend_flag" != auto ] && [ "$backend_flag" != "$pinned" ]; then
+      if [ "$dry" = 1 ]; then
+        backend="$backend_flag"
+      else
+        echo "orchestrate: backend is pinned to '$pinned' in $pinfile; cannot switch to '$backend_flag' mid-run" >&2
+        return 64
+      fi
+    else
+      backend="$pinned"
+    fi
+  elif [ "$backend" = auto ]; then
+    _resolve_auto_backend
+    backend="$_AUTO_BACKEND"
+    # Keep implicit `--dry-run` silent so golden dry-run output stays unchanged.
+    if [ "$dry" != 1 ] || [ "$backend_flag" = auto ]; then
+      _say "[orchestrate] backend: auto -> $backend ($_AUTO_REASON)"
+    fi
+  fi
   # Age-cap sweep at the start of every REAL run, not just `next`. Skipped under --dry-run
   # (dry=1): a preview must stay non-mutating, it never touches disk beyond reading.
   [ "$dry" = 1 ] || _prune_streams "$dir"
@@ -3169,6 +3248,10 @@ cmd_run() {
     return 0
   fi
 
+  if [ ! -f "$pinfile" ]; then
+    mkdir -p "$dir/.orchestrate"
+    printf '%s\n' claude > "$pinfile"
+  fi
   _SERIAL_TIERED=""
   while :; do
     # A tiered run joins every due DAG level before anything dispatches (tiered verification, rule 4); a no-op unless
@@ -3675,7 +3758,7 @@ main() {
     # <src>` == `queue.sh run <src>`. It drives REAL interactive `/goal` sessions via terminal-mux
     # send-keys, NOT the headless `claude -p` per-sub-goal path the rest of this driver uses.
     queue) exec "$ORCH_DIR/queue.sh" run "$@" ;;
-    *) echo "usage: orchestrate.sh {next|run|flip|panes|queue|status|orca-reset} <megagoal-dir|src> [<SG-NN>] [--dry-run] [--step] [--stream] [--capture-tokens] [--board=roadmap|kanban|both] [--backend claude|orca]" >&2; exit 64 ;;
+    *) echo "usage: orchestrate.sh {next|run|flip|panes|queue|status|orca-reset} <megagoal-dir|src> [<SG-NN>] [--dry-run] [--step] [--stream] [--capture-tokens] [--board=roadmap|kanban|both] [--backend claude|orca|auto]" >&2; exit 64 ;;
   esac
 }
 
