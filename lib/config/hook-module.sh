@@ -28,8 +28,8 @@
 # hook-module-cache.sh. anchor-root.sh reads the cache before it forks this script; this script
 # writes it. The stamp goes first so an edit during the lookup leaves the cache stale.
 _hmc="${0%/*}/hook-module-cache.sh"
-# shellcheck source=hook-module-cache.sh disable=SC1090,SC2154
-if [ -f "$_hmc" ]; then . "$_hmc"; _hm_cache_init "$2" "$0" "${3:-$PWD}"; _hm_cache_stamp; trap 'rm -f "${_hm_stamp:-}"' EXIT; fi   # the stamp goes on every exit, a missing modules file included
+# shellcheck source=hook-module-cache.sh disable=SC1090
+if [ -f "$_hmc" ]; then . "$_hmc"; _hm_cache_init "$2" "$0" "${3:-$PWD}"; _hm_cache_stamp; fi
 _tsv="${KIT_MODULES_FILE:-${0%/*}/modules.tsv}"
 [ -f "$_tsv" ] || exit 1
 _files=("$_tsv"); _layers="t"
