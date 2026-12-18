@@ -19,6 +19,7 @@
 # mode does not error, it runs the agent with an empty prompt and exits 0, so only an artifact
 # written by the invoked process can tell the two apart.
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 export TIER4_CLOSE=0
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../lib/queue/orchestrate.sh
@@ -45,7 +46,7 @@ mk_goal() {  # headers... -> echoes the megadir
 # Mock vendor binaries on PATH. Each records its argv and its stdin, so the test can prove BOTH that
 # the right binary ran and that the prompt arrived by the right channel.
 MOCKBIN="$TMP/bin"; mkdir -p "$MOCKBIN"
-for v in codex pi opencode; do
+for v in codex pi opencode agy devin; do
   cat > "$MOCKBIN/$v" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$@" > "$TMP/$v.argv"
@@ -62,8 +63,8 @@ export PATH="$MOCKBIN:$PATH"
 # OFF). Default the suite to all three enabled; the gate section flips it to "" to prove OFF.
 mkdir -p "$TMP/cfgroot" "$TMP/cfgproj"
 export KIT_CONFIG_ROOT="$TMP/cfgroot" KIT_PROJECT_ROOT="$TMP/cfgproj"
-set_harnesses() { printf '[mega]\nenabled_agent_clis = "%s"\n' "$1" > "$TMP/cfgroot/kit.toml"; }
-set_harnesses "codex pi opencode"
+set_harnesses() { printf '[mega]\nenabled_agent_clis = "%s"\ndefault_model = "sonnet"\n' "$1" > "$TMP/cfgroot/kit.toml"; }
+set_harnesses "antigravity devin codex pi opencode"
 
 echo "== _harness_of: header parse + default =="
 d=$(mk_goal "Model: opus");                 got=$(_harness_of "$d/goals/01-thing.md")
@@ -107,7 +108,7 @@ d=$(mk_goal "Harness: pi")
 _harness_of "$d/goals/01-thing.md" >/dev/null 2>&1 && fail "pi should be blocked when only codex is enabled" || pass "partial allowlist: pi blocked while codex allowed"
 d=$(mk_goal "Harness: codex")
 [ "$(_harness_of "$d/goals/01-thing.md")" = codex ] && pass "partial allowlist: codex admitted" || fail "codex should be admitted"
-set_harnesses "codex pi opencode"   # restore the suite default
+set_harnesses "antigravity devin codex pi opencode"   # restore the suite default
 
 echo "== SECURITY: the gate is not self-authorizable from a project .kit.toml (review CRITICAL) =="
 # A hostile mega-goal PR could ship a project .kit.toml that enables the vendor it also requests in a
@@ -126,7 +127,7 @@ fi
 set_harnesses "codex"                                              # kit-root: ON
 [ "$(_harness_of "$d/goals/01-thing.md")" = codex ] && pass "kit-root config DOES enable (control)" || fail "kit-root enablement should work"
 rm -f "$TMP/cfgproj/.kit.toml"
-set_harnesses "codex pi opencode"   # restore
+set_harnesses "antigravity devin codex pi opencode"   # restore
 
 echo "== SECURITY: Effort is charset-validated (no argv / TOML injection, review HIGH) =="
 # Effort has no allowlist by design, but reaches an exec as syntax on two paths: codex splices it into
@@ -186,6 +187,71 @@ rm -f "$TMP/pi.argv"
 d=$(mk_goal "Harness: pi" "Model: google/gemini-3-pro" "Effort: high"); run_vendor "$d"
 grep -q -- '--thinking' "$TMP/pi.argv" 2>/dev/null \
   && pass "pi effort maps to --thinking, not --effort" || { fail "pi effort flag"; cat "$TMP/pi.argv" 2>/dev/null; }
+
+# antigravity: argv delivery with -p immediately before the prompt token, stdin empty.
+rm -f "$TMP/agy.argv" "$TMP/agy.lastarg" "$TMP/agy.stdin"
+d=$(mk_goal "Harness: antigravity" "Model: gemini-4-neon" "Effort: medium"); run_vendor "$d"; rc=$?
+[ "$rc" = 0 ] && pass "antigravity sub-goal dispatches rc=0" || { fail "antigravity dispatch rc"; echo "rc=$rc"; }
+[ -f "$TMP/agy.argv" ] && pass "the agy binary was actually invoked" || fail "agy never ran"
+agy_prefix=$(head -n 8 "$TMP/agy.argv" 2>/dev/null | tr '\n' ' ')
+[ "$agy_prefix" = '--settings {"useG1Credits":false} --model gemini-4-neon --effort medium --dangerously-skip-permissions -p ' ] \
+  && pass "agy argv includes --settings useG1Credits=false and places -p right before the prompt arg" || { fail "agy argv order"; cat "$TMP/agy.argv" 2>/dev/null; }
+grep -q PROMPT_BODY_MARKER "$TMP/agy.lastarg" 2>/dev/null \
+  && pass "antigravity received the prompt via -p value" || fail "antigravity prompt missing"
+[ -s "$TMP/agy.stdin" ] && fail "antigravity stdin should be empty" || pass "antigravity stdin left empty"
+
+# devin: file delivery via --prompt-file, no default_model leak from claude config, stdin empty.
+rm -f "$TMP/devin.argv" "$TMP/devin.lastarg" "$TMP/devin.stdin"
+d=$(mk_goal "Harness: devin"); run_vendor "$d"; rc=$?
+[ "$rc" = 0 ] && pass "devin sub-goal dispatches rc=0" || { fail "devin dispatch rc"; echo "rc=$rc"; }
+[ -f "$TMP/devin.argv" ] && pass "the devin binary was actually invoked" || fail "devin never ran"
+if grep -q -- '--model' "$TMP/devin.argv" 2>/dev/null; then
+  fail "devin inherited claude default_model (--model present)"
+  cat "$TMP/devin.argv" 2>/dev/null
+else
+  pass "devin without Model: passes no --model (claude default_model ignored)"
+fi
+devin_args=$(tr '\n' ' ' < "$TMP/devin.argv" 2>/dev/null)
+case "$devin_args" in
+  '-p --permission-mode dangerous --respect-workspace-trust false --prompt-file '*) pass "devin argv uses --prompt-file and trust flag" ;;
+  *) fail "devin argv shape"; printf 'got: %q\n' "$devin_args" ;;
+esac
+grep -q PROMPT_BODY_MARKER "$(cat "$TMP/devin.lastarg" 2>/dev/null)" 2>/dev/null \
+  && pass "devin --prompt-file contains the prompt" || fail "devin prompt-file missing content"
+[ -s "$TMP/devin.stdin" ] && fail "devin stdin should be empty" || pass "devin stdin left empty"
+
+# devin with Effort: warns and omits --effort
+rm -f "$TMP/devin.argv"
+d=$(mk_goal "Harness: devin" "Effort: high")
+pf="$TMP/prompt.txt"; printf 'PROMPT_BODY_MARKER\n' > "$pf"
+d_err=$(_run_one_session "$d" SG-01 "$pf" "" 0 2>&1 >/dev/null)
+case "$d_err" in
+  *WARN*effort*|*WARN*Effort*) pass "devin with Effort: emits WARN" ;;
+  *) fail "devin with Effort: should WARN"; echo "$d_err" ;;
+esac
+grep -q -- '--effort' "$TMP/devin.argv" 2>/dev/null && fail "devin should not pass --effort" || pass "devin omits --effort flag"
+grep -q -- '--model' "$TMP/devin.argv" 2>/dev/null && fail "devin with Effort only should not pass --model" || pass "devin with Effort only omits --model"
+
+# Negative control (Blocker 1): devin with Model: set warns once and receives NO --model in argv.
+rm -f "$TMP/devin.argv"
+d=$(mk_goal "Harness: devin" "Model: swe-2-1-medium")
+pf="$TMP/prompt.txt"; printf 'PROMPT_BODY_MARKER\n' > "$pf"
+dm_err=$(_run_one_session "$d" SG-01 "$pf" "" 0 2>&1 >/dev/null)
+[ "$(printf '%s\n' "$dm_err" | grep -c 'WARN.*Model:.*devin')" = 1 ] \
+  && pass "devin with Model: emits single WARN on dispatch" \
+  || { fail "devin with Model: should WARN once"; echo "$dm_err"; }
+grep -qE -- '(--model|swe-2-1-medium)' "$TMP/devin.argv" 2>/dev/null \
+  && { fail "negative control: devin with Model: received --model"; cat "$TMP/devin.argv"; } \
+  || pass "negative control: devin with Model: passes no --model in argv"
+
+# Negative control: disabled antigravity and devin are blocked at exit 64
+set_harnesses "codex"
+for dis in antigravity devin; do
+  d=$(mk_goal "Harness: $dis")
+  _harness_of "$d/goals/01-thing.md" >/dev/null 2>&1
+  [ "$?" = 64 ] && pass "negative control: disabled $dis returns 64" || fail "negative control: disabled $dis did not return 64"
+done
+set_harnesses "antigravity devin codex pi opencode"
 
 echo "== SECURITY: argv-mode prompt starting with '-' is delivered, not parsed as a flag (review HIGH) =="
 # A prompt whose first char is '-' (e.g. a '---' markdown rule atop POINTER_PROMPT.md) would be read
@@ -284,7 +350,7 @@ out=$(cd "$meg" && MOCK_ROADMAP="$meg/ROADMAP.md" TIER4_CLOSE=0 PATH="$codex_fli
 grep -q '\[ \] SG-01' "$meg/ROADMAP.md" && pass "e2e OFF: box stays unchecked (blocked, no dispatch)" \
   || { fail "e2e OFF: box was flipped despite disabled gate!"; printf '%s\n' "$out" | tail -4; }
 case "$out" in *"rejected pre-flight by routing"*) pass "e2e OFF: generic routing STOP (not the old 'invalid Model tier' lie)" ;; *) fail "e2e OFF: missing routing STOP"; printf '%s\n' "$out" | tail -4 ;; esac
-set_harnesses "codex pi opencode"
+set_harnesses "antigravity devin codex pi opencode"
 
 echo
 [ "$fails" = 0 ] && { echo "all green"; exit 0; } || { echo "$fails FAILED"; exit 1; }
