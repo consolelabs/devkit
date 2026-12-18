@@ -493,7 +493,8 @@ build_shared_remotes() {
     git -C "$TMPD/bare-${r%%:*}" branch -m main "${r#*:}" || return 1
   done
 }
-if grep -qE '(^|[^a-z])r(main|master|dev)([^a-z]|$)' "${BASH_SOURCE[1]:-/dev/null}" 2>/dev/null; then
+# A sourcing file that cannot be read gets the remotes: the skip is only for a suite proven not to use them.
+if [ ! -r "${BASH_SOURCE[1]:-}" ] || grep -qE '(^|[^a-z])r(main|master|dev)([^a-z]|$)' "${BASH_SOURCE[1]}"; then
   build_shared_remotes || exit 1
 fi
 
@@ -519,7 +520,7 @@ build_union_repo() {
   # a reused name would nest the copy, never overlay it
   [ ! -e "$TMPD/uclone-$name" ] && [ ! -e "$TMPD/ubare-$name" ] || return 1
   cp -R "$TMPD/ubare-$tpl" "$TMPD/ubare-$name" && cp -R "$TMPD/uclone-$tpl" "$TMPD/uclone-$name" || return 1
-  git -C "$TMPD/uclone-$name" remote set-url origin "$TMPD/ubare-$name"
+  git -C "$TMPD/uclone-$name" remote set-url origin "$TMPD/ubare-$name" || return 1
   # The copy has new inodes and mtimes: refresh the index stat data so the clone reads clean to
   # plumbing (diff-files, diff-index) exactly like a freshly built one.
   git -C "$TMPD/uclone-$name" update-index -q --refresh >/dev/null 2>&1 || true
