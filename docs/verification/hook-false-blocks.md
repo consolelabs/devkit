@@ -7,17 +7,17 @@ Surface: headless, no visible surface.
 Command: `bash tests/test-safety-gate-false-blocks.sh`
 Exit: 0
 Output:
-safety-gate-false-blocks: 96 passed, 0 failed
+safety-gate-false-blocks: 192 passed, 0 failed
 
 Command: `bash tests/test-commit-format-false-blocks.sh`
 Exit: 0
 Output:
-commit-format-false-blocks: 38 passed, 0 failed
+commit-format-false-blocks: 52 passed, 0 failed
 
 Command: `bash tests/test-secrets-guard-false-blocks.sh`
 Exit: 0
 Output:
-secrets-guard-false-blocks: 44 passed, 0 failed
+secrets-guard-false-blocks: 74 passed, 0 failed
 
 Command: `bash tests/test-ssh-identity.sh`
 Exit: 0
@@ -64,7 +64,7 @@ Output:
     PASS  [bash/direct] SCN10: while read < .env (exit 2)
     PASS  [bash/direct] SCN11: cat server.key filename token (exit 2)
   
-  secrets-guard-false-blocks: 44 passed, 0 failed
+  secrets-guard-false-blocks: 74 passed, 0 failed
 
 Mutation: git checkout origin/master -- hooks/safety-gate.sh hooks/commit-format.sh hooks/secrets-guard.sh
 Changed: hooks/commit-format.sh, hooks/safety-gate.sh, hooks/secrets-guard.sh
@@ -79,7 +79,7 @@ Output:
     PASS  [bash] SGN-wrap3: zsh -c split rm -rf src (exit 2)
     PASS  [bash] SGN-wrap4: eval split rm -rf src (exit 2)
   
-  safety-gate-false-blocks: 60 passed, 36 failed
+  safety-gate-false-blocks: 160 passed, 32 failed
 
 Restore: git checkout HEAD -- hooks/commit-format.sh hooks/safety-gate.sh hooks/secrets-guard.sh
 Exit: 0 (green after restore)

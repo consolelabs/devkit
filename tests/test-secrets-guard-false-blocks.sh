@@ -91,7 +91,16 @@ for SH_BIN in "${SHELLS[@]}"; do
   run_case "$SH_BIN" direct "SCN-B4d: exported aws path, braced read" 2 'export K=$HOME/.aws/credentials; head -3 "${K}"'
   run_case "$SH_BIN" direct "SCN-B4e: read comes before the assignment" 2 'cat "$K"; K=~/.ssh/id_ed25519'
   run_case "$SH_BIN" direct "SC-B4: harmless variable then read still passes" 0 'K=README.md; cat "$K"'
-  run_case "$SH_BIN" direct "SC-B4b: secret dir listed, unrelated read still passes" 0 'ls -la ~/.ssh; cat "$HOME/README.md"'
+  run_case "$SH_BIN" direct "SCN-B4f: secret dir listed, then a reader expands a variable (master behavior)" 2 'ls -la ~/.ssh; cat "$HOME/README.md"'
+  # Round 2: every way to bind a secret path to a variable blocks, with no shape list to keep current
+  run_case "$SH_BIN" direct "SCN-R1: for list binds the key path" 2 'for K in ~/.ssh/id_ed25519; do cat "$K"; done'
+  run_case "$SH_BIN" direct "SCN-R2: set -- binds the key path" 2 'set -- ~/.ssh/id_ed25519; cat "$1"'
+  run_case "$SH_BIN" direct "SCN-R3: printf -v binds the key path" 2 'printf -v K ~/.ssh/id_ed25519; cat "$K"'
+  run_case "$SH_BIN" direct "SCN-R4: read from a here-string binds the key path" 2 'read -r K <<< ~/.ssh/id_ed25519; cat "$K"'
+  run_case "$SH_BIN" direct "SCN-R5: substitution binds the key path" 2 'K=$(echo ~/.ssh/id_ed25519); cat "$K"'
+  run_case "$SH_BIN" direct "SCN-R6: array binds the key path" 2 'K=( ~/.ssh/id_ed25519 ); cat "${K[0]}"'
+  run_case "$SH_BIN" direct "SCN-R7: quoted path with spaces binds the key path" 2 'K="/a b/.ssh/id_ed25519"; cat "$K"'
+  run_case "$SH_BIN" direct "SC-R8: no secret token anywhere, variable read passes" 0 'for f in README.md NOTES.md; do cat "$f"; done'
 done
 
 printf '\nsecrets-guard-false-blocks: %d passed, %d failed\n' "$PASS" "$FAIL"

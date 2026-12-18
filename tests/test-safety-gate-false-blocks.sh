@@ -9,6 +9,7 @@ KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOOK="$KIT_DIR/hooks/safety-gate.sh"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit-sg-fb.XXXXXX")" || exit 1
+TMP="${TMP//\/\//\/}"   # macOS TMPDIR ends in a slash; the hook rejects // in a literal path
 trap 'rm -rf "${TMP:?}"' EXIT
 
 export HOME="$TMP/home"
@@ -48,23 +49,23 @@ for SH_BIN in "${SHELLS[@]}"; do
   GP="git ""push"
   MK="mk""temp"
   # --- Pass fixtures (SG1 to SG6 + edge variants) ---
-  run_case "$SH_BIN" "SG1: mktemp var assign + rm -rf" 0 "S=\$($MK -d); mkdir -p \"\$S/x\"; rm -rf \"\$S\""
-  run_case "$SH_BIN" "SG1b: quoted mktemp template + parameter guard" 0 "S=\"\$($MK -d \"\${TMPDIR:-/tmp}/kit.XXXXXX\")\"; rm -rf \"\${S:?}\""
-  run_case "$SH_BIN" "SG1c: backtick mktemp + subdir delete" 0 "S=\`$MK -d\`; rm -rf \"\$S/sub\""
-  run_case "$SH_BIN" "SG1d: literal /private/tmp var assign + rm -rf" 0 'S=/private/tmp/work-dir; rm -rf "$S/sub"'
-  run_case "$SH_BIN" "SG1e: mktemp with -p /tmp and template" 0 "S=\$($MK -d -p /tmp work.XXXXXX); rm -rf \"\$S\""
-  run_case "$SH_BIN" "SG1f: mktemp with -t prefix" 0 "S=\$($MK -d -t kit); rm -rf \"\$S\""
-  run_case "$SH_BIN" "SG2: rm -rf literal /private/tmp subpath" 0 'rm -rf /private/tmp/claude-501/scratchpad/neg'
-  run_case "$SH_BIN" "SG2b: rm -rf literal /tmp subpath" 0 'rm -rf /tmp/foo-build-cache'
-  run_case "$SH_BIN" "SG2c: rm -rf literal /var/folders subpath" 0 'rm -rf /var/folders/ab/cdef1234/T/scratch'
-  run_case "$SH_BIN" "SG3: rm -rf TMPDIR fallback subpath" 0 'rm -rf "${TMPDIR:-/tmp}/rk204"'
-  run_case "$SH_BIN" "SG3b: rm -rf TMPDIR var subpath" 0 'rm -rf "$TMPDIR/rk204"'
+  # Variables are never resolved: a delete target holding $, a brace, a glob, .., a trailing slash
+  # or a deep subpath blocks as it did on master. Only ONE literal component under a tmp root passes.
+  run_case "$SH_BIN" "SG1: rm -rf one literal /tmp child" 0 'rm -rf /tmp/kit-work-1'
+  run_case "$SH_BIN" "SG1b: rm -fr and --recursive --force spellings" 0 'rm -fr /tmp/kit-work-2; rm --recursive --force /tmp/kit-work-3'
+  run_case "$SH_BIN" "SG1c: quoted literal /tmp child" 0 'rm -rf "/tmp/kit-work-4"'
+  run_case "$SH_BIN" "SG1d: literal /private/tmp child" 0 'rm -rf /private/tmp/work-dir'
+  run_case "$SH_BIN" "SG1e: two literal tmp children in one call" 0 'rm -rf /tmp/a-1 /private/tmp/b-2'
+  run_case "$SH_BIN" "SG2: rm -rf /private/tmp child with dots and dashes" 0 'rm -rf /private/tmp/scratchpad-neg.1'
+  run_case "$SH_BIN" "SG2b: rm -rf literal /tmp child" 0 'rm -rf /tmp/foo-build-cache'
+  run_case "$SH_BIN" "SG2c: rm -rf literal /var/folders per-user T child" 0 'rm -rf /var/folders/ab/cdef1234/T/scratch'
+  run_case "$SH_BIN" "SG3: rm -rf literal TMPDIR value child" 0 "rm -rf \"$TMPDIR/rk204\""
   run_case "$SH_BIN" "SG4: peel ^{commit}" 0 "$GP origin v1.13.2^{commit}:refs/heads/release/v1.13.2"
   run_case "$SH_BIN" "SG4b: peel ^{tree} and ^{}" 0 "$GP origin v1.0^{tree}:refs/heads/rel && $GP origin v2.0^{}:refs/heads/rel2"
   run_case "$SH_BIN" "SG5: quoted prose with ; push main in orca body" 0 "orca orchestration send --to d --body \"ready; $GP origin main after review\""
   run_case "$SH_BIN" "SG5b: quoted bash -c prose in commit message" 0 "git commit -m \"fix: bash -c 'a; $GP origin main'\""
   run_case "$SH_BIN" "SG5c: script file with quoted push text (no -c)" 0 "bash /tmp/mk.sh \"a; $GP origin main\""
-  run_case "$SH_BIN" "SG6: find -delete on /private/tmp subpath" 0 "find /private/tmp/claude-501/scratchpad/x -name '*.bak' -delete"
+  run_case "$SH_BIN" "SG6: find -delete on one literal /private/tmp child" 0 "find /private/tmp/scratchpad-x -name '*.bak' -delete"
   run_case "$SH_BIN" "SG6b: find -exec rm on /tmp subpath" 0 'find /tmp/scratch-work -name "*.log" -exec rm -rf {} +'
 
   # --- Negative controls (SGN1 to SGN8 + bypass controls) ---
@@ -121,9 +122,41 @@ for SH_BIN in "${SHELLS[@]}"; do
   run_case "$SH_BIN" "SGN-B3b: tmp path with a backtick that prints .." 2 'rm -rf /tmp/`echo ../etc`'
   run_case "$SH_BIN" "SGN-B3c: tmp path with a printf substitution mid-path" 2 'rm -rf /tmp/$(printf ..)/etc'
   run_case "$SH_BIN" "SGN-B3d: deeper tmp path with a substitution" 2 'rm -rf /tmp/a/$(echo ../..)'
-  # controls the blockers must not break
-  run_case "$SH_BIN" "SG-B1: plain assignment then delete still passes" 0 'D=/tmp/x; rm -rf "$D/sub"'
-  run_case "$SH_BIN" "SG-B1b: assignment chained with && passes" 0 "mkdir -p /tmp/q && D=\$($MK -d) && rm -rf \"\$D\""
+  # Round 2: tracking is gone, so every variable shape blocks as on master
+  run_case "$SH_BIN" "SGN-V1: plain tmp variable then delete" 2 'D=/tmp/x; rm -rf "$D/sub"'
+  run_case "$SH_BIN" "SGN-V2: mktemp variable then delete" 2 "S=\$($MK -d); mkdir -p \"\$S/x\"; rm -rf \"\$S\""
+  run_case "$SH_BIN" "SGN-V3: mktemp variable with parameter guard" 2 "S=\"\$($MK -d \"\${TMPDIR:-/tmp}/kit.XXXXXX\")\"; rm -rf \"\${S:?}\""
+  run_case "$SH_BIN" "SGN-V4: backtick mktemp variable" 2 "S=\`$MK -d\`; rm -rf \"\$S/sub\""
+  run_case "$SH_BIN" "SGN-V5: assignment chained with && then delete" 2 "mkdir -p /tmp/q && D=\$($MK -d) && rm -rf \"\$D\""
+  run_case "$SH_BIN" "SGN-V6: TMPDIR expansion forms" 2 'rm -rf "${TMPDIR:-/tmp}/rk204"'
+  run_case "$SH_BIN" "SGN-V7: TMPDIR variable subpath" 2 'rm -rf "$TMPDIR/rk204"'
+  # re-review probes: brace expansion, symlink-following shapes, deep subpaths
+  run_case "$SH_BIN" "SGN-R1: brace builds a .. segment" 2 'rm -rf /tmp/.{.,}/Users'
+  run_case "$SH_BIN" "SGN-R2: brace with an empty member wipes /tmp" 2 'rm -rf /tmp/{,x}'
+  run_case "$SH_BIN" "SGN-R3: brace with a dot member" 2 'rm -rf /tmp/{.,x}'
+  run_case "$SH_BIN" "SGN-R4: brace with a glob member" 2 'rm -rf /tmp/{*,x}'
+  run_case "$SH_BIN" "SGN-R5: variable plus brace traversal" 2 'D=/tmp/x; rm -rf $D/.{.,}/Users'
+  run_case "$SH_BIN" "SGN-R6: trailing slash follows a planted symlink" 2 'rm -rf /tmp/link/'
+  run_case "$SH_BIN" "SGN-R7: glob under a child follows a planted symlink" 2 'rm -rf /tmp/link/*'
+  run_case "$SH_BIN" "SGN-R8: deep subpath walks through a possible symlink" 2 'rm -rf /tmp/link/sub'
+  run_case "$SH_BIN" "SGN-R9: deep /private/tmp scratch path" 2 'rm -rf /private/tmp/claude-501/scratchpad/neg'
+  run_case "$SH_BIN" "SGN-R10: deep find -delete under /private/tmp" 2 "find /private/tmp/claude-501/scratchpad/x -name '*.bak' -delete"
+  run_case "$SH_BIN" "SGN-R11: /var/folders parent of the per-user dir" 2 'rm -rf /var/folders/ab'
+  run_case "$SH_BIN" "SGN-R12: /var/folders non-T cache dir child" 2 'rm -rf /var/folders/ab/cdef1234/C/scratch'
+  run_case "$SH_BIN" "SGN-R13: tmp child with a tilde or glob char" 2 'rm -rf /tmp/a*'
+  run_case "$SH_BIN" "SGN-R14: option-looking tmp child" 2 'rm -rf /tmp/-rf'
+  # re-review probes: a child shell or a rebinding builtin hides the variable from the gate
+  run_case "$SH_BIN" "SGN-R15: sh -c child shell does not inherit D" 2 "D=/tmp/x; sh -c 'rm -rf \$D/Users'"
+  run_case "$SH_BIN" "SGN-R16: bash -c child shell does not inherit D" 2 'D=/tmp/x; bash -c "rm -rf \$D/Users"'
+  run_case "$SH_BIN" "SGN-R17: builtin export rebinds D" 2 'D=/tmp/x; builtin export D=/etc; rm -rf $D'
+  run_case "$SH_BIN" "SGN-R18: command export rebinds D" 2 'D=/tmp/x; command export D=/etc; rm -rf $D'
+  run_case "$SH_BIN" "SGN-R19: builtin declare rebinds D" 2 'D=/tmp/x; builtin declare D=/etc; rm -rf $D'
+  run_case "$SH_BIN" "SGN-R20: command declare rebinds D" 2 'D=/tmp/x; command declare D=/etc; rm -rf $D'
+  run_case "$SH_BIN" "SGN-R21: nameref rebinds D" 2 'D=/tmp/x; declare -n R=D; R=/etc; rm -rf $D'
+  run_case "$SH_BIN" "SGN-R22: arithmetic assignment rebinds D" 2 'D=/tmp/x; echo $((D=0)); rm -rf $D/Users'
+  run_case "$SH_BIN" "SGN-R23: let rebinds D" 2 'D=/tmp/x; let D=0; rm -rf $D'
+  run_case "$SH_BIN" "SGN-R24: eval with an indirect name rebinds D" 2 'D=/tmp/x; X=D; eval "$X=/etc"; rm -rf $D'
+  run_case "$SH_BIN" "SGN-R25: mktemp that can fail leaves D empty" 2 "D=\$($MK -d /tmp/no/x.XXXXXX); rm -rf \$D/Users"
 done
 
 printf '\nsafety-gate-false-blocks: %d passed, %d failed\n' "$PASS" "$FAIL"

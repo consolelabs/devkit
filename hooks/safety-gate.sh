@@ -77,7 +77,6 @@ block() {  # <rule> <message>
 SQ="'"
 SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
   function emit(   out) {
-    if (d > 0 && (st[d] == "$" || st[d] == "`")) sn[d]++
     out = seg
     gsub(/[()`]/, " ", out)
     print out
@@ -85,86 +84,10 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
   }
   function top() { return d ? st[d] : "" }
   # $( and ` : the inner command walks as its own segments while the outer text waits in
-  # sv[d]; on close it returns with "__SAFE_MKTEMP__" for a simple tmp mktemp call or ".."
-  # (any other substitution can print a path that climbs out of tmp, so a target holding it never reads as safe)
-  function sub_open(kind) { st[++d] = kind; sv[d] = seg; sn[d] = 0; seg = ""; ws = 1 }
-  function tmp_subpath_ok(s,   r) {
-    if (index(s, "..") > 0) return 0
-    r = ""
-    if (index(s, "/private/var/folders/") == 1) r = substr(s, 22)
-    else if (index(s, "/private/tmp/") == 1) r = substr(s, 14)
-    else if (index(s, "/var/folders/") == 1) r = substr(s, 14)
-    else if (index(s, "/tmp/") == 1) r = substr(s, 6)
-    else if (index(s, "$TMPDIR/") == 1) r = substr(s, 9)
-    else if (index(s, "${TMPDIR}/") == 1) r = substr(s, 11)
-    else if (index(s, "${TMPDIR%/}/") == 1) r = substr(s, 13)
-    else if (index(s, "${TMPDIR:-/tmp}/") == 1) r = substr(s, 17)
-    else if (index(s, "${TMPDIR-/tmp}/") == 1) r = substr(s, 16)
-    else if (index(s, "${TMPDIR:-/private/tmp}/") == 1) r = substr(s, 25)
-    else if (index(s, "${TMPDIR-/private/tmp}/") == 1) r = substr(s, 24)
-    else return 0
-    sub(/\/+$/, "", r)
-    if (r == "" || r == "." || r ~ /^\*/ || r ~ /^(\/|\.\/|\$)/) return 0
-    return 1
-  }
-  function tmp_dir_ok(s) {
-    if (s == "/tmp" || s == "/tmp/" || s == "/private/tmp" || s == "/private/tmp/" ||
-        s == "$TMPDIR" || s == "${TMPDIR}" || s == "${TMPDIR%/}" ||
-        s == "${TMPDIR:-/tmp}" || s == "${TMPDIR-/tmp}" ||
-        s == "${TMPDIR:-/private/tmp}" || s == "${TMPDIR-/private/tmp}") return 1
-    return tmp_subpath_ok(s)
-  }
-  function mktemp_safe(s,   n, a, i, tok, has_dir, tmpl, val, suf) {
-    if (index(s, "..") > 0 || index(s, "\\") > 0) return 0
-    gsub("[\047\"]", "", s)
-    n = split(s, a, /[ \t]+/)
-    if (n < 1) return 0
-    i = 1
-    while (i <= n && a[i] == "") i++
-    if (i > n) return 0
-    if (a[i] !~ /^(\/(usr\/bin|bin|usr\/local\/bin|opt\/homebrew\/bin)\/)?mktemp$/) return 0
-    i++
-    has_dir = 0; tmpl = 0
-    for (; i <= n; i++) {
-      tok = a[i]
-      if (tok == "" || tok == "2>/dev/null" || tok == "2>&1") continue
-      if (tok == "-d" || tok == "-q" || tok == "-u" || tok == "-V") continue
-      if (tok == "-t") { has_dir = 1; continue }
-      if (tok == "-p" || tok == "--tmpdir") {
-        i++; if (i > n) return 0
-        if (!tmp_dir_ok(a[i])) return 0
-        has_dir = 1; continue
-      }
-      if (index(tok, "--tmpdir=") == 1) {
-        val = substr(tok, 10)
-        if (!tmp_dir_ok(val)) return 0
-        has_dir = 1; continue
-      }
-      if (index(tok, "--suffix=") == 1) {
-        suf = substr(tok, 10)
-        if (suf == "" || index(suf, "/") > 0 || index(suf, "..") > 0) return 0
-        continue
-      }
-      if (tok ~ /^-/) return 0
-      if (tmpl) return 0
-      tmpl = 1
-      if (has_dir) {
-        if (tok !~ /^[^\/$]+$/ && !tmp_subpath_ok(tok)) return 0
-      } else {
-        if (!tmp_subpath_ok(tok)) return 0
-      }
-    }
-    return 1
-  }
-  function sub_close(   inner, rep) {
-    inner = seg
-    emit()
-    rep = ".."
-    if (sn[d] == 1 && mktemp_safe(inner)) rep = "__SAFE_MKTEMP__"
-    seg = sv[d] rep
-    d--
-    ws = 0
-  }
+  # sv[d]; on close it returns with "$SUBST" standing in for the substitution. The $ keeps a
+  # target that holds one from ever reading as a literal path: its output can climb out of tmp.
+  function sub_open(kind) { st[++d] = kind; sv[d] = seg; seg = ""; ws = 1 }
+  function sub_close() { emit(); seg = sv[d] "$SUBST"; d--; ws = 0 }
   # open an arithmetic frame: kind ($ for $((, ( for (( at a command start), where it
   # opened, the index of its second (, and the segment length, line, and heredoc count at
   # the open, for the lone-) rewind. A position rewound once never reopens a frame, so
@@ -269,148 +192,39 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
     emit()
   }')
 
-SAFE_TMP_VARS=" "
-TMPDIR_TAINTED=0
-
-is_trackable_var() {
-  case "$1" in
-    ""|HOME|PATH|IFS|PWD|OLDPWD|TMPDIR|USER|SHELL|_) return 1 ;;
-    [A-Za-z_]*)
-      case "$1" in *[!A-Za-z0-9_]*) return 1 ;; *) return 0 ;; esac ;;
-    *) return 1 ;;
-  esac
-}
-
-# A variable counts as a safe tmp path only when its assignment always runs in the current shell and
-# nothing can rebind it. Any command shape that breaks that (an assignment after && or || that a later
-# command does not depend on, a subshell or group, a pipeline, a background job, a loop or branch, a
-# substitution that assigns) turns tracking off for the whole command: every $VAR target then blocks.
-# When in doubt, block.
-TRACK_OK=""
-scan_track() {
-  local t w re NL=$'\n'
-  TRACK_OK=0
-  case "$CMD" in *"||"*|*"|"*) return 0 ;; esac
-  t="${CMD//&&/}"; t="${t//>&/}"; t="${t//&>/}"; t="${t//<&/}"
-  case "$t" in *"&"*) return 0 ;; esac
-  t="${CMD//\$((/}"; t="${t//\$(/}"
-  case "$t" in *"("*) return 0 ;; esac
-  t=" ${CMD//[;$NL$'\t']/ } "
-  case "$t" in *" { "*|*" if "*|*" then "*|*" else "*|*" elif "*|*" fi "*|*" while "*|*" until "*|*" do "*|*" done "*|*" for "*|*" select "*|*" case "*|*" esac "*|*" function "*|*" coproc "*) return 0 ;; esac
-  re='&&[^;]*[A-Za-z_][A-Za-z0-9_]*(\+|\[[^]]*\])?=.*[;'"$NL"']'
-  [[ "$CMD" =~ $re ]] && return 0
-  re='\$\([^)]*[;&|'"$NL"']'
-  [[ "$CMD" =~ $re ]] && return 0
-  re='\$\([[:space:]]*[A-Za-z_][A-Za-z0-9_]*(\+|\[[^]]*\])?='
-  [[ "$CMD" =~ $re ]] && return 0
-  # backtick bodies: the text between each pair; an odd count is unreadable
-  t="$CMD"
-  while [[ "$t" == *'`'* ]]; do
-    t="${t#*\`}"
-    [[ "$t" == *'`'* ]] || return 0
-    w="${t%%\`*}"
-    case "$w" in *";"*|*"&"*|*"|"*|*"$NL"*) return 0 ;; esac
-    re='^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*(\+|\[[^]]*\])?='
-    [[ "$w" =~ $re ]] && return 0
-    t="${t#*\`}"
-  done
-  TRACK_OK=1
-}
-track_allowed() { [ -n "$TRACK_OK" ] || scan_track; [ "$TRACK_OK" = 1 ]; }
-
-safe_var_add() {
-  track_allowed || return 0
-  case "$SAFE_TMP_VARS" in *" $1 "*) ;; *) SAFE_TMP_VARS="${SAFE_TMP_VARS}$1 " ;; esac
-}
-
-safe_var_drop() {
-  local v="$1"
-  is_trackable_var "$v" || return 0
-  while :; do
-    case "$SAFE_TMP_VARS" in
-      *" $v "*) SAFE_TMP_VARS="${SAFE_TMP_VARS/ $v / }" ;;
-      *) break ;;
-    esac
-  done
-}
-
-is_safe_tmp_subpath() {
-  local r="$1"
-  while :; do
-    case "$r" in
-      */) r="${r%/}" ;;
-      *) break ;;
-    esac
-  done
-  case "$r" in
-    ""|.|"*"*|/*|./*|\$*) return 1 ;;
-    *) return 0 ;;
-  esac
-}
-
-is_safe_tmp_target() {
-  local t="$1" rest var suf
-  case "$t" in *..*) return 1 ;; esac
-  case "$t" in
-    /private/var/folders/*) is_safe_tmp_subpath "${t#/private/var/folders/}"; return $? ;;
-    /private/tmp/*) is_safe_tmp_subpath "${t#/private/tmp/}"; return $? ;;
-    /var/folders/*) is_safe_tmp_subpath "${t#/var/folders/}"; return $? ;;
-    /tmp/*) is_safe_tmp_subpath "${t#/tmp/}"; return $? ;;
-    "\$TMPDIR/"*)
-      [ "$TMPDIR_TAINTED" = 0 ] || return 1
-      is_safe_tmp_subpath "${t#\$TMPDIR/}"; return $? ;;
-    "\${TMPDIR}/"*)
-      [ "$TMPDIR_TAINTED" = 0 ] || return 1
-      is_safe_tmp_subpath "${t#\$\{TMPDIR\}/}"; return $? ;;
-    "\${TMPDIR%/}/"*)
-      [ "$TMPDIR_TAINTED" = 0 ] || return 1
-      is_safe_tmp_subpath "${t#\$\{TMPDIR%/\}/}"; return $? ;;
-    "\${TMPDIR:-/tmp}/"*)
-      [ "$TMPDIR_TAINTED" = 0 ] || return 1
-      is_safe_tmp_subpath "${t#\$\{TMPDIR:-/tmp\}/}"; return $? ;;
-    "\${TMPDIR-/tmp}/"*)
-      [ "$TMPDIR_TAINTED" = 0 ] || return 1
-      is_safe_tmp_subpath "${t#\$\{TMPDIR-/tmp\}/}"; return $? ;;
-    "\${TMPDIR:-/private/tmp}/"*)
-      [ "$TMPDIR_TAINTED" = 0 ] || return 1
-      is_safe_tmp_subpath "${t#\$\{TMPDIR:-/private/tmp\}/}"; return $? ;;
-    "\${TMPDIR-/private/tmp}/"*)
-      [ "$TMPDIR_TAINTED" = 0 ] || return 1
-      is_safe_tmp_subpath "${t#\$\{TMPDIR-/private/tmp\}/}"; return $? ;;
-  esac
-  case "$t" in
-    \$*)
-      rest="${t#\$}"
+# A literal tmp target: ONE plain component directly under a tmp root, written with no expansion.
+# `rm` does not follow a final symlink, so /tmp/name is safe where /tmp/name/ , /tmp/name/* and
+# /tmp/name/sub (all of which walk through a symlink someone planted at /tmp/name) are not.
+# Roots: /tmp, /private/tmp, a per-user macOS /var/folders/xx/yyyy/T, and the literal value of
+# TMPDIR when it sits under one of those. Anything with a $, brace, glob, tilde, .., a trailing
+# slash or a variable never matches: it blocks exactly as it did before this allowlist.
+is_literal_tmp_child() {
+  local t="$1" dir name rest td
+  case "$t" in *..*|*//*) return 1 ;; esac
+  dir="${t%/*}"; name="${t##*/}"
+  [ "$dir" != "$t" ] || return 1
+  case "$name" in ""|.|-*|*[!A-Za-z0-9._+@%,:-]*) return 1 ;; esac
+  case "$dir" in
+    /tmp|/private/tmp) return 0 ;;
+    /var/folders/*|/private/var/folders/*)
+      rest="${dir#/private}"; rest="${rest#/var/folders/}"
       case "$rest" in
-        \{*\}*)
-          var="${rest#\{}"
-          suf="${var#*\}}"
-          var="${var%%\}*}"
-          ;;
-        *)
-          var="${rest%%/*}"
-          case "$rest" in */*) suf="/${rest#*/}" ;; *) suf="" ;; esac
-          ;;
-      esac
-      case "$var" in
-        *:\?*) var="${var%%:\?*}" ;;
-        *\?*) var="${var%%\?*}" ;;
-      esac
-      is_trackable_var "$var" || return 1
-      case "$SAFE_TMP_VARS" in *" $var "*) ;; *) return 1 ;; esac
-      case "$suf" in
-        ""|/) return 0 ;;
-        /*) is_safe_tmp_subpath "${suf#/}"; return $? ;;
-        *) return 1 ;;
+        *[!A-Za-z0-9._+@%,:/-]*|*/*/*/*|./*|*/./*|*/.) ;;
+        */*/T) return 0 ;;
       esac
       ;;
+  esac
+  td="${TMPDIR:-}"; td="${td%/}"
+  case "$td" in
+    /tmp/*|/private/tmp/*|/var/folders/*|/private/var/folders/*)
+      case "$td" in *[!A-Za-z0-9._+@%,:/-]*|*..*|*//*) return 1 ;; esac
+      [ "$dir" = "$td" ] && return 0 ;;
   esac
   return 1
 }
 
-# Build-artifact and tmp-root allowlist: regenerable dirs, literal subpaths under
-# tmp roots, and variables assigned from mktemp/tmp in the same command. Shared by
-# every delete verb (rm, find). Fail-closed: no path operand at all is not safe.
+# Build-artifact and literal-tmp allowlist: regenerable dirs and plain children of a tmp root.
+# Shared by every delete verb (rm, find). Fail-closed: no path operand at all is not safe.
 targets_all_safe() {
   local t have=0
   for t in "$@"; do
@@ -426,7 +240,7 @@ targets_all_safe() {
       coverage|coverage/|coverage/*|out|out/|out/*)
         have=1 ;;
       *)
-        is_safe_tmp_target "$t" && have=1 || return 1 ;;
+        is_literal_tmp_child "$t" && have=1 || return 1 ;;
     esac
   done
   [ "$have" = 1 ]
@@ -461,83 +275,14 @@ check_segment() {
   set -- $WORDS
   [ $# -eq 0 ] && return 0
 
-  # A tracked name that shows up as a bare word (for D in, read D, printf -v D, mapfile D, getopts x D)
-  # or as NAME+= / NAME[i]= can be rebound: it stops counting as a safe tmp path.
-  local _a_only=1 _a_lead=1 _a_var _a_val _t _shell_c
-  if [ "$SAFE_TMP_VARS" != " " ]; then
-    for _t in "$@"; do
-      case "$_t" in
-        *+=*|*\[*\]=*) safe_var_drop "${_t%%[+[]*}" ;;
-        *=*|\$*) ;;
-        *) safe_var_drop "$_t" ;;
-      esac
-    done
-  fi
-  # Track variables safely assigned in standalone assignment segments within this command.
-  for _t in "$@"; do
-    case "$_t" in
-      *=*)
-        _a_var="${_t%%=*}"
-        _a_val="${_t#*=}"
-        if [ "$_a_var" = "TMPDIR" ]; then
-          case "$_a_val" in
-            /tmp|/tmp/|/private/tmp|/private/tmp/|/var/folders/*|/private/var/folders/*) ;;
-            *) TMPDIR_TAINTED=1 ;;
-          esac
-        fi
-        case "$_a_var" in
-          [A-Za-z_]*)
-            case "$_a_var" in *[!A-Za-z0-9_]*) _a_only=0 ;; esac ;;
-          *) _a_only=0 ;;
-        esac
-        _a_lead=0
-        ;;
-      export|local|readonly|declare|typeset)
-        [ "$_a_lead" = 1 ] || _a_only=0
-        _a_lead=0
-        ;;
-      -*)
-        [ "$_a_lead" = 0 ] || _a_only=0
-        ;;
-      *)
-        _a_only=0
-        break
-        ;;
-    esac
-  done
-  if [ "$_a_only" = 1 ]; then
-    for _t in "$@"; do
-      case "$_t" in
-        *=*)
-          _a_var="${_t%%=*}"
-          _a_val="${_t#*=}"
-          if is_trackable_var "$_a_var" && { [ "$_a_val" = "__SAFE_MKTEMP__" ] && [ "$TMPDIR_TAINTED" = 0 ] || is_safe_tmp_target "$_a_val"; }; then
-            safe_var_add "$_a_var"
-          else
-            safe_var_drop "$_a_var"
-          fi
-          ;;
-      esac
-    done
-    return 0
-  fi
-  case "${1##*/}" in
-    unset|read)
-      shift
-      for _t in "$@"; do
-        case "$_t" in -*) continue ;; esac
-        safe_var_drop "$_t"
-      done
-      return 0
-      ;;
-  esac
+  local _shell_c
 
   # skip wrappers, env assignments, shell grammar, and redirections to find the real binary
   local W=""  # the last wrapper whose flags can take an operand
   while [ $# -gt 0 ]; do
     # assignments and redirections read the raw word; the rest read its basename (/usr/bin/git)
     case "$1" in
-      *=*) safe_var_drop "${1%%=*}"; shift; continue ;;
+      *=*) shift; continue ;;
       # N>&M duplicates carry no operand; a bare operator takes the next word
       *\>\&[0-9-]|*\<\&[0-9-]) shift; continue ;;
       \>*|\<*|\&\>*|[0-9]\>*|[0-9]\<*)

@@ -4,4 +4,4 @@ description: "Alias for kit:repo-audit."
 disable-model-invocation: true
 ---
 
-Alias for `kit:repo-audit`. Read `skills/repo-audit/SKILL.md` in full and follow it verbatim.
+Renamed to `kit:repo-audit`. Invoke the `kit:repo-audit` skill from the kit plugin now, with the same arguments, and follow it verbatim.

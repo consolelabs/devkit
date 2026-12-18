@@ -4,4 +4,4 @@ description: "Alias for kit:backlog-audit."
 disable-model-invocation: true
 ---
 
-Alias for `kit:backlog-audit`. Read `skills/backlog-audit/SKILL.md` in full and follow it verbatim.
+Renamed to `kit:backlog-audit`. Invoke the `kit:backlog-audit` skill from the kit plugin now, with the same arguments, and follow it verbatim.
