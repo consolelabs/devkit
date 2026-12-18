@@ -79,6 +79,7 @@ else
   suite_tag() { return 1; }
   suites_tagged() { return 0; }
   suite_scan_re() { return 1; }
+  suite_scope_re() { return 1; }
 fi
 if [ -f "$SELF_DIR/../tests/lib/test-cache.sh" ]; then
   # shellcheck source=tests/lib/test-cache.sh

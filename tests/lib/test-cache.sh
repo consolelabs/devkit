@@ -94,28 +94,19 @@ EOF_DIRTY
   } | awk -F'\t' '{ id[$1] = $2 } END { for (p in id) print p "\t" id[p] }' | env LC_ALL=C sort
 }
 
-# test_cache_scope_fp <suite> <files>: one hash over the <files> rows the suite's scope covers (its
-# `# scans:` globs, else the whole tree for an `# always:` lint); prints nothing for any other suite.
-test_cache_scope_fp() {
-  local re
-  if ! re="$(suite_scan_re "$1")"; then
-    suite_tag always "$1" >/dev/null || return 0
-    re='.'
-  fi
-  awk -F'\t' -v re="$re" '$1 ~ re' "$2" | test_cache_sha
-}
-
 # test_cache_suite_key <suite> <index_dir> <pickers_file>: the cache key, the same in both runners.
 # <index_dir> is where test_cache_build_index wrote; <pickers_file> holds "<suite>\t<changed path>".
 test_cache_suite_key() {
   local picks
   picks="$(awk -F'\t' -v t="$1" '$1 == t { print $2 }' "$3" 2>/dev/null | env LC_ALL=C sort -u)"
-  test_cache_key "$1" "$2/pats" "$2/map" "$picks" "$(test_cache_scope_fp "$1" "$2/files")"
+  test_cache_key "$1" "$2/pats" "$2/map" "$picks" "$(suite_scope_re "$1")" "$2/files"
 }
 
-# test_cache_key <suite> <pats_file> <map_file> [<picked_paths_nl>] [<scope_fp>]
+# test_cache_key <suite> <pats_file> <map_file> [<picked_paths_nl>] [<scope_re> <files>]
+# <scope_re> selects the <files> rows (test_cache_file_ids) the suite's scope covers; they are hashed
+# into the key with everything else, so a scoped lint costs one awk, not a second hash.
 test_cache_key() {
-  local suite="$1" pats="$2" map="$3" picked="${4:-}" scope_fp="${5:-}"
+  local suite="$1" pats="$2" map="$3" picked="${4:-}" scope_re="${5:-}" files="${6:-}"
   local pk s srcs
   local pk_files=() src_files=()
   {
@@ -138,8 +129,8 @@ EOF_PICKED
         test_cache_hash_files "${pk_files[@]}" | awk '{ print "picked " $0 }'
       fi
     fi
-    if [ -n "$scope_fp" ]; then
-      printf 'scope %s\n' "$scope_fp"
+    if [ -n "$scope_re" ] && [ -n "$files" ]; then
+      awk -F'\t' -v re="$scope_re" '$1 ~ re { print "scope " $0 }' "$files"
     fi
     if [ -s "$pats" ] && [ -s "$map" ]; then
       srcs="$({ grep -oFf "$pats" "$suite" 2>/dev/null || true; } \

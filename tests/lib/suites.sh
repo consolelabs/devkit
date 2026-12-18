@@ -17,6 +17,7 @@
 #   suite_tag <tag> <path>  the value of the suite's `# <tag>:` header line; exit 1 when it has none
 #   suites_tagged <tag>     the suite paths read on stdin whose header carries `# <tag>:`
 #   suite_scan_re <path>    one ERE for the paths the suite's `# scans:` line names; exit 1 without one
+#   suite_scope_re <path>   the same, or `.` (every path) for an `# always:` suite without `# scans:`
 #
 # Header tags count only in the header: the comment block under the shebang, up to the first line
 # that is not a comment. A `# always:` line inside a heredoc fixture further down is the suite's
@@ -87,24 +88,36 @@ suites_tagged() {
     index($0, t) == 1 { print FILENAME; done = 1 }' 2>/dev/null
 }
 
-suite_scan_re() {
-  local globs
-  globs="$(suite_tag scans "$1")" || return 1
-  printf '%s\n' "$globs" | awk '{
-    re = ""
-    for (i = 1; i <= NF; i++) {
-      g = $i; r = ""
-      for (j = 1; j <= length(g); j++) {
-        c = substr(g, j, 1)
-        if (c == "*") r = r ".*"
-        else if (c == "?") r = r "[^/]"
-        else if (index(".+()^$|{}[]\\", c)) r = r "\\" c
-        else r = r c
+suite_scan_re() { _suite_header_re "$1" 0; }
+
+suite_scope_re() { _suite_header_re "$1" 1; }
+
+# _suite_header_re <path> <always>: one awk over the header. Prints the `# scans:` ERE; with <always>
+# 1 and no `# scans:` line, prints `.` (every path) for an `# always:` suite. Exit 1 when it prints
+# nothing.
+_suite_header_re() {
+  awk -v always="$2" '
+    FNR == 1 && /^#!/ { next }
+    !/^#/ { exit }
+    index($0, "# scans:") == 1 { globs = substr($0, 9); exit }
+    index($0, "# always:") == 1 { a = 1 }
+    END {
+      n = split(globs, g, /[ \t]+/); re = ""
+      for (i = 1; i <= n; i++) {
+        if (g[i] == "") continue
+        r = ""
+        for (j = 1; j <= length(g[i]); j++) {
+          c = substr(g[i], j, 1)
+          if (c == "*") r = r ".*"
+          else if (c == "?") r = r "[^/]"
+          else if (index(".+()^$|{}[]\\", c)) r = r "\\" c
+          else r = r c
+        }
+        if (substr(g[i], length(g[i]), 1) == "/") r = r ".*"
+        re = re (re == "" ? "" : "|") "^" r "$"
       }
-      if (substr(g, length(g), 1) == "/") r = r ".*"
-      re = re (re == "" ? "" : "|") "^" r "$"
-    }
-    if (re == "") exit 1
-    print re
-  }'
+      if (re != "") { print re; exit 0 }
+      if (always && a) { print "."; exit 0 }
+      exit 1
+    }' "$1" 2>/dev/null
 }
