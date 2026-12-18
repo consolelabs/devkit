@@ -40,7 +40,7 @@ Per suite, old code, private TMPDIR, what stayed behind: `test-orchestrate-orca`
 | `tests/run-all.sh`, `bin/test-affected`, `tests/lib/suite-tmp.sh` | one private `TMPDIR` per suite, removed after it; a bare macOS `mktemp` is steered into it; `RUN_ALL_LEAK_LOG` names leakers |
 | `scripts/pr-shape.sh` | shellcheck work dir had no trap (923 dirs) |
 | `bin/release` | stage dir had no trap (kept only on `--dry-run`) |
-| `lib/config/hook-module.sh` | stamp file leaked when `modules.tsv` is missing |
+| `lib/config/hook-module.sh` | not in this PR: a hard path that owes the full lane; the stamp file leaks when `modules.tsv` is missing (follow-up) |
 | `lib/queue/orchestrate.sh`, `lib/queue/orca-backend.sh`, `lib/mega/mega.sh` | the lock pid file was moved to `TMPDIR` on every unlock (3000 `flip-own-pid`, 1300 `orca-lock-start`, 300 `mega-tick-pid`) |
 | `lib/wrap/wrap-apply.sh` | PR snapshot file minted in a subshell never reached the parent's cleanup |
 | four tests | the cleanup guard `[ "$(sh -c 'echo $PPID')" = "$MAIN_PID" ]` never matched, so cleanup never ran |
