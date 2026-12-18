@@ -142,3 +142,18 @@ Output:
 test-desc-parity.sh: 5 passed, 0 failed
 === 11 passed, 0 failed ===
 ```
+
+## Review round: kit-root line fails closed
+
+The review found that `K=$(... command -v gate ...)` silently pointed at the parent of the cwd when the kit `bin/` was not on `PATH`. The template line now checks `commands/execute.md` and exits with `kit bin/ not on PATH`; the shared head also carries the Commits and Report house rules.
+
+```
+Command: bash tests/test-worker-spec-template.sh
+Mutation: put the old unguarded Kit root line back in the template
+Exit: 1
+Output:
+    FAIL  control: no gate on PATH fails closed with the message
+  test-worker-spec-template.sh: 9 passed, 1 failed
+Restore: git checkout HEAD -- docs/reference/worker-spec-template.md (exit 0, 10 passed, 0 failed)
+Verdict: RED, as expected
+```
