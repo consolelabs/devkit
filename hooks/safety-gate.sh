@@ -65,29 +65,26 @@ block() {  # <rule> <message>
 
 # --- Normalize: strip heredoc bodies, then split compounds into one segment per line ---
 # Heredoc bodies are DATA (test fixtures, generated file content, prose); rules must
-# never read them. A quote-aware walk splits the way bash does: a stack of open
-# contexts (' " $' $( ( `) decides what each character means, so ; | & ( ) or
-# newline inside quotes stays data and quoted prose never leaks into other segments.
-# An unquoted # at a word start ends the line. Only an unquoted << (not <<<) opens
-# a heredoc; its body starts after the logical line ends, and the rest of the
-# marker's own line is still walked. Quote-splitting happens later ONLY inside
-# `bash -c`, `sh -c`, `zsh -c`, and `eval`.
+# never read them. Two passes print segments, and the rules read every one:
+#   1. The quote-aware walk splits the way bash does. A stack of open contexts
+#      (' " $' $( ( `) decides what each character means, so a ; | & ( ) or newline
+#      inside quotes stays data and `git push -o 'a;b' origin main` stays one segment.
+#      An unquoted # at a word start ends the line. Only an unquoted << (not <<<)
+#      opens a heredoc; its body starts after the logical line ends, and the rest of
+#      the marker's own line is still walked.
+#   2. The naive pass splits on &&, ||, ;, | even inside quotes, because a quoted
+#      string can be a script (`bash -c "cd x; git push origin main"`). Fail safe: it
+#      can only add blocks, so prose like `-m "x; rm -rf y"` blocks as it always has.
 # A heredoc whose delimiter never appears means the walk misread a << (arithmetic, a
-# parameter expansion): the skipped lines are replayed, fail safe.
+# parameter expansion): the skipped lines are replayed through both passes, fail safe.
 SQ="'"
 SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
-  function emit(   out) {
-    out = seg
-    gsub(/[()`]/, " ", out)
-    print out
-    seg = ""
-  }
+  function emit() { gsub(/[$()`]/, " ", seg); print seg; seg = "" }
   function top() { return d ? st[d] : "" }
   # $( and ` : the inner command walks as its own segments while the outer text waits in
-  # sv[d]; on close it returns with "$SUBST" standing in for the substitution. The $ keeps a
-  # target that holds one from ever reading as a literal path: its output can climb out of tmp.
+  # sv[d]; on close it returns with "_" standing in for the substitution
   function sub_open(kind) { st[++d] = kind; sv[d] = seg; seg = ""; ws = 1 }
-  function sub_close() { emit(); seg = sv[d] "$SUBST"; d--; ws = 0 }
+  function sub_close() { emit(); seg = sv[d] "_"; d--; ws = 0 }
   # open an arithmetic frame: kind ($ for $((, ( for (( at a command start), where it
   # opened, the index of its second (, and the segment length, line, and heredoc count at
   # the open, for the lone-) rewind. A position rewound once never reopens a frame, so
@@ -97,6 +94,7 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
     st[++d] = "A"; ak[d] = kind; ap[d] = 0; aw[d] = at; ao[d] = second; as[d] = length(seg); al[d] = ln; an[d] = nh
     return 1
   }
+  function naive(s) { gsub(/&&|\|\||;|\|/, "\n", s); gsub(/[$()`]/, " ", s); print s }
   # The heredoc delimiter word at the start of s, after quote and backslash removal
   # (bash reads <<"E"OF as EOF). Sets wl to the characters consumed.
   function hdword(s,   k, ch, w, q) {
@@ -116,7 +114,7 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
   # operators; cleared by any other character, an escape, a closing quote, and the ) or `
   # that closes a substitution, because bash reads $(x)#y and a\ #y as one word.
   function proc(line,   i, n, c, nx, t, k, w, pc) {
-    ln++
+    nv = nv line; ln++
     n = length(line); pc = cont; cont = 0
     if (!pc) ws = 1
     for (i = 1; i <= n; i++) {
@@ -161,7 +159,7 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
         seg = seg c; ws = 1; continue
       }
       if (c == sq || c == "\"") { st[++d] = c; seg = seg c; ws = 0; continue }
-      if (c == "$" && nx == sq) { st[++d] = "E"; seg = seg nx; i++; ws = 0; continue }
+      if (c == "$" && nx == sq) { st[++d] = "E"; seg = seg c nx; i++; ws = 0; continue }
       if (c == "$" && substr(line, i, 3) == "$((" && arith("$", i, i + 2)) { i += 2; ws = 0; continue }
       if (c == "(" && nx == "(" && seg ~ /^[ \t]*(((if|then|elif|else|while|until|do|time|-p|for|!|\{|coproc([ \t]+[A-Za-z_][A-Za-z0-9_]*)?)[ \t]*)*)$/ && arith("(", i, i + 1)) {
         i++; continue
@@ -173,7 +171,8 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
       if (c == ";" || c == "|" || c == "&") { emit(); ws = 1; continue }
       seg = seg c; ws = 0
     }
-    if (cont) return
+    if (cont) { nv = substr(nv, 1, length(nv) - 1); return }
+    naive(nv); nv = ""
     t = top()
     if (t == sq || t == "\"" || t == "E") seg = seg " "
     else { emit(); if (nh) { inhd = 1; hi = 1; nb = 0 } }
@@ -189,42 +188,13 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
   }
   END {
     if (inhd) { replay = 1; nh = 0; for (k = 1; k <= nb; k++) proc(buf[k]) }
+    if (nv != "") naive(nv)
     emit()
   }')
 
-# A literal tmp target: ONE plain component directly under a tmp root, written with no expansion.
-# `rm` does not follow a final symlink, so /tmp/name is safe where /tmp/name/ , /tmp/name/* and
-# /tmp/name/sub (all of which walk through a symlink someone planted at /tmp/name) are not.
-# Roots: /tmp, /private/tmp, a per-user macOS /var/folders/xx/yyyy/T, and the literal value of
-# TMPDIR when it sits under one of those. Anything with a $, brace, glob, tilde, .., a trailing
-# slash or a variable never matches: it blocks exactly as it did before this allowlist.
-is_literal_tmp_child() {
-  local t="$1" dir name rest td
-  case "$t" in *..*|*//*) return 1 ;; esac
-  dir="${t%/*}"; name="${t##*/}"
-  [ "$dir" != "$t" ] || return 1
-  case "$name" in ""|.|-*|*[!A-Za-z0-9._+@%,:-]*) return 1 ;; esac
-  case "$dir" in
-    /tmp|/private/tmp) return 0 ;;
-    /var/folders/*|/private/var/folders/*)
-      rest="${dir#/private}"; rest="${rest#/var/folders/}"
-      case "$rest" in
-        *[!A-Za-z0-9._+@%,:/-]*|*/*/*/*|./*|*/./*|*/.) ;;
-        */*/T) return 0 ;;
-      esac
-      ;;
-  esac
-  td="${TMPDIR:-}"; td="${td%/}"
-  case "$td" in
-    /tmp/*|/private/tmp/*|/var/folders/*|/private/var/folders/*)
-      case "$td" in *[!A-Za-z0-9._+@%,:/-]*|*..*|*//*) return 1 ;; esac
-      [ "$dir" = "$td" ] && return 0 ;;
-  esac
-  return 1
-}
-
-# Build-artifact and literal-tmp allowlist: regenerable dirs and plain children of a tmp root.
-# Shared by every delete verb (rm, find). Fail-closed: no path operand at all is not safe.
+# Build-artifact allowlist: regenerable dirs only; any other target blocks. Shared
+# by every delete verb (rm, find), so the set of "safe to wipe" paths is defined
+# once. Fail-closed: no path operand at all is not safe.
 targets_all_safe() {
   local t have=0
   for t in "$@"; do
@@ -239,46 +209,26 @@ targets_all_safe() {
       target|target/|target/*|./target|./target/|./target/*|\
       coverage|coverage/|coverage/*|out|out/|out/*)
         have=1 ;;
-      *)
-        is_literal_tmp_child "$t" && have=1 || return 1 ;;
+      *) return 1 ;;
     esac
   done
   [ "$have" = 1 ]
 }
 
-check_wrapped() {
-  local s="$1" depth="$2" sub NL=$'\n'
-  s="${s//&&/$NL}"
-  s="${s//\|\|/$NL}"
-  s="${s//;/$NL}"
-  s="${s//|/$NL}"
-  s="${s// & /$NL}"
-  s="${s//\$(/$NL}"
-  s="${s//\`/$NL}"
-  s="${s//)/$NL}"
-  while IFS= read -r sub; do
-    check_segment "$sub" "$depth"
-  done <<< "$s"
-}
-
-check_segment() {
-  local SEG="$1" DEPTH="${2:-0}"
-  [ -n "${SEG// /}" ] || return 0
+while IFS= read -r SEG; do
+  [ -n "${SEG// /}" ] || continue
   # DELETE quote marks and backslashes (keep content) so a quoted or escaped ref ("main",
   # ma\in) still reaches the token scan while rule scoping (per-segment binary) keeps prose
   # harmless: a commit -m sentence never reaches the push rule because its segment's
   # subcommand is commit, not push. Marks go, never spans (review F1/F2: deleting spans
-  # opened a quoted-ref bypass AND broke the quoted-allowlist-target case).
+  # opened a quoted-ref bypass AND broke the quoted-allowlist-target case). Deleting every
+  # mark, not only paired ones, also clears the stray mark a naive-pass segment carries.
   # Parameter expansion, no subshell: this runs once per segment.
-  local WORDS=${SEG//[\'\"\\]/}
+  WORDS=${SEG//[\'\"\\]/}
   # shellcheck disable=SC2086
   set -- $WORDS
-  [ $# -eq 0 ] && return 0
-
-  local _shell_c
-
   # skip wrappers, env assignments, shell grammar, and redirections to find the real binary
-  local W=""  # the last wrapper whose flags can take an operand
+  W=""  # the last wrapper whose flags can take an operand
   while [ $# -gt 0 ]; do
     # assignments and redirections read the raw word; the rest read its basename (/usr/bin/git)
     case "$1" in
@@ -291,32 +241,7 @@ check_segment() {
     esac
     case "${1##*/}" in
       sudo|doas|env|xargs|exec) W="${1##*/}"; shift ;;
-      eval)
-        W=""; shift
-        if [ "$DEPTH" -lt 4 ] && [ $# -gt 0 ]; then
-          check_wrapped "$*" $((DEPTH + 1))
-        fi
-        break
-        ;;
-      bash|sh|zsh)
-        W=""; shift
-        _shell_c=0
-        while [ $# -gt 0 ]; do
-          case "$1" in
-            --) shift; break ;;
-            -o|+o) shift; [ $# -gt 0 ] && shift ;;
-            --*) shift ;;
-            -*c*) _shell_c=1; shift ;;
-            -*) shift ;;
-            *) break ;;
-          esac
-        done
-        if [ "$_shell_c" = 1 ] && [ "$DEPTH" -lt 4 ] && [ $# -gt 0 ]; then
-          check_wrapped "$*" $((DEPTH + 1))
-        fi
-        break
-        ;;
-      command|nohup|time|builtin|noglob|nocorrect|repeat) W=""; shift ;;
+      command|nohup|time|eval|builtin|bash|sh|zsh|noglob|nocorrect|repeat) W=""; shift ;;
       timeout|nice|stdbuf|ionice|caffeinate|chronic|unbuffer|watch) W=""; shift ;;
       # op run -- cmd, direnv exec DIR cmd, mise exec [tool@ver] -- cmd
       op) shift; case "${1:-}" in run) shift ;; esac ;;
@@ -335,12 +260,12 @@ check_segment() {
       *) break ;;
     esac
   done
-  [ $# -eq 0 ] && return 0
-  local BIN="${1##*/}"; shift
+  [ $# -eq 0 ] && continue
+  BIN="${1##*/}"; shift
 
   case "$BIN" in
     rm)
-      local HAS_R=0 HAS_F=0 t
+      HAS_R=0; HAS_F=0
       for t in "$@"; do
         case "$t" in
           --recursive) HAS_R=1 ;;
@@ -360,7 +285,7 @@ check_segment() {
       # find carries its own delete verbs. The rm rule never sees them: this
       # segment's binary is find, not rm. 2026-07-08: an unguarded
       # `find ~/.cache/.bun -mindepth 1 -delete` wiped a bun global install.
-      local HAS_DEL=0 HAS_EXEC=0 t
+      HAS_DEL=0; HAS_EXEC=0
       for t in "$@"; do
         case "$t" in
           -delete) HAS_DEL=1 ;;
@@ -370,7 +295,7 @@ check_segment() {
       done
       if [ "$HAS_DEL" = 1 ]; then
         # find's path operands are the leading tokens, before the first primary.
-        local PATHS=""
+        PATHS=""
         for t in "$@"; do
           case "$t" in -*) break ;; *) PATHS="$PATHS $t" ;; esac
         done
@@ -381,7 +306,7 @@ check_segment() {
       ;;
     git)
       # find the git subcommand (first non-flag arg, skipping -C <path>)
-      local SUB="" SKIP_NEXT=0 t _t_nobrace _p
+      SUB=""; SKIP_NEXT=0
       for t in "$@"; do
         if [ "$SKIP_NEXT" = 1 ]; then SKIP_NEXT=0; continue; fi
         case "$t" in
@@ -393,22 +318,14 @@ check_segment() {
       case "$SUB" in
         push)
           for t in "$@"; do
-            _t_nobrace="$t"
-            for _p in '^{commit}' '^{tree}' '^{tag}' '^{blob}' '^{}'; do
-              _t_nobrace="${_t_nobrace//"$_p"/}"
-            done
             case "$t" in
               --force|-f*|-[!-]*f*) block "force-push" "Force push is dangerous. Use --force-with-lease if you must overwrite remote history." ;;
               --force-with-lease*|--force-if-includes) ;;
               +*) block "force-push" "Refspec force push (+ref) is --force without the lease. Use --force-with-lease." ;;
               refs/tags/*|*:refs/tags/*) ;;
+              --mirror|--all|*\**|*\{*) block "push-all" "--mirror, --all, or a glob or brace refspec can push main/master. Push one feature branch." ;;
               main|master|*:main|*:master|refs/heads/main|refs/heads/master|*:refs/heads/main|*:refs/heads/master)
                 block "push-to-main" "Do not push directly to main/master. Create a feature branch and open a PR." ;;
-              *)
-                case "$_t_nobrace" in
-                  --mirror|--all|*\**|*\{*) block "push-all" "--mirror, --all, or a glob or brace refspec can push main/master. Push one feature branch." ;;
-                esac
-                ;;
             esac
           done
           ;;
@@ -420,7 +337,8 @@ check_segment() {
       esac
       ;;
     kubectl)
-      local SUB="" SKIP_NEXT=0 t
+      SUB=""
+      SKIP_NEXT=0
       for t in "$@"; do
         if [ "$SKIP_NEXT" = 1 ]; then SKIP_NEXT=0; continue; fi
         case "$t" in
@@ -436,10 +354,6 @@ check_segment() {
       printf '%s' "$CMD" | grep -qiE '\bDROP[ \t]+TABLE\b' && block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
       ;;
   esac
-}
-
-while IFS= read -r SEG; do
-  check_segment "$SEG" 0
 done <<< "$SEGMENTS"
 
 exit 0

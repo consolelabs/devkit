@@ -1,5 +1,5 @@
 id	enforcer	rule	wired	gate	test	needle	doc_terms
-safety-gate.rm-rf	hooks/safety-gate.sh	block "rm-rf"	-	always	tests/test-hooks.sh	assert_exit "still blocks rm -rf /tmp/../etc (traversal out of /tmp)" 2	safety-gate
+safety-gate.rm-rf	hooks/safety-gate.sh	block "rm-rf"	-	always	tests/test-hooks.sh	assert_exit "blocks rm -rf" 2	safety-gate
 safety-gate.find-delete	hooks/safety-gate.sh	block "find-delete"	-	always	tests/test-hooks.sh	assert_exit "D1: find -delete on a home path blocks" 2	safety-gate
 safety-gate.force-push	hooks/safety-gate.sh	block "force-push"	-	always	tests/test-hooks.sh	assert_exit "still blocks +refspec force push" 2	safety-gate
 safety-gate.push-all	hooks/safety-gate.sh	block "push-all"	-	always	tests/test-hooks.sh	assert_exit "Q46: --mirror push" 2	safety-gate
