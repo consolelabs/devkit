@@ -64,6 +64,46 @@ test-run-lock: all 77 passed
 rc=0
 ```
 
+## Negative control: a waiter that writes into a lock it does not hold
+
+The request: write the info file only after the run's own mkdir succeeded, and stay compatible with holders that take the lock with a bare mkdir and free it with a bare rmdir. The mutant makes a waiter write its info file into the lock dir while another holds it.
+
+```text
+## Negative control (negctl)
+Command: bash tests/test-run-lock.sh
+Exit: 0 (green before mutation)
+Output:
+    PASS no swap file at all passes
+    PASS a G-suffixed reading is parsed (8 GB total, 0.5 GB free): exit 75
+    PASS an unparseable swap line does not block
+    PASS KIT_SUITE_MIN_SWAP_GB=1 lets 1.2 GB free through
+  
+  === the locked child gets default INT and QUIT ===
+    PASS INT is default in the locked child
+    PASS QUIT is default in the locked child
+  
+  test-run-lock: all 77 passed
+
+Mutation: bash /tmp/proof/mutate.sh
+Changed: tests/lib/run-lock.sh
+Exit: 1 (under mutation, RED expected)
+Output:
+    PASS no swap file at all passes
+    PASS a G-suffixed reading is parsed (8 GB total, 0.5 GB free): exit 75
+    PASS an unparseable swap line does not block
+    PASS KIT_SUITE_MIN_SWAP_GB=1 lets 1.2 GB free through
+  
+  === the locked child gets default INT and QUIT ===
+    PASS INT is default in the locked child
+    PASS QUIT is default in the locked child
+  
+  test-run-lock: 71 passed, 6 FAILED of 77
+
+Restore: git checkout HEAD -- tests/lib/run-lock.sh
+Exit: 0 (green after restore)
+Verdict: PASS
+```
+
 ## Negative control: the same two parallel runs on the old code
 
 Command: the PR 1352 head `tests/run-all.sh` and `tests/lib/run-lock.sh` copied into a fixture kit with two 2-second stub suites, two runs 0.5 s apart.
@@ -78,7 +118,7 @@ OLD run-all, load stubbed at 99, KIT_TEST_LOCK=0, one run:
 start alpha end alpha start beta end beta (started at once: no load gate)
 ```
 
-Reading: with the lock on (old default or new), the four stub starts never overlap. With the bypass (old `KIT_TEST_LOCK=0`, new `KIT_SUITE_LOCK=off`, case 6 above) the two runs start suites together. The new suite also mutation-checked the plain mkdir/rmdir holder case: a build whose waiter writes an info file into a lock it does not hold fails 6 checks in `tests/test-run-lock.sh`.
+Reading: with the lock on (old default or new), the four stub starts never overlap. With the bypass (old `KIT_TEST_LOCK=0`, new `KIT_SUITE_LOCK=off`, case 6 above) the two runs start suites together.
 
 ## Rollback
 
