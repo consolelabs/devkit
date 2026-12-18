@@ -18,10 +18,18 @@ ORCA_POLL_SECS="${ORCA_POLL_SECS:-30}"
 ORCA_IDLE_MIN="${ORCA_IDLE_MIN:-20}"
 ORCA_GATE_TIMEOUT_SECS="${ORCA_GATE_TIMEOUT_SECS:-86400}"
 ORCA_ERROR_LIMIT="${ORCA_ERROR_LIMIT:-5}"
-ORCA_AGENT="${ORCA_AGENT:-claude}"
 ORCA_MIN_VERSION="1.4.209"
 _TICK_ACTED=0 _TICK_ROWS="" _O_OK=0 _O_BW="" _O_TL="" _O_WL="" _O_GL="" _O_IB="" _O_CK=""
 # ORCA_MAX_TICKS (unset = unbounded) is a test seam: run at most N ticks, 0 = plan only.
+
+# Map a Harness: vendor id to Orca's --agent id. Harnesses with no Orca agent (pi, opencode)
+# fail pre-flight with exit 64.
+_orca_agent_for_harness() {  # harness
+  case "${1:-}" in
+    claude|antigravity|devin|codex) printf '%s\n' "$1" ;;
+    *) echo "orchestrate: Harness: '${1:-}' has no Orca agent id (supported under Orca: claude antigravity devin codex)" >&2; return 64 ;;
+  esac
+}
 
 _orca_dir() { printf '%s/.orchestrate/orca\n' "$1"; }
 _orca() { "$ORCA_CMD" orchestration "$@" </dev/null; }
@@ -276,7 +284,7 @@ _orca_consume() {  # dir sg checked
 # `## Touches` from the first member, and both would stop a serial Orca run.
 _orca_dispatch() {  # dir rows
   local dir="$1" rows="$2" roadmap="$1/ROADMAP.md" run repo od gate cap occupied=0 admitted=0
-  local sg state reason task disp _r policy gf other deps dep base branch pfile rmodel reffort route_out route_rc out rc line
+  local sg state reason task disp _r policy gf other deps dep base branch pfile rmodel reffort route_out route_rc out rc line h agent
   local occ_files=() f ok started
   run=$(_orca_run_id "$dir"); repo=$(_orca_repo "$dir"); od=$(_orca_dir "$dir")
   gate="$LIB_ROOT/gate/dispatch-gate.sh"; cap="$WAVE_CAP"
@@ -315,10 +323,12 @@ _orca_dispatch() {  # dir rows
     base=""
     for dep in $deps; do base=$(_sg_branch "$(_goalfile "$dir" "$dep")" "$dep"); done
     branch=$(_sg_branch "$gf" "$sg")
+    h=$(_harness_of "$gf") || { _orca_ev "$dir" "$sg" blocked "-" "$task" "harness rejected"; continue; }
+    agent=$(_orca_agent_for_harness "$h") || { _orca_ev "$dir" "$sg" blocked "-" "$task" "unsupported orca agent"; continue; }
     route_out=$(_route "$gf"); route_rc=$?
-    IFS=$'\t' read -r rmodel reffort <<<"$route_out"
+    rmodel="${route_out%%$'\t'*}"; reffort="${route_out#*$'\t'}"
     if [ "$route_rc" != 0 ]; then _orca_ev "$dir" "$sg" blocked "-" "$task" "routing rejected"; continue; fi
-    [ -n "$rmodel" ] && rmodel=$(printf '%s' "$rmodel" | tr '[:upper:]' '[:lower:]')
+    [ -n "$rmodel" ] && [ "$agent" = claude ] && rmodel=$(printf '%s' "$rmodel" | tr '[:upper:]' '[:lower:]')
     if [ -n "$reffort" ] && [ -z "$rmodel" ]; then
       echo "[orchestrate] [orca] WARN: $sg has Effort: without Model:; Orca needs --model for --effort, dropping the effort." >&2; reffort=""
     fi
@@ -330,7 +340,7 @@ _orca_dispatch() {  # dir rows
         *) printf 'Then run: bash %s/orchestrate.sh flip %s %s\n' "$ORCH_DIR" "$(cd "$dir" && pwd -P)" "$sg" ;;
       esac
     } > "$pfile"
-    out=$(_orca worker-start --task "$task" --agent "$ORCA_AGENT" --worktree new-top-level --name "$branch" \
+    out=$(_orca worker-start --task "$task" --agent "$agent" --worktree new-top-level --name "$branch" \
           --repo "path:$repo" ${base:+--base-branch "$base"} ${rmodel:+--model "$rmodel"} ${reffort:+--effort "$reffort"} \
           --run "$run" --retry-request "$run-$sg-start" --json 2>&1); rc=$?
     _TICK_ACTED=$((_TICK_ACTED + 1))
@@ -485,7 +495,7 @@ _orca_preflight_files() {  # dir
     [ "$checked" = 0 ] || continue
     gf=$(_goalfile "$dir" "$sg")
     h=$(_harness_of "$gf") || return 64
-    [ "$h" = claude ] || { echo "orchestrate: Harness: '$h' in $gf is not supported under --backend orca (claude only)" >&2; return 64; }
+    _orca_agent_for_harness "$h" >/dev/null || return 64
     _route "$gf" >/dev/null || return 64
     line=$(_sg_line "$roadmap" "$sg")
     n=$(printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" | wc -l | tr -d ' ')
@@ -494,7 +504,7 @@ _orca_preflight_files() {  # dir
   return 0
 }
 
-# Numeric knobs are rejected the way WAVE_CAP is. ORCA_AGENT is claude only in the trial.
+# Numeric knobs are rejected the way WAVE_CAP is.
 _orca_preflight_env() {
   local v name min
   for v in ORCA_POLL_SECS:0 ORCA_IDLE_MIN:1 ORCA_GATE_TIMEOUT_SECS:1 ORCA_ERROR_LIMIT:1 ORCA_MAX_TICKS:0; do
@@ -503,7 +513,6 @@ _orca_preflight_env() {
     case "${!name}" in ''|*[!0-9]*) echo "orchestrate: $name must be a non-negative integer (got: '${!name}')" >&2; return 64 ;; esac
     [ "${!name}" -ge "$min" ] || { echo "orchestrate: $name must be >= $min (got: '${!name}')" >&2; return 64; }
   done
-  [ "$ORCA_AGENT" = claude ] || { echo "orchestrate: ORCA_AGENT must be claude in the trial (got: '$ORCA_AGENT')" >&2; return 64; }
 }
 
 _orca_all_checked() { [ "$(_subgoals "$1/ROADMAP.md" | awk -F'\t' '$3==0{n++} END{print n+0}')" = 0 ]; }

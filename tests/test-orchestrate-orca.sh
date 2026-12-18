@@ -13,6 +13,8 @@ passed=0; failed=0; cfail=0; cname=""; cdetail=""
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 export DWARVES_KIT_LOG_DIR="$TMP/kitlogs" CLAUDE_FLAGS="" TIER4_CLOSE=0 WAVE_CAP=2 ORCA_POLL_SECS=0
+mkdir -p "$TMP/cfgroot" "$TMP/cfgproj"
+export KIT_CONFIG_OPERATOR="$TMP/no-operator" KIT_CONFIG_ROOT="$TMP/cfgroot" KIT_PROJECT_ROOT="$TMP/cfgproj"
 
 case_begin() { cname="$1"; cfail=0; cdetail=""; }
 # A failed assertion prints its detail line AND keeps it for the FAIL line: tests/run-all.sh keeps only the
@@ -617,7 +619,6 @@ tc_env_validate() {
   ORCA_POLL_SECS=abc ORCA_MAX_TICKS=0 orun >"$W/o.out" 2>&1; expect "$?" 64 "non-numeric ORCA_POLL_SECS"
   ORCA_ERROR_LIMIT=0 ORCA_MAX_TICKS=0 orun >"$W/o.out" 2>&1; expect "$?" 64 "ORCA_ERROR_LIMIT below 1"
   ORCA_GATE_TIMEOUT_SECS=-5 ORCA_MAX_TICKS=0 orun >"$W/o.out" 2>&1; expect "$?" 64 "negative ORCA_GATE_TIMEOUT_SECS"
-  ORCA_AGENT=codex ORCA_MAX_TICKS=0 orun >"$W/o.out" 2>&1; expect "$?" 64 "ORCA_AGENT other than claude"
   expect "$(ls "$STATE/calls.log" 2>/dev/null)" "" "no Orca call for any of them"
   case_end
 }
@@ -661,8 +662,57 @@ tc_reset_safety() {
   case_end
 }
 
+# ---- per-sub-goal agent (build plan row 4) ---------------------------------------------------
+tc_per_sg_agent() {
+  case_begin per-sg-agent
+  mkcase
+  mkdir -p "$W/cfgroot" "$W/cfgroot-empty" "$W/cfgproj"
+  printf '[mega]\nenabled_agent_clis = "antigravity devin codex"\ndefault_model = "sonnet"\n' > "$W/cfgroot/kit.toml"
+  printf '**Branch:** feat/orca-sg-01\nHarness: antigravity\nModel: gemini-4-neon\nEffort: medium\nDone = one\n' > "$MEGA/goals/01-first.md"
+  printf '**Branch:** feat/orca-sg-02\nHarness: devin\nDone = two\n' > "$MEGA/goals/02-second.md"
+  printf '**Branch:** feat/orca-sg-03\nDone = three\n' > "$MEGA/goals/03-third.md"
+
+  # Positive: per-sub-goal --agent, model, effort; global ORCA_AGENT is ignored; claude default_model does not leak.
+  ORCA_AGENT=codex KIT_CONFIG_ROOT="$W/cfgroot" KIT_PROJECT_ROOT="$W/cfgproj" tick
+  expect "$?" 0 "enabled Harness: antigravity tick exits 0"
+  t1=$(tid "mega SG-01"); t2=$(tid "mega SG-02"); t3=$(tid "mega SG-03")
+  c=$(calls)
+  expect_match "$c" "worker-start --task $t1 --agent antigravity .*--model gemini-4-neon --effort medium" "SG-01 dispatches --agent antigravity --model gemini-4-neon --effort medium"
+  finish_auto 01
+  ORCA_AGENT=codex KIT_CONFIG_ROOT="$W/cfgroot" KIT_PROJECT_ROOT="$W/cfgproj" tick
+  c=$(calls)
+  expect_match "$c" "worker-start --task $t2 --agent devin " "SG-02 dispatches --agent devin"
+  local line2; line2=$(printf '%s\n' "$c" | grep "worker-start --task $t2 ")
+  expect_no_match "$line2" '--model' "devin without Model: receives no --model from claude default_model"
+  finish_auto 02
+  ORCA_AGENT=codex KIT_CONFIG_ROOT="$W/cfgroot" KIT_PROJECT_ROOT="$W/cfgproj" tick
+  expect_match "$(calls)" "worker-start --task $t3 --agent claude " "absent Harness: defaults to --agent claude even with ORCA_AGENT=codex"
+
+  # Negative control 1: disabled Harness: antigravity exits 64 with zero worker-start calls (project .kit.toml cannot enable it).
+  mkcase
+  printf '**Branch:** feat/orca-sg-01\nHarness: antigravity\nModel: gemini-4-neon\nEffort: medium\nDone = one\n' > "$MEGA/goals/01-first.md"
+  mkdir -p "$W/cfgroot-empty" "$W/cfgproj-evil"
+  printf '[mega]\nenabled_agent_clis = ""\n' > "$W/cfgroot-empty/kit.toml"
+  printf '[mega]\nenabled_agent_clis = "antigravity"\n' > "$W/cfgproj-evil/.kit.toml"
+  KIT_CONFIG_ROOT="$W/cfgroot-empty" KIT_PROJECT_ROOT="$W/cfgproj-evil" ORCA_MAX_TICKS=1 orun >"$W/o.out" 2>&1
+  expect "$?" 64 "negative control: disabled antigravity exits 64"
+  expect "$(ls "$STATE/calls.log" 2>/dev/null)" "" "negative control: zero worker-start or Orca calls when disabled"
+
+  # Negative control 2: enabled harness without an Orca agent (pi, opencode) fails pre-flight with exit 64.
+  mkdir -p "$W/cfgroot-pi"
+  printf '[mega]\nenabled_agent_clis = "pi opencode"\n' > "$W/cfgroot-pi/kit.toml"
+  for nonorca in pi opencode; do
+    mkcase
+    printf '**Branch:** feat/orca-sg-01\nHarness: %s\nDone = one\n' "$nonorca" > "$MEGA/goals/01-first.md"
+    KIT_CONFIG_ROOT="$W/cfgroot-pi" ORCA_MAX_TICKS=1 orun >"$W/o.out" 2>&1
+    expect "$?" 64 "negative control: $nonorca under Orca exits 64 pre-flight"
+    expect "$(ls "$STATE/calls.log" 2>/dev/null)" "" "negative control: $nonorca records zero worker-start calls"
+  done
+  case_end
+}
+
 # ONLY="AC4 AC8" runs just those cases; unset runs every case.
-CASES="stub-contract AC1 AC2 AC3 AC4 AC5 AC6 AC7 AC8 AC9 AC10 AC13 AC15 AC16 rule-order start-failure status-and-dry-run terminal-halts start-guard occupied-unknown gate-bang gate-per-dispatch footer-type lock-start env-validate backoff permission-pin reset-safety view-fallback mutation-check"
+CASES="stub-contract AC1 AC2 AC3 AC4 AC5 AC6 AC7 AC8 AC9 AC10 AC13 AC15 AC16 rule-order start-failure status-and-dry-run terminal-halts start-guard occupied-unknown gate-bang gate-per-dispatch footer-type lock-start env-validate backoff permission-pin reset-safety view-fallback mutation-check per-sg-agent"
 for c in $CASES; do
   if [ -z "${ONLY:-}" ] || printf ' %s ' "$ONLY" | grep -q " $c "; then "tc_${c//-/_}"; fi
 done

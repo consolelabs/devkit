@@ -82,5 +82,22 @@ test-harness-dispatch                          ok (4s)
 test-repokit-harness                           ok (4s)
 test-model-routing                             ok (12s)
 test-bash32-parse                              ok (3s)
+```
+
+## Row 4: Orca per-sub-goal agent from Harness
+
+Covers `tc_per_sg_agent` in `tests/test-orchestrate-orca.sh`:
+- Enabled `antigravity` with `Model: gemini-4-neon` and `Effort: medium` dispatches `worker-start --agent antigravity --model gemini-4-neon --effort medium`, ignoring `ORCA_AGENT=codex`.
+- Enabled `devin` without `Model:` dispatches `--agent devin` with no `--model` leaked from Claude `default_model = "sonnet"`.
+- Absent `Harness:` dispatches `--agent claude`.
+- Negative controls: disabled `antigravity` (even with project `.kit.toml` attempting to enable it) exits 64 with zero `worker-start` calls; `pi` and `opencode` exit 64 pre-flight with zero `worker-start` calls.
+
+```
+Command: nice -n 10 bash tests/run-all.sh --only orchestrate-orca --no-cache --time && nice -n 10 bash tests/run-all.sh --only operator-pin --no-cache --time && nice -n 10 bash tests/run-all.sh --only bash32-parse --no-cache --time
+Exit: 0
+Output:
+test-orchestrate-orca                          ok (94s)
+test-operator-pin                              ok (5s)
+test-bash32-parse                              ok (2s)
 Verdict: PASS
 ```
