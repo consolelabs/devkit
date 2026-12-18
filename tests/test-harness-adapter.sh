@@ -37,10 +37,12 @@ assert_mode() {  # label vendor expected
 }
 
 echo "== prompt delivery mode =="
-assert_mode "claude reads stdin"    claude   stdin
-assert_mode "codex reads stdin"     codex    stdin
-assert_mode "pi takes a positional" pi       argv
-assert_mode "opencode positional"   opencode argv
+assert_mode "claude reads stdin"    claude      stdin
+assert_mode "antigravity takes -p"  antigravity argv
+assert_mode "devin takes prompt-file" devin     file
+assert_mode "codex reads stdin"     codex       stdin
+assert_mode "pi takes a positional" pi          argv
+assert_mode "opencode positional"   opencode    argv
 
 echo "== argv resolution, model + effort present =="
 assert_argv "claude full" \
@@ -83,12 +85,48 @@ high
 --auto" \
   opencode anthropic/claude-sonnet-5 high
 
+assert_argv "antigravity full (-p last)" \
+"agy
+--model
+gemini-4-neon
+--effort
+medium
+--dangerously-skip-permissions
+-p" \
+  antigravity gemini-4-neon medium
+
+assert_argv "devin full" \
+"devin
+-p
+--model
+swe-2-1-medium
+--permission-mode
+dangerous
+--respect-workspace-trust
+false" \
+  devin swe-2-1-medium
+
 echo "== empty model/effort emit no flag (vendor default wins) =="
 assert_argv "claude bare" \
 "claude
 -p
 --dangerously-skip-permissions" \
   claude
+
+assert_argv "antigravity bare (-p last)" \
+"agy
+--dangerously-skip-permissions
+-p" \
+  antigravity
+
+assert_argv "devin bare (never emits --model)" \
+"devin
+-p
+--permission-mode
+dangerous
+--respect-workspace-trust
+false" \
+  devin
 
 assert_argv "codex bare" \
 "codex
@@ -104,6 +142,18 @@ assert_argv "claude model-only (no --effort)" \
 haiku
 --dangerously-skip-permissions" \
   claude haiku
+
+echo "== devin drops effort with a WARN =="
+devin_err_file="$(mktemp "${TMPDIR:-/tmp}/kit-devin-err.XXXXXX")" || exit 1
+devin_out=$(harness_argv devin swe-2-1-medium high 2>"$devin_err_file")
+devin_err=$(cat "$devin_err_file"); rm -f "$devin_err_file"
+[ "$devin_out" = "$(printf 'devin\n-p\n--model\nswe-2-1-medium\n--permission-mode\ndangerous\n--respect-workspace-trust\nfalse')" ] \
+  && pass "devin with effort omits effort flag from argv" \
+  || { fail "devin with effort argv"; printf 'got:\n%s\n' "$devin_out"; }
+case "$devin_err" in
+  *WARN*effort*|*WARN*Effort*) pass "devin with effort emits WARN on stderr" ;;
+  *) fail "devin with effort missing WARN"; printf 'stderr: %s\n' "$devin_err" ;;
+esac
 
 echo "== codex effort keeps its quotes as ONE argv element =="
 # The wire format is one-token-per-line precisely so this token survives intact; a space-split
@@ -125,6 +175,14 @@ case "$got" in
        && pass "unset flags var degrades to a clean flagless argv, never a truncated one" \
        || { fail "unset-flags argv shape"; printf 'got:\n%s\n' "$got"; } ;;
 esac
+got=$(unset ANTIGRAVITY_FLAGS; harness_argv antigravity gemini-4-neon 2>&1)
+[ "$got" = "$(printf 'agy\n--model\ngemini-4-neon\n-p')" ] \
+  && pass "unset ANTIGRAVITY_FLAGS degrades cleanly and keeps -p last" \
+  || { fail "unset ANTIGRAVITY_FLAGS argv"; printf 'got:\n%s\n' "$got"; }
+got=$(unset DEVIN_FLAGS; harness_argv devin 2>&1)
+[ "$got" = "$(printf 'devin\n-p')" ] \
+  && pass "unset DEVIN_FLAGS degrades cleanly" \
+  || { fail "unset DEVIN_FLAGS argv"; printf 'got:\n%s\n' "$got"; }
 
 echo "== unknown vendor is rejected, never defaulted =="
 if out=$(harness_argv nope 2>&1); then
@@ -133,8 +191,10 @@ else
   rc=$?
   [ "$rc" = 64 ] && pass "unknown vendor exits 64" || { fail "unknown vendor rc"; echo "got rc=$rc"; }
 fi
-harness_known claude && pass "harness_known claude" || fail "harness_known claude"
-harness_known nope   && fail "harness_known should reject nope" || pass "harness_known rejects nope"
+harness_known claude      && pass "harness_known claude"      || fail "harness_known claude"
+harness_known antigravity && pass "harness_known antigravity" || fail "harness_known antigravity"
+harness_known devin       && pass "harness_known devin"       || fail "harness_known devin"
+harness_known nope        && fail "harness_known should reject nope" || pass "harness_known rejects nope"
 
 echo "== fable tier fix (the regression this branch closes) =="
 # orchestrate.sh's _route is the gate. Source it and drive the allowlist directly.

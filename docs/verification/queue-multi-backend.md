@@ -1,0 +1,86 @@
+# Verification: queue-multi-backend
+
+Multi-backend dispatch on Orca (`docs/design/kit-orca-unified-lifecycle.md` section 8, rows 3 to 6).
+
+## Row 3: harness.sh antigravity and devin
+
+### Live agy -p echo run (gemini-4-neon, no G1 credits)
+
+```
+Command: bash lib/queue/harness.sh argv antigravity gemini-4-neon low
+Output:
+agy
+--model
+gemini-4-neon
+--effort
+low
+--dangerously-skip-permissions
+-p
+```
+
+```
+Command: agy --model gemini-4-neon --effort low --dangerously-skip-permissions -p "Reply with exactly: AGY_ECHO_OK" </dev/null
+Exit: 0
+Output:
+AGY_ECHO_OK
+```
+
+### Live agy -p negative control (wrong prompt mode: stdin, and -p before --model)
+
+```
+Command: printf 'Reply with exactly: AGY_ECHO_OK\n' | agy --model gemini-4-neon --effort low --dangerously-skip-permissions -p
+Exit: 2
+Output:
+flag needs an argument: -p
+Result: RED as expected
+```
+
+Also verified `-p` before `--model` (`agy -p --model gemini-4-neon ... "Reply..."`) exits 2 with `Error: -p took "--model" as its prompt, so the intended prompt was left as an argument and ignored`, proving `-p` must be last for `argv` mode.
+
+### Live devin -p echo run (no --model, --prompt-file)
+
+```
+Command: bash lib/queue/harness.sh argv devin
+Output:
+devin
+-p
+--permission-mode
+dangerous
+--respect-workspace-trust
+false
+```
+
+```
+Command: devin -p --permission-mode dangerous --respect-workspace-trust false --prompt-file "$TMP_LIVE/prompt.txt" </dev/null
+Exit: 0
+Output:
+DEVIN_ECHO_OK
+```
+
+Note: without `--respect-workspace-trust false`, `devin -p` exits 1 (`Error: Refusing to run in an untrusted workspace`) inside fresh directories and worktrees.
+
+### Live devin -p negative control (wrong prompt mode: argv without --prompt-file)
+
+```
+Command: devin -p --permission-mode dangerous --respect-workspace-trust false "Reply with exactly: DEVIN_ECHO_OK" </dev/null
+Exit: 2
+Output:
+error: the argument '--print [<PROMPT>]' cannot be used with '[PATH]...'
+Result: RED as expected
+```
+
+Omitting `--prompt-file` with `</dev/null` also exits 1 (`Error: Print mode runs a single turn non-interactively, so it needs a prompt`). `devin -p < file` (stdin) also delivers prompts, while `file` (`--prompt-file`) is used per design so stdin stays closed.
+
+### Row 3 unit and dispatch suites
+
+```
+Command: nice -n 10 bash tests/run-all.sh --only harness --no-cache --time && nice -n 10 bash tests/run-all.sh --only model-routing --no-cache --time && nice -n 10 bash tests/run-all.sh --only bash32-parse --no-cache --time
+Exit: 0
+Output:
+test-harness-adapter                           ok (0s)
+test-harness-dispatch                          ok (4s)
+test-repokit-harness                           ok (4s)
+test-model-routing                             ok (12s)
+test-bash32-parse                              ok (3s)
+Verdict: PASS
+```

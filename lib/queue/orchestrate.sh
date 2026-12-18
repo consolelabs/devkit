@@ -757,7 +757,12 @@ _ROUTE_MODEL_ALLOWLIST="opus sonnet haiku fable"
 # enablement is an operator decision the PR cannot forge. Tradeoff: per-project enablement via a
 # committed `.kit.toml` is intentionally UNSUPPORTED for this one knob (a committed file is
 # PR-writable); this is the single place the normal project-wins precedence is inverted, on purpose.
-_harness_allowed() { _kit_toml_get "$(kit_config_root)" mega enabled_agent_clis; }
+_harness_allowed() {
+  local v
+  v=$(_kit_toml_get "$(kit_config_operator)" mega enabled_agent_clis)
+  [ -n "$v" ] && { printf '%s' "$v"; return 0; }
+  _kit_toml_get "$(kit_config_root)" mega enabled_agent_clis
+}
 
 # The goal file's `Harness:` header, lowercased, defaulting to `claude`. This is the ONE
 # place the vendor is decided; everything downstream branches on its result. Three outcomes:
@@ -831,7 +836,7 @@ _route() {
   # kit.toml.example's own shipped `default_model = "sonnet"` line -- once an adopter installs
   # that file as their kit-root kit.toml, THIS lookup picks it up as the kit-root layer, same
   # as any other operator-set value.
-  if [ -z "$model" ]; then
+  if [ -z "$model" ] && [ "$harness" = claude ]; then
     model=$(kit_config_get mega.default_model)
   fi
   if [ -n "$model" ] && [ "$harness" = claude ]; then
@@ -1244,7 +1249,7 @@ _run_one_session_vendor() {  # dir id pfile harness stream
   # but this function must defend itself for any direct caller.)
   route_out=$(_route "$gf"); route_rc=$?
   [ "$route_rc" = 0 ] || { echo "[orchestrate] $id: routing rejected (see the 'orchestrate:' reason above); not dispatching to '$harness'." >&2; return 64; }
-  IFS=$'\t' read -r model effort <<<"$route_out"
+  model="${route_out%%$'\t'*}"; effort="${route_out#*$'\t'}"
 
   # Degrade WARN. `WATCHDOG_STALL_SECS` is included (review): the vendor path cannot run the
   # stall watchdog either (it needs the same stream-json capture the vendor CLIs lack), so an
@@ -1264,6 +1269,7 @@ _run_one_session_vendor() {  # dir id pfile harness stream
   # is why the mode is data the adapter owns rather than a guess made here.
   case "$pmode" in
     stdin) "${argv[@]}" < "$pfile" || rc=$? ;;
+    file)  "${argv[@]}" --prompt-file "$pfile" </dev/null || rc=$? ;;
     argv)
       # Leading-newline guard (review HIGH, 2026-07-22): the prompt is a trailing positional here, so
       # if its first char is `-` (a benign `---` markdown rule atop POINTER_PROMPT.md, or a hostile
@@ -1274,7 +1280,7 @@ _run_one_session_vendor() {  # dir id pfile harness stream
       # portable equivalent. Ceiling: relies on the CLI treating `arg[0]=='-'` as an option marker
       # (both do); a future vendor that differs needs a per-vendor delivery branch.
       prompt=$'\n'"$(cat "$pfile")"
-      "${argv[@]}" "$prompt" || rc=$? ;;
+      "${argv[@]}" "$prompt" </dev/null || rc=$? ;;
     *)     echo "[orchestrate] $id: unknown prompt mode '$pmode'" >&2; return 64 ;;
   esac
   _ROS_SLOG=""   # no transcript capture on this path; the caller's token/handoff hooks are slog-gated
@@ -1972,7 +1978,7 @@ _wave_spawn() {  # megadir roadmap repo mega_abs id
   # sub-goal's session ever spawns, same as a worktree-setup failure just above.
   route_flags=""
   route_out=$(_route "$gf"); route_rc=$?
-  IFS=$'\t' read -r rmodel reffort <<<"$route_out"
+  rmodel="${route_out%%$'\t'*}"; reffort="${route_out#*$'\t'}"
   if [ "$route_rc" != 0 ]; then
     # Generic like the serial path -- _route rejects both an off-allowlist model tier and
     # an unknown/not-enabled harness, each already reasoned to stderr.
@@ -3134,8 +3140,9 @@ cmd_run() {
     local any=0
     while IFS=$'\t' read -r sg ppolicy; do
       any=1
-      local rmodel reffort plabel="$ppolicy"
-      IFS=$'\t' read -r rmodel reffort < <(_route "$(_goalfile "$dir" "$sg")")
+      local rmodel reffort plabel="$ppolicy" _r_out
+      _r_out=$(_route "$(_goalfile "$dir" "$sg")" 2>/dev/null || true)
+      rmodel="${_r_out%%$'\t'*}"; reffort="${_r_out#*$'\t'}"
       # Under MEGA_GATE_DISPATCH a gate sub-goal is RUN and only then held, so the plan must not
       # read as "skipped": name the dispatch and the hold in the same breath.
       if [ "$MEGA_GATE_DISPATCH" = 1 ]; then
@@ -3336,7 +3343,7 @@ cmd_run() {
     # loop for a human instead of dispatching a session that would die mid-`claude` on a typo.
     local rmodel reffort route_flags="" route_out route_rc
     route_out=$(_route "$(_goalfile "$dir" "$id")"); route_rc=$?
-    IFS=$'\t' read -r rmodel reffort <<<"$route_out"
+    rmodel="${route_out%%$'\t'*}"; reffort="${route_out#*$'\t'}"
     if [ "$route_rc" != 0 ]; then
       # _route now has TWO pre-flight rejections -- an off-allowlist claude `Model:` tier
       # AND a `Harness:` that is unknown or not enabled. Both already printed the precise reason to

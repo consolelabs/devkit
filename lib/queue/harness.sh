@@ -37,12 +37,16 @@ set -uo pipefail
 # confines the agent to exactly the tree it is supposed to edit and still lets it work unattended.
 # Taking the bypass flag here would discard an isolation guarantee we have already paid for.
 CLAUDE_HARNESS_FLAGS="${CLAUDE_HARNESS_FLAGS:---dangerously-skip-permissions}"
+ANTIGRAVITY_FLAGS="${ANTIGRAVITY_FLAGS:---dangerously-skip-permissions}"
+# Unattended orchestrate worktrees have never had an interactive devin trust prompt; without
+# --respect-workspace-trust false, devin -p exits 1 refusing the workspace.
+DEVIN_FLAGS="${DEVIN_FLAGS:---permission-mode dangerous --respect-workspace-trust false}"
 CODEX_FLAGS="${CODEX_FLAGS:--s workspace-write}"
 OPENCODE_FLAGS="${OPENCODE_FLAGS:---auto}"
 PI_FLAGS="${PI_FLAGS:-}"   # pi has no permission system; it is always autonomous.
 
 # Known vendor ids, one per line. `claude` is first because it is the default everywhere.
-harness_list() { printf '%s\n' claude codex pi opencode; }
+harness_list() { printf '%s\n' claude antigravity devin codex pi opencode; }
 
 # Exit 0 iff <vendor> is known. The caller's pre-flight guard.
 harness_known() {  # vendor
@@ -51,12 +55,16 @@ harness_known() {  # vendor
   return 1
 }
 
-# How the prompt reaches the agent: `stdin` or `argv`. This is the field the prior art's harness
-# table does NOT carry (it send-keys everything, so delivery is uniform and uniformly fragile), and
-# it is the one the caller cannot guess -- getting it wrong means the agent runs with an EMPTY
-# prompt and exits 0, which reads as a clean run that did nothing.
+# How the prompt reaches the agent: `stdin`, `argv`, or `file`. This is the field the prior art's
+# harness table does NOT carry (it send-keys everything, so delivery is uniform and uniformly
+# fragile), and it is the one the caller cannot guess -- getting it wrong means the agent runs with
+# an EMPTY prompt and exits 0 (or errors on flag parsing), which reads as a silent or bogus run.
 #
 # claude: `-p` reads the prompt from stdin (the shape orchestrate.sh already uses).
+# antigravity: `agy`'s `-p` consumes the immediately following token as the prompt (`agy -p
+#         --model ...` fails exit 2 with "-p took --model as its prompt"), so `harness_argv` places
+#         `-p` LAST and the caller appends the prompt via `argv` mode (`"${argv[@]}" "$prompt"`).
+# devin:  `--prompt-file <path>` delivers the prompt without touching stdin (`file` mode).
 # codex:  `codex exec --help` -- "If not provided as an argument (or if `-` is used), instructions
 #         are read from stdin", so the existing `< "$pfile"` redirect carries over unchanged.
 # pi / opencode: prompt is a trailing positional ([messages...] / `run [message..]`); neither
@@ -64,6 +72,8 @@ harness_known() {  # vendor
 harness_prompt_mode() {  # vendor
   case "${1:-}" in
     claude|codex) printf 'stdin\n' ;;
+    antigravity)  printf 'argv\n' ;;
+    devin)        printf 'file\n' ;;
     pi|opencode)  printf 'argv\n' ;;
     *) echo "harness: unknown vendor '${1:-}' (known: $(harness_list | tr '\n' ' '))" >&2; return 64 ;;
   esac
@@ -94,6 +104,21 @@ harness_argv() {  # vendor [model] [effort]
       [ -n "$model" ]  && printf '%s\n' --model "$model"
       [ -n "$effort" ] && printf '%s\n' --effort "$effort"
       for f in ${CLAUDE_HARNESS_FLAGS:-}; do printf '%s\n' "$f"; done
+      ;;
+    antigravity)
+      printf '%s\n' agy
+      [ -n "$model" ]  && printf '%s\n' --model "$model"
+      [ -n "$effort" ] && printf '%s\n' --effort "$effort"
+      for f in ${ANTIGRAVITY_FLAGS:-}; do printf '%s\n' "$f"; done
+      printf '%s\n' -p
+      ;;
+    devin)
+      printf '%s\n' devin -p
+      [ -n "$model" ]  && printf '%s\n' --model "$model"
+      if [ -n "$effort" ]; then
+        echo "harness: WARN: devin has no effort flag; dropping Effort '$effort'" >&2
+      fi
+      for f in ${DEVIN_FLAGS:-}; do printf '%s\n' "$f"; done
       ;;
     codex)
       printf '%s\n' codex exec
