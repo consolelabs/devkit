@@ -390,7 +390,8 @@ contract on top of that lineage.
 
 - Keep no hand-edited index or proof counts in `docs/verification/` (`INDEX.md`, `index.md`, `MATERIAL-INDEX.md`). Generate an index on demand with `bash scripts/proof-index.sh`; `pr-shape` refuses hand-edited proof index files unless the PR body carries `proof-index-ok: <reason, 10+ characters>`.
 - A negative control block that ends `Verdict: PASS` is also accepted when the same block records a line-start non-zero `Exit:` line (for example `Exit: 1`). A bare `Verdict: PASS` with `Exit: 0` fails.
-- `scripts/negctl.sh` takes `--timeout <seconds>` for a break that might hang.
+- `scripts/negative-control.sh` (formerly `scripts/negctl.sh`) takes `--timeout <seconds>` for a break that might hang.
+- For features or scripts that read or drive external binaries, OS UIs, or live services (VER-06, opt-in), declare `External target: <surface>` (or `## Real-target smoke check` / PR body `external-target: <surface>`) and include either a `Real target: <name>` command block (no mock/fixture/synthetic placeholders) or a specific `## Not proven` explanation (10+ characters).
 - An absence check (secret scan, leak scan, forbidden-marker check) also needs a planted positive control, so a broken search cannot pass.
 - A wrapper script that runs another test tool exits non-zero when the captured log holds a failure, even if the wrapped tool exited 0.
 - For code that keeps state across runs or reads structured input, test two runs with different settings and one malformed input.

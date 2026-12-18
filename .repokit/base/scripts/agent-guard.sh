@@ -398,8 +398,8 @@ is_main() { [ "$1" = "main" ] || [ "$1" = "master" ]; }
 
 may_match_main() { # may_match_main <refspec destination with a *>
     local m
-    for m in main master refs/heads/main refs/heads/master; do
-        # shellcheck disable=SC2254
+    for m in main master heads/main heads/master refs/heads/main refs/heads/master; do
+        # shellcheck disable=SC2254 # $1 is an intentional refspec glob pattern
         case "$m" in $1) return 0 ;; esac
     done
     return 1
@@ -659,9 +659,11 @@ check_git() { # check_git <words...>, the words after `git`
                 continue
                 ;;
             esac
-            dst="${dst#refs/heads/}"
+            # git reads heads/main as refs/heads/main and @ as HEAD.
+            dst="${dst#refs/}"
+            dst="${dst#heads/}"
             if is_main "$dst"; then block "$msg" "$fix"; fi
-            if [ "$dst" = "HEAD" ] && is_main "$b"; then block "$msg" "$fix"; fi
+            if { [ "$dst" = "HEAD" ] || [ "$dst" = "@" ]; } && is_main "$b"; then block "$msg" "$fix"; fi
         done
         ;;
     esac
@@ -671,7 +673,7 @@ check_git() { # check_git <words...>, the words after `git`
 check_segment() { # check_segment <one part>
     local seg="$1" word i=0
     local -a w=()
-    # shellcheck disable=SC2162
+    # shellcheck disable=SC2162 # intentional backslash handling when splitting shell words
     read -a w <<<"$seg" || true
     local n="${#w[@]}"
     local -a c=()
