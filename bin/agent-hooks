@@ -2,8 +2,9 @@
 # bin/agent-hooks -- show, and install, the kit guards each coding agent runs.
 #   agent-hooks check   [--runtime claude|agy|devin|codex]
 #   agent-hooks install --runtime agy|devin [--config FILE] [--root KIT_ROOT] [--dry-run]
-#   agent-hooks install --runtime codex [tag|commit]   (runs lib/codex/approve.sh update)
-# Config files (override for tests): CLAUDE_CONFIG_DIR, AGY_HOOKS_CONFIG, DEVIN_CONFIG, CODEX_HOME.
+#   agent-hooks install --runtime codex [tag|commit]   (runs lib/codex/approve.sh update; no other flag)
+# Config files (override for tests): CLAUDE_CONFIG_DIR, AGY_HOOKS_CONFIG, DEVIN_CONFIG, CODEX_HOME,
+# AGENT_HOOKS_CODEX_APPROVE (the approve script install runs for codex).
 # install owns only the kit entries: agy key "devkit", Devin groups that run anchor-root.sh.
 # Everything else in the file (Orca status hooks included) is kept as is.
 set -euo pipefail
@@ -14,9 +15,11 @@ AGY_CFG="${AGY_HOOKS_CONFIG:-$HOME/.gemini/config/hooks.json}"
 DEVIN_CFG="${DEVIN_CONFIG:-$HOME/.config/devin/config.json}"
 CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+CODEX_APPROVE="${AGENT_HOOKS_CODEX_APPROVE:-$SELF_KIT/lib/codex/approve.sh}"
 
 die() { echo "agent-hooks: $1" >&2; exit "${2:-1}"; }
-usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; }
+need() { [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value" 64; }
 tilde() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' "$1" ;; esac; }
 
 # A kit guard command ends with: --event <Event> "<path>/hooks/<guard>.sh"
@@ -28,6 +31,8 @@ PATHS_JQ='[.. | .command? // empty | strings | select(test("anchor-root\\.sh\" -
   | scan("\"([^\"]*/hooks/[^\"]+)\"") | .[0]] | unique | .[]'
 
 expected() { jq -c "$GUARDS_JQ" "$SELF_KIT/hooks/$1-hooks.json"; }
+# The 12 guard file names, for Claude, whose hooks.json wires them with no --event in the command.
+expected_names() { expected agy | jq -c 'map(split(":")[1]) | unique'; }
 
 # wired <found json> <expected json> -> "N/M" plus the missing guard names
 wired() {
@@ -58,12 +63,14 @@ kit_of() {
 }
 
 ROWS=() FAILED=0
-row() { ROWS+=("$(printf '%s\t%s\t%s\t%s\t%s' "$@")"); case "$2" in *missing*|absent|0/*) FAILED=1 ;; esac; [ "$5" = none ] || FAILED=1; }
+# A row fails unless its guard cell is a full count and no path is dead; an empty cell
+# (a read that went wrong) fails too.
+row() { ROWS+=("$(printf '%s\t%s\t%s\t%s\t%s' "$@")"); case "$2" in ""|*missing*|absent|unreadable*|0/*) FAILED=1 ;; esac; [ "$5" = none ] || FAILED=1; }
 
 check_json_cfg() { # check_json_cfg <runtime> <file> <label suffix>
   local rt="$1" f="$2" found first
   [ -f "$f" ] || { row "$rt" absent "$(tilde "$f")" - none; return 0; }
-  jq -e 'type == "object"' "$f" >/dev/null 2>&1 || { row "$rt" absent "$(tilde "$f") (not JSON)" - none; return 0; }
+  jq -e 'type == "object"' "$f" >/dev/null 2>&1 || { row "$rt" "unreadable (not a JSON object)" "$(tilde "$f")" - none; return 0; }
   found="$(jq -c "$GUARDS_JQ" "$f")"
   first="$(jq -r "$PATHS_JQ" "$f" | grep -m1 '/hooks/[^/]*\.sh$' || true)"
   first="${first//\$DEVKIT_ROOT/${DEVKIT_ROOT:-\$DEVKIT_ROOT}}"
@@ -82,6 +89,7 @@ check_codex() {
   local root roots=("$CODEX_DIR"/plugins/cache/devkit/kit/*/) rec rev found trusted
   root="${roots[0]%/}"
   [ -d "$root" ] || { row codex absent "$(tilde "$CODEX_DIR")/plugins/cache/devkit/kit" - none; return 0; }
+  [ "${#roots[@]}" -eq 1 ] || { row codex "unreadable (${#roots[@]} installed versions)" "$(tilde "$CODEX_DIR")/plugins/cache/devkit/kit" - none; return 0; }
   rec="$root/.codex-marketplace-install.json"
   rev="$(jq -r '.revision // "?"' "$rec" 2>/dev/null | cut -c1-8)"
   found="$(jq -c "$GUARDS_JQ" "$root/hooks/codex-hooks.json" 2>/dev/null || echo '[]')"
@@ -94,28 +102,48 @@ check_codex() {
   [ "$trusted" -ge "$(expected codex | jq length)" ] || FAILED=1
 }
 
+# claude_row <settings file> <label> [plugin root]: the 12 guards found in hook commands (quoted
+# or not, ${CLAUDE_PLUGIN_ROOT}, $HOME or ~), and every guard or anchor-root.sh path that is missing.
+# Claude wires some guards bare (secrets-guard.sh runs without anchor-root.sh), so match by file name.
+claude_row() {
+  local f="$1" label="$2" proot="${3:-}" p paths=() names=() out="" first=""
+  while IFS= read -r p; do
+    p="${p//\$\{CLAUDE_PLUGIN_ROOT\}/$proot}"; p="${p//\$\{HOME\}/$HOME}"; p="${p//\$HOME/$HOME}"
+    case "$p" in "~"/*) p="$HOME/${p#"~/"}" ;; esac
+    paths+=("$p"); names+=("${p##*/}")
+    [ -n "$first" ] || first="$p"
+    [ -f "$p" ] || out="$out $(tilde "$p")"
+  done < <(jq -r --argjson g "$(expected_names)" '[.. | .command? // empty | strings
+    | scan("[^\" ]*/hooks/[A-Za-z0-9_.-]+\\.sh")
+    | select((split("/") | last) as $n | $n == "anchor-root.sh" or ($g | index($n)))] | unique | .[]' "$f")
+  local found; found="$(printf '%s\n' "${names[@]:-}" | jq -Rsc 'split("\n") | map(select(length > 0)) | unique')"
+  row claude "$(wired "$found" "$(expected_names)")" "$label" \
+    "$(if [ -n "$proot" ]; then printf '%s %s' "$(cat "$proot/VERSION" 2>/dev/null || basename "$proot")" "$(tilde "$proot")";
+       elif [ -n "$first" ]; then kit_of "$first"; else echo -; fi)" "$(printf '%s' "${out:- none}" | sed 's/^ //')"
+}
+
 check_claude() {
-  local s="$CLAUDE_DIR/settings.json" plug path found
+  local s="$CLAUDE_DIR/settings.json" plug path
   [ -f "$s" ] || { row claude absent "$(tilde "$s")" - none; return 0; }
+  jq -e 'type == "object"' "$s" >/dev/null 2>&1 || { row claude "unreadable (not a JSON object)" "$(tilde "$s")" - none; return 0; }
   plug="$(jq -r '[(.enabledPlugins // {}) | to_entries[] | select(.value == true and (.["key"] | startswith("kit@")))
     | .["key"]][0] // empty' "$s")"
-  if [ -n "$plug" ]; then
-    path="$(jq -r --arg p "$plug" '.plugins[$p][0].installPath // empty' "$CLAUDE_DIR/plugins/installed_plugins.json" 2>/dev/null || true)"
-    if [ -z "$path" ] || [ ! -f "$path/hooks/hooks.json" ]; then
-      row claude "plugin $plug" "$(tilde "$s")" - "${path:-installPath unknown}"; FAILED=1; return 0
-    fi
-    found="$(jq -c '[.. | .command? // empty | strings | scan("hooks/([a-z-]+\\.sh)") | .[0]] | unique' "$path/hooks/hooks.json")"
-    row claude "$(wired "$found" "$(expected agy | jq -c 'map(split(":")[1]) | unique')")" \
-      "$(tilde "$s") [$plug]" "$(cat "$path/VERSION" 2>/dev/null || basename "$path") $(tilde "$path")" none
-  else
-    check_json_cfg claude "$s" " [hooks]"
+  if [ -z "$plug" ]; then claude_row "$s" "$(tilde "$s") [hooks]"; return 0; fi
+  path="$(jq -r --arg p "$plug" '.plugins[$p][0].installPath // empty' "$CLAUDE_DIR/plugins/installed_plugins.json" 2>/dev/null || true)"
+  if [ -z "$path" ] || ! jq -e 'type == "object"' "$path/hooks/hooks.json" >/dev/null 2>&1; then
+    row claude "unreadable (plugin $plug)" "$(tilde "$s")" - "${path:-installPath unknown}/hooks/hooks.json"; return 0
   fi
+  claude_row "$path/hooks/hooks.json" "$(tilde "$s") [$plug]" "$path"
 }
 
 cmd_check() {
   local only="" rt
   while [ $# -gt 0 ]; do
-    case "$1" in --runtime) only="${2:-}"; shift 2 ;; *) die "unknown argument: $1" 64 ;; esac
+    case "$1" in
+      --runtime) need "$@"; only="$2"; shift 2 ;;
+      -h|--help) usage; return 0 ;;
+      *) die "unknown argument: $1" 64 ;;
+    esac
   done
   for rt in claude agy devin codex; do
     [ -z "$only" ] || [ "$only" = "$rt" ] || continue
@@ -145,28 +173,36 @@ MERGE_DEVIN='
     | .[$ev] = $keep[:$cut] + $new + $keep[$cut:]))'
 
 cmd_install() {
-  local rt="" cfg="" root="${DEVKIT_ROOT:-$HOME/.claude/devkit}" dry=0
+  local rt="" cfg="" root="${DEVKIT_ROOT:-$HOME/.claude/devkit}" dry=0 set_cfg=0 set_root=0 refs=()
   while [ $# -gt 0 ]; do
     case "$1" in
-      --runtime) rt="${2:-}"; shift 2 ;;
-      --config) cfg="${2:-}"; shift 2 ;;
-      --root) root="${2:-}"; shift 2 ;;
+      --runtime) need "$@"; rt="$2"; shift 2 ;;
+      --config) need "$@"; cfg="$2"; set_cfg=1; shift 2 ;;
+      --root) need "$@"; root="$2"; set_root=1; shift 2 ;;
       --dry-run) dry=1; shift ;;
-      *) [ "$rt" = codex ] && break; die "unknown argument: $1" 64 ;;
+      -h|--help) usage; return 0 ;;
+      -*) die "unknown argument: $1" 64 ;;
+      *) refs+=("$1"); shift ;;
     esac
   done
   case "$rt" in
-    codex) exec bash "$SELF_KIT/lib/codex/approve.sh" update "$@" ;;
-    agy) cfg="${cfg:-$AGY_CFG}"; merge="$MERGE_AGY" ;;
-    devin) cfg="${cfg:-$DEVIN_CFG}"; merge="$MERGE_DEVIN" ;;
+    codex)
+      # approve.sh update changes the live Codex install, so every flag it cannot honor is refused.
+      [ "$dry" = 0 ] || die "codex has no dry run; preview with: agent-hooks check --runtime codex, or lib/codex/approve.sh check" 64
+      [ "$set_cfg" = 0 ] && [ "$set_root" = 0 ] || die "codex takes no --config or --root (Codex keeps its own plugin install)" 64
+      [ "${#refs[@]}" -le 1 ] || die "codex takes one tag or commit, got: ${refs[*]}" 64
+      exec bash "$CODEX_APPROVE" update ${refs[@]+"${refs[@]}"} ;;
+    agy) cfg="${cfg:-$AGY_CFG}"; merge="$MERGE_AGY"; own='.devkit // {}' ;;
+    devin) cfg="${cfg:-$DEVIN_CFG}"; merge="$MERGE_DEVIN"; own='.hooks // {}' ;;
     *) die "install needs --runtime agy|devin|codex" 64 ;;
   esac
+  [ "${#refs[@]}" -eq 0 ] || die "unknown argument: ${refs[0]}" 64
   root="$(cd "$root" 2>/dev/null && pwd -P)" || die "kit root not found"
   [ -f "$root/hooks/anchor-root.sh" ] && [ -f "$root/hooks/$rt-hooks.json" ] \
     || die "$(tilde "$root") has no hooks/anchor-root.sh or hooks/$rt-hooks.json"
   [ ! -L "$cfg" ] || die "$(tilde "$cfg") is a symlink; run install on its target: $(readlink "$cfg")"
 
-  local old new kit dir tmp bak
+  local old new kit dir bak
   if [ -f "$cfg" ]; then
     old="$(jq . "$cfg")" || die "$(tilde "$cfg") is not valid JSON; fix it by hand first"
     jq -e 'type == "object"' <<<"$old" >/dev/null || die "$(tilde "$cfg") is not a JSON object"
@@ -179,18 +215,21 @@ cmd_install() {
     echo "agent-hooks: $rt: $(tilde "$cfg") already has the kit guards from $(tilde "$root"); nothing written"
     return 0
   fi
-  diff -u --label "$(tilde "$cfg") (before)" --label "$(tilde "$cfg") (after)" <(jq . <<<"$old") <(printf '%s\n' "$new") || true
+  # Diff only the part install owns: the rest of the file can hold tokens and never reaches stdout.
+  diff -u --label "$(tilde "$cfg") ${own% //*} (before)" --label "$(tilde "$cfg") ${own% //*} (after)" \
+    <(jq "$own" <<<"$old") <(jq "$own" <<<"$new") || true
   if [ "$dry" = 1 ]; then echo "agent-hooks: $rt: dry run; nothing written"; return 0; fi
 
   dir="$(dirname "$cfg")"; mkdir -p "$dir"
-  tmp="$(mktemp "$dir/.agent-hooks.XXXXXX")"
+  TMP_WRITE="$(mktemp "$dir/.agent-hooks.XXXXXX")" # global: the EXIT trap runs after this function returns
+  trap 'rm -f "${TMP_WRITE:-}"' EXIT
   if [ -f "$cfg" ]; then
     bak="$(mktemp "$cfg.bak.$(date +%Y%m%d-%H%M%S).XXXX")" # mktemp-keep: the backup is the rollback copy; a unique name keeps every run's
-    cp -p "$cfg" "$bak"; cp -p "$cfg" "$tmp"
+    cp -p "$cfg" "$bak"; cp -p "$cfg" "$TMP_WRITE"
     echo "agent-hooks: $rt: backup $(tilde "$bak")"
   fi
-  printf '%s\n' "$new" > "$tmp"
-  mv "$tmp" "$cfg"
+  printf '%s\n' "$new" > "$TMP_WRITE"
+  mv "$TMP_WRITE" "$cfg"
   echo "agent-hooks: $rt: wrote the kit guards from $(tilde "$root") into $(tilde "$cfg")"
 }
 

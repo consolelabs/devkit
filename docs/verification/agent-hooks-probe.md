@@ -1,7 +1,7 @@
 # Verification: agent-hooks check, install and the live guard probe
 
 **Verdict:** the kit secrets-guard fires inside real Orca workers on antigravity and Devin; a no-op guard in the same slot allows the read, so the deny comes from the kit guard.
-**Proof:** live probe steps 1 to 4 below, `tests/test-agent-hooks.sh` (37 pass), and `bin/agent-hooks check` on this Mini (4 rows, 12/12 each, no dead path).
+**Proof:** live probe steps 1 to 4 below, `tests/test-agent-hooks.sh` (57 pass), and `bin/agent-hooks check` on this Mini (4 rows, 12/12 each, no dead path).
 **Limits:** the Codex live probe did not run (its worker could not load the model in the Codex config); Codex is covered by `check` and step 4 only. One run per runtime, one Mini.
 
 Design: `docs/design/kit-orca-unified-lifecycle.md`, section 4 and build plan row 9. Host: the Mini, kit base `d77548bc`, agy 1.5.32, Devin 3000.17.20, codex-cli 0.178.0, Orca 1.4.311.
@@ -91,15 +91,42 @@ Each deny matches the shape in `docs/reference/agent-runtimes.md` (agy: `decisio
 ```
 Command: bash tests/test-agent-hooks.sh
 Exit: 0
-Output: test-agent-hooks: 37 passed, 0 failed
+Output: test-agent-hooks: 57 passed, 0 failed
 Verdict: PASS
 ```
 
 It covers install idempotence, unique backups (two writing runs in one second keep both, the first still the original), the kept `orca-status` and house keys, in-place replacement of stale Devin groups with key and event order kept, refusal of invalid JSON, a symlinked config and a root with no manifest, dry run, and `check` failing on a dropped guard, a dead path and an untrusted Codex hook.
 
+Review fixes (cross-family review, 3 blockers) added: Claude `check` fails closed on an empty or invalid `settings.json` and names dead hook paths in both plugin and installer mode; `install --runtime codex` refuses `--dry-run`, `--config`, `--root`, unknown flags and extra refs, and answers `--help` without calling `approve.sh` (a stub stands in for it); `install` prints a diff of only the part it owns (agy `.devkit`, Devin `.hooks`), so other keys in the file never reach stdout.
+
 ## Negative control for the suite
 
 Each run copies `bin/agent-hooks`, `hooks/` and the test into a temp kit, breaks one rule with `sed`, and runs the test there.
+
+```
+Command: bash <temp kit>/tests/test-agent-hooks.sh   (the tool as it was before the review fixes; the temp kit has no lib/, so no live approve.sh)
+Exit: 1
+Output:
+  FAIL: --runtime with no value exits 64
+  FAIL: empty settings.json: 0/12 and exit 1
+  FAIL: empty settings.json: no jq error
+  FAIL: installer settings.json ($HOME paths): 12/12, no dead path, exit 0
+  FAIL: installer settings.json with the kit gone: dead paths, exit 1
+  FAIL: plugin with no hook scripts: dead paths named, exit 1
+  FAIL: invalid settings.json: claude row says unreadable, exit 1
+  FAIL: invalid settings.json: the other rows still print
+  FAIL: codex --dry-run: exit 64
+  FAIL: codex --config <temp>/c.json: exit 64
+  FAIL: codex --root <temp kit>: exit 64
+  FAIL: codex --bogus: exit 64
+  FAIL: codex v1 v2: exit 64
+  FAIL: codex --help: usage, exit 0
+  FAIL: codex <ref>: runs approve.sh update <ref>
+  FAIL: devin fresh install: no other key in the output
+  FAIL: agy dry run: no other key in the output
+test-agent-hooks: 40 passed, 17 failed
+Verdict: RED
+```
 
 ```
 Command: bash <temp kit>/tests/test-agent-hooks.sh   (install skips its "nothing changed" check: `if false; then`)

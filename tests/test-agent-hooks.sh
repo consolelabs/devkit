@@ -127,6 +127,59 @@ out="$("$AH" check --runtime claude 2>&1)"; rc=$?
 assert_true "claude: no settings file reads absent and fails" "$([ "$rc" = 1 ] && grep -qE '^claude +absent' <<<"$out" && echo 0 || echo 1)"
 "$AH" check --runtime nope >/dev/null 2>&1; rc=$?
 assert_true "unknown runtime exits 64" "$([ "$rc" = 64 ] && echo 0 || echo 1)"
+"$AH" check --runtime >/dev/null 2>&1; rc=$?
+assert_true "--runtime with no value exits 64" "$([ "$rc" = 64 ] && echo 0 || echo 1)"
+
+echo "== claude: check fails closed on every config it cannot vouch for =="
+mkdir -p "$CLAUDE_CONFIG_DIR/plugins"
+printf '{}\n' > "$CLAUDE_CONFIG_DIR/settings.json"
+out="$("$AH" check --runtime claude 2>&1)"; rc=$?
+assert_true "empty settings.json: 0/12 and exit 1" "$([ "$rc" = 1 ] && grep -qE '^claude +0/12 missing ' <<<"$out" && echo 0 || echo 1)"
+assert_true "empty settings.json: no jq error" "$(! grep -q 'jq: error' <<<"$out" && echo 0 || echo 1)"
+ln -s "$KIT_DIR" "$HOME/.claude/devkit"
+cp "$KIT_DIR/settings.json" "$CLAUDE_CONFIG_DIR/settings.json"
+out="$("$AH" check --runtime claude 2>&1)"; rc=$?
+assert_true "installer settings.json (\$HOME paths): 12/12, no dead path, exit 0" "$([ "$rc" = 0 ] && grep -qE '^claude +12/12 .* none$' <<<"$out" && echo 0 || echo 1)"
+rm "$HOME/.claude/devkit"
+out="$("$AH" check --runtime claude 2>&1)"; rc=$?
+assert_true "installer settings.json with the kit gone: dead paths, exit 1" "$([ "$rc" = 1 ] && grep -qF '/.claude/devkit/hooks/secrets-guard.sh' <<<"$out" && echo 0 || echo 1)"
+P="$T/plugin"; mkdir -p "$P/hooks"; cp "$KIT_DIR/hooks/hooks.json" "$P/hooks/"; printf '9.9.9\n' > "$P/VERSION"
+jq -n --arg p "$P" '{plugins: {"kit@test": [{installPath: $p}]}}' > "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json"
+printf '{"enabledPlugins": {"kit@test": true}}\n' > "$CLAUDE_CONFIG_DIR/settings.json"
+out="$("$AH" check --runtime claude 2>&1)"; rc=$?
+assert_true "plugin with no hook scripts: dead paths named, exit 1" "$([ "$rc" = 1 ] && grep -qF "$P/hooks/secrets-guard.sh" <<<"$out" && echo 0 || echo 1)"
+for f in "$KIT_DIR"/hooks/*.sh; do ln -s "$f" "$P/hooks/"; done
+out="$("$AH" check --runtime claude 2>&1)"; rc=$?
+assert_true "plugin with its scripts: 12/12, exit 0" "$([ "$rc" = 0 ] && grep -qE '^claude +12/12 .* none$' <<<"$out" && echo 0 || echo 1)"
+printf '{ not json' > "$CLAUDE_CONFIG_DIR/settings.json"
+out="$("$AH" check 2>&1)"; rc=$?
+assert_true "invalid settings.json: claude row says unreadable, exit 1" "$([ "$rc" = 1 ] && grep -qE '^claude +unreadable' <<<"$out" && echo 0 || echo 1)"
+assert_true "invalid settings.json: the other rows still print" "$(grep -qE '^agy +12/12' <<<"$out" && echo 0 || echo 1)"
+
+echo "== install codex: every flag it cannot honor is refused; no live call =="
+STUB="$T/approve-stub.sh"; LOG="$T/approve.log"
+printf '#!/bin/bash\necho "$*" >> %q\n' "$LOG" > "$STUB"
+export AGENT_HOOKS_CODEX_APPROVE="$STUB"
+for args in "--dry-run" "--config $T/c.json" "--root $KIT_DIR" "--bogus" "v1 v2"; do
+  # shellcheck disable=SC2086 # split the case into its words on purpose
+  "$AH" install --runtime codex $args >/dev/null 2>&1; rc=$?
+  assert_true "codex $args: exit 64" "$([ "$rc" = 64 ] && echo 0 || echo 1)"
+done
+out="$("$AH" install --runtime codex --help 2>&1)"; rc=$?
+assert_true "codex --help: usage, exit 0" "$([ "$rc" = 0 ] && grep -qF 'agent-hooks install' <<<"$out" && echo 0 || echo 1)"
+assert_true "none of those reached approve.sh" "$([ ! -e "$LOG" ] && echo 0 || echo 1)"
+"$AH" install --runtime codex v9.9.9 >/dev/null 2>&1; rc=$?
+assert_true "codex <ref>: runs approve.sh update <ref>" "$([ "$rc" = 0 ] && [ "$(cat "$LOG")" = "update v9.9.9" ] && echo 0 || echo 1)"
+unset AGENT_HOOKS_CODEX_APPROVE
+
+echo "== install prints only the part it owns, never other keys =="
+printf '{"api_token": "FAKE_ADJACENT_VALUE_12345", "theme_mode": "dark"}\n' > "$T/devin-secret.json"
+out="$("$AH" install --runtime devin --config "$T/devin-secret.json" --root "$KIT_DIR" 2>&1)"; rc=$?
+assert_true "devin fresh install: diff shows the hook entries" "$([ "$rc" = 0 ] && grep -qF 'anchor-root.sh' <<<"$out" && echo 0 || echo 1)"
+assert_true "devin fresh install: no other key in the output" "$(! grep -qE 'FAKE_ADJACENT|api_token|theme_mode' <<<"$out" && echo 0 || echo 1)"
+printf '{"token": "FAKE_ADJACENT_VALUE_12345", "orca-status": {}}\n' > "$T/agy-secret.json"
+out="$("$AH" install --runtime agy --config "$T/agy-secret.json" --root "$KIT_DIR" --dry-run 2>&1)"
+assert_true "agy dry run: no other key in the output" "$(grep -qF 'anchor-root.sh' <<<"$out" && ! grep -qE 'FAKE_ADJACENT|orca-status' <<<"$out" && echo 0 || echo 1)"
 
 echo
 echo "test-agent-hooks: $PASS passed, $FAIL failed"
