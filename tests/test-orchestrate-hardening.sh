@@ -18,6 +18,7 @@
 # Run: bash tests/test-orchestrate-hardening.sh   (exit 0 = pass, 1 = fail)
 
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 export TIER4_CLOSE=0
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORCH="$KIT/lib/queue/orchestrate.sh"

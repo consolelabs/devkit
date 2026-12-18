@@ -10,6 +10,7 @@
 #      BEFORE running it, so the work never happened. MEGA_GATE_DISPATCH=0 restores the old posture.
 # Follows the existing fixture pattern: a mega-goal dir + a fake `claude` on PATH via CLAUDE_CMD.
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORCH="$KIT/lib/queue/orchestrate.sh"
 fails=0

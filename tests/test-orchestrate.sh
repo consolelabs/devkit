@@ -5,6 +5,7 @@
 # HANDOFF, stops at the first gate, and advances only when a sub-goal flips its ROADMAP box.
 # Negative control: a session that does NOT flip its box halts the loop (no self-claim).
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

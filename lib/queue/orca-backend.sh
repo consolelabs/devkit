@@ -31,6 +31,20 @@ _orca_agent_for_harness() {  # harness
   esac
 }
 
+# Fail closed before any Orca antigravity dispatch: Orca's worker-start has no --settings flag,
+# so require ~/.gemini/antigravity-cli/settings.json to set .useG1Credits to exact JSON false.
+_orca_antigravity_g1_ok() {
+  local cfg="${HOME:-}/.gemini/antigravity-cli/settings.json" val=""
+  if [ -f "$cfg" ]; then
+    val=$(jq -r 'if has("useG1Credits") and (.useG1Credits | type) == "boolean" then (.useG1Credits | tostring) else "" end' "$cfg" 2>/dev/null || true)
+  fi
+  if [ "$val" != "false" ]; then
+    echo "orchestrate: Harness: 'antigravity' under --backend orca requires \"useG1Credits\": false in $cfg (refusing dispatch; zero worker-start calls made)" >&2
+    return 64
+  fi
+  return 0
+}
+
 _orca_dir() { printf '%s/.orchestrate/orca\n' "$1"; }
 _orca() { "$ORCA_CMD" orchestration "$@" </dev/null; }
 _orca_repo() { git -C "$1" rev-parse --show-toplevel 2>/dev/null || printf '%s\n' "$1"; }
@@ -169,7 +183,7 @@ _orca_jq() { printf '%s' "$1" | jq -r "${@:2}"; }   # json jqargs...
 
 _orca_sg_state() {  # dir sg policy checked   -> _S_STATE _S_REASON _S_TASK _S_DISP _S_RUNG
   local dir="$1" sg="$2" policy="$3" checked="$4" roadmap="$1/ROADMAP.md"
-  local gf branch repo slug task atask ts row live dstat wait gate gres gid q bnote line unmerged
+  local gf branch repo slug task atask ts row live dstat wait gate gres gid q bnote line fanin
   _S_STATE=""; _S_REASON=""; _S_DISP="-"; _S_RUNG="?"
   slug=$(_orca_slug "$dir"); repo=$(_orca_repo "$dir")
   gf=$(_goalfile "$dir" "$sg"); branch=$(_sg_branch "$gf" "$sg")
@@ -239,12 +253,12 @@ _orca_sg_state() {  # dir sg policy checked   -> _S_STATE _S_REASON _S_TASK _S_D
              if [ -n "$q" ]; then
                _S_STATE=WAITING; _S_REASON="deps $q"
              else
-               unmerged=$(_orca_fanin_unmerged "$dir" "$sg")
-               if [ -n "$unmerged" ]; then
-                 _S_STATE=WAITING; _S_REASON="deps-unmerged"
-               else
-                 _S_STATE=READY
-               fi
+               fanin=$(_orca_fanin_state "$dir" "$sg")
+               case "$fanin" in
+                 deps-closed-unmerged) _S_STATE=BLOCKED; _S_REASON="deps-closed-unmerged" ;;
+                 deps-unmerged)        _S_STATE=WAITING; _S_REASON="deps-unmerged" ;;
+                 *)                    _S_STATE=READY ;;
+               esac
              fi ;;
     pending) q=$(_sg_deps_blocked "$roadmap" "$line"); _S_STATE=WAITING; _S_REASON="${q:+deps $q}"; : "${_S_REASON:=orca-pending}" ;;
     *)       _S_STATE=INDETERMINATE; _S_REASON="unknown-task-status:$ts" ;;
@@ -256,29 +270,33 @@ _orca_sg_deps() {  # roadmap sg
   printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" || true
 }
 
-# Exit 0 iff dependency <dep>'s PR is MERGED on GitHub. Looks up by ROADMAP `PR #<n>` when
-# present, else by the dependency's branch name. Never called for 0- or 1-dep sub-goals.
-_orca_dep_pr_merged() {  # dir dep
-  local dir="$1" dep="$2" repo pr ref state
+# Return dependency <dep>'s PR state on GitHub (`MERGED`, `OPEN`, `CLOSED`, or empty). Looks up
+# by ROADMAP `PR #<n>` when present, else by the dependency's branch name.
+_orca_dep_pr_state() {  # dir dep
+  local dir="$1" dep="$2" repo pr ref
   repo=$(_orca_repo "$dir")
   pr=$(_sg_pr "$dir/ROADMAP.md" "$dep")
   if [ -n "$pr" ]; then ref="$pr"; else ref=$(_sg_branch "$(_goalfile "$dir" "$dep")" "$dep"); fi
-  [ -n "$ref" ] || return 1
-  state=$(cd "$repo" && "${GH_CMD:-gh}" pr view "$ref" --json state -q .state 2>/dev/null | head -1) # merged-ok: fan-in dispatch waits until each dependency PR is merged; deletes nothing
-  [ "$state" = MERGED ]
+  [ -n "$ref" ] || return 0
+  (cd "$repo" && "${GH_CMD:-gh}" pr view "$ref" --json state -q .state 2>/dev/null | head -1) # merged-ok: fan-in dispatch checks whether each dependency PR is merged or closed; deletes nothing
 }
 
-# For a fan-in sub-goal (2+ SG deps), print space-separated deps whose PR is not MERGED.
-# For 0 or 1 dep, prints nothing and never calls gh.
-_orca_fanin_unmerged() {  # dir sg
-  local dir="$1" sg="$2" deps d n=0 unmerged=""
+# For a fan-in sub-goal (2+ SG deps), emit `ready`, `deps-unmerged`, or `deps-closed-unmerged`.
+# For 0 or 1 dep, emits `ready` and never calls gh.
+_orca_fanin_state() {  # dir sg
+  local dir="$1" sg="$2" deps d n=0 st unmerged=0
   deps=$(_orca_sg_deps "$dir/ROADMAP.md" "$sg")
   for d in $deps; do n=$((n + 1)); done
-  [ "$n" -ge 2 ] || return 0
+  [ "$n" -ge 2 ] || { printf 'ready'; return 0; }
   for d in $deps; do
-    _orca_dep_pr_merged "$dir" "$d" || unmerged="$unmerged $d"
+    st=$(_orca_dep_pr_state "$dir" "$d")
+    case "$st" in
+      MERGED) ;;
+      CLOSED) printf 'deps-closed-unmerged'; return 0 ;;
+      *)      unmerged=1 ;;
+    esac
   done
-  printf '%s' "${unmerged# }"
+  if [ "$unmerged" = 1 ]; then printf 'deps-unmerged'; else printf 'ready'; fi
 }
 
 orca_derive() {  # dir -> TSV rows on stdout
@@ -367,9 +385,16 @@ _orca_dispatch() {  # dir rows
     branch=$(_sg_branch "$gf" "$sg")
     h=$(_harness_of "$gf") || { _orca_ev "$dir" "$sg" blocked "-" "$task" "harness rejected"; continue; }
     agent=$(_orca_agent_for_harness "$h") || { _orca_ev "$dir" "$sg" blocked "-" "$task" "unsupported orca agent"; continue; }
+    if [ "$agent" = antigravity ] && ! _orca_antigravity_g1_ok; then
+      _orca_ev "$dir" "$sg" blocked "-" "$task" "antigravity useG1Credits not false"; continue
+    fi
     route_out=$(_route "$gf"); route_rc=$?
     rmodel="${route_out%%$'\t'*}"; reffort="${route_out#*$'\t'}"
     if [ "$route_rc" != 0 ]; then _orca_ev "$dir" "$sg" blocked "-" "$task" "routing rejected"; continue; fi
+    if [ "$agent" = devin ] && [ -n "$rmodel" ]; then
+      echo "[orchestrate] [orca] WARN: $sg sets Model: '$rmodel', but Model: is ignored for devin (never pass --model to devin); dropping --model." >&2
+      rmodel=""
+    fi
     [ -n "$rmodel" ] && [ "$agent" = claude ] && rmodel=$(printf '%s' "$rmodel" | tr '[:upper:]' '[:lower:]')
     if [ -n "$reffort" ] && [ -z "$rmodel" ]; then
       echo "[orchestrate] [orca] WARN: $sg has Effort: without Model:; Orca needs --model for --effort, dropping the effort." >&2; reffort=""
@@ -538,6 +563,9 @@ _orca_preflight_files() {  # dir
     gf=$(_goalfile "$dir" "$sg")
     h=$(_harness_of "$gf") || return 64
     _orca_agent_for_harness "$h" >/dev/null || return 64
+    if [ "$h" = antigravity ]; then
+      _orca_antigravity_g1_ok || return 64
+    fi
     _route "$gf" >/dev/null || return 64
   done < <(_subgoals "$roadmap")
   return 0

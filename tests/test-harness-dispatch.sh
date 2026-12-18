@@ -19,6 +19,7 @@
 # mode does not error, it runs the agent with an empty prompt and exits 0, so only an artifact
 # written by the invoked process can tell the two apart.
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 export TIER4_CLOSE=0
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../lib/queue/orchestrate.sh
@@ -192,9 +193,9 @@ rm -f "$TMP/agy.argv" "$TMP/agy.lastarg" "$TMP/agy.stdin"
 d=$(mk_goal "Harness: antigravity" "Model: gemini-4-neon" "Effort: medium"); run_vendor "$d"; rc=$?
 [ "$rc" = 0 ] && pass "antigravity sub-goal dispatches rc=0" || { fail "antigravity dispatch rc"; echo "rc=$rc"; }
 [ -f "$TMP/agy.argv" ] && pass "the agy binary was actually invoked" || fail "agy never ran"
-agy_prefix=$(head -n 6 "$TMP/agy.argv" 2>/dev/null | tr '\n' ' ')
-[ "$agy_prefix" = '--model gemini-4-neon --effort medium --dangerously-skip-permissions -p ' ] \
-  && pass "agy argv places -p right before the prompt arg" || { fail "agy argv order"; cat "$TMP/agy.argv" 2>/dev/null; }
+agy_prefix=$(head -n 8 "$TMP/agy.argv" 2>/dev/null | tr '\n' ' ')
+[ "$agy_prefix" = '--settings {"useG1Credits":false} --model gemini-4-neon --effort medium --dangerously-skip-permissions -p ' ] \
+  && pass "agy argv includes --settings useG1Credits=false and places -p right before the prompt arg" || { fail "agy argv order"; cat "$TMP/agy.argv" 2>/dev/null; }
 grep -q PROMPT_BODY_MARKER "$TMP/agy.lastarg" 2>/dev/null \
   && pass "antigravity received the prompt via -p value" || fail "antigravity prompt missing"
 [ -s "$TMP/agy.stdin" ] && fail "antigravity stdin should be empty" || pass "antigravity stdin left empty"
@@ -230,6 +231,18 @@ case "$d_err" in
 esac
 grep -q -- '--effort' "$TMP/devin.argv" 2>/dev/null && fail "devin should not pass --effort" || pass "devin omits --effort flag"
 grep -q -- '--model' "$TMP/devin.argv" 2>/dev/null && fail "devin with Effort only should not pass --model" || pass "devin with Effort only omits --model"
+
+# Negative control (Blocker 1): devin with Model: set warns once and receives NO --model in argv.
+rm -f "$TMP/devin.argv"
+d=$(mk_goal "Harness: devin" "Model: swe-2-1-medium")
+pf="$TMP/prompt.txt"; printf 'PROMPT_BODY_MARKER\n' > "$pf"
+dm_err=$(_run_one_session "$d" SG-01 "$pf" "" 0 2>&1 >/dev/null)
+[ "$(printf '%s\n' "$dm_err" | grep -c 'WARN.*Model:.*devin')" = 1 ] \
+  && pass "devin with Model: emits single WARN on dispatch" \
+  || { fail "devin with Model: should WARN once"; echo "$dm_err"; }
+grep -qE -- '(--model|swe-2-1-medium)' "$TMP/devin.argv" 2>/dev/null \
+  && { fail "negative control: devin with Model: received --model"; cat "$TMP/devin.argv"; } \
+  || pass "negative control: devin with Model: passes no --model in argv"
 
 # Negative control: disabled antigravity and devin are blocked at exit 64
 set_harnesses "codex"

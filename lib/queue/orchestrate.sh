@@ -1276,6 +1276,7 @@ _run_one_session_vendor() {  # dir id pfile harness stream
   while IFS= read -r t; do argv+=("$t"); done < <(harness_argv "$harness" "$model" "$effort")
   [ "${#argv[@]}" -gt 0 ] || { echo "[orchestrate] $id: harness '$harness' resolved to an empty argv; not dispatching" >&2; return 64; }
   pmode=$(harness_prompt_mode "$harness") || return 64
+  [ "$harness" = devin ] && model=""
 
   _say "[orchestrate] $id -> harness '$harness' (${model:-default model}${effort:+, $effort}), prompt via $pmode"
   # The prompt is delivered per the adapter's declared mode. Getting this wrong does not error, it
@@ -3062,17 +3063,37 @@ _orca_version_ge() {  # version-text min-version
   [ $((a * 1000000 * 1000000 + b * 1000000 + c)) -ge $((ma * 1000000 * 1000000 + mb * 1000000 + mc)) ]
 }
 
+_orca_harness_supported() {
+  case "${1:-}" in
+    claude|antigravity|devin|codex) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # Resolve `--backend auto` into _AUTO_BACKEND (orca|claude) and _AUTO_REASON.
-# Checks kit-root/operator [mega] orca_permission_mode FIRST so an unconfigured run never invokes
-# $ORCA_CMD and never loads orca-backend.sh. Never reads any repo .kit.toml.
+# Checks kit-root/operator [mega] orca_permission_mode and roadmap harnesses BEFORE invoking
+# $ORCA_CMD or loading orca-backend.sh. Never reads any repo .kit.toml.
 _AUTO_BACKEND="" _AUTO_REASON=""
-_resolve_auto_backend() {
-  local perm ver ocmd="${ORCA_CMD:-orca}"
+_resolve_auto_backend() {  # [dir]
+  local dir="${1:-}" perm ver ocmd="${ORCA_CMD:-orca}" sg checked gf h
   perm=$(_orca_permission_mode)
   if [ "$perm" != bypass ]; then
     _AUTO_BACKEND="claude"
     _AUTO_REASON="mega.orca_permission_mode is not 'bypass'"
     return 0
+  fi
+  if [ -n "$dir" ] && [ -f "$dir/ROADMAP.md" ]; then
+    while IFS=$'\t' read -r sg _ checked; do
+      [ "$checked" = 0 ] || continue
+      gf=$(_goalfile "$dir" "$sg")
+      h=""
+      [ -f "$gf" ] && h=$(grep -iE '^Harness:[[:space:]]*' "$gf" | head -1 | sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:]]+$//' | tr 'A-Z' 'a-z')
+      if [ -n "$h" ] && harness_known "$h" && ! _orca_harness_supported "$h"; then
+        _AUTO_BACKEND="claude"
+        _AUTO_REASON="sub-goal $sg uses Harness: '$h' (not supported on Orca)"
+        return 0
+      fi
+    done < <(_subgoals "$dir/ROADMAP.md")
   fi
   ver=$("$ocmd" --version </dev/null 2>/dev/null) || {
     _AUTO_BACKEND="claude"
@@ -3140,7 +3161,7 @@ cmd_run() {
       backend="$pinned"
     fi
   elif [ "$backend" = auto ]; then
-    _resolve_auto_backend
+    _resolve_auto_backend "$dir"
     backend="$_AUTO_BACKEND"
     # Keep implicit `--dry-run` silent so golden dry-run output stays unchanged.
     if [ "$dry" != 1 ] || [ "$backend_flag" = auto ]; then

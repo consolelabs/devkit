@@ -16,6 +16,7 @@
 # harness.sh is SOURCED so the functions are directly callable; its `BASH_SOURCE == $0` guard keeps
 # the CLI dispatch from firing on source.
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../lib/queue/harness.sh
 source "$KIT/lib/queue/harness.sh"
@@ -85,8 +86,10 @@ high
 --auto" \
   opencode anthropic/claude-sonnet-5 high
 
-assert_argv "antigravity full (-p last)" \
+assert_argv "antigravity full (-p last, G1 credits disabled)" \
 "agy
+--settings
+{\"useG1Credits\":false}
 --model
 gemini-4-neon
 --effort
@@ -95,16 +98,21 @@ medium
 -p" \
   antigravity gemini-4-neon medium
 
-assert_argv "devin full" \
-"devin
--p
---model
-swe-2-1-medium
---permission-mode
-dangerous
---respect-workspace-trust
-false" \
-  devin swe-2-1-medium
+# Negative control (Blocker 1): devin with Model: set warns once and emits NO --model in argv.
+devin_m_err="$(mktemp "${TMPDIR:-/tmp}/kit-devin-merr.XXXXXX")" || exit 1
+devin_m_out=$(harness_argv devin swe-2-1-medium 2>"$devin_m_err")
+devin_m_e=$(cat "$devin_m_err"); rm -f "$devin_m_err"
+[ "$devin_m_out" = "$(printf 'devin\n-p\n--permission-mode\ndangerous\n--respect-workspace-trust\nfalse')" ] \
+  && pass "devin with Model: emits no --model in argv" \
+  || { fail "devin with Model: argv"; printf 'got:\n%s\n' "$devin_m_out"; }
+case "$devin_m_out" in
+  *--model*|*swe-2-1-medium*) fail "negative control: devin argv leaked --model" ;;
+  *) pass "negative control: devin Model: absent from argv" ;;
+esac
+case "$devin_m_e" in
+  *WARN*Model:*devin*) pass "devin with Model: warns once on stderr" ;;
+  *) fail "devin with Model: missing WARN"; printf 'stderr: %s\n' "$devin_m_e" ;;
+esac
 
 echo "== empty model/effort emit no flag (vendor default wins) =="
 assert_argv "claude bare" \
@@ -113,8 +121,10 @@ assert_argv "claude bare" \
 --dangerously-skip-permissions" \
   claude
 
-assert_argv "antigravity bare (-p last)" \
+assert_argv "antigravity bare (-p last, G1 credits disabled)" \
 "agy
+--settings
+{\"useG1Credits\":false}
 --dangerously-skip-permissions
 -p" \
   antigravity
@@ -143,17 +153,20 @@ haiku
 --dangerously-skip-permissions" \
   claude haiku
 
-echo "== devin drops effort with a WARN =="
+echo "== devin drops effort and Model with WARN =="
 devin_err_file="$(mktemp "${TMPDIR:-/tmp}/kit-devin-err.XXXXXX")" || exit 1
 devin_out=$(harness_argv devin swe-2-1-medium high 2>"$devin_err_file")
 devin_err=$(cat "$devin_err_file"); rm -f "$devin_err_file"
-[ "$devin_out" = "$(printf 'devin\n-p\n--model\nswe-2-1-medium\n--permission-mode\ndangerous\n--respect-workspace-trust\nfalse')" ] \
-  && pass "devin with effort omits effort flag from argv" \
+[ "$devin_out" = "$(printf 'devin\n-p\n--permission-mode\ndangerous\n--respect-workspace-trust\nfalse')" ] \
+  && pass "devin with Model and effort omits both from argv" \
   || { fail "devin with effort argv"; printf 'got:\n%s\n' "$devin_out"; }
 case "$devin_err" in
   *WARN*effort*|*WARN*Effort*) pass "devin with effort emits WARN on stderr" ;;
   *) fail "devin with effort missing WARN"; printf 'stderr: %s\n' "$devin_err" ;;
 esac
+[ "$(printf '%s\n' "$devin_err" | grep -c 'WARN.*Model:')" = 1 ] \
+  && pass "devin with Model emits single WARN on stderr" \
+  || { fail "devin Model WARN count"; printf 'stderr: %s\n' "$devin_err"; }
 
 echo "== codex effort keeps its quotes as ONE argv element =="
 # The wire format is one-token-per-line precisely so this token survives intact; a space-split
@@ -176,9 +189,18 @@ case "$got" in
        || { fail "unset-flags argv shape"; printf 'got:\n%s\n' "$got"; } ;;
 esac
 got=$(unset ANTIGRAVITY_FLAGS; harness_argv antigravity gemini-4-neon 2>&1)
-[ "$got" = "$(printf 'agy\n--model\ngemini-4-neon\n-p')" ] \
-  && pass "unset ANTIGRAVITY_FLAGS degrades cleanly and keeps -p last" \
+[ "$got" = "$(printf 'agy\n--settings\n{"useG1Credits":false}\n--model\ngemini-4-neon\n-p')" ] \
+  && pass "unset ANTIGRAVITY_FLAGS degrades cleanly, keeps --settings and -p" \
   || { fail "unset ANTIGRAVITY_FLAGS argv"; printf 'got:\n%s\n' "$got"; }
+# Negative control (Blocker 2): removing --settings useG1Credits from harness.sh fails the check.
+mut_harness="$(mktemp "${TMPDIR:-/tmp}/kit-harness-mut.XXXXXX")" || exit 1
+sed "s/--settings '{\"useG1Credits\":false}'//" "$KIT/lib/queue/harness.sh" > "$mut_harness"
+mut_out=$(bash -c 'source "$1"; harness_argv antigravity' _ "$mut_harness")
+rm -f "$mut_harness"
+case "$mut_out" in
+  *useG1Credits*) fail "negative control: mutant harness without --settings still emitted useG1Credits" ;;
+  *) pass "negative control: removing --settings useG1Credits fails the check" ;;
+esac
 got=$(unset DEVIN_FLAGS; harness_argv devin 2>&1)
 [ "$got" = "$(printf 'devin\n-p')" ] \
   && pass "unset DEVIN_FLAGS degrades cleanly" \

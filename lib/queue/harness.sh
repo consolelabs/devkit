@@ -106,7 +106,7 @@ harness_argv() {  # vendor [model] [effort]
       for f in ${CLAUDE_HARNESS_FLAGS:-}; do printf '%s\n' "$f"; done
       ;;
     antigravity)
-      printf '%s\n' agy
+      printf '%s\n' agy --settings '{"useG1Credits":false}'
       [ -n "$model" ]  && printf '%s\n' --model "$model"
       [ -n "$effort" ] && printf '%s\n' --effort "$effort"
       for f in ${ANTIGRAVITY_FLAGS:-}; do printf '%s\n' "$f"; done
@@ -114,7 +114,9 @@ harness_argv() {  # vendor [model] [effort]
       ;;
     devin)
       printf '%s\n' devin -p
-      [ -n "$model" ]  && printf '%s\n' --model "$model"
+      if [ -n "$model" ]; then
+        echo "harness: WARN: Model: '$model' is ignored for devin (never pass --model to devin)" >&2
+      fi
       if [ -n "$effort" ]; then
         echo "harness: WARN: devin has no effort flag; dropping Effort '$effort'" >&2
       fi
