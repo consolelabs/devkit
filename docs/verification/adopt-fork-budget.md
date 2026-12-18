@@ -29,7 +29,16 @@ Exit: 1
 Output:
 NOT ok - a fresh adopt forked dirname 56 times, want <= 30
 PASS=100 FAIL=1
-Verdict: FAIL (expected, control)
+Result: RED as expected
+```
+
+## Final run
+
+```text
+Command: bash tests/test-adopt.sh
+Exit: 0
+Output: PASS=101 FAIL=0
+Verdict: PASS
 ```
 
 ## Not proven here
@@ -39,3 +48,5 @@ The three consecutive green nightly runs with no host-state write were not compl
 ## Rollback
 
 Revert the commit. `kit_root_dir` is local to `lib/adopt.sh`; nothing else reads it.
+
+Verdict: PASS
