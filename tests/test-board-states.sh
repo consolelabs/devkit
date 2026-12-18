@@ -7,6 +7,9 @@
 # Python with nothing checking they agreed. This suite pins the table's shape, proves every
 # reader yields the same sets, proves a new row reaches the readers with no other edit, fails
 # on a re-introduced copy, and pins the reopen notice `set` prints.
+# Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 KIT_DIR="${KIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -17,7 +20,7 @@ pass() { printf 'PASS %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1"; FAILED=$((FAILED + 1)); }
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX") || exit 1
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 
 rows() { awk -F'\t' '!/^#/ && NF' "$TSV"; }
 
