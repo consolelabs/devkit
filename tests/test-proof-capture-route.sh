@@ -76,7 +76,7 @@ contract_in() { KIT_PROJECT_ROOT="$VP" bash "$1/lib/gate/proof-gate.sh" contract
 echo "=== R1: the module directory, copied out of any repo, passes its own suite under env -i ==="
 T="$(mktemp -d "$TMPD/dk-pc-alone.XXXXXX")" || exit 1
 cp -R "$KIT/lib/proof-capture" "$T/pc"
-OUT="$(cd "$T" && env -i HOME="$HOME" TMPDIR="$TMPD" PATH=/usr/bin:/bin:/usr/sbin /bin/bash "$T/pc/tests/test-proof-capture.sh" 2>&1)"; rc=$?
+OUT="$(cd "$T" && env -i HOME="$HOME" TMPDIR="$(cd "$TMPD" && pwd -P)" PATH=/usr/bin:/bin:/usr/sbin /bin/bash "$T/pc/tests/test-proof-capture.sh" 2>&1)"; rc=$?
 RECAP="$(printf '%s\n' "$OUT" | tail -n 1)"
 if [ "$rc" = 0 ] && printf '%s' "$RECAP" | grep -q ' 0 failed'; then pass "R1: standalone suite passes ($RECAP)"; else fail "R1: standalone suite failed (rc=$rc): $(printf '%s\n' "$OUT" | grep -E '^FAIL|failed' | head -5)"; fi
 

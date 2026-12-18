@@ -19,7 +19,8 @@
 
 suite_tmp_begin() {
   local parent="$1" name="$2" shim
-  SUITE_TMP="$(mktemp -d "$parent/t.XXXXXX")" || { SUITE_TMP=""; return 0; }
+  SUITE_TMP="$(mktemp -d "$parent/t.XXXXXX")" || SUITE_TMP=""
+  [ -n "$SUITE_TMP" ] || return 0   # no scratch dir: the suite runs on the host TMPDIR, as before
   export TMPDIR="$SUITE_TMP"
   if [ "$(uname -s)" = "Darwin" ] && [ -x /usr/bin/mktemp ]; then
     shim="$parent/shim"
@@ -46,7 +47,7 @@ if [ -n "$want_prefix" ]; then
     if [ "$a" = "-t" ]; then skip=1; continue; fi
     keep="$keep $a"
   done
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # reason: the kept options are split on purpose, one word per option
   exec /usr/bin/mktemp $keep "${TMPDIR:-/tmp}/$want_prefix.XXXXXXXXXX"
 fi
 if [ "$has_template" = 0 ]; then

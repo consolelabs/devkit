@@ -240,8 +240,10 @@ if [ "${1:-}" = "--run-one" ]; then
   unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME KIT_DATA_ROOT
   # A private TMPDIR per suite, removed after it: a suite that forgets its temp dirs, failed or
   # timed out, no longer leaves them in the host temp dir. RUN_ALL_LEAK_LOG=<file> names the leakers.
-  source "$KIT_DIR/tests/lib/suite-tmp.sh"
-  suite_tmp_begin "$outdir" "$name"
+  if [ -f "$KIT_DIR/tests/lib/suite-tmp.sh" ]; then   # a fixture kit that lacks the helper runs without it
+    source "$KIT_DIR/tests/lib/suite-tmp.sh"
+    suite_tmp_begin "$outdir" "$name"
+  fi
   if _timeout "$_limit" bash "$suite" >>"$outdir/$name.log" 2>&1; then
     echo "ok" >"$outdir/$name.status"
     mark="."
@@ -249,7 +251,7 @@ if [ "${1:-}" = "--run-one" ]; then
     echo "$?" >"$outdir/$name.status"
     mark="F"
   fi
-  suite_tmp_end "$name"
+  if type suite_tmp_end >/dev/null 2>&1; then suite_tmp_end "$name"; fi
   _t1="$(date +%s)"
   echo "$_t1" >"$outdir/$name.t1"
   echo "$(( _t1 - _t0 ))" >"$outdir/$name.time"

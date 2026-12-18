@@ -99,11 +99,14 @@ if [ "${1:-}" = "--run-one" ]; then
   export KIT_CONFIG_OPERATOR="$out/no-operator-config"
   export GIT_OPTIONAL_LOCKS=0
   # A private TMPDIR per suite, removed after it (tests/lib/suite-tmp.sh), as tests/run-all.sh does.
-  # shellcheck source=tests/lib/suite-tmp.sh
-  . "$SELF_DIR/../tests/lib/suite-tmp.sh"
-  suite_tmp_begin "$out" "$name"
+  # A fixture kit that lacks the helper runs without the private TMPDIR.
+  if [ -f "$SELF_DIR/../tests/lib/suite-tmp.sh" ]; then
+    # shellcheck source=tests/lib/suite-tmp.sh
+    . "$SELF_DIR/../tests/lib/suite-tmp.sh"
+    suite_tmp_begin "$out" "$name"
+  fi
   _timeout "$limit" bash "$suite" >>"$out/$name.log" 2>&1 || rc=$?
-  suite_tmp_end "$name"
+  if type suite_tmp_end >/dev/null 2>&1; then suite_tmp_end "$name"; fi
   echo "$(( $(date +%s) - t0 ))" >"$out/$name.secs"
   if [ "$rc" -eq 0 ] && [ -n "${TA_CDIR:-}" ] && [ -n "$key" ]; then
     if type test_cache_write >/dev/null 2>&1; then
