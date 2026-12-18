@@ -94,7 +94,7 @@ mkcase() {  # sets W REPO MEGA STATE
   clone_case_tree "$CASE_TREE"
 }
 oenv() {  # run a command with the Orca env
-  ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" BOARD_WORK_CMD="$TMP/bw" GH_CMD="$TMP/poison/gh" \
+  ORCA_CMD="$STUB" ORCA_STUB_STATE="$STATE" BOARD_WORK_CMD="$TMP/bw" GH_CMD="${GH_CMD:-$TMP/poison/gh}" \
   CLAUDE_CMD="$TMP/poison/claude" POISON_SENTINEL="$W/sentinel" ORCA_PERMISSION_MODE="${ORCA_PERMISSION_MODE-bypass}" "$@"
 }
 TO=$(command -v timeout || command -v gtimeout || true)   # bounds a run that must halt, when a timeout binary exists
@@ -377,10 +377,6 @@ tc_AC10() {
   expect "$(ls "$STATE/calls.log" 2>/dev/null)" "" "zero Orca calls"
   out=$(MEGA_BACKEND=orca oenv bash "$ORCH" run "$MEGA" --backend claude --dry-run 2>&1)
   expect_no_match "$out" 'backend orca' "the flag wins over MEGA_BACKEND"
-  printf '**Branch:** feat/orca-sg-02\nDone = two\n' > "$MEGA/goals/02-second.md"
-  printf '%s\n' '- [ ] SG-04 fourth , auto , depends SG-01 SG-02 , PR #__' >> "$MEGA/ROADMAP.md"
-  orun >"$W/o.out" 2>&1; expect "$?" 64 "two SG dependencies are rejected"
-  expect_match "$(cat "$W/o.out")" 'one' "the rejection names the limit"
   case_end
 }
 
@@ -711,8 +707,91 @@ tc_per_sg_agent() {
   case_end
 }
 
+# ---- fan-in: 2+ deps wait for merged PRs, base = default branch (build plan row 5) -----------
+tc_fan_in() {
+  case_begin fan-in
+  mkcase
+  cat > "$MEGA/ROADMAP.md" <<'EOF'
+# Mega-goal: fan-in
+## Sub-goals
+- [ ] SG-01 first , auto , PR #101
+- [ ] SG-02 second , auto , PR #102
+- [ ] SG-03 join , auto , depends SG-01 SG-02 , PR #__
+EOF
+  printf '**Branch:** feat/orca-sg-01\nDone = one\n\n## Touches\n- alpha/**\n' > "$MEGA/goals/01-first.md"
+  printf '**Branch:** feat/orca-sg-02\nDone = two\n\n## Touches\n- beta/**\n' > "$MEGA/goals/02-second.md"
+  printf '**Branch:** feat/orca-sg-03\nDone = join\n' > "$MEGA/goals/03-third.md"
+
+  cat > "$W/fake-gh" <<EOF
+#!/usr/bin/env bash
+[ "\$1 \$2" = "pr view" ] || exit 1
+ref="\$3"
+printf '%s\n' "\$ref" >> "$W/gh.calls"
+awk -F= -v r="\$ref" '\$1==r {print \$2; exit}' "$W/pr-states"
+EOF
+  chmod +x "$W/fake-gh"
+  printf '101=OPEN\n102=OPEN\n' > "$W/pr-states"
+
+  GH_CMD="$W/fake-gh" ORCA_MAX_TICKS=0 orun >"$W/o.out" 2>&1
+  expect "$?" 0 "fan-in plan-only run exits 0"
+  t1=$(tid "mega SG-01"); t2=$(tid "mega SG-02"); t3=$(tid "mega SG-03")
+  expect "$(jqs --arg t "mega SG-03" '.tasks[]|select(.title==$t)|.deps|join(",")')" "$t1,$t2" "SG-03 task carries both dep ids"
+
+  GH_CMD="$W/fake-gh" tick
+  finish_auto 01
+  finish_auto 02
+
+  # Negative control: one dep PR still OPEN -> WAITING deps-unmerged, no start, runner keeps ticking (exit 0).
+  printf '101=MERGED\n102=OPEN\n' > "$W/pr-states"
+  : > "$W/gh.calls"
+  expect "$(GH_CMD="$W/fake-gh" st SG-03)" "WAITING deps-unmerged" "one OPEN dep PR puts SG-03 in WAITING deps-unmerged"
+  expect_match "$(cat "$W/gh.calls")" '101' "fake-gh checked PR 101"
+  expect_match "$(cat "$W/gh.calls")" '102' "fake-gh checked PR 102"
+  GH_CMD="$W/fake-gh" ORCA_MAX_TICKS=1 orun >"$W/o.out" 2>&1
+  expect "$?" 0 "WAITING deps-unmerged keeps runner alive instead of halting"
+  expect_no_match "$(calls)" "worker-start --task $t3 " "negative control: SG-03 does not start while PR #102 is OPEN"
+
+  # Positive: both dep PRs MERGED -> READY -> worker-start with --base-branch master (default branch).
+  printf '101=MERGED\n102=MERGED\n' > "$W/pr-states"
+  expect "$(GH_CMD="$W/fake-gh" st SG-03)" "READY -" "both dep PRs MERGED makes SG-03 READY"
+  GH_CMD="$W/fake-gh" tick
+  expect_match "$(calls)" "worker-start --task $t3 .*--base-branch master" "fan-in SG-03 starts with --base-branch master"
+
+  # Branch fallback when dep lines carry PR #__ instead of PR #<n>.
+  mkcase
+  cat > "$MEGA/ROADMAP.md" <<'EOF'
+# Mega-goal: fan-in-branch
+## Sub-goals
+- [ ] SG-01 first , auto , PR #__
+- [ ] SG-02 second , auto , PR #__
+- [ ] SG-03 join , auto , depends SG-01 SG-02 , PR #__
+EOF
+  printf '**Branch:** feat/orca-sg-01\nDone = one\n\n## Touches\n- alpha/**\n' > "$MEGA/goals/01-first.md"
+  printf '**Branch:** feat/orca-sg-02\nDone = two\n\n## Touches\n- beta/**\n' > "$MEGA/goals/02-second.md"
+  printf '**Branch:** feat/orca-sg-03\nDone = join\n' > "$MEGA/goals/03-third.md"
+  cat > "$W/fake-gh" <<EOF
+#!/usr/bin/env bash
+[ "\$1 \$2" = "pr view" ] || exit 1
+ref="\$3"
+printf '%s\n' "\$ref" >> "$W/gh.calls"
+awk -F= -v r="\$ref" '\$1==r {print \$2; exit}' "$W/pr-states"
+EOF
+  chmod +x "$W/fake-gh"
+  printf 'feat/orca-sg-01=MERGED\nfeat/orca-sg-02=OPEN\n' > "$W/pr-states"
+  : > "$W/gh.calls"
+  GH_CMD="$W/fake-gh" tick
+  t3=$(tid "mega SG-03")
+  finish_auto 01; finish_auto 02
+  expect "$(GH_CMD="$W/fake-gh" st SG-03)" "WAITING deps-unmerged" "branch lookup: OPEN dep waits"
+  expect_match "$(cat "$W/gh.calls")" 'feat/orca-sg-02' "fake-gh checked branch feat/orca-sg-02"
+  printf 'feat/orca-sg-01=MERGED\nfeat/orca-sg-02=MERGED\n' > "$W/pr-states"
+  GH_CMD="$W/fake-gh" tick
+  expect_match "$(calls)" "worker-start --task $t3 .*--base-branch master" "branch lookup: both MERGED starts on master"
+  case_end
+}
+
 # ONLY="AC4 AC8" runs just those cases; unset runs every case.
-CASES="stub-contract AC1 AC2 AC3 AC4 AC5 AC6 AC7 AC8 AC9 AC10 AC13 AC15 AC16 rule-order start-failure status-and-dry-run terminal-halts start-guard occupied-unknown gate-bang gate-per-dispatch footer-type lock-start env-validate backoff permission-pin reset-safety view-fallback mutation-check per-sg-agent"
+CASES="stub-contract AC1 AC2 AC3 AC4 AC5 AC6 AC7 AC8 AC9 AC10 AC13 AC15 AC16 rule-order start-failure status-and-dry-run terminal-halts start-guard occupied-unknown gate-bang gate-per-dispatch footer-type lock-start env-validate backoff permission-pin reset-safety view-fallback mutation-check per-sg-agent fan-in"
 for c in $CASES; do
   if [ -z "${ONLY:-}" ] || printf ' %s ' "$ONLY" | grep -q " $c "; then "tc_${c//-/_}"; fi
 done

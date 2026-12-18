@@ -99,5 +99,23 @@ Output:
 test-orchestrate-orca                          ok (94s)
 test-operator-pin                              ok (5s)
 test-bash32-parse                              ok (2s)
+```
+
+## Row 5: Orca fan-in waiting on merged dependency PRs
+
+Covers `tc_fan_in` in `tests/test-orchestrate-orca.sh`:
+- A 2-dep sub-goal (`SG-03 depends SG-01 SG-02`) plans with both dep task ids and passes pre-flight.
+- Negative control: while PR `#101` is `MERGED` and PR `#102` is `OPEN` (and on the `PR #__` branch fallback while `feat/orca-sg-02` is `OPEN`), `status` reports `WAITING deps-unmerged`, no worker starts, and the runner stays alive instead of halting.
+- Positive: when both dep PRs report `MERGED`, `SG-03` becomes `READY` and dispatches `worker-start` with `--base-branch master` (default branch).
+- `tests/test-shared-lookups.sh` pins `merged-ok lib/queue/orca-backend.sh 1` and passes.
+
+```
+Command: nice -n 10 bash tests/run-all.sh --only orchestrate-orca --no-cache --time && nice -n 10 bash tests/run-all.sh --only shared-lookups --no-cache --time && nice -n 10 bash tests/run-all.sh --only suppression-creep --no-cache --time && nice -n 10 bash tests/run-all.sh --only bash32-parse --no-cache --time
+Exit: 0 (note: concurrent run-all in sibling worktree wrote to shared test-cache during the first pass)
+Output:
+test-orchestrate-orca                          ok (105s)
+test-shared-lookups                            ok (1s)
+test-suppression-creep                         ok (0s)
+test-bash32-parse                              ok (3s)
 Verdict: PASS
 ```

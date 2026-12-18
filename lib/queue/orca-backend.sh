@@ -168,7 +168,7 @@ _orca_jq() { printf '%s' "$1" | jq -r "${@:2}"; }   # json jqargs...
 
 _orca_sg_state() {  # dir sg policy checked   -> _S_STATE _S_REASON _S_TASK _S_DISP _S_RUNG
   local dir="$1" sg="$2" policy="$3" checked="$4" roadmap="$1/ROADMAP.md"
-  local gf branch repo slug task atask ts row live dstat wait gate gres gid q bnote line
+  local gf branch repo slug task atask ts row live dstat wait gate gres gid q bnote line unmerged
   _S_STATE=""; _S_REASON=""; _S_DISP="-"; _S_RUNG="?"
   slug=$(_orca_slug "$dir"); repo=$(_orca_repo "$dir")
   gf=$(_goalfile "$dir" "$sg"); branch=$(_sg_branch "$gf" "$sg")
@@ -235,10 +235,49 @@ _orca_sg_state() {  # dir sg policy checked   -> _S_STATE _S_REASON _S_TASK _S_D
   line=$(_sg_line "$roadmap" "$sg")
   case "$ts" in
     ready)   q=$(_sg_deps_blocked "$roadmap" "$line")
-             if [ -z "$q" ]; then _S_STATE=READY; else _S_STATE=WAITING; _S_REASON="deps $q"; fi ;;
+             if [ -n "$q" ]; then
+               _S_STATE=WAITING; _S_REASON="deps $q"
+             else
+               unmerged=$(_orca_fanin_unmerged "$dir" "$sg")
+               if [ -n "$unmerged" ]; then
+                 _S_STATE=WAITING; _S_REASON="deps-unmerged"
+               else
+                 _S_STATE=READY
+               fi
+             fi ;;
     pending) q=$(_sg_deps_blocked "$roadmap" "$line"); _S_STATE=WAITING; _S_REASON="${q:+deps $q}"; : "${_S_REASON:=orca-pending}" ;;
     *)       _S_STATE=INDETERMINATE; _S_REASON="unknown-task-status:$ts" ;;
   esac
+}
+
+_orca_sg_deps() {  # roadmap sg
+  local line; line=$(_sg_line "$1" "$2")
+  printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" || true
+}
+
+# Exit 0 iff dependency <dep>'s PR is MERGED on GitHub. Looks up by ROADMAP `PR #<n>` when
+# present, else by the dependency's branch name. Never called for 0- or 1-dep sub-goals.
+_orca_dep_pr_merged() {  # dir dep
+  local dir="$1" dep="$2" repo pr ref state
+  repo=$(_orca_repo "$dir")
+  pr=$(_sg_pr "$dir/ROADMAP.md" "$dep")
+  if [ -n "$pr" ]; then ref="$pr"; else ref=$(_sg_branch "$(_goalfile "$dir" "$dep")" "$dep"); fi
+  [ -n "$ref" ] || return 1
+  state=$(cd "$repo" && "${GH_CMD:-gh}" pr view "$ref" --json state -q .state 2>/dev/null | head -1) # merged-ok: fan-in dispatch waits until each dependency PR is merged; deletes nothing
+  [ "$state" = MERGED ]
+}
+
+# For a fan-in sub-goal (2+ SG deps), print space-separated deps whose PR is not MERGED.
+# For 0 or 1 dep, prints nothing and never calls gh.
+_orca_fanin_unmerged() {  # dir sg
+  local dir="$1" sg="$2" deps d n=0 unmerged=""
+  deps=$(_orca_sg_deps "$dir/ROADMAP.md" "$sg")
+  for d in $deps; do n=$((n + 1)); done
+  [ "$n" -ge 2 ] || return 0
+  for d in $deps; do
+    _orca_dep_pr_merged "$dir" "$d" || unmerged="$unmerged $d"
+  done
+  printf '%s' "${unmerged# }"
 }
 
 orca_derive() {  # dir -> TSV rows on stdout
@@ -284,7 +323,7 @@ _orca_consume() {  # dir sg checked
 # `## Touches` from the first member, and both would stop a serial Orca run.
 _orca_dispatch() {  # dir rows
   local dir="$1" rows="$2" roadmap="$1/ROADMAP.md" run repo od gate cap occupied=0 admitted=0
-  local sg state reason task disp _r policy gf other deps dep base branch pfile rmodel reffort route_out route_rc out rc line h agent
+  local sg state reason task disp _r policy gf other deps dep dep_n base branch pfile rmodel reffort route_out route_rc out rc h agent
   local occ_files=() f ok started
   run=$(_orca_run_id "$dir"); repo=$(_orca_repo "$dir"); od=$(_orca_dir "$dir")
   gate="$LIB_ROOT/gate/dispatch-gate.sh"; cap="$WAVE_CAP"
@@ -318,10 +357,12 @@ _orca_dispatch() {  # dir rows
       for other in ${occ_files[@]+"${occ_files[@]}"}; do bash "$gate" disjoint "$gf" "$other" >/dev/null 2>&1 || { ok=0; break; }; done
       [ "$ok" = 1 ] || continue
     fi
-    line=$(_sg_line "$roadmap" "$sg")
-    deps=$(printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" || true)
-    base=""
-    for dep in $deps; do base=$(_sg_branch "$(_goalfile "$dir" "$dep")" "$dep"); done
+    deps=$(_orca_sg_deps "$roadmap" "$sg")
+    dep_n=0; base=""
+    for dep in $deps; do dep_n=$((dep_n + 1)); base=$(_sg_branch "$(_goalfile "$dir" "$dep")" "$dep"); done
+    if [ "$dep_n" -ge 2 ]; then
+      base=$(_default_branch "$repo")
+    fi
     branch=$(_sg_branch "$gf" "$sg")
     h=$(_harness_of "$gf") || { _orca_ev "$dir" "$sg" blocked "-" "$task" "harness rejected"; continue; }
     agent=$(_orca_agent_for_harness "$h") || { _orca_ev "$dir" "$sg" blocked "-" "$task" "unsupported orca agent"; continue; }
@@ -488,18 +529,15 @@ _orca_version_ok() {  # version-text
   [ $((a * 1000000 * 1000000 + b * 1000000 + c)) -ge $((ma * 1000000 * 1000000 + mb * 1000000 + mc)) ]
 }
 
-# File-only pre-flight, before any Orca call: Harness, Model tier, SG-dependency fan-in.
+# File-only pre-flight, before any Orca call: Harness, Model tier.
 _orca_preflight_files() {  # dir
-  local dir="$1" roadmap="$1/ROADMAP.md" sg policy checked gf h line n
+  local dir="$1" roadmap="$1/ROADMAP.md" sg policy checked gf h
   while IFS=$'\t' read -r sg policy checked; do
     [ "$checked" = 0 ] || continue
     gf=$(_goalfile "$dir" "$sg")
     h=$(_harness_of "$gf") || return 64
     _orca_agent_for_harness "$h" >/dev/null || return 64
     _route "$gf" >/dev/null || return 64
-    line=$(_sg_line "$roadmap" "$sg")
-    n=$(printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" | wc -l | tr -d ' ')
-    [ "$n" -le 1 ] || { echo "orchestrate: $sg has $n SG dependencies; --backend orca supports one (no merge step without PRs)" >&2; return 64; }
   done < <(_subgoals "$roadmap")
   return 0
 }
@@ -586,7 +624,8 @@ orca_run() {  # dir dry
       echo "[orchestrate] halted: $row" >&2; return 1
     fi
     # Nothing runnable, running or held, and this tick changed nothing: halt with the first reason.
-    if [ "$_TICK_ACTED" = 0 ] && ! printf '%s\n' "$_TICK_ROWS" | awk -F'\t' '$2 ~ /^(READY|RUNNING|PARKED|HELD|DONE-UNSEEN|INDETERMINATE)$/{f=1} END{exit !f}' \
+    # Fan-in WAITING deps-unmerged stays alive so the runner polls until dep PRs merge.
+    if [ "$_TICK_ACTED" = 0 ] && ! printf '%s\n' "$_TICK_ROWS" | awk -F'\t' '$2 ~ /^(READY|RUNNING|PARKED|HELD|DONE-UNSEEN|INDETERMINATE)$/ || ($2=="WAITING" && $3=="deps-unmerged"){f=1} END{exit !f}' \
        && ! _orca_all_checked "$dir"; then
       row=$(printf '%s\n' "$_TICK_ROWS" | awk -F'\t' '$2!="DONE"{print $1" "$2" "$3; exit}')
       _orca_lock_release "$dir"; trap - EXIT
