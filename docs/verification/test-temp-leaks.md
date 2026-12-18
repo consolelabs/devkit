@@ -42,9 +42,20 @@ Per suite, old code, private TMPDIR, what stayed behind: `test-orchestrate-orca`
 | `bin/release` | stage dir had no trap (kept only on `--dry-run`) |
 | `lib/config/hook-module.sh` | not in this PR: a hard path that owes the full lane; the stamp file leaks when `modules.tsv` is missing (follow-up) |
 | `lib/queue/orchestrate.sh`, `lib/queue/orca-backend.sh`, `lib/mega/mega.sh` | the lock pid file was moved to `TMPDIR` on every unlock (3000 `flip-own-pid`, 1300 `orca-lock-start`, 300 `mega-tick-pid`) |
+| `lib/adapters/hermes/legs/mirror.sh` | the discard dir (283 `board-mirror-discard` on the Mini) is removed when the leg exits |
 | `lib/wrap/wrap-apply.sh` | PR snapshot file minted in a subshell never reached the parent's cleanup |
 | four tests | the cleanup guard `[ "$(sh -c 'echo $PPID')" = "$MAIN_PID" ]` never matched, so cleanup never ran |
-| 53 tests | one scratch root, removed on exit (12 suites with old shellcheck warnings left as they were; the runner contains them) |
+| 73 tests | one scratch root, removed on exit (the suites with old shellcheck warnings are left as they were; the runner contains them) |
+
+## Second pass, 18 suites checked alone under a private TMPDIR
+
+```text
+Command: bash /tmp/lc1.sh <repo> <suite>, 2 at a time, over test-board-states test-mega-merge test-model-routing test-no-personal-paths test-queue-board-flip test-queue test-quiz-gate test-release test-reserved-config-guard test-turn-cap test-weekend-batch test-wrap-carry test-wrap-commit-hygiene test-wrap-merge test-wrap-session test-wrap-sweep test-wrap-worker-hygiene test-spec-reserve
+Exit: 0
+Output: 18 of 18 rc=0 leftover=0 (before the edits the same suites left 1 to 31 each)
+```
+
+macOS CI found a second path bug: with a symlinked or slash-ended TMPDIR `test-ui-acceptance-verifier` and the proof-capture suite compare a printed path with a resolved one. Negative control: with the committed helper `test-ui-acceptance-verifier` is red under `run-all.sh`; with the `pwd -P` line it is green.
 
 ## Not done
 
