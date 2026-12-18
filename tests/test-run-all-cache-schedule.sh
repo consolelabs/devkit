@@ -406,18 +406,24 @@ else bad "scoped key, inside edit: scoped=$(count3 scoped) b=$O6B c=$O6C"; fi
 echo "[7] bin/test-affected and run-all --changed share one cache key"
 printf 'echo bar-v4\n' >"$K3/lib/bar/bar.sh"
 printf '#!/usr/bin/env bash\nbash lib/bar/bar.sh >/dev/null\nprintf "named\\n" >>"%s"\n' "$MARK3" >"$K3/tests/test-named.sh"
+# An always-on lint that also names the file: test-affected picks it too. The old run-all key added
+# a tree hash that test-affected's key lacked, so this one never hit across the two runners.
+printf '#!/usr/bin/env bash\n# always: fixture lint that runs a lib file\nbash lib/bar/bar.sh >/dev/null\nprintf "namedlint\\n" >>"%s"\n' "$MARK3" >"$K3/tests/test-namedlint.sh"
 ( cd "$K3" && g add -A && g commit -qm named )
 T7="$(cd "$K3" && HOME="$FAKE_HOME" DWARVES_KIT_LOG_DIR="$TMP/k3-logs" bash bin/test-affected 2>&1)"
 O7="$(run_k3 --changed 2>&1)"
-if grep -q 'PASS tests/test-named.sh' <<<"$T7" && grep -qE '^test-named +cached$' <<<"$O7" && [ "$(count3 named)" = "1" ]; then
-  ok "a test-affected PASS is a run-all hit on the same tree"
-else bad "shared key: named=$(count3 named) ta=$T7 ra=$O7"; fi
+if grep -q 'PASS tests/test-named.sh' <<<"$T7" && grep -q 'PASS tests/test-namedlint.sh' <<<"$T7" \
+   && grep -qE '^test-named +cached$' <<<"$O7" && grep -qE '^test-namedlint +cached$' <<<"$O7" \
+   && [ "$(count3 named)" = "1" ] && [ "$(count3 namedlint)" = "1" ]; then
+  ok "a test-affected PASS is a run-all hit on the same tree, an always-on lint included"
+else bad "shared key: named=$(count3 named) namedlint=$(count3 namedlint) ta=$T7 ra=$O7"; fi
 printf 'echo bar-v5\n' >"$K3/lib/bar/bar.sh"
 run_k3 --changed >/dev/null 2>&1
 T7B="$(cd "$K3" && HOME="$FAKE_HOME" DWARVES_KIT_LOG_DIR="$TMP/k3-logs" bash bin/test-affected 2>&1)"
-if grep -q 'CACHED tests/test-named.sh' <<<"$T7B" && [ "$(count3 named)" = "2" ]; then
+if grep -q 'CACHED tests/test-named.sh' <<<"$T7B" && grep -q 'CACHED tests/test-namedlint.sh' <<<"$T7B" \
+   && [ "$(count3 named)" = "2" ] && [ "$(count3 namedlint)" = "2" ]; then
   ok "and a run-all PASS is a test-affected hit"
-else bad "shared key reverse: named=$(count3 named) ta=$T7B"; fi
+else bad "shared key reverse: named=$(count3 named) namedlint=$(count3 namedlint) ta=$T7B"; fi
 
 echo "[8] a diff-scoped # scans: suite is picked by a matching path only"
 L8A="$(cd "$K3" && bash bin/test-affected --list 2>&1)"
