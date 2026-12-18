@@ -83,7 +83,7 @@ check_door_paths_parity() {
 
   local toml_paths agents_paths
   toml_paths="$(awk '
-    /^[ \t]*door_paths[ \t]*=/ { on = 1 }
+    /^[ \t]*(protected_paths|door_paths)[ \t]*=/ { on = 1 }
     on { sub(/[ \t]#.*$/, ""); print }
     on && /\]/ { exit }
   ' "$toml" | grep -o '"[^"]*"' | tr -d '"' | env LC_ALL=C sort -u)"

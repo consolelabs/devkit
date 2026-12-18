@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # always: every command, skill and agent needs a readable description, whichever file changed
+# scans: commands/ agents/ .agents/skills/ integrations/agent-skills/ docs/MANUAL.md
 # test-desc-parity.sh -- the frontmatter descriptions agents route by are present, valid and in step.
 #
 #   1. every command, skill, agent and adapter opens with frontmatter holding one single-line
 #      YAML `description:` (double-quoted, or plain with nothing YAML reads as syntax)
 #   2. every integrations/agent-skills/kit-<name> description equals commands/<name>.md's
+#      (or agents/<name>.md's for an agent-file adapter)
 #   3. the command and agent tables of docs/MANUAL.md name exactly the files on disk
 set -uo pipefail
 # shellcheck source=lib/gardener.sh
@@ -42,6 +44,7 @@ lint() ( # <root>
         else if (d ~ /^[][{}&*!|>%@`#,?\047-]/ || d ~ /: / || d ~ /:$/ || d ~ / #/) fail(f, "description needs double quotes to be valid YAML")
         if (f ~ /^integrations\//) {
           c = f; sub(/^.*\/kit-/, "commands/", c); sub(/\/SKILL\.md$/, ".md", c); adapters++
+          if (!(c in desc)) { a = c; sub(/^commands\//, "agents/", a); if (a in desc) c = a }
           if (d != desc[c]) fail(f, "description differs from " c)
         }
       }

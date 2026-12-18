@@ -1,0 +1,4 @@
+- dev: the inner test loop is `bin/test-affected`; one `tests/run-all.sh --changed` runs before PR open, and a `bin/test-affected` PASS is a cache hit there.
+- dev: each always-on lint keys its cache on the files its `# scans:` header names, so an edit outside them keeps it cached; `# always:` counts only in a suite's header.
+- dev: `test-registry-freshness-guard` runs only when a registry input or `hooks/` changes; the ceremony mutation suites now also run when their target libs change.
+- dev: CI shards skip the lint-job suites on Linux, run `# nightly:` suites on PRs and pushes only when the change touches them, and balance macOS shards on macOS timings.

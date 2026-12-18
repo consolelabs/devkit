@@ -25,16 +25,17 @@
 # cannot be edited by the change it judges.
 # A changed-file list that cannot be read in full is refused, and no flag
 # clears that: the part that was not read could hold a door.
-# And it refuses (MRG-04) a PR that changes a path in door_paths of kit.toml
-# ([repo], or legacy repokit.toml, read from the PR's base branch, so the PR
-# cannot edit its own door) unless the body has a line
-# `One-way door: <door>. Second yes: #<login>` and <login>, who is not the
+# And it refuses (MRG-04) a PR that changes a path in protected_paths of kit.toml
+# (or the older door_paths; [repo], or legacy repokit.toml, read from the PR's
+# base branch, so the PR cannot edit its own list) unless the body has a line
+# `Protected path: <name>. Second approver: #<login>` (the older line
+# `One-way door: <name>. Second yes: #<login>` counts too) and <login>, who is not the
 # author, approved the PR head (their latest review is an approval of that
 # commit, not of an older one). <login> is one of `maintainers`; with no list,
 # GitHub says <login> is an owner, member or collaborator of the repo.
 # A repo whose kit.toml (or legacy repokit.toml, read from the base branch)
 # lists exactly one login in `maintainers` has a sole maintainer: a door PR
-# (MRG-04) then needs no `Second yes:` line and no second approval, because the
+# (MRG-04) then needs no second-approver line and no second approval, because the
 # maintainer's own merge is the yes. The mode comes from that file alone, never
 # from who runs this.
 # MRG-06 is not relaxed: a harness PR still needs --allow-harness-change=<head sha>.
@@ -53,10 +54,16 @@
 # Contract 3 adds the docs-only overlap carve-out and one-pass squashed stack
 # rebuild with byte-identical diff carry-over. Contract 4 adds cadence routing
 # from [repo.gates] in Go: independent_check_context is required on door, wave and
-# strict PRs, and --cadence-check names a fallback check for door and wave PRs.
-# This Bash fallback cannot resolve the cadence, so it fails closed: it refuses a
-# base config that sets independent_check_context or a preset and rejects
-# --cadence-check.
+# strict PRs, and --batch-check names a fallback check for protected and batch
+# PRs (--cadence-check is the older spelling and prints one deprecation line to
+# stderr). This Bash fallback cannot resolve the cadence, so it fails closed: it
+# refuses a base config that sets independent_check_context or a preset and
+# rejects both flags. Contract 5 reuses the green independent check of an approved
+# parent when it is a trusted commit status in Go; this Bash fallback reuses
+# check runs only, so it fails closed on a status. Contract 6 adds agent_author
+# and the recorded-yes path (an approving review on the exact head commit or an
+# unedited maintainer "Second yes: <head>" comment on a sole-maintainer or
+# agent_author PR) for MRG-06 and MRG-04.
 #
 # sha256_hex_pipe: compute lowercase sha256 hex digest from stdin.
 sha256_hex_pipe() {
@@ -71,11 +78,21 @@ short_oid() {
     printf '%s' "${1:-}" | cut -c1-12
 }
 
-# doc_only_paths: exit 0 when every path on stdin is documentation whose clean
+# join_comma <item...>: prints non-empty arguments joined with ", ".
+join_comma() {
+    local out="" item
+    for item in "$@"; do
+        [ -n "$item" ] || continue
+        out="${out}${out:+, }$item"
+    done
+    printf '%s' "$out"
+}
+
+# doc_only_paths <path...>: exit 0 when every path argument is documentation whose clean
 # textual merge is safe to trust: docs/**/*.md, changelog.d/*.md, or top-level *.md.
 doc_only_paths() {
     local path seen=0
-    while IFS= read -r path; do
+    for path in "$@"; do
         [ -n "$path" ] || continue
         seen=1
         case "$path" in
@@ -88,6 +105,81 @@ doc_only_paths() {
         esac
     done
     [ "$seen" -eq 1 ]
+}
+
+# git_diff_names_z <outfile> <git diff args...>: write sorted, unique NUL-delimited
+# paths from `git -c core.quotePath=false diff -z --no-renames --name-only` into <outfile>.
+git_diff_names_z() {
+    local outfile="$1" raw_file
+    shift
+    raw_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-names.XXXXXX")" || return 1
+    if ! git -c core.quotePath=false diff -z --no-renames --name-only "$@" >"$raw_file" 2>/dev/null; then
+        rm -f "$raw_file"
+        return 1
+    fi
+    if ! LC_ALL=C sort -zu "$raw_file" >"$outfile" 2>/dev/null; then
+        rm -f "$raw_file"
+        return 1
+    fi
+    rm -f "$raw_file"
+    return 0
+}
+
+# git_diff_status_paths_z <outfile> <rev1> <rev2>: write sorted, unique NUL-delimited
+# paths (both old and new on renames and copies) from `git -c core.quotePath=false diff -z --name-status`.
+git_diff_status_paths_z() {
+    local outfile="$1" rev1="$2" rev2="$3" raw_file flat_file st p1 p2
+    raw_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-status.XXXXXX")" || return 1
+    flat_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-status-flat.XXXXXX")" || {
+        rm -f "$raw_file"
+        return 1
+    }
+    if ! git -c core.quotePath=false diff -z --name-status "$rev1" "$rev2" >"$raw_file" 2>/dev/null; then
+        rm -f "$raw_file" "$flat_file"
+        return 1
+    fi
+    while IFS= read -r -d '' st; do
+        [ -n "$st" ] || continue
+        IFS= read -r -d '' p1 || break
+        [ -z "$p1" ] || printf '%s\0' "$p1" >>"$flat_file"
+        case "$st" in
+        R* | C*)
+            IFS= read -r -d '' p2 || break
+            [ -z "$p2" ] || printf '%s\0' "$p2" >>"$flat_file"
+            ;;
+        esac
+    done <"$raw_file"
+    rm -f "$raw_file"
+    if ! LC_ALL=C sort -zu "$flat_file" >"$outfile" 2>/dev/null; then
+        rm -f "$flat_file"
+        return 1
+    fi
+    rm -f "$flat_file"
+    return 0
+}
+
+# intersect_nul_files <sorted_uniq_a> <sorted_uniq_b> <out_file>: write NUL-delimited
+# paths present in both sorted, unique NUL-delimited files.
+intersect_nul_files() {
+    local file_a="$1" file_b="$2" out_file="$3" merged_file cur prev="" has_prev=0
+    merged_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-inter.XXXXXX")" || return 1
+    if ! LC_ALL=C sort -z "$file_a" "$file_b" >"$merged_file" 2>/dev/null; then
+        rm -f "$merged_file"
+        return 1
+    fi
+    : >"$out_file"
+    while IFS= read -r -d '' cur; do
+        [ -n "$cur" ] || continue
+        if [ "$has_prev" -eq 1 ] && [ "$cur" = "$prev" ]; then
+            printf '%s\0' "$cur" >>"$out_file"
+            has_prev=0
+            continue
+        fi
+        prev="$cur"
+        has_prev=1
+    done <"$merged_file"
+    rm -f "$merged_file"
+    return 0
 }
 
 # diff_binary_sha256 <base_spec> <head_spec>: prints sha256 hex of raw binary diff,
@@ -140,27 +232,43 @@ STACK_BASE_OID=""
 STACK_REBUILT_TREE=""
 STACK_OWNED_DIFF_SHA=""
 STACK_REBUILT_DIFF_SHA=""
-STACK_OWNED_FILES=""
-STACK_DRIFT_SHARED=""
-STACK_DRIFT_DIFF=""
+STACK_OWNED_FILES=()
+STACK_DRIFT_SHARED=()
+STACK_DRIFT_DIFF=()
 STACK_DRIFT_STATE="ok"
 
-# stack_plain_merge_drift <merge_base> <stack_base> <base_oid> <head_oid> <rebuilt_tree> <owned_names>
+# stack_plain_merge_drift <merge_base> <stack_base> <base_oid> <head_oid> <rebuilt_tree> <owned_names_file>
 # Exits 0 only when no owned file changed in merge_base..stack_base or rebuilt content matches a plain merge-base merge.
 stack_plain_merge_drift() {
-    local mb="$1" sb="$2" base_oid="$3" head_oid="$4" rebuilt_tree="$5" owned_names="$6"
-    local lower_raw lower_files mt_out mt_rc plain_out plain_tree plain_rc diff_out f
-    local -a shared_arr=()
-    STACK_DRIFT_SHARED=""
-    STACK_DRIFT_DIFF=""
+    local mb="$1" sb="$2" base_oid="$3" head_oid="$4" rebuilt_tree="$5" owned_file="$6"
+    local lower_file shared_file diff_file mt_out mt_rc plain_out plain_tree plain_rc f
+    local -a pathspecs=()
+    STACK_DRIFT_SHARED=()
+    STACK_DRIFT_DIFF=()
     STACK_DRIFT_STATE="ok"
-    if ! lower_raw="$(git diff --no-renames --name-only "$mb" "$sb" 2>/dev/null)"; then
+    lower_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-lower.XXXXXX")" || {
+        STACK_DRIFT_STATE="err"
+        return 1
+    }
+    shared_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-shared.XXXXXX")" || {
+        rm -f "$lower_file"
+        STACK_DRIFT_STATE="err"
+        return 1
+    }
+    if ! git_diff_names_z "$lower_file" "$mb" "$sb" ||
+        ! intersect_nul_files "$lower_file" "$owned_file" "$shared_file"; then
+        rm -f "$lower_file" "$shared_file"
         STACK_DRIFT_STATE="err"
         return 1
     fi
-    lower_files="$(printf '%s\n' "$lower_raw" | awk 'NF' | LC_ALL=C sort -u)"
-    STACK_DRIFT_SHARED="$(LC_ALL=C comm -12 <(printf '%s\n' "$lower_files") <(printf '%s\n' "$owned_names") | awk 'NF')"
-    [ -n "$STACK_DRIFT_SHARED" ] || return 0
+    rm -f "$lower_file"
+    while IFS= read -r -d '' f; do
+        [ -n "$f" ] || continue
+        STACK_DRIFT_SHARED+=("$f")
+        pathspecs+=(":(top,literal)$f")
+    done <"$shared_file"
+    rm -f "$shared_file"
+    [ "${#STACK_DRIFT_SHARED[@]}" -gt 0 ] || return 0
     if [ -z "$rebuilt_tree" ]; then
         mt_rc=0
         mt_out="$(git -c merge.renames=false merge-tree --write-tree --no-messages --merge-base="$sb" "$base_oid" "$head_oid" 2>/dev/null)" || mt_rc=$?
@@ -177,17 +285,20 @@ stack_plain_merge_drift() {
         STACK_DRIFT_STATE="plain_failed"
         return 1
     fi
-    while IFS= read -r f; do
-        [ -n "$f" ] && shared_arr+=("$f")
-    done <<EOF
-$STACK_DRIFT_SHARED
-EOF
-    if ! diff_out="$(git diff --no-renames --name-only "$rebuilt_tree" "$plain_tree" -- "${shared_arr[@]}" 2>/dev/null)"; then
+    diff_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-drift.XXXXXX")" || {
+        STACK_DRIFT_STATE="err"
+        return 1
+    }
+    if ! git_diff_names_z "$diff_file" "$rebuilt_tree" "$plain_tree" -- "${pathspecs[@]}"; then
+        rm -f "$diff_file"
         STACK_DRIFT_STATE="err"
         return 1
     fi
-    STACK_DRIFT_DIFF="$(printf '%s\n' "$diff_out" | awk 'NF' | LC_ALL=C sort -u)"
-    if [ -n "$STACK_DRIFT_DIFF" ]; then
+    while IFS= read -r -d '' f; do
+        [ -n "$f" ] && STACK_DRIFT_DIFF+=("$f")
+    done <"$diff_file"
+    rm -f "$diff_file"
+    if [ "${#STACK_DRIFT_DIFF[@]}" -gt 0 ]; then
         STACK_DRIFT_STATE="differs"
         return 1
     fi
@@ -199,8 +310,10 @@ EOF
 behind_base_check() {
     local behind="$1" mergeable="$2" base="$3" head_oid="$4" pr="$5" ci_mode="$6"
     local head_ref="${7:-}" is_cross_repo="${8:-false}"
-    local remote="${PR_MERGE_REMOTE:-origin}" base_oid merge_base main_raw pr_raw main_files pr_files overlap overlap_list
-    local mt_out merged_tree mt_rc stack_base owned_raw main_since_raw owned_status owned_names main_since_files stack_overlap stack_overlap_list owned_hash rebuilt_hash drift_list
+    local remote="${PR_MERGE_REMOTE:-origin}" base_oid merge_base overlap_list
+    local mt_out merged_tree mt_rc stack_base stack_overlap_list owned_hash rebuilt_hash drift_list
+    local owned_file main_since_file owned_status_file overlap_file main_file pr_file f
+    local -a stack_overlap_arr=() overlap_arr=()
     STACK_ACTIVE=0
     STACK_SOURCE_HEAD=""
     STACK_BASE=""
@@ -208,7 +321,7 @@ behind_base_check() {
     STACK_REBUILT_TREE=""
     STACK_OWNED_DIFF_SHA=""
     STACK_REBUILT_DIFF_SHA=""
-    STACK_OWNED_FILES=""
+    STACK_OWNED_FILES=()
     case "$behind" in
     '' | *[!0-9]*)
         echo "could not read how far the PR head is behind $base (got \"$behind\"), so the behind-base check fails closed. Fix: gh auth status, then run again"
@@ -261,22 +374,50 @@ behind_base_check() {
             echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")), but headRefName (\"$head_ref\") is missing or unsafe to push. Fix: gh pr update-branch $pr"
             return 1
         fi
-        if ! owned_raw="$(git diff --no-renames --name-only "$stack_base" "$head_oid" 2>/dev/null)" ||
-            ! main_since_raw="$(git diff --no-renames --name-only "$stack_base" "$base_oid" 2>/dev/null)" ||
-            ! owned_status="$(git diff --name-status "$stack_base" "$head_oid" 2>/dev/null)"; then
+        owned_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-owned.XXXXXX")" || {
+            echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+            return 1
+        }
+        main_since_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-mainsince.XXXXXX")" || {
+            rm -f "$owned_file"
+            echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+            return 1
+        }
+        owned_status_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-ownedst.XXXXXX")" || {
+            rm -f "$owned_file" "$main_since_file"
+            echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+            return 1
+        }
+        overlap_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-overlap.XXXXXX")" || {
+            rm -f "$owned_file" "$main_since_file" "$owned_status_file"
+            echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+            return 1
+        }
+        if ! git_diff_names_z "$owned_file" "$stack_base" "$head_oid" ||
+            ! git_diff_names_z "$main_since_file" "$stack_base" "$base_oid" ||
+            ! git_diff_status_paths_z "$owned_status_file" "$stack_base" "$head_oid"; then
+            rm -f "$owned_file" "$main_since_file" "$owned_status_file" "$overlap_file"
             echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
             return 1
         fi
-        owned_names="$(printf '%s\n' "$owned_raw" | awk 'NF' | LC_ALL=C sort -u)"
-        if [ -z "$owned_names" ]; then
+        if [ ! -s "$owned_file" ]; then
+            rm -f "$owned_file" "$main_since_file" "$owned_status_file" "$overlap_file"
             echo "the PR head is $behind commit(s) behind $base and has no PR-owned changes past squashed base $(short_oid "$stack_base"). Fix: close or update PR $pr"
             return 1
         fi
-        main_since_files="$(printf '%s\n' "$main_since_raw" | awk 'NF' | LC_ALL=C sort -u)"
-        stack_overlap="$(LC_ALL=C comm -12 <(printf '%s\n' "$main_since_files") <(printf '%s\n' "$owned_names") | awk 'NF')"
-        if [ -n "$stack_overlap" ]; then
-            if ! printf '%s\n' "$stack_overlap" | doc_only_paths; then
-                stack_overlap_list="$(printf '%s\n' "$stack_overlap" | paste -sd ',' - | sed 's/,/, /g')"
+        if ! intersect_nul_files "$main_since_file" "$owned_file" "$overlap_file"; then
+            rm -f "$owned_file" "$main_since_file" "$owned_status_file" "$overlap_file"
+            echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+            return 1
+        fi
+        while IFS= read -r -d '' f; do
+            [ -n "$f" ] && stack_overlap_arr+=("$f")
+        done <"$overlap_file"
+        rm -f "$main_since_file" "$overlap_file"
+        if [ "${#stack_overlap_arr[@]}" -gt 0 ]; then
+            if ! doc_only_paths "${stack_overlap_arr[@]}"; then
+                stack_overlap_list="$(join_comma "${stack_overlap_arr[@]}")"
+                rm -f "$owned_file" "$owned_status_file"
                 echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")) and these files changed on both sides since the stack base: $stack_overlap_list. Fix: gh pr update-branch $pr"
                 return 1
             fi
@@ -285,18 +426,22 @@ behind_base_check() {
         mt_out="$(git -c merge.renames=false merge-tree --write-tree --no-messages --merge-base="$stack_base" "$base_oid" "$head_oid" 2>/dev/null)" || mt_rc=$?
         merged_tree="$(printf '%s\n' "$mt_out" | sed -n 1p)"
         if [ "$mt_rc" -ne 0 ] || [ -z "$merged_tree" ]; then
+            rm -f "$owned_file" "$owned_status_file"
             echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")) and does not merge cleanly onto $base. Fix: gh pr update-branch $pr, then resolve the conflict"
             return 1
         fi
-        if ! stack_plain_merge_drift "$merge_base" "$stack_base" "$base_oid" "$head_oid" "$merged_tree" "$owned_names"; then
+        if ! stack_plain_merge_drift "$merge_base" "$stack_base" "$base_oid" "$head_oid" "$merged_tree" "$owned_file"; then
+            rm -f "$owned_file" "$owned_status_file"
             case "$STACK_DRIFT_STATE" in
             plain_failed)
-                drift_list="$(printf '%s\n' "$STACK_DRIFT_SHARED" | paste -sd ',' - | sed 's/,/, /g')"
+                drift_list=""
+                [ "${#STACK_DRIFT_SHARED[@]}" -eq 0 ] || drift_list="$(join_comma "${STACK_DRIFT_SHARED[@]}")"
                 echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")) and owned file(s) also changed in the squashed base ($drift_list) cannot be verified against a plain merge-base merge (fails closed). Fix: gh pr update-branch $pr"
                 return 1
                 ;;
             differs)
-                drift_list="$(printf '%s\n' "$STACK_DRIFT_DIFF" | paste -sd ',' - | sed 's/,/, /g')"
+                drift_list=""
+                [ "${#STACK_DRIFT_DIFF[@]}" -eq 0 ] || drift_list="$(join_comma "${STACK_DRIFT_DIFF[@]}")"
                 echo "the PR head is $behind commit(s) behind $base (stacked on squashed base $(short_oid "$stack_base")) and rebuilt content for $drift_list differs from a plain merge-base merge (a revert or edit hidden from GitHub's PR diff). Fix: gh pr update-branch $pr, then re-review"
                 return 1
                 ;;
@@ -306,9 +451,11 @@ behind_base_check() {
                 ;;
             esac
         fi
+        rm -f "$owned_file"
         if ! owned_hash="$(diff_binary_sha256 "$stack_base" "$head_oid")" ||
             ! rebuilt_hash="$(diff_binary_sha256 "$base_oid" "$merged_tree")" ||
             [ -z "$owned_hash" ] || [ -z "$rebuilt_hash" ]; then
+            rm -f "$owned_status_file"
             echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
             return 1
         fi
@@ -319,7 +466,10 @@ behind_base_check() {
         STACK_REBUILT_TREE="$merged_tree"
         STACK_OWNED_DIFF_SHA="$owned_hash"
         STACK_REBUILT_DIFF_SHA="$rebuilt_hash"
-        STACK_OWNED_FILES="$(printf '%s\n' "$owned_status" | awk -F'\t' '{ for (i = 2; i <= NF; i++) if ($i != "") print $i }' | awk '!seen[$0]++')"
+        while IFS= read -r -d '' f; do
+            [ -n "$f" ] && STACK_OWNED_FILES+=("$f")
+        done <"$owned_status_file"
+        rm -f "$owned_status_file"
         echo "behind_by=$behind, stacked on squashed base $(short_oid "$stack_base"); rebuilt diff sha256=$(short_oid "$rebuilt_hash") (source=$(short_oid "$head_oid"))"
         return 0
     fi
@@ -329,17 +479,34 @@ behind_base_check() {
         return 1
     fi
 
-    if ! main_raw="$(git diff --no-renames --name-only "$merge_base" "$base_oid" 2>/dev/null)" ||
-        ! pr_raw="$(git diff --no-renames --name-only "$merge_base" "$head_oid" 2>/dev/null)"; then
+    main_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-main.XXXXXX")" || {
+        echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+        return 1
+    }
+    pr_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-pr.XXXXXX")" || {
+        rm -f "$main_file"
+        echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+        return 1
+    }
+    overlap_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-overlap.XXXXXX")" || {
+        rm -f "$main_file" "$pr_file"
+        echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
+        return 1
+    }
+    if ! git_diff_names_z "$main_file" "$merge_base" "$base_oid" ||
+        ! git_diff_names_z "$pr_file" "$merge_base" "$head_oid" ||
+        ! intersect_nul_files "$main_file" "$pr_file" "$overlap_file"; then
+        rm -f "$main_file" "$pr_file" "$overlap_file"
         echo "the PR head is $behind commit(s) behind $base and the merge base or changed files could not be computed (a shallow clone?), so the overlap check fails closed. Fix: git fetch --unshallow $remote, then run again, or gh pr update-branch $pr"
         return 1
     fi
-    main_files="$(printf '%s\n' "$main_raw" | awk 'NF' | LC_ALL=C sort -u)"
-    pr_files="$(printf '%s\n' "$pr_raw" | awk 'NF' | LC_ALL=C sort -u)"
-    overlap="$(LC_ALL=C comm -12 <(printf '%s\n' "$main_files") <(printf '%s\n' "$pr_files") | awk 'NF')"
-    if [ -n "$overlap" ]; then
-        overlap_list="$(printf '%s\n' "$overlap" | paste -sd ',' - | sed 's/,/, /g')"
-        if ! printf '%s\n' "$overlap" | doc_only_paths; then
+    while IFS= read -r -d '' f; do
+        [ -n "$f" ] && overlap_arr+=("$f")
+    done <"$overlap_file"
+    rm -f "$main_file" "$pr_file" "$overlap_file"
+    if [ "${#overlap_arr[@]}" -gt 0 ]; then
+        overlap_list="$(join_comma "${overlap_arr[@]}")"
+        if ! doc_only_paths "${overlap_arr[@]}"; then
             echo "the PR head is $behind commit(s) behind $base and these files changed on both sides since the merge base: $overlap_list. Fix: gh pr update-branch $pr"
             return 1
         fi
@@ -365,7 +532,7 @@ CARRIED_DIFF_HASH=""
 # Exits 0 and sets CARRIED_DIFF_HASH when PR-owned binary diffs match byte-for-byte.
 diff_identical_carry_over() {
     local base="$1" prev_sha="$2" head_sha="$3" pr="$4"
-    local remote="${PR_MERGE_REMOTE:-origin}" base_oid prev_mb prev_s prev_base prev_hash head_mb head_s head_base head_hash prev_owned_raw prev_owned head_owned_raw head_owned
+    local remote="${PR_MERGE_REMOTE:-origin}" base_oid prev_mb prev_s prev_base prev_hash head_mb head_s head_base head_hash prev_owned_file head_owned_file
     CARRIED_DIFF_HASH=""
     [ -n "$base" ] && [ -n "$prev_sha" ] && [ "$prev_sha" != "unknown" ] && [ -n "$head_sha" ] && [ "$prev_sha" != "$head_sha" ] || return 1
     git fetch --quiet --no-tags "$remote" "refs/heads/$base" >/dev/null 2>&1 || return 1
@@ -383,9 +550,13 @@ diff_identical_carry_over() {
     [ -n "$prev_mb" ] || return 1
     prev_s="$(detect_squashed_stack "$prev_mb" "$base_oid" "$prev_sha")"
     if [ -n "$prev_s" ]; then
-        prev_owned_raw="$(git diff --no-renames --name-only "$prev_s" "$prev_sha" 2>/dev/null)" || return 1
-        prev_owned="$(printf '%s\n' "$prev_owned_raw" | awk 'NF' | LC_ALL=C sort -u)"
-        stack_plain_merge_drift "$prev_mb" "$prev_s" "$base_oid" "$prev_sha" "" "$prev_owned" || return 1
+        prev_owned_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-prev-owned.XXXXXX")" || return 1
+        if ! git_diff_names_z "$prev_owned_file" "$prev_s" "$prev_sha" ||
+            ! stack_plain_merge_drift "$prev_mb" "$prev_s" "$base_oid" "$prev_sha" "" "$prev_owned_file"; then
+            rm -f "$prev_owned_file"
+            return 1
+        fi
+        rm -f "$prev_owned_file"
     fi
     prev_base="${prev_s:-$prev_mb}"
     prev_hash="$(diff_binary_sha256 "$prev_base" "$prev_sha" || true)"
@@ -398,9 +569,13 @@ diff_identical_carry_over() {
         [ -n "$head_mb" ] || return 1
         head_s="$(detect_squashed_stack "$head_mb" "$base_oid" "$head_sha")"
         if [ -n "$head_s" ]; then
-            head_owned_raw="$(git diff --no-renames --name-only "$head_s" "$head_sha" 2>/dev/null)" || return 1
-            head_owned="$(printf '%s\n' "$head_owned_raw" | awk 'NF' | LC_ALL=C sort -u)"
-            stack_plain_merge_drift "$head_mb" "$head_s" "$base_oid" "$head_sha" "" "$head_owned" || return 1
+            head_owned_file="$(mktemp "${TMPDIR:-/tmp}/pr-merge-head-owned.XXXXXX")" || return 1
+            if ! git_diff_names_z "$head_owned_file" "$head_s" "$head_sha" ||
+                ! stack_plain_merge_drift "$head_mb" "$head_s" "$base_oid" "$head_sha" "" "$head_owned_file"; then
+                rm -f "$head_owned_file"
+                return 1
+            fi
+            rm -f "$head_owned_file"
         fi
         head_base="${head_s:-$head_mb}"
         head_hash="$(diff_binary_sha256 "$head_base" "$head_sha" || true)"
@@ -419,7 +594,7 @@ if [ "${REPOKIT_FORCE_BASH:-0}" != "1" ] && rk="$(command -v repokit 2>/dev/null
     rk_dir="$(cd "$(dirname "$rk")" 2>/dev/null && pwd -P)" &&
     top="$(cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" 2>/dev/null && pwd -P)" &&
     case "$rk_dir/" in "$top"/*) false ;; *) true ;; esac &&
-    "$rk" pr-merge --help </dev/null 2>/dev/null | grep -qx 'pr-merge contract: 4'; then
+    "$rk" pr-merge --help </dev/null 2>/dev/null | grep -qx 'pr-merge contract: 6'; then
     exec "$rk" pr-merge "$@"
 fi
 
@@ -445,8 +620,11 @@ while [ $# -gt 0 ]; do
         exit 0
         ;;
     --dry-run) dry=1 ;;
-    --cadence-check | --cadence-check=*)
-        echo "pr-merge: --cadence-check needs a repokit binary with pr-merge contract 4 on PATH; the Bash fallback cannot resolve the PR cadence" >&2
+    --batch-check | --batch-check=* | --cadence-check | --cadence-check=*)
+        case "$arg" in
+        --cadence-check*) echo "deprecated: --cadence-check is now --batch-check; the old name works until v1.0" >&2 ;;
+        esac
+        echo "pr-merge: ${arg%%=*} needs a repokit binary with pr-merge contract 6 on PATH; the Bash fallback cannot resolve the PR cadence" >&2
         exit 2
         ;;
     --all) all_prs=1 ;;
@@ -684,9 +862,9 @@ toml_read() {
             if (!open && !done) unsupported = 1
         }
         BEGIN {
-            n = split("profile preset ci door_paths product_paths runner_labels maintainers test_commands secret_scan_exclude board_id_prefix waiver ci.mode ci.trust ci.cancel_superseded ci.affected_only ci.nightly_cold ci.xcode ci.xcode.logic_target waiver.id waiver.reason waiver.expires gates gates.mode gates.wave_branch_prefixes gates.feature_pr_require_proof gates.feature_pr_require_independent_check gates.door_pr_require_proof gates.door_pr_require_independent_check gates.wave_pr_require_proof gates.wave_pr_require_independent_check gates.independent_check_context gates.merge_rerun_local_tests", names, " ")
+            n = split("profile preset ci door_paths product_paths protected_paths changelog_paths runner_labels maintainers agent_author sole_owner test_commands secret_scan_exclude sync_exclude board_id_prefix waiver readiness suites ci.mode ci.trust ci.cancel_superseded ci.affected_only ci.nightly_cold ci.xcode ci.xcode.logic_target readiness.contributor_cold_start readiness.agent_context waiver.id waiver.reason waiver.expires suites.name suites.paths suites.command gates gates.mode gates.wave_branch_prefixes gates.batch_branch_prefixes gates.feature_pr_require_proof gates.feature_pr_require_independent_check gates.door_pr_require_proof gates.door_pr_require_independent_check gates.protected_pr_require_proof gates.protected_pr_require_independent_check gates.wave_pr_require_proof gates.wave_pr_require_independent_check gates.batch_pr_require_proof gates.batch_pr_require_independent_check gates.independent_check_context gates.trusted_verifiers gates.trusted_check_apps gates.independent_check_accept_approval gates.merge_rerun_local_tests", names, " ")
             for (i = 1; i <= n; i++) known[names[i]] = 1
-            tables["ci"] = 1; tables["ci.xcode"] = 1; tables["waiver"] = 1; tables["gates"] = 1
+            tables["ci"] = 1; tables["ci.xcode"] = 1; tables["readiness"] = 1; tables["waiver"] = 1; tables["suites"] = 1; tables["gates"] = 1
         }
         {
             raw = $0
@@ -755,13 +933,12 @@ lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 # time then completion time with unfinished/zero-time checks ("0001-...") ranked
 # newest, so an earlier CANCELLED run superseded by a newer SUCCESS does not
 # block merge while an in-progress run or a newer FAILURE always blocks.
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # jq program: $d is a jq variable, not a shell expansion
 latest_checks='(def ts($d): map(select(. != null and . != "" and (startswith("0001-") | not))) | first // $d; (.statusCheckRollup // []) | group_by([.__typename // "", .workflowName // "", .app.slug // "", .name // .context // ""]) | map(sort_by([([.startedAt, .createdAt] | ts("9999")), ([.completedAt] | ts("9999"))]) | last))'
 
 # A check run that has not concluded, or a status that is pending, is pending.
 # An empty rollup is pending too: right after a PR opens no check has registered
 # yet, and the harness always installs the pr-shape job.
-# shellcheck disable=SC2016
 pending_expr="if (${latest_checks} | length) == 0 then \"(no check has registered yet)\" else [${latest_checks}"'[] | select(((.conclusion // "") == "") and (((.state // "") == "") or .state == "PENDING" or .state == "EXPECTED")) | (.name // .context)] | join(", ") end'
 
 # --wait: poll until no check is pending and mergeability is computed. A draft
@@ -792,18 +969,15 @@ is_cross_repo="$(view isCrossRepository '.isCrossRepository // false')"
 mergeable="$(view mergeable .mergeable)"
 body="$(view body '.body // ""')"
 # Fetch statusCheckRollup once and evaluate all jq expressions locally.
-# shellcheck disable=SC2016
 rollup_json="$(view statusCheckRollup '{"statusCheckRollup": (.statusCheckRollup // [])}')"
 # A check is good when its newest entry concluded SUCCESS, SKIPPED or NEUTRAL.
 # A check run still in progress has an empty conclusion, so it counts as not good.
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # jq program: $c is a jq variable, not a shell expansion
 not_green_expr="[${latest_checks}"'[] | select((.conclusion // .state // "") as $c | ($c != "SUCCESS" and $c != "SKIPPED" and $c != "NEUTRAL")) | (.name // .context)] | join(", ")'
 not_green="$(jq -r "$not_green_expr" <<<"$rollup_json")"
-# shellcheck disable=SC2016
 latest_count="$(jq -r "${latest_checks} | length" <<<"$rollup_json")"
 # #19b: duplicate check producers from rollup (two workflows/types/apps for one check name)
 # and from REST check-runs on head (two GitHub Apps for one check name).
-# shellcheck disable=SC2016
 dup_rollup_expr="[${latest_checks}"' | group_by(.name // .context // "")[] | select(length > 1) | (.[0].name // .[0].context)] | unique | .[]'
 dup_names="$(jq -r "$dup_rollup_expr" <<<"$rollup_json" 2>/dev/null || true)"
 if [ -n "$head" ] && [ "${latest_count:-0}" -gt 0 ]; then
@@ -833,15 +1007,14 @@ dup_list="$(printf '%s\n' "$dup_names" | awk 'NF' | paste -sd ',' - | sed 's/,/,
 # name prints as ?, so one file is one line and the count cannot be padded.
 harness_hits=""
 files_unread=""
-door_candidates=""
+door_candidates=()
 listed=0
 if changed="$(gh api "repos/{owner}/{repo}/pulls/$number/files" --paginate --jq '.[] | "F " + (.filename | gsub("\n"; "?")), (if .previous_filename then "P " + (.previous_filename | gsub("\n"; "?")) else empty end)')"; then
     while IFS= read -r line; do
         [ -n "$line" ] || continue
         path="${line#? }"
         [ "${line%% *}" = "F" ] && listed=$((listed + 1))
-        door_candidates="${door_candidates}${path}
-"
+        door_candidates+=("$path")
         case "$path" in
         .repokit/doc-state.json) ;;
         scripts/* | .github/* | .githooks/* | .claude/* | .agents/* | .codex/* | .gemini/* | .repokit/* | .cursor/rules/* | _meta/next-id | .gitattributes | */.gitattributes | kit.toml | repokit.toml) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
@@ -901,6 +1074,13 @@ if [ "$need_legacy" -eq 1 ]; then
             echo "pr-merge: note: kit.toml has no [repo] table, so the settings come from repokit.toml" >&2
         fi
         toml="$legacy_toml"
+        # An unknown or mixed-case key is read by Go and not by this reader: refuse it
+        # (fails closed) so a protected path is never left unguarded.
+        if [ "$(printf '%s\n' "$legacy_toml" | kit_toml_state)" = "invalid" ]; then
+            door_unreadable="repokit.toml"
+            toml="repokit.toml is malformed or holds an unknown key (write every key in lowercase)"
+            door_fix="on the base branch, fix repokit.toml so every repokit key is a known lowercase key, then run again"
+        fi
     else
         case "$legacy_toml" in
         *404* | *"Not Found"*) toml="" ;;
@@ -913,6 +1093,7 @@ if [ "$need_legacy" -eq 1 ]; then
 fi
 door_paths=""
 maintainers=""
+agent_author=""
 preset=""
 if [ -n "$door_cfg_name" ]; then
     cfg_bad=""
@@ -924,8 +1105,17 @@ if [ -n "$door_cfg_name" ]; then
         /^[ \t]*#/ { next }
         /independent_check_context["\047]?[ \t]*=[ \t]*("""|\047\047\047|"[^"]|\047[^\047])/ { print "x"; exit }')"
     if [ -n "$ic_set" ]; then cadence_unresolved="independent_check_context"; fi
-    door_paths="$(printf '%s\n' "$toml" | toml_list door_paths)" || cfg_bad="door_paths"
+    # protected_paths and the older door_paths both count: the list is their union.
+    door_paths_new="$(printf '%s\n' "$toml" | toml_list protected_paths)" || cfg_bad="protected_paths"
+    door_paths_old="$(printf '%s\n' "$toml" | toml_list door_paths)" || cfg_bad="door_paths"
+    door_paths="${door_paths_new}${door_paths_new:+${door_paths_old:+$'\n'}}${door_paths_old}"
     maintainers="$(printf '%s\n' "$toml" | toml_list maintainers)" || cfg_bad="maintainers"
+    agent_author_raw="$(printf '%s\n' "$toml" | toml_list agent_author string)" || cfg_bad="agent_author"
+    agent_author="$(lower "$agent_author_raw")"
+    case "$agent_author" in
+    "") ;;
+    *[[:space:]#@]*) cfg_bad="agent_author" ;;
+    esac
     preset="$(printf '%s\n' "$toml" | toml_list preset string)" || cfg_bad="preset"
     if [ -n "$preset" ]; then cadence_unresolved="${cadence_unresolved:+$cadence_unresolved and }preset"; fi
     if [ -n "$cfg_bad" ]; then
@@ -973,18 +1163,16 @@ if [ -n "$base" ] && [ -n "$head" ]; then
     fi
 fi
 
-if [ -z "$files_unread" ] && [ "$STACK_ACTIVE" -eq 1 ] && [ -n "$STACK_OWNED_FILES" ]; then
+if [ -z "$files_unread" ] && [ "$STACK_ACTIVE" -eq 1 ] && [ "${#STACK_OWNED_FILES[@]}" -gt 0 ]; then
     harness_hits=""
-    door_candidates="$STACK_OWNED_FILES"
-    while IFS= read -r path; do
+    door_candidates=("${STACK_OWNED_FILES[@]}")
+    for path in "${door_candidates[@]}"; do
         [ -n "$path" ] || continue
         case "$path" in
         .repokit/doc-state.json) ;;
         scripts/* | .github/* | .githooks/* | .claude/* | .agents/* | .codex/* | .gemini/* | .repokit/* | .cursor/rules/* | _meta/next-id | .gitattributes | */.gitattributes | kit.toml | repokit.toml) harness_hits="${harness_hits}${harness_hits:+, }$path" ;;
         esac
-    done <<EOF
-$door_candidates
-EOF
+    done
 fi
 
 # The preset file holds CI levels the checks read, so it is harness too (MRG-06).
@@ -993,20 +1181,20 @@ while [ "${preset#./}" != "$preset" ]; do preset="${preset#./}"; done
 case "$preset" in
 '' | /*) ;;
 *)
-    while IFS= read -r path; do
-        hit=0
-        if [ "$path" = "$preset" ]; then hit=1; fi
-        case "$preset" in
-        *..* | *//* | */./*) if [ "${path##*/}" = "${preset##*/}" ]; then hit=1; fi ;;
-        esac
-        if [ "$hit" -eq 1 ]; then harness_hits="${harness_hits}${harness_hits:+, }$path (the preset)"; fi
-    done <<EOF
-$door_candidates
-EOF
+    if [ "${#door_candidates[@]}" -gt 0 ]; then
+        for path in "${door_candidates[@]}"; do
+            hit=0
+            if [ "$path" = "$preset" ]; then hit=1; fi
+            case "$preset" in
+            *..* | *//* | */./*) if [ "${path##*/}" = "${preset##*/}" ]; then hit=1; fi ;;
+            esac
+            if [ "$hit" -eq 1 ]; then harness_hits="${harness_hits}${harness_hits:+, }$path (the preset)"; fi
+        done
+    fi
     ;;
 esac
-if [ -n "$door_paths" ]; then
-    while IFS= read -r path; do
+if [ -n "$door_paths" ] && [ "${#door_candidates[@]}" -gt 0 ]; then
+    for path in "${door_candidates[@]}"; do
         [ -n "$path" ] || continue
         while IFS= read -r door; do
             [ -n "$door" ] || continue
@@ -1016,14 +1204,20 @@ if [ -n "$door_paths" ]; then
         done <<EOF
 $door_paths
 EOF
-    done <<EOF
-$door_candidates
-EOF
+    done
 fi
 
 # #40.4: --expect-head refuses if the live PR head moved.
 if [ -n "$expect_head" ] && [ "$head" != "$expect_head" ]; then
     refuse "expected head $expect_head, but PR #$number head is now $head. Fix: inspect the new commits (gh pr diff $number) and pass --expect-head=$head"
+fi
+
+# The head, the check rollup and the file list came from separate calls. Read the
+# head once more: if it moved, none of them describes the head that would merge.
+# An unreadable head fails closed too.
+live_head="$(view headRefOid .headRefOid 2>/dev/null || true)"
+if [ "$live_head" != "$head" ]; then
+    refuse "the PR head moved while it was judged (read ${head:0:7}, now ${live_head:0:7}). Fix: run this again so the checks and files are read at one head"
 fi
 
 # #19b: duplicate check producers on the PR head.
@@ -1034,7 +1228,7 @@ fi
 # #19a & #19c: stale check runs (started before newest base commit touching CI rules) and --refresh.
 base_ci_at=""
 if [ -n "$base" ] && { [ "${latest_count:-0}" -gt 0 ] || [ -n "$require_checks" ]; }; then
-    for ci_path in .github/workflows scripts/pr-shape.sh scripts/secret-scan.sh scripts/check-no-tenant-leak.sh kit.toml repokit.toml; do
+    for ci_path in .github/workflows scripts/pr-shape.sh scripts/secret-scan.sh scripts/check-no-tenant-leak.sh scripts/check-no-private-data.sh scripts/negative-control.sh .repokit/tenant-denylist.txt .repokit/tenant-allowlist.txt .repokit/private-data-denylist.txt .repokit/private-data-allowlist.txt kit.toml repokit.toml; do
         ci_date="$(gh api "repos/{owner}/{repo}/commits?sha=$base&path=$ci_path&per_page=1" --jq '.[0].commit.committer.date // empty' 2>/dev/null || true)"
         case "$ci_date" in
         '' | null | 0001-*) continue ;;
@@ -1045,7 +1239,7 @@ if [ -n "$base" ] && { [ "${latest_count:-0}" -gt 0 ] || [ -n "$require_checks" 
     done
 fi
 if [ -n "$base_ci_at" ] && [ "${latest_count:-0}" -gt 0 ]; then
-    # shellcheck disable=SC2016
+    # shellcheck disable=SC2016 # jq program: $n and $st are jq variables, not shell expansions
     stale_expr="[${latest_checks}"'[] | (.name // .context // "") as $n | ([.startedAt, .createdAt] | map(select(. != null and . != "" and (startswith("0001-") | not))) | first // "") as $st | select($st != "") | "\($n)\t\($st)\t\(.detailsUrl // "")\t\(.workflowName // "")"] | .[]'
         stale_rows="$(jq -r "$stale_expr" <<<"$rollup_json" 2>/dev/null || true)"
         stale_names=""
@@ -1127,16 +1321,46 @@ if [ -n "$not_green" ]; then refuse "checks are red or pending: $not_green. Fix:
 if [ "${latest_count:-0}" -eq 0 ] && [ "$ci_mode" != "local" ]; then refuse "no check has registered on the PR head yet, so nothing has tested it. Fix: wait for CI to start (gh pr checks $number), or run this again with --wait"; fi
 CARRIED_REFUSE=""
 
+# The final trailer block of a commit message: its last paragraph, when every
+# line is an unindented "Token:" trailer; otherwise nothing. A paragraph break
+# is a line of spaces and tabs only. One trailing CR per line is dropped. The
+# same rule as internal/trailers.Final.
+final_trailer_block() {
+    printf '%s\n' "$1" | LC_ALL=C awk '
+        { sub(/\r$/, ""); lines[NR] = $0 }
+        END {
+            end = NR
+            while (end > 0 && lines[end] ~ /^[ \t]*$/) end--
+            if (end == 0) exit
+            start = end
+            while (start > 1 && lines[start - 1] !~ /^[ \t]*$/) start--
+            for (i = start; i <= end; i++) if (lines[i] !~ /^[A-Za-z0-9-]+:/) exit
+            for (i = start; i <= end; i++) print lines[i]
+        }'
+}
+
+# The Repokit-Stack-Source value in the final trailer block of a message, or
+# nothing. The last valid line wins; lines above the block never count.
+stack_source_of() {
+    final_trailer_block "$1" | LC_ALL=C awk '
+        /^Repokit-Stack-Source:/ {
+            v = $0
+            sub(/^Repokit-Stack-Source:[ \t]*/, "", v)
+            sub(/[ \t]*$/, "", v)
+            if (v ~ /^[0-9a-fA-F]+$/ && length(v) >= 7 && length(v) <= 64) val = v
+        }
+        END { if (val != "") print val }'
+}
+
 find_carried_check() {
     local head_oid="$1" req="$2" cands="" cand src_msg rev_cands cr_rows cr_meta st conc best_start slug_cnt slug_raw slug_list
     CARRIED_REFUSE=""
     [ -n "$base" ] && [ -n "$head_oid" ] || return 1
     if git cat-file -e "${head_oid}^{commit}" 2>/dev/null; then
         src_msg="$(git log -1 --format=%B "$head_oid" 2>/dev/null || true)"
-        cand="$(printf '%s\n' "$src_msg" | sed -nE 's/^Repokit-Stack-Source:[[:space:]]*([0-9a-fA-F]{7,64})[[:space:]]*$/\1/p' | sed -n 1p)"
+        cand="$(stack_source_of "$src_msg")"
         [ -z "$cand" ] || cands="$cand"
     fi
-    # shellcheck disable=SC2016
     rev_cands="$(view reviews '(.reviews // []) | map(select(.state == "APPROVED" and (.commit.oid // "") != "")) | sort_by(.submittedAt) | reverse | .[].commit.oid' 2>/dev/null || true)"
     while IFS= read -r cand; do
         [ -n "$cand" ] && [ "$cand" != "unknown" ] && [ "$cand" != "$head_oid" ] || continue
@@ -1150,7 +1374,6 @@ EOF
     while IFS= read -r cand; do
         [ -n "$cand" ] || continue
         diff_identical_carry_over "$base" "$cand" "$head_oid" "$number" || continue
-        # shellcheck disable=SC2016
         cr_rows="$(gh api "repos/{owner}/{repo}/commits/$cand/check-runs" --paginate --jq '.check_runs[] | "\(.name)\t\(.conclusion // .state // "")\t\(.completed_at // .started_at // "")\t\(.started_at // .completed_at // "")\t\(.app.slug // "")"' 2>/dev/null || true)"
         cr_meta="$(printf '%s\n' "$cr_rows" | awk -F'\t' -v r="$req" '
             $1 == r {
@@ -1194,7 +1417,7 @@ EOF
         if [ "${slug_cnt:-0}" -gt 1 ]; then
             slug_list="$(printf '%s' "$slug_raw" | tr ',' '\n' | awk 'NF' | LC_ALL=C sort -u | paste -sd ',' - | sed 's/,/, /g')"
             if [ -z "$CARRIED_REFUSE" ]; then
-                CARRIED_REFUSE="duplicate check producers on carried commit $(short_oid "$cand") for \"$req\" ($slug_list). Fix: remove or rename the duplicate workflow or GitHub App so each check name has one producer"
+                CARRIED_REFUSE="duplicate check producers on the reused commit $(short_oid "$cand") for \"$req\" ($slug_list). Fix: remove or rename the duplicate workflow or GitHub App so each check name has one producer"
             fi
             continue
         fi
@@ -1202,17 +1425,17 @@ EOF
         success | skipped | neutral)
             if [ "$ci_mode" = "local" ]; then
                 if [ -z "$CARRIED_REFUSE" ]; then
-                    CARRIED_REFUSE="required check \"$req\" cannot be carried over from $(short_oid "$cand") with ci = \"local\" (no CI runs on $base to catch a bad combination). Fix: run \"$req\" on the PR head, or drop --require-check"
+                    CARRIED_REFUSE="required check \"$req\" cannot be reused from $(short_oid "$cand") with ci = \"local\" (no CI runs on $base to catch a bad combination). Fix: run \"$req\" on the PR head, or drop --require-check"
                 fi
                 continue
             fi
             if [ -n "${base_ci_at:-}" ] && [ -n "$best_start" ] && [[ "$best_start" < "$base_ci_at" ]]; then
                 if [ -z "$CARRIED_REFUSE" ]; then
-                    CARRIED_REFUSE="stale carried check \"$req\" on $(short_oid "$cand") (started at $best_start, before base CI change at $base_ci_at). Fix: gh pr update-branch $number or rerun the checks"
+                    CARRIED_REFUSE="stale reused check \"$req\" on $(short_oid "$cand") (started at $best_start, before base CI change at $base_ci_at). Fix: gh pr update-branch $number or rerun the checks"
                 fi
                 continue
             fi
-            echo "pr-merge: carried over required check \"$req\" from $(short_oid "$cand") to $(short_oid "$head_oid") (diff sha256=$(short_oid "$CARRIED_DIFF_HASH"))"
+            echo "pr-merge: reused the green check \"$req\" from the approved parent $(short_oid "$cand") on $(short_oid "$head_oid") (diff sha256=$(short_oid "$CARRIED_DIFF_HASH"))"
             return 0
             ;;
         esac
@@ -1223,7 +1446,6 @@ EOF
 }
 
 if [ -n "$require_checks" ]; then
-    # shellcheck disable=SC2016
     latest_status_expr="[${latest_checks}"'[] | "\(.name // .context // "")\t\(.conclusion // .state // "")"] | .[]'
     latest_statuses="$(jq -r "$latest_status_expr" <<<"$rollup_json" 2>/dev/null || true)"
     while IFS= read -r req; do
@@ -1256,27 +1478,93 @@ CONFLICTING)
 *) refuse "GitHub has not computed mergeability yet ($mergeable). Fix: wait a minute and run again, or run with --wait" ;;
 esac
 if [ -n "$files_unread" ]; then refuse "MRG-04 $files_unread, so a door or harness path could be missed; --allow-harness-change does not clear this. Fix: gh auth status, then run again; a PR over the 3000 files GitHub lists has to be split"; fi
-if [ -n "$harness_hits" ] && [ "$allow" != "$head" ]; then
-    if [ -n "$allow" ]; then
-        refuse "MRG-06 the flag names $allow but the PR head is now $head, so the PR changed after it was read. Fix: read the new diff (gh pr diff $number), then pass the new head sha"
-    else
-        refuse "MRG-06 the PR changes the harness: $harness_hits. Fix: a person reads the diff (gh pr diff $number), then runs bash scripts/pr-merge.sh --allow-harness-change=<head sha> $number (the head is $head: --allow-harness-change=$head)"
+author=""
+is_agent_pr=0
+is_solo_author=0
+owner_eligible=0
+owner_fix=""
+head_approvers=""
+owner_yes=0
+if { [ -n "$harness_hits" ] || [ -n "$door_hits" ]; } && [ -z "$door_unreadable" ]; then
+    author="$(view author '.author.login // empty')"
+    author_low="$(lower "$author")"
+    solo_low="$(lower "$solo")"
+    if [ -n "$agent_author" ] && [ -n "$author_low" ] && [ "$author_low" = "$agent_author" ]; then
+        is_agent_pr=1
+    fi
+    if [ -n "$solo_low" ] && [ -n "$author_low" ] && [ "$author_low" = "$solo_low" ]; then
+        is_solo_author=1
+    fi
+    if [ -n "$maintainers" ] && [ -n "$author_low" ] && { [ "$is_solo_author" -eq 1 ] || [ "$is_agent_pr" -eq 1 ]; }; then
+        owner_eligible=1
+        owner_fix=", or a maintainer reads the diff (gh pr diff $number) and comments on the PR: Second yes: $head"
+    fi
+    listed_json="$(printf '%s' "$(lower "$maintainers")" | jq -Rs 'split("\n") | map(select(. != ""))')"
+    reviews_json="$(view reviews '(.reviews // [])' 2>/dev/null || echo '[]')"
+    # shellcheck disable=SC2016 # jq program: $head, $author, $listed, $who, $tie are jq variables, not shell expansions
+    head_approvers="$(printf '%s\n' "$reviews_json" | jq -r --arg head "$head" --arg author "$author_low" --argjson listed "$listed_json" '
+        [ .[]
+          | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")
+          | select((.author.login // "") != "")
+        ]
+        | group_by(.author.login | ascii_downcase)
+        | map(sort_by(.submittedAt) | last)
+        | map(select(.state == "APPROVED" and (.commit.oid // "") == $head))
+        | map(
+            (.author.login | ascii_downcase) as $who
+            | (.authorAssociation // "NONE") as $tie
+            | select($who != $author and (
+                if ($listed | length) > 0 then ($listed | index($who) != null)
+                else ($tie == "OWNER" or $tie == "MEMBER" or $tie == "COLLABORATOR")
+                end
+              ))
+            | $who
+          )
+        | sort
+        | join(" ")
+    ' 2>/dev/null || true)"
+    if [ "$owner_eligible" -eq 1 ] && [ -n "$head" ]; then
+        # An unreadable comment list or an edited comment is never a yes.
+        if comments_raw="$(gh api "repos/{owner}/{repo}/issues/$number/comments" --paginate 2>/dev/null)"; then
+            # shellcheck disable=SC2016 # jq program: $head, $author, $solo, $listed, $who are jq variables, not shell expansions
+            owner_yes="$(printf '%s\n' "$comments_raw" | jq -rs --arg head "$head" --arg author "$author_low" --arg solo "$solo_low" --argjson listed "$listed_json" '
+                [ (add // [])[]
+                  | (.user.login // "" | ascii_downcase) as $who
+                  | select($who != "" and ($listed | index($who) != null) and ($who != $author or ($solo != "" and $who == $solo)))
+                  | select(.created_at != null and .created_at != "" and .updated_at == .created_at)
+                  | select((.body // "") | split("\n") | map(sub("[ \t\r]+$"; "")) | index("Second yes: " + $head) != null)
+                ] | if length > 0 then 1 else 0 end
+            ' 2>/dev/null || echo 0)"
+        fi
+    fi
+fi
+
+if [ -n "$allow" ] && [ "$allow" != "$head" ]; then
+    refuse "MRG-06 the flag names $allow but the PR head is now $head, so the PR changed after it was read. Fix: read the new diff (gh pr diff $number), then pass the new head sha"
+fi
+if [ -n "$harness_hits" ] && [ "$allow" != "$head" ] && [ -z "$head_approvers" ] && [ "$owner_yes" != "1" ]; then
+    if [ -z "$allow" ]; then
+        refuse "MRG-06 the PR changes the harness: $harness_hits. Fix: a person reads the diff (gh pr diff $number), then runs bash scripts/pr-merge.sh --allow-harness-change=<head sha> $number (the head is $head: --allow-harness-change=$head), or another maintainer approves commit $head$owner_fix"
     fi
 fi
 
 if [ -n "$cadence_unresolved" ]; then
-    refuse "MRG-03 the base $door_cfg_name sets $cadence_unresolved, which this Bash fallback cannot resolve into the required checks of the PR cadence. Fix: put a repokit binary with pr-merge contract 4 on PATH; --require-check does not clear this refusal"
+    refuse "MRG-03 the base $door_cfg_name sets $cadence_unresolved, which this Bash fallback cannot resolve into the required checks of the PR cadence. Fix: put a repokit binary with pr-merge contract 6 on PATH; --require-check does not clear this refusal"
 fi
 
 second_yes=""
 if [ -n "$door_unreadable" ]; then
     refuse "MRG-04 $door_unreadable could not be read from the base branch, so the door paths are unknown: $toml. Fix: $door_fix"
-elif [ -n "$door_hits" ] && [ -z "$solo" ]; then
-    author="$(view author '.author.login')"
+elif [ -n "$door_hits" ] && [ -n "$solo" ] && [ "$is_agent_pr" -eq 0 ]; then
+    echo "pr-merge: #$solo is the sole maintainer (maintainers in $door_cfg_name), so the door change ($door_hits) needs no second yes (MRG-04)"
+elif [ -n "$door_hits" ] && [ "$owner_yes" = "1" ]; then
+    echo "pr-merge: a maintainer commented Second yes: $head on this agent PR, so the door change ($door_hits) has its second yes (MRG-04)"
+elif [ -n "$door_hits" ]; then
     second=""
     while IFS= read -r line; do
         line="${line%$'\r'}"
-        if [[ "$line" =~ ^One-way\ door:\ .+\.\ Second\ yes:\ \#([A-Za-z0-9][A-Za-z0-9-]*)[[:space:]]*$ ]]; then
+        if [[ "$line" =~ ^Protected\ path:\ .+\.\ Second\ approver:\ \#([A-Za-z0-9][A-Za-z0-9-]*)[[:space:]]*$ ]] ||
+            [[ "$line" =~ ^One-way\ door:\ .+\.\ Second\ yes:\ \#([A-Za-z0-9][A-Za-z0-9-]*)[[:space:]]*$ ]]; then
             second="${BASH_REMATCH[1]}"
             break
         fi
@@ -1286,11 +1574,10 @@ EOF
     second_yes="$second"
     # The latest decision of each reviewer counts; a comment does not change it.
     # One line per approver: login, the commit they approved, their tie to the repo.
-    # shellcheck disable=SC2016
     approvers="$(view reviews '(.reviews // []) | map(select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")) | group_by(.author.login)[] | sort_by(.submittedAt) | last | select(.state == "APPROVED") | "\(.author.login) \(.commit.oid // "unknown") \(.authorAssociation // "NONE")"')"
-    door_fix="add one body line: One-way door: <door>. Second yes: #<github-login>, and ask that person to approve the PR"
+    door_fix="add one body line: Protected path: <name>. Second approver: #<github-login>, and ask that person to approve the PR$owner_fix"
     if [ -z "$second" ]; then
-        refuse "MRG-04 the PR changes a one-way door ($door_hits) and the body has no line \"One-way door: <door>. Second yes: #<login>\". Fix: $door_fix"
+        refuse "MRG-04 the PR changes a one-way door ($door_hits) and the body has no line \"Protected path: <name>. Second approver: #<login>\" (the older line \"One-way door: <name>. Second yes: #<login>\" counts too). Fix: $door_fix"
     elif [ "$(lower "$second")" = "$(lower "$author")" ]; then
         refuse "MRG-04 the second yes (#$second) is the author of the PR. Fix: a different person says yes: $door_fix"
     elif [ -n "$maintainers" ] && ! printf '%s\n' "$maintainers" | grep -Fixq -- "$second"; then
@@ -1307,10 +1594,10 @@ EOF
 $approvers
 EOF
         if [ -z "$yes_sha" ]; then
-            refuse "MRG-04 #$second has not approved the PR (door paths changed: $door_hits). Fix: ask #$second to approve it (their latest review must be an approval), then run again"
+            refuse "MRG-04 #$second has not approved the PR (door paths changed: $door_hits). Fix: ask #$second to approve it (their latest review must be an approval)$owner_fix, then run again"
         elif [ "$yes_sha" != "$head" ]; then
             if diff_identical_carry_over "$base" "$yes_sha" "$head" "$number"; then
-                echo "pr-merge: MRG-04 carried over #$second approval from $(short_oid "$yes_sha") to $(short_oid "$head") (diff sha256=$(short_oid "$CARRIED_DIFF_HASH"))"
+                echo "pr-merge: MRG-04 reused the #$second approval from $(short_oid "$yes_sha") on $(short_oid "$head") (diff sha256=$(short_oid "$CARRIED_DIFF_HASH"))"
                 if [ -z "$maintainers" ]; then
                     case "$yes_tie" in
                     OWNER | MEMBER | COLLABORATOR) ;;
@@ -1318,7 +1605,7 @@ EOF
                     esac
                 fi
             else
-                refuse "MRG-04 #$second approved an older commit ($yes_sha), and the PR head is now $head. Fix: ask #$second to read the new commits and approve again"
+                refuse "MRG-04 #$second approved an older commit ($yes_sha), and the PR head is now $head. Fix: ask #$second to read the new commits and approve again$owner_fix"
             fi
         elif [ -z "$maintainers" ]; then
             case "$yes_tie" in
@@ -1327,10 +1614,6 @@ EOF
             esac
         fi
     fi
-fi
-
-if [ -n "$solo" ] && [ -n "$door_hits" ]; then
-    echo "pr-merge: #$solo is the sole maintainer (maintainers in $door_cfg_name), so the door change ($door_hits) needs no second yes (MRG-04)"
 fi
 if [ -n "$refusals" ]; then
     printf 'pr-merge: PR #%s is not safe to merge\n%s' "$number" "$refusals" >&2
@@ -1374,13 +1657,13 @@ fi
 # SPEC-002 A4: append Repokit-* trailers to the squash commit body.
 trailers="Repokit-Merge: pr-merge bash
 Repokit-Head: $merge_head"
-if [ -n "$harness_hits" ] && [ "$allow" = "$head" ]; then
+if [ -n "$harness_hits" ] && { [ "$allow" = "$head" ] || [ -n "$head_approvers" ] || [ "$owner_yes" = "1" ]; }; then
     if [ "$STACK_ACTIVE" -eq 0 ] || [ "$STACK_REBUILT_DIFF_SHA" = "$STACK_OWNED_DIFF_SHA" ]; then
         trailers="${trailers}
 Repokit-Harness-Ok: $merge_head"
     fi
 fi
-if [ -n "$door_hits" ] && [ -z "$solo" ] && [ -n "$second_yes" ]; then
+if [ -n "$door_hits" ] && { [ -z "$solo" ] || [ "$is_agent_pr" -eq 1 ]; } && [ "$owner_yes" != "1" ] && [ -n "$second_yes" ]; then
     trailers="${trailers}
 Repokit-Second-Yes: $second_yes"
 fi
@@ -1388,7 +1671,23 @@ if [ -n "$stack_trailers" ]; then
     trailers="${trailers}
 ${stack_trailers}"
 fi
-trimmed_body="$(printf '%s' "$body" | awk '{ lines[NR] = $0 } END { while (NR > 0 && lines[NR] ~ /^[ \t\r\f\v]*$/) NR--; for (i = 1; i <= NR; i++) print lines[i] }')"
+# Repokit-* lines in the PR body are dropped: only this script writes trailers.
+# A leading run of Unicode whitespace does not hide one, and trailing
+# whitespace-only lines go, the same as BuildSquashBody in Go. The awk reads
+# bytes, so the UTF-8 forms of the Unicode spaces are passed in, | separated.
+unicode_ws="$(printf '\xc2\x85|\xc2\xa0|\xe1\x9a\x80|\xe2\x80\x80|\xe2\x80\x81|\xe2\x80\x82|\xe2\x80\x83|\xe2\x80\x84|\xe2\x80\x85|\xe2\x80\x86|\xe2\x80\x87|\xe2\x80\x88|\xe2\x80\x89|\xe2\x80\x8a|\xe2\x80\xa8|\xe2\x80\xa9|\xe2\x80\xaf|\xe2\x81\x9f|\xe3\x80\x80')"
+trimmed_body="$(printf '%s' "$body" | LC_ALL=C awk -v uws="$unicode_ws" '
+    function lstrip(s,   i, changed) {
+        do {
+            changed = 0
+            if (match(s, /^[ \t\r\f\v]+/)) { s = substr(s, RLENGTH + 1); changed = 1 }
+            for (i = 1; i <= nseq; i++) if (index(s, seqs[i]) == 1) { s = substr(s, length(seqs[i]) + 1); changed = 1 }
+        } while (changed)
+        return s
+    }
+    BEGIN { nseq = split(uws, seqs, "|") }
+    { if (lstrip($0) ~ /^Repokit-/) next; lines[++n] = $0 }
+    END { while (n > 0 && lstrip(lines[n]) == "") n--; for (i = 1; i <= n; i++) print lines[i] }')"
 if [ -n "$trimmed_body" ]; then
     squash_body="${trimmed_body}
 

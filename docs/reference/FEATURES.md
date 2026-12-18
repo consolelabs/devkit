@@ -85,7 +85,7 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `research-stack` | `[D]` | spec | Maps the technology stack of an existing codebase. Dispatched by /spec for brownfield projects. Read-only. |
 | `responding-to-review` | `[D]` | greenlight, review-team | Responds to code review feedback with technical rigor, not performative agreement. Verifies before implementing. Pushes back when reviewer … |
 | `security-reviewer` | `[D]` | final-review, review-team | Deep security review of code changes. Read-only. Dispatched by /review-team for focused security analysis. More thorough than /review's bui… |
-| `slop-stripper` | `[D]` | review-team | Behavior-preserving AI-slop strip pass. Given a base ref, strips branch-introduced slop (redundant comments or docstrings, unused code, ove… |
+| `slop-stripper` | `[D]` | execute, review-team, ship | Behavior-preserving AI-slop strip pass. Given a base ref, strips branch-introduced slop (redundant comments or docstrings, unused code, ove… |
 | `system-verifier` | `[D]` | verify | Runs the whole assembled project's test suite end to end as the dynamic right-arm mirror of the design phase. Fills the agent-less System-t… |
 | `task-verifier` | `[D]` | debug, dispatch, docs +more | Verifies a completed task against its spec acceptance criteria. Callers invoke it per task or, under /kit:execute, once over every task of … |
 | `test-writer` | `[D]` | test-write | Turns a reviewed test-plan coverage matrix into runnable test code, one case per row, in the repo's test framework. Write-capable. Dispatch… |

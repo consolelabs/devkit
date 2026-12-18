@@ -135,6 +135,9 @@ if [ "$RESOLVER_OK" -eq 1 ]; then
     [ -f "$c" ] && { kit_root_toml="$c"; break; }
   done
 fi
+# The dir of that file, computed once: the per-module loops below read it per module, and a
+# $(dirname) fork each time made test-adopt (126 adopt runs) cost 25% more processes than it needs.
+kit_root_dir="${kit_root_toml%/*}"
 
 # adopt.single_source resolution: an explicit --single-source/--no-single-source flag always
 # wins; otherwise the root-only knob decides (a project .kit.toml never sets it -- it changes
@@ -144,7 +147,7 @@ if [ -n "$SINGLE_FLAG" ]; then
   SINGLE="$SINGLE_FLAG"
   [ "$SINGLE" -eq 1 ] && [ "$CHECK" -eq 0 ] && echo "adopt: single-source mode on (--single-source flag)"
 elif [ -n "$kit_root_toml" ] && [ "$RESOLVER_OK" -eq 1 ] \
-  && [ "$(KIT_CONFIG_ROOT="$(dirname "$kit_root_toml")" kit_config_get_root adopt.single_source false)" = "true" ]; then
+  && [ "$(KIT_CONFIG_ROOT="$kit_root_dir" kit_config_get_root adopt.single_source false)" = "true" ]; then
   SINGLE=1
   [ "$CHECK" -eq 0 ] && echo "adopt: single-source mode on (adopt.single_source knob)"
 fi
@@ -154,7 +157,7 @@ fi
 # adopt writes inside the project being adopted, and adopt is run by hand on that project.
 AGENTS_ONLY=0
 if [ -n "$kit_root_toml" ] && [ "$RESOLVER_OK" -eq 1 ] \
-  && [ "$(KIT_CONFIG_ROOT="$(dirname "$kit_root_toml")" KIT_PROJECT_ROOT="$TARGET" kit_config_get adopt.agents_only false)" = "true" ]; then
+  && [ "$(KIT_CONFIG_ROOT="$kit_root_dir" KIT_PROJECT_ROOT="$TARGET" kit_config_get adopt.agents_only false)" = "true" ]; then
   AGENTS_ONLY=1
   if [ "$SINGLE" -eq 1 ]; then
     SINGLE=0
@@ -461,7 +464,7 @@ _adopt_render_dev_sections() {
     if [ -n "$with_norm" ]; then
       case "$with_norm" in *" $m "*) v=true ;; *) v=false ;; esac
     else
-      v="$(KIT_CONFIG_ROOT="$(dirname "$kit_root_toml")" KIT_PROJECT_ROOT="$TARGET" kit_config_get "modules.$m" "false")"
+      v="$(KIT_CONFIG_ROOT="$kit_root_dir" KIT_PROJECT_ROOT="$TARGET" kit_config_get "modules.$m" "false")"
     fi
     echo "$m = $v"
   done
@@ -483,7 +486,7 @@ _adopt_render_dev_sections() {
       proof_of_done|lane_gates)
         v="$(KIT_CONFIG_ROOT=/nonexistent KIT_PROJECT_ROOT=/nonexistent kit_config_get "gate.$g" "true")" ;;
       *)
-        v="$(KIT_CONFIG_ROOT="$(dirname "$kit_root_toml")" KIT_PROJECT_ROOT="$TARGET" kit_config_get "gate.$g" "false")" ;;
+        v="$(KIT_CONFIG_ROOT="$kit_root_dir" KIT_PROJECT_ROOT="$TARGET" kit_config_get "gate.$g" "false")" ;;
     esac
     echo "$g = $v"
   done
@@ -717,7 +720,7 @@ fi
 if [ -n "$kit_root_toml" ] && [ "$RESOLVER_OK" -eq 1 ] && command -v jq >/dev/null 2>&1; then
   enabled_list="" wired_hook_names=""
   for m in $KIT_KNOWN_MODULES; do
-    v="$(KIT_CONFIG_ROOT="$(dirname "$kit_root_toml")" KIT_PROJECT_ROOT="$TARGET" kit_config_get "modules.$m" "false")"
+    v="$(KIT_CONFIG_ROOT="$kit_root_dir" KIT_PROJECT_ROOT="$TARGET" kit_config_get "modules.$m" "false")"
     if [ "$v" = "true" ]; then
       enabled_list="$enabled_list $m"
       wired_hook_names="$wired_hook_names $(kit_module_hooks "$m")"
@@ -830,7 +833,7 @@ fi
 # person's pick still wins on their machine. An empty value never touches settings.json
 # and never removes a style file: handing control back is the operator's edit, not ours.
 if [ -n "$kit_root_toml" ] && [ "$RESOLVER_OK" -eq 1 ] && command -v jq >/dev/null 2>&1; then
-  style_name="$(KIT_CONFIG_ROOT="$(dirname "$kit_root_toml")" KIT_PROJECT_ROOT="$TARGET" kit_config_get "output.style" "")"
+  style_name="$(KIT_CONFIG_ROOT="$kit_root_dir" KIT_PROJECT_ROOT="$TARGET" kit_config_get "output.style" "")"
   case "$style_name" in
     */*|*..*) echo "adopt: warning: output.style '$style_name' is not a bare name; ignored" >&2; style_name="" ;;
   esac

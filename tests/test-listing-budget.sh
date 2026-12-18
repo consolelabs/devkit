@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: any description edit spends the listing every session loads
+# scans: commands/ agents/ .agents/skills/
 # test-listing-budget.sh -- caps the command, skill and agent listing injected into every session.
 #
 # Cost = the bytes of each frontmatter description plus 20 bytes of listing overhead per entry.

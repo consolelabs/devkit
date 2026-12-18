@@ -1119,6 +1119,19 @@ if command -v jq >/dev/null 2>&1; then
   rm -rf "$H_OOP" "$R_OOP" "$R_OOP2" "$R_MISS" "$S_KIT" "$H_SYM" "$R_SYM" "$H_PLUG" "$R_PLUG" "$H_PLUG2" "$R_PLUG2"
 fi
 
+# 27. Fork budget: adopt ran `dirname` once per module per loop (56 forks on a fresh repo). This suite makes 126
+#     adopt runs, so the forks decide its wall time, and under a niced, loaded nightly it hit its ceiling.
+DN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+mkdir -p "$DN_DIR/bin"
+printf '#!/bin/bash\necho x >> "%s/count"\nexec /usr/bin/dirname "$@"\n' "$DN_DIR" > "$DN_DIR/bin/dirname"
+chmod +x "$DN_DIR/bin/dirname"
+: > "$DN_DIR/count"
+T27="$(newrepo)"
+PATH="$DN_DIR/bin:$PATH" bash lib/adopt.sh "$T27" >/dev/null 2>&1
+dn_calls="$(wc -l < "$DN_DIR/count" | tr -d ' ')"
+if [ "$dn_calls" -le 30 ]; then ok "a fresh adopt forks dirname at most 30 times (got $dn_calls)"; else no "a fresh adopt forked dirname $dn_calls times, want <= 30"; fi
+rm -rf "$DN_DIR" "$T27"
+
 echo "---"
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]
