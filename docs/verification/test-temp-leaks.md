@@ -51,3 +51,7 @@ Per suite, old code, private TMPDIR, what stayed behind: `test-orchestrate-orca`
 - A full 433-suite run was not completed: the Mini load reached 1000 and the coordinator stopped the run. The diff-scoped pass (199 suites) and the old-vs-fixed control above stand in for it.
 - The per-board and per-staging `*.lock` files in the temp dir are one per distinct board path by design (a stable flock address); in tests they now land in the private `TMPDIR`.
 - `lib/mega/mega.sh` still moves a stale pid file of a dead holder aside (test C40 asserts it); that is rare and one file per reclaim.
+
+## Rollback
+
+Revert the PR. Nothing else changes: no config, no data, no schema. Without `tests/lib/suite-tmp.sh` the runners fall back to the host `TMPDIR`, as before, and the temp dirs the old code left in the per-user temp dir can be cleared by hand.
