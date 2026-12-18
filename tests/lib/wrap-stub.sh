@@ -480,10 +480,10 @@ set_stub() { # set_stub <remote name> <default branch>
   export GH_STUB_MERGED_wt_clean="[{\"headRefOid\":\"$(git -C "$bare" rev-parse wt-clean)\",\"baseRefName\":\"$def\",\"mergedAt\":\"2026-01-01T00:00:00Z\"}]"
 }
 
-# build_shared_remotes -- the rmain/rmaster/rdev bare remotes. Only the suites that name them call
-# this (a build is about 30 git spawns, and the other suites, and each wrap-land section child,
-# paid for three). rmaster and rdev are copies of rmain with the default branch renamed: the same
-# trees and branches build_remote would make, without rebuilding them.
+# build_shared_remotes -- the rmain/rmaster/rdev bare remotes, built below only for a suite whose
+# file names one of them (a build is about 30 git spawns; the other suites, and each wrap-land
+# section child, paid for three). rmaster and rdev are copies of rmain with the default branch
+# renamed: the same trees and branches build_remote would make, without rebuilding them.
 build_shared_remotes() {
   [ -d "$TMPD/bare-rmain" ] && return 0
   build_remote rmain main || return 1
@@ -493,6 +493,9 @@ build_shared_remotes() {
     git -C "$TMPD/bare-${r%%:*}" branch -m main "${r#*:}" || return 1
   done
 }
+if grep -qE '(^|[^a-z])r(main|master|dev)([^a-z]|$)' "${BASH_SOURCE[1]:-/dev/null}" 2>/dev/null; then
+  build_shared_remotes || exit 1
+fi
 
 export GH_STUB_OPEN_PRS='[{"number":7,"title":"wrap the session","headRefName":"feat/wrap"}]'
 PR7_OID=deadbeefcafe1234567890abcdef1234567890ab

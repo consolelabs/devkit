@@ -6,7 +6,6 @@
 # modules under test: lib/gate/branch-merged.sh lib/wrap/wrap.sh lib/wrap/wrap-common.sh lib/wrap/wrap-scan.sh lib/wrap/wrap-apply.sh lib/wrap/wrap-carry.sh lib/wrap/wrap-land.sh
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$KIT_DIR/tests/lib/wrap-stub.sh"
-build_shared_remotes || exit 1
 
 # lad <wrap.sh> <function> [args...] -- run one function of the sourced wrap library. Sourcing
 # runs main with no verb, which prints the usage; that goes to /dev/null.
