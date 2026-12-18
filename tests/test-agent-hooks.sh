@@ -53,7 +53,8 @@ jq 'del(.devkit)' "$AGY_HOOKS_CONFIG" > "$T/b.json"; orig="$(sha "$T/b.json")"
 jq '.devkit.Stop = []' "$T/b.json" > "$T/b.tmp" && mv "$T/b.tmp" "$T/b.json"
 "$AH" install --runtime agy --config "$T/b.json" --root "$KIT_DIR" >/dev/null 2>&1
 assert_true "two backups kept" "$([ "$(nbak b.json)" = 2 ] && echo 0 || echo 1)"
-assert_true "the first backup still holds the original" "$(for f in "$T"/b.json.bak.*; do [ "$(sha "$f")" = "$orig" ] && echo hit; done | grep -q hit && echo 0 || echo 1)"
+hit=1; for f in "$T"/b.json.bak.*; do [ "$(sha "$f")" = "$orig" ] && hit=0; done
+assert_true "the first backup still holds the original" "$hit"
 
 echo "== check agy: 12 of 12 wired, no dead path, exit 0 =="
 out="$("$AH" check --runtime agy 2>&1)"; rc=$?

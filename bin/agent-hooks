@@ -185,7 +185,7 @@ cmd_install() {
   dir="$(dirname "$cfg")"; mkdir -p "$dir"
   tmp="$(mktemp "$dir/.agent-hooks.XXXXXX")"
   if [ -f "$cfg" ]; then
-    bak="$(mktemp "$cfg.bak.$(date +%Y%m%d-%H%M%S).XXXX")" # unique: a second run never overwrites the first backup
+    bak="$(mktemp "$cfg.bak.$(date +%Y%m%d-%H%M%S).XXXX")" # mktemp-keep: the backup is the rollback copy; a unique name keeps every run's
     cp -p "$cfg" "$bak"; cp -p "$cfg" "$tmp"
     echo "agent-hooks: $rt: backup $(tilde "$bak")"
   fi
