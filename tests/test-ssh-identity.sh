@@ -26,6 +26,8 @@ while IFS=$'\t' read -r want label cmd; do
   payload=$(jq -cn --arg cmd "$cmd" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$cmd}}') || exit 1
   # The four paths of one case run as one concurrent batch, each into its own out and rc file;
   # the verdicts are read after the batch. Same cases and paths, about a third of the wall time.
+  # The last case's files go first, so a run that dies before writing its rc reads as a failure.
+  rm -f "$tmp"/out.* "$tmp"/rc.*
   for path in direct codex devin agy; do
     hook=(hooks/secrets-guard.sh)
     [ "$path" = direct ] || hook=(hooks/anchor-root.sh --runtime "$path" --event PreToolUse hooks/secrets-guard.sh)
@@ -34,7 +36,7 @@ while IFS=$'\t' read -r want label cmd; do
   wait
   # Antigravity signals a denial with JSON and exit 0.
   for path in direct codex devin agy; do
-    read -r rc <"$tmp/rc.$path"
+    rc="no rc"; read -r rc 2>/dev/null <"$tmp/rc.$path"
     got=$rc
     if [ "$path" = agy ] && [ "$rc" = 0 ] && denied agy "$tmp/out.$path"; then got=2
     elif [ "$path" = agy ] && [ "$rc" != 0 ]; then got="crash $rc"

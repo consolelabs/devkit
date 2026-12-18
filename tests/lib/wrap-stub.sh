@@ -514,7 +514,8 @@ export LAB_BASE LAB_REMOTE LAB_LOCAL
 # `git maintenance` can race the copy.
 build_union_repo() {
   local name="$1" tpl=_utpl
-  [ -d "$TMPD/uclone-$tpl" ] || _build_union_repo "$tpl" || return 1
+  # The stamp, not the dir: a build that failed halfway must not become every case's template.
+  [ -e "$TMPD/uclone-$tpl.ok" ] || { _build_union_repo "$tpl" && : > "$TMPD/uclone-$tpl.ok"; } || return 1
   # a reused name would nest the copy, never overlay it
   [ ! -e "$TMPD/uclone-$name" ] && [ ! -e "$TMPD/ubare-$name" ] || return 1
   cp -R "$TMPD/ubare-$tpl" "$TMPD/ubare-$name" && cp -R "$TMPD/uclone-$tpl" "$TMPD/uclone-$name" || return 1
