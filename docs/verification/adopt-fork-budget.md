@@ -29,7 +29,7 @@ Exit: 1
 Output:
 NOT ok - a fresh adopt forked dirname 56 times, want <= 30
 PASS=100 FAIL=1
-Result: RED as expected
+Verdict: RED
 ```
 
 ## Final run
