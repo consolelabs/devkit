@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # ci-plan.sh -- choose CI lane (fast vs sharded full: 5 ubuntu, 2 macOS), fast shard count, and OS matrix.
 #
-# Reads EVENT_NAME, BASE_SHA, PR_DRAFT, and PR_MACOS_LABEL from the environment (never interpolated into
-# shell text) and sums recorded suite seconds from tests/run-all.timings for the suites
-# selected by `tests/run-all.sh --changed <base> --list`. Unlisted suites default to 10s.
+# Reads EVENT_NAME, BASE_SHA, PR_DRAFT, PR_MACOS_LABEL, PR_HEAD_REPO, and PR_BASE_REPO from
+# the environment (never interpolated into shell text) and sums recorded suite seconds from
+# tests/run-all.timings for the suites selected by `tests/run-all.sh --changed <base> --list`.
+# Unlisted suites default to 10s.
 #
 # Buckets (pull_request with valid diff):
 #   <= 180s        -> mode=fast,    fast_shards=[1]
@@ -12,10 +13,11 @@
 #   > 600s / error -> mode=sharded, fast_shards=[1] (ubuntu 5 shards, macOS 2 shards)
 #
 # OS matrix (macos=run|skip, macos_reason says why):
-#   non-PR event (push, tag, nightly, dispatch)          -> ubuntu + macOS
+#   non-PR event (push, tag, nightly, dispatch)          -> ubuntu + macOS (macos-build)
+#   fork PR (head repo != base repo, or repo unknown)    -> ubuntu only (self-hosted guard)
 #   draft PR                                             -> ubuntu only
-#   PR with the `macos` label (PR_MACOS_LABEL=true)      -> ubuntu + macOS
-#   PR touching a MACOS_PATHS file, or diff unreadable   -> ubuntu + macOS
+#   PR with the `macos` label (PR_MACOS_LABEL=true)      -> ubuntu + macOS (macos-build)
+#   PR touching a MACOS_PATHS file, or diff unreadable   -> ubuntu + macOS (macos-build)
 #   any other PR                                         -> ubuntu only
 #
 # Matrix include arrays (sharded_matrix, fast_matrix):
@@ -33,6 +35,8 @@ EVENT_NAME="${EVENT_NAME:-}"
 BASE_SHA="${BASE_SHA:-}"
 PR_DRAFT="${PR_DRAFT:-}"
 PR_MACOS_LABEL="${PR_MACOS_LABEL:-}"
+PR_HEAD_REPO="${PR_HEAD_REPO:-}"
+PR_BASE_REPO="${PR_BASE_REPO:-}"
 
 DEFAULT_WEIGHT="${CI_PLAN_DEFAULT_WEIGHT:-10}"
 SHARD1_MAX="${CI_PLAN_SHARD1_MAX:-180}"
@@ -61,6 +65,9 @@ decide_macos() {
   if [ "$EVENT_NAME" != "pull_request" ]; then
     MACOS=run; MACOS_REASON="${EVENT_NAME:-unknown} event"; return
   fi
+  if [ -z "$PR_HEAD_REPO" ] || [ -z "$PR_BASE_REPO" ] || [ "$PR_HEAD_REPO" != "$PR_BASE_REPO" ]; then
+    MACOS=skip; MACOS_REASON="fork PR (self-hosted macOS skipped)"; return
+  fi
   if [ "$PR_DRAFT" = "true" ]; then
     MACOS=skip; MACOS_REASON="draft PR"; return
   fi
@@ -82,7 +89,7 @@ decide_macos() {
 
 decide_macos
 if [ "$MACOS" = "run" ]; then
-  MATRIX_OS='["ubuntu-latest","macos-latest"]'
+  MATRIX_OS='["ubuntu-latest","macos-build"]'
 else
   MATRIX_OS='["ubuntu-latest"]'
 fi
@@ -98,7 +105,7 @@ build_matrix_json() {
   if [ "$MACOS" = "run" ]; then
     k=1
     while [ "$k" -le "$m_total" ]; do
-      out="${out}${sep}{\"os\":\"macos-latest\",\"shard\":${k},\"shard_total\":${m_total}}"
+      out="${out}${sep}{\"os\":\"macos-build\",\"shard\":${k},\"shard_total\":${m_total}}"
       sep=","
       k=$((k + 1))
     done

@@ -213,43 +213,100 @@ run_plan_case \
 
 echo "[3] macOS lane: off the PR lane unless labelled or a macOS-sensitive path changes"
 UBU='matrix_os=["ubuntu-latest"] macos=skip'
-BOTH='matrix_os=["ubuntu-latest","macos-latest"] macos=run'
+BOTH='matrix_os=["ubuntu-latest","macos-build"] macos=run'
 
 run_plan_case \
   "plain PR (README only) runs ubuntu-latest only" \
   $'tests/test-tiny-a.sh\n' \
   "mode=fast $UBU" \
-  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=false
+  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=false PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
 
 run_plan_case \
-  "PR touching bin/ runs ubuntu-latest and macos-latest" \
+  "PR touching bin/ runs ubuntu-latest and macos-build" \
   $'tests/test-tiny-a.sh\n' \
   "mode=fast $BOTH" \
-  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=false
+  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=false PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
 
 run_plan_case \
   "plain PR with the macos label runs both OSes" \
   $'tests/test-tiny-a.sh\n' \
   "mode=fast $BOTH" \
-  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=true
+  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=true PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
 
 run_plan_case \
   "missing PR_DRAFT and label env: plain PR stays ubuntu-only" \
   $'tests/test-tiny-a.sh\n' \
   "mode=fast $UBU" \
-  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE"
+  EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
 
 run_plan_case \
   "draft PR runs ubuntu-latest only even with a bin/ diff and the macos label" \
   $'tests/test-tiny-a.sh\n' \
   "mode=fast $UBU" \
-  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=true PR_MACOS_LABEL=true
+  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=true PR_MACOS_LABEL=true PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
 
 run_plan_case \
-  "unreadable PR diff fails safe to both OSes" \
+  "unreadable PR diff fails safe to both OSes on same-repo PR" \
   $'tests/test-tiny-a.sh\n' \
   "mode=sharded $BOTH" \
-  EVENT_NAME=pull_request BASE_SHA="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" PR_DRAFT=false
+  EVENT_NAME=pull_request BASE_SHA="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" PR_DRAFT=false PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
+
+run_plan_case \
+  "negative control: fork PR touching bin/ with macos label skips self-hosted macOS" \
+  $'tests/test-tiny-a.sh\n' \
+  "mode=fast $UBU" \
+  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=true PR_HEAD_REPO=contributor/devkit PR_BASE_REPO=consolelabs/devkit
+
+run_plan_case \
+  "negative control: fork PR with unreadable BASE_SHA still skips self-hosted macOS" \
+  $'tests/test-tiny-a.sh\n' \
+  "mode=sharded $UBU" \
+  EVENT_NAME=pull_request BASE_SHA="--all" PR_DRAFT=false PR_MACOS_LABEL=true PR_HEAD_REPO=contributor/devkit PR_BASE_REPO=consolelabs/devkit
+
+run_plan_case \
+  "negative control: deleted fork (empty PR_HEAD_REPO) skips self-hosted macOS" \
+  $'tests/test-tiny-a.sh\n' \
+  "mode=fast $UBU" \
+  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=true PR_HEAD_REPO="" PR_BASE_REPO=consolelabs/devkit
+
+run_plan_case \
+  "negative control: missing PR repo metadata fails closed (skips self-hosted macOS)" \
+  $'tests/test-tiny-a.sh\n' \
+  "mode=fast $UBU" \
+  EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=true
+
+fork_mat_out="$(
+  env CI_PLAN_REPO_ROOT="$REPO" CI_PLAN_RUN_ALL="$REPO/tests/run-all.sh" \
+    RUN_ALL_TIMINGS_FILE="$REPO/tests/run-all.timings" \
+    STUB_SUITES_FILE="$TMP/suites.txt" \
+    EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=true \
+    PR_HEAD_REPO=contributor/devkit PR_BASE_REPO=consolelabs/devkit \
+    bash "$PLANNER" 2>/dev/null
+)"
+fork_sharded="$(awk -F= '$1=="sharded_matrix"{print $2}' <<<"$fork_mat_out")"
+fork_fast="$(awk -F= '$1=="fast_matrix"{print $2}' <<<"$fork_mat_out")"
+if jq -e '([.[] | select(.os == "macos-build")] | length) == 0 and ([.[] | select(.os == "ubuntu-latest")] | length) == 5' >/dev/null 2>&1 <<<"$fork_sharded" \
+  && jq -e '([.[] | select(.os == "macos-build")] | length) == 0 and ([.[] | select(.os == "ubuntu-latest")] | length) >= 1' >/dev/null 2>&1 <<<"$fork_fast"; then
+  ok "negative control: fork PR fixture emits zero macos-build jobs in both sharded_matrix and fast_matrix"
+else
+  no "negative control: fork PR fixture scheduled macos-build (sharded=$fork_sharded fast=$fork_fast)"
+fi
+
+fork_badsha_out="$(
+  env CI_PLAN_REPO_ROOT="$REPO" CI_PLAN_RUN_ALL="$REPO/tests/run-all.sh" \
+    RUN_ALL_TIMINGS_FILE="$REPO/tests/run-all.timings" \
+    STUB_SUITES_FILE="$TMP/suites.txt" \
+    EVENT_NAME=pull_request BASE_SHA="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" PR_DRAFT=false PR_MACOS_LABEL=true \
+    PR_HEAD_REPO=contributor/devkit PR_BASE_REPO=consolelabs/devkit \
+    bash "$PLANNER" 2>/dev/null
+)"
+fork_badsha_sharded="$(awk -F= '$1=="sharded_matrix"{print $2}' <<<"$fork_badsha_out")"
+if grep -qx 'macos=skip' <<<"$fork_badsha_out" \
+  && jq -e '([.[] | select(.os == "macos-build")] | length) == 0' >/dev/null 2>&1 <<<"$fork_badsha_sharded"; then
+  ok "negative control: fork PR with deadbeef BASE_SHA still emits zero macos-build jobs"
+else
+  no "negative control: fork PR with deadbeef BASE_SHA emitted macos-build ($fork_badsha_sharded)"
+fi
 
 for ev in push schedule workflow_dispatch; do
   run_plan_case \
@@ -275,7 +332,8 @@ macos_path_case() {
   git -C "$MREPO" add -- "$path"
   git -C "$MREPO" commit -q -m "test: touch $path"
   out="$(env CI_PLAN_REPO_ROOT="$MREPO" CI_PLAN_RUN_ALL="$TMP/no-runner" \
-    EVENT_NAME=pull_request BASE_SHA="$base" PR_DRAFT=false bash "$PLANNER" 2>/dev/null)"
+    EVENT_NAME=pull_request BASE_SHA="$base" PR_DRAFT=false \
+    PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit bash "$PLANNER" 2>/dev/null)"
   got="$(awk -F= '$1=="macos"{print $2}' <<<"$out")"
   if [ "$got" = "$want" ]; then
     ok "PR touching $path -> macos=$want"
@@ -291,7 +349,8 @@ rbase="$(git -C "$MREPO" rev-parse HEAD)"
 git -C "$MREPO" mv bin/devkit lib-devkit
 git -C "$MREPO" commit -q -m "refactor: move devkit out of bin"
 rn_out="$(env CI_PLAN_REPO_ROOT="$MREPO" CI_PLAN_RUN_ALL="$TMP/no-runner" \
-  EVENT_NAME=pull_request BASE_SHA="$rbase" PR_DRAFT=false bash "$PLANNER" 2>/dev/null)"
+  EVENT_NAME=pull_request BASE_SHA="$rbase" PR_DRAFT=false \
+  PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit bash "$PLANNER" 2>/dev/null)"
 if grep -qx 'macos=run' <<<"$rn_out" && grep -qx 'macos_reason=PR touches bin/devkit' <<<"$rn_out"; then
   ok "rename out of bin/ runs macOS and names bin/devkit"
 else
@@ -311,11 +370,12 @@ reason_case() {
   fi
 }
 reason_case "push event" EVENT_NAME=push
-reason_case "draft PR" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=true
-reason_case "PR has the macos label" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=true
-reason_case "PR touches bin/tool" EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false
-reason_case "PR touches no macOS-sensitive path (add the macos label to run it)" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false
-reason_case "PR diff unreadable" EVENT_NAME=pull_request BASE_SHA="--all" PR_DRAFT=false
+reason_case "fork PR (self-hosted macOS skipped)" EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=true PR_HEAD_REPO=contributor/devkit PR_BASE_REPO=consolelabs/devkit
+reason_case "draft PR" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=true PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
+reason_case "PR has the macos label" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=true PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
+reason_case "PR touches bin/tool" EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
+reason_case "PR touches no macOS-sensitive path (add the macos label to run it)" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
+reason_case "PR diff unreadable" EVENT_NAME=pull_request BASE_SHA="--all" PR_DRAFT=false PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
 
 for p in lib/gate/x.sh docs/a.md tests/test-x.sh scripts/install.sh sbin/x .github/workflows/other.yml; do
   macos_path_case "$p" skip
@@ -327,7 +387,7 @@ for b in "" "--all" "$(git -C "$REPO" rev-parse HEAD)"; do
     "macOS fails safe to run on base '${b:-empty}' (empty, flag-like, or empty diff)" \
     $'tests/test-tiny-a.sh\n' \
     "$BOTH" \
-    EVENT_NAME=pull_request BASE_SHA="$b" PR_DRAFT=false PR_MACOS_LABEL=false
+    EVENT_NAME=pull_request BASE_SHA="$b" PR_DRAFT=false PR_MACOS_LABEL=false PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
 done
 run_plan_case \
   "negative control: empty BASE_SHA falls back to sharded" \
@@ -378,6 +438,8 @@ env \
   EVENT_NAME=pull_request \
   BASE_SHA="$BASE_SHA" \
   PR_DRAFT=false \
+  PR_HEAD_REPO=consolelabs/devkit \
+  PR_BASE_REPO=consolelabs/devkit \
   GITHUB_OUTPUT="$GH_OUT" \
   bash "$PLANNER" > "$TMP/gh.stdout"
 gh_rc=$?
@@ -387,11 +449,11 @@ sharded_mat_val="$(awk -F= '$1=="sharded_matrix"{print $2}' "$GH_OUT")"
 fast_mat_val="$(awk -F= '$1=="fast_matrix"{print $2}' "$GH_OUT")"
 if [ "$gh_rc" -eq 0 ] \
    && [ "$shards_val" = "[1, 2, 3]" ] \
-   && [ "$os_val" = '["ubuntu-latest","macos-latest"]' ] \
+   && [ "$os_val" = '["ubuntu-latest","macos-build"]' ] \
    && jq -e 'type == "array" and length == 3' <<<"$shards_val" >/dev/null \
    && jq -e 'type == "array" and length == 2' <<<"$os_val" >/dev/null \
-   && jq -e 'type == "array" and ([.[] | select(.os == "ubuntu-latest")] | length) == 5 and ([.[] | select(.os == "macos-latest")] | length) == 2' <<<"$sharded_mat_val" >/dev/null \
-   && jq -e 'type == "array" and ([.[] | select(.os == "ubuntu-latest")] | length) == 3 and ([.[] | select(.os == "macos-latest")] | length) == 2' <<<"$fast_mat_val" >/dev/null; then
+   && jq -e 'type == "array" and ([.[] | select(.os == "ubuntu-latest")] | length) == 5 and ([.[] | select(.os == "macos-build")] | length) == 2' <<<"$sharded_mat_val" >/dev/null \
+   && jq -e 'type == "array" and ([.[] | select(.os == "ubuntu-latest")] | length) == 3 and ([.[] | select(.os == "macos-build")] | length) == 2' <<<"$fast_mat_val" >/dev/null; then
   ok "GITHUB_OUTPUT emits valid JSON arrays for fast_shards, matrix_os, sharded_matrix (5 ubuntu + 2 macOS), and fast_matrix (3 ubuntu + 2 macOS)"
 else
   no "GITHUB_OUTPUT contract failed (rc=$gh_rc shards=$shards_val os=$os_val sharded_mat=$sharded_mat_val fast_mat=$fast_mat_val)"
@@ -433,6 +495,8 @@ real_plan="$(
     EVENT_NAME=pull_request \
     BASE_SHA="$REAL_BASE" \
     PR_DRAFT=false \
+    PR_HEAD_REPO=consolelabs/devkit \
+    PR_BASE_REPO=consolelabs/devkit \
     bash "$PLANNER" 2>"$TMP/real-plan.err"
 )"
 s1_real="$(cd "$REAL_REPO" && bash tests/run-all.sh --changed "$REAL_BASE" --shard 1/2 --list)"
@@ -615,8 +679,24 @@ check_workflow() {
   grep -qF 'bash tests/lib/ci-summary.sh' <<<"$sum_body" || add_err "test-summary does not invoke ci-summary.sh"
   grep -qF 'MACOS_REASON: ${{ needs.plan.outputs.macos_reason }}' <<<"$sum_body" || add_err "test-summary does not read the macOS skip reason"
   grep -qF 'MACOS_LANE: ${{ needs.plan.outputs.macos }}' <<<"$sum_body" || add_err "test-summary does not read the macOS lane"
+  grep -qF 'EVENT_NAME: ${{ github.event_name }}' <<<"$sum_body" || add_err "test-summary missing EVENT_NAME"
+  grep -qF 'PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}' <<<"$sum_body" || add_err "test-summary missing PR_HEAD_REPO"
+  grep -qF 'PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}' <<<"$sum_body" || add_err "test-summary missing PR_BASE_REPO"
   grep -qF 'macos: ${{ steps.decide.outputs.macos }}' "$wf" || add_err "plan does not output macos"
   grep -qF 'macos_reason: ${{ steps.decide.outputs.macos_reason }}' "$wf" || add_err "plan does not output macos_reason"
+
+  local plan_body
+  plan_body="$(awk '
+    /^  plan:/ { inj=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { inj=0 }
+    inj && !/^[[:space:]]*#/ { print }
+  ' "$wf")"
+  grep -qF 'PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}' <<<"$plan_body" || add_err "plan missing PR_HEAD_REPO"
+  grep -qF 'PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}' <<<"$plan_body" || add_err "plan missing PR_BASE_REPO"
+
+  if awk '!/^[[:space:]]*#/ && /macos-latest/ { f=1 } END { exit !f }' "$wf"; then
+    add_err "workflow still references macos-latest"
+  fi
 
   # 7b. Docs-only lane: plan and the matrix skip only when `changes` says so, the filter fails
   # closed, and its greps read here-strings (a closed grep -q would SIGPIPE a pipe under pipefail).
@@ -634,6 +714,10 @@ check_workflow() {
     || add_err "changes filter lets a labelled ready PR skip macOS as docs-only"
   grep -qF "PR_MACOS_LABEL: \${{ contains(github.event.pull_request.labels.*.name, 'macos') }}" <<<"$changes_body" \
     || add_err "changes filter does not read the macos label"
+  grep -qF 'PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}' <<<"$changes_body" \
+    || add_err "changes filter missing PR_HEAD_REPO"
+  grep -qF 'PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}' <<<"$changes_body" \
+    || add_err "changes filter missing PR_BASE_REPO"
   if grep -qE 'printf .*\|[[:space:]]*grep' <<<"$changes_body"; then
     add_err "changes filter pipes printf into grep (use a here-string)"
   fi
@@ -673,6 +757,18 @@ check_workflow() {
     if [ -n "$prewarm_ln" ] && [ -n "$runall_ln" ] && [ "$prewarm_ln" -ge "$runall_ln" ]; then
       add_err "$uv_job runs tests/run-all.sh before uv sync pre-warm"
     fi
+    grep -qF 'fromJSON('\''["self-hosted","macos-build"]'\'')' <<<"$job_body" \
+      || add_err "$uv_job missing self-hosted macos-build label set in runs-on"
+    grep -qF "github.event_name != 'pull_request'" <<<"$job_body" \
+      || add_err "$uv_job runs-on missing pull_request fork guard"
+    grep -qF "github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name" <<<"$job_body" \
+      || add_err "$uv_job runs-on missing head/base repo equality fork guard"
+    grep -qF "|| 'ubuntu-latest'" <<<"$job_body" \
+      || add_err "$uv_job runs-on must fall back to ubuntu-latest"
+    grep -qF "if: matrix.os == 'macos-build'" <<<"$job_body" \
+      || add_err "$uv_job missing macos-build conditional step"
+    grep -qF "RUN_ALL_TIMEOUT_FLOOR_SECS: \${{ matrix.os == 'macos-build' && '300' || '' }}" <<<"$job_body" \
+      || add_err "$uv_job missing macos-build RUN_ALL_TIMEOUT_FLOOR_SECS"
   done
 
   if [ -n "$errs" ]; then
@@ -911,8 +1007,56 @@ sed "s/cancel-in-progress: .*/cancel-in-progress: \${{ github.event_name == 'pul
 neg_mut "any label cancels a running run" "$M23"
 
 M24="$TMP/mut-label-docs-only.yml"
-sed 's/if \[ "\$PR_MACOS_LABEL" = "true" \] && \[ "\$PR_DRAFT" != "true" \]; then/if false; then/' "$WF" > "$M24"
+sed 's/if \[ "\$is_fork_pr" != "true" \] && \[ "\$PR_MACOS_LABEL" = "true" \] && \[ "\$PR_DRAFT" != "true" \]; then/if false; then/' "$WF" > "$M24"
 neg_mut "changes filter ignores the macos label" "$M24"
+
+M30="$TMP/mut-macos-latest.yml"
+sed 's/macos-build/macos-latest/g' "$WF" > "$M30"
+neg_mut "workflow reintroduces macos-latest" "$M30"
+
+M31="$TMP/mut-no-fork-guard.yml"
+sed "s/runs-on: \${{ matrix.os == 'macos-build'.*/runs-on: \${{ matrix.os == 'macos-build' \&\& fromJSON('[\"self-hosted\",\"macos-build\"]') || 'ubuntu-latest' }}/" "$WF" > "$M31"
+neg_mut "runs-on drops fork guard" "$M31"
+
+M32="$TMP/mut-fallback-matrix-os.yml"
+sed "s/|| 'ubuntu-latest'/|| matrix.os/g" "$WF" > "$M32"
+neg_mut "runs-on fallback uses matrix.os instead of ubuntu-latest" "$M32"
+
+M33="$TMP/mut-plan-no-head-repo.yml"
+awk '
+  /^  plan:/ { inj=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  plan:/ { inj=0 }
+  inj && /PR_HEAD_REPO:/ { next }
+  { print }
+' "$WF" > "$M33"
+neg_mut "plan drops PR_HEAD_REPO" "$M33"
+
+M34="$TMP/mut-plan-no-base-repo.yml"
+awk '
+  /^  plan:/ { inj=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  plan:/ { inj=0 }
+  inj && /PR_BASE_REPO:/ { next }
+  { print }
+' "$WF" > "$M34"
+neg_mut "plan drops PR_BASE_REPO" "$M34"
+
+M35="$TMP/mut-summary-no-head-repo.yml"
+awk '
+  /^  test-summary:/ { inj=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  test-summary:/ { inj=0 }
+  inj && /PR_HEAD_REPO:/ { next }
+  { print }
+' "$WF" > "$M35"
+neg_mut "test-summary drops PR_HEAD_REPO" "$M35"
+
+M36="$TMP/mut-summary-no-event-name.yml"
+awk '
+  /^  test-summary:/ { inj=1 }
+  /^  [a-zA-Z0-9_-]+:/ && !/^  test-summary:/ { inj=0 }
+  inj && /EVENT_NAME:/ { next }
+  { print }
+' "$WF" > "$M36"
+neg_mut "test-summary drops EVENT_NAME" "$M36"
 
 for k in '      macos: ' '      macos_reason: ' '          MACOS_LANE: '; do
   mk="$TMP/mut-drop-$(tr -dc 'a-zA-Z_' <<<"$k").yml"
@@ -951,9 +1095,10 @@ changes_case() {
     no "changes step: $label -> want docs_only=$want, got '$(cat "$out")'"
   fi
 }
-changes_case "docs-only diff, no label" true PR_DRAFT=false PR_MACOS_LABEL=false
-changes_case "docs-only diff, macos label on a ready PR" false PR_DRAFT=false PR_MACOS_LABEL=true
-changes_case "docs-only diff, macos label on a draft" true PR_DRAFT=true PR_MACOS_LABEL=true
+changes_case "docs-only diff, no label" true PR_DRAFT=false PR_MACOS_LABEL=false PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
+changes_case "docs-only diff, macos label on a ready same-repo PR" false PR_DRAFT=false PR_MACOS_LABEL=true PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
+changes_case "docs-only diff, macos label on a draft" true PR_DRAFT=true PR_MACOS_LABEL=true PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
+changes_case "docs-only diff, macos label on a fork PR stays docs-only" true PR_DRAFT=false PR_MACOS_LABEL=true PR_HEAD_REPO=contributor/devkit PR_BASE_REPO=consolelabs/devkit
 
 echo "[7] Behavioral test of tests/lib/ci-summary.sh"
 SUM_SCRIPT="$DIR/tests/lib/ci-summary.sh"
@@ -964,8 +1109,8 @@ else
   no "tests/lib/ci-summary.sh missing or not executable"
 fi
 
-TEST_SHARDED_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":5},{"os":"ubuntu-latest","shard":2,"shard_total":5},{"os":"ubuntu-latest","shard":3,"shard_total":5},{"os":"ubuntu-latest","shard":4,"shard_total":5},{"os":"ubuntu-latest","shard":5,"shard_total":5},{"os":"macos-latest","shard":1,"shard_total":2},{"os":"macos-latest","shard":2,"shard_total":2}]'
-TEST_FAST_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":2},{"os":"ubuntu-latest","shard":2,"shard_total":2},{"os":"macos-latest","shard":1,"shard_total":2},{"os":"macos-latest","shard":2,"shard_total":2}]'
+TEST_SHARDED_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":5},{"os":"ubuntu-latest","shard":2,"shard_total":5},{"os":"ubuntu-latest","shard":3,"shard_total":5},{"os":"ubuntu-latest","shard":4,"shard_total":5},{"os":"ubuntu-latest","shard":5,"shard_total":5},{"os":"macos-build","shard":1,"shard_total":2},{"os":"macos-build","shard":2,"shard_total":2}]'
+TEST_FAST_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":2},{"os":"ubuntu-latest","shard":2,"shard_total":2},{"os":"macos-build","shard":1,"shard_total":2},{"os":"macos-build","shard":2,"shard_total":2}]'
 
 run_summary_case() {
   local label="$1" want_zero="$2" plan_r="$3" lint_r="$4" mode="$5" fast_r="$6" shard_r="$7"
@@ -981,7 +1126,7 @@ run_summary_case() {
       LANE_MODE="$mode" \
       FAST_RESULT="$fast_r" \
       SHARD_RESULT="$shard_r" \
-      MATRIX_OS='["ubuntu-latest","macos-latest"]' \
+      MATRIX_OS='["ubuntu-latest","macos-build"]' \
       FAST_SHARD_TOTAL="2" \
       SHARDED_MATRIX="$TEST_SHARDED_MATRIX" \
       FAST_MATRIX="$TEST_FAST_MATRIX" \
@@ -1052,13 +1197,35 @@ if mr_out="$(macos_summary run)" && grep -qF "macos: run (fixture reason)" <<<"$
 else
   no "summary on macOS run: unexpected note or rc ($mr_out)"
 fi
+if env CHANGES_RESULT=success DOCS_ONLY=false DOCS_RESULT=skipped PLAN_RESULT=success \
+  LINT_RESULT=success LANE_MODE=fast FAST_RESULT=success SHARD_RESULT=skipped \
+  MATRIX_OS='["ubuntu-latest"]' FAST_SHARD_TOTAL=1 \
+  SHARDED_MATRIX="$TEST_SHARDED_MATRIX" FAST_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":1}]' \
+  MACOS_LANE=skip MACOS_REASON="fork PR (self-hosted macOS skipped)" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=contributor/devkit PR_BASE_REPO=consolelabs/devkit \
+  bash -uo pipefail "$SUM_SCRIPT" >/dev/null 2>&1; then
+  ok "summary passes a fork-PR macOS skip"
+else
+  no "summary rejected a valid fork-PR macOS skip"
+fi
+if ! env CHANGES_RESULT=success DOCS_ONLY=false DOCS_RESULT=skipped PLAN_RESULT=success \
+  LINT_RESULT=success LANE_MODE=fast FAST_RESULT=success SHARD_RESULT=skipped \
+  MATRIX_OS='["ubuntu-latest"]' FAST_SHARD_TOTAL=1 \
+  SHARDED_MATRIX="$TEST_SHARDED_MATRIX" FAST_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":1}]' \
+  MACOS_LANE=skip MACOS_REASON="fork PR (self-hosted macOS skipped)" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit \
+  bash -uo pipefail "$SUM_SCRIPT" >/dev/null 2>&1; then
+  ok "negative control: summary fails a same-repo PR claiming a fork-PR macOS skip"
+else
+  no "negative control: summary allowed same-repo PR with fork-PR macOS skip reason"
+fi
 
 echo "[8] Planned matrix (5 ubuntu / 2 macOS) and 100% real-repo shard coverage"
 push_plan="$(env CI_PLAN_REPO_ROOT="$DIR" EVENT_NAME=push bash "$PLANNER" 2>/dev/null)"
 push_sharded="$(awk -F= '$1=="sharded_matrix"{print $2}' <<<"$push_plan")"
 if jq -e '
   ([.[] | select(.os == "ubuntu-latest")] | map("\(.shard)/\(.shard_total)") == ["1/5","2/5","3/5","4/5","5/5"])
-  and ([.[] | select(.os == "macos-latest")] | map("\(.shard)/\(.shard_total)") == ["1/2","2/2"])
+  and ([.[] | select(.os == "macos-build")] | map("\(.shard)/\(.shard_total)") == ["1/2","2/2"])
 ' >/dev/null 2>&1 <<<"$push_sharded"; then
   ok "push event plans 5 ubuntu shards (1/5..5/5) and 2 macOS shards (1/2..2/2)"
 else
@@ -1071,12 +1238,13 @@ skip_plan="$(env CI_PLAN_REPO_ROOT="$REPO" CI_PLAN_RUN_ALL="$REPO/tests/run-all.
   RUN_ALL_TIMINGS_FILE="$REPO/tests/run-all.timings" \
   STUB_SUITES_FILE="$skip_suites" \
   EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=false \
+  PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit \
   bash "$PLANNER" 2>/dev/null)"
 skip_sharded="$(awk -F= '$1=="sharded_matrix"{print $2}' <<<"$skip_plan")"
 skip_fast="$(awk -F= '$1=="fast_matrix"{print $2}' <<<"$skip_plan")"
-if jq -e '([.[] | select(.os == "ubuntu-latest")] | length) == 5 and ([.[] | select(.os == "macos-latest")] | length) == 0' >/dev/null 2>&1 <<<"$skip_sharded" \
-  && jq -e '([.[] | select(.os == "ubuntu-latest")] | length) == 1 and ([.[] | select(.os == "macos-latest")] | length) == 0' >/dev/null 2>&1 <<<"$skip_fast"; then
-  ok "macos=skip PR omits macos-latest from both sharded_matrix and fast_matrix"
+if jq -e '([.[] | select(.os == "ubuntu-latest")] | length) == 5 and ([.[] | select(.os == "macos-build")] | length) == 0' >/dev/null 2>&1 <<<"$skip_sharded" \
+  && jq -e '([.[] | select(.os == "ubuntu-latest")] | length) == 1 and ([.[] | select(.os == "macos-build")] | length) == 0' >/dev/null 2>&1 <<<"$skip_fast"; then
+  ok "macos=skip PR omits macos-build from both sharded_matrix and fast_matrix"
 else
   no "macos=skip matrices wrong: sharded=$skip_sharded fast=$skip_fast"
 fi
@@ -1088,11 +1256,12 @@ cap_plan="$(env CI_PLAN_REPO_ROOT="$REPO" CI_PLAN_RUN_ALL="$REPO/tests/run-all.s
   RUN_ALL_TIMINGS_FILE="$REPO/tests/run-all.timings" \
   STUB_SUITES_FILE="$heavy_fast_suites" \
   EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=false \
+  PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit \
   bash "$PLANNER" 2>/dev/null)"
 cap_fast="$(awk -F= '$1=="fast_matrix"{print $2}' <<<"$cap_plan")"
 if jq -e '
   ([.[] | select(.os == "ubuntu-latest")] | map("\(.shard)/\(.shard_total)") == ["1/3","2/3","3/3"])
-  and ([.[] | select(.os == "macos-latest")] | map("\(.shard)/\(.shard_total)") == ["1/2","2/2"])
+  and ([.[] | select(.os == "macos-build")] | map("\(.shard)/\(.shard_total)") == ["1/2","2/2"])
 ' >/dev/null 2>&1 <<<"$cap_fast"; then
   ok "fast lane caps macOS at 2 shards while ubuntu scales to 3 shards"
 else
@@ -1134,7 +1303,7 @@ verify_planned_os_coverage() {
     no "planned $target_os shard coverage mismatch (count=$count exp=$exp_shards comb=$n_comb uniq=$n_uniq total=$real_total)"
   fi
 }
-verify_planned_os_coverage "macos-latest" 2
+verify_planned_os_coverage "macos-build" 2
 verify_planned_os_coverage "ubuntu-latest" 5
 
 # Verify macOS 2-shard weight balance is close (within 1.25x).
