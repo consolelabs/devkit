@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: KIT_BOARDS_REGISTRY is honored by every boards-registry reader
+# scans: lib/ bin/ hooks/
 # test-board-registry-env.sh -- one setting names the boards registry.
 #
 # The registry precedence is `--registry` flag > $KIT_BOARDS_REGISTRY > <repo-root>/_meta/boards.txt.

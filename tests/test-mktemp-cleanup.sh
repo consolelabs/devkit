@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: every `VAR="$(mktemp ...)"` in hooks/, lib/ and bin/ must reach
+# scans: hooks/ lib/ bin/ tests/baselines/mktemp-cleanup.tsv
 # cleanup -- an rm/mv on the var, a trap that names it, or the var handed to a
 # cleaned alias. A temp path the caller is meant to keep needs an inline
 # `# mktemp-keep: <reason>` marker on the mktemp line. Pre-existing unguarded

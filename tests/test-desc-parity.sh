@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: every command, skill and agent needs a readable description, whichever file changed
+# scans: commands/ agents/ .agents/skills/ integrations/agent-skills/ docs/MANUAL.md
 # test-desc-parity.sh -- the frontmatter descriptions agents route by are present, valid and in step.
 #
 #   1. every command, skill, agent and adapter opens with frontmatter holding one single-line

@@ -25,7 +25,7 @@ Report: worker_done and the PR body open with the Result card (Verdict, Proof, R
 1. Run /kit:execute SPEC-<NNN>. Commit the build. If a task still FAILs after its 2 fix rounds, stop and report it in worker_done.
 2. Run kit:slop-stripper as a subagent with base `git merge-base origin/<default> HEAD`. Commit its edits as `refactor: strip slop`. Put its final Verdict line in worker_done.
 3. Run `bash "$K/lib/gate/battery-gate.sh" . origin/<default>`. On RUN, run /kit:final-review and commit the lead fixes.
-4. Write the changelog fragment (`changelog.d/<slug>.md`, tagged bullets) and update the docs the diff touches. Run `bin/test-affected`. Rebase on origin/<default> (`bin/wrap rebase <worktree>`), re-run `bin/test-affected` on the rebased head. Then push the branch and open the PR with Proof and a negative control (/kit:ship steps for the PR body; no version bump unless the spec says so).
+4. Write the changelog fragment (`changelog.d/<slug>.md`, tagged bullets) and update the docs the diff touches. Run `bin/test-affected`. Rebase on origin/<default> (`bin/wrap rebase <worktree>`), re-run `bin/test-affected` on the rebased head, then run `bash tests/run-all.sh --changed` once (it adds the always-on lints; `bin/test-affected` passes are cache hits there). Then push the branch and open the PR with Proof and a negative control (/kit:ship steps for the PR body; no version bump unless the spec says so).
 5. Wait for CI. On red, run /kit:greenlight <PR>; after each fix commit run /kit:verify SPEC-<NNN>, then push.
 6. Send worker_done when CI is green and no more commits are planned. Name the PR and its head SHA.
 ```
@@ -36,12 +36,12 @@ Report: worker_done and the PR body open with the Result card (Verdict, Proof, R
 1. Read "$K/commands/execute.md" to its last line and follow it (or use the kit-execute skill if listed). Where it says to dispatch a kit:<agent> subagent, read "$K/agents/<agent>.md" and run it as a separate pass; label every such result "self-checked, not independent". Commit the build.
 2. Read "$K/agents/slop-stripper.md" to its last line (or use the kit-slop-stripper skill if listed). Apply it as one separate pass over `git diff $(git merge-base origin/<default> HEAD)...HEAD`. Commit its edits as `refactor: strip slop`. Put its final Verdict line in worker_done.
 3. Skip /kit:final-review. The Claude review worker runs it.
-4. Write the changelog fragment (`changelog.d/<slug>.md`, tagged bullets) and update the docs the diff touches. Run `bin/test-affected`. Rebase on origin/<default> (`bin/wrap rebase <worktree>`), re-run `bin/test-affected` on the rebased head. Then push the branch and open the PR with Proof and a negative control.
+4. Write the changelog fragment (`changelog.d/<slug>.md`, tagged bullets) and update the docs the diff touches. Run `bin/test-affected`. Rebase on origin/<default> (`bin/wrap rebase <worktree>`), re-run `bin/test-affected` on the rebased head, then run `bash tests/run-all.sh --changed` once (it adds the always-on lints; `bin/test-affected` passes are cache hits there). Then push the branch and open the PR with Proof and a negative control.
 5. Wait for CI. On red, read "$K/commands/greenlight.md" to its last line and follow it; after each fix commit, follow "$K/commands/verify.md" (kit-verify skill) and report "self-checked", never PASS; then push.
 6. Send worker_done when CI is green and no more commits are planned. Name the PR and its head SHA.
 ```
 
-In a repo other than the kit, `bin/test-affected` becomes that repo's own diff-scoped check, and the changelog fragment follows that repo's changelog rule.
+In a repo other than the kit, `bin/test-affected` becomes that repo's own diff-scoped check, the `run-all --changed` step its pre-PR check, and the changelog fragment follows that repo's changelog rule.
 
 ## Review worker (other family than the builder)
 

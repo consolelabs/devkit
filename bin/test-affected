@@ -21,13 +21,17 @@
 # a basename in a string, an echo, a comment or a grep pattern does not pick. A kit.toml or defaults/kit.toml change
 # picks only the suites naming kit.toml and a changed key or its [section] (bare key, `section.key`,
 # KIT_<KEY>, `[section]`, `kit_config_get section`), attributed from the diff hunks; a hunk no section owns picks every
-# suite naming kit.toml. A path
+# suite naming kit.toml. A suite with a `# scans: <glob>...` header (tests/lib/suites.sh) and no
+# `# always:` one is picked by any changed path its globs match, reason `scans <path>`. A path
 # the test-meta area suites read by glob or scan (meta_input) picks the area suites that read it
 # (meta_areas), else the tests/test-meta.sh runner. A changed file no test names is UNCOVERED
 # (reported, not a failure). tests/lib/test-affected-replay.sh replays merged PRs against this
 # selection and reports any suite it should have picked and did not (MISS).
-# Cache: key = sha256(test + every source file it names + VERSION), under
-# <kit log dir>/test-cache/. Only PASS is recorded. An unusable cache dir means run all.
+# Cache: key = sha256(test + every source file it names + the changed paths that picked it + VERSION,
+# plus the files a `# scans:` header covers), under <kit log dir>/test-cache/. Only PASS is recorded.
+# tests/run-all.sh --changed computes the same key (tests/lib/test-cache.sh), so a PASS here is a hit
+# there. TEST_AFFECTED_PICKERS=<file> makes --list also write the pickers file run-all keys on.
+# An unusable cache dir means run all.
 # Timeout: a suite runs under TEST_AFFECTED_TIMEOUT_SECS when set, else its line in
 # bin/test-affected.timeouts (`<suite> <seconds>`, 2 x measured p95, floor 60), else 300. A suite
 # killed at its limit prints `TIMEOUT <suite> (limit Ns)`, never FAIL.
@@ -72,6 +76,10 @@ else
   is_suite() { case "$1" in tests/test-*.sh) return 0 ;; esac; return 1; }
   suite_id() { basename "$1" .sh; }
   suite_owner() { return 0; }
+  suite_tag() { return 1; }
+  suites_tagged() { return 0; }
+  suite_scan_re() { return 1; }
+  suite_scope_re() { return 1; }
 fi
 if [ -f "$SELF_DIR/../tests/lib/test-cache.sh" ]; then
   # shellcheck source=tests/lib/test-cache.sh
@@ -389,6 +397,20 @@ record_pickers() {  # $1 = the changed path, $2 = pairs line count before it was
   tail -n +"$(($2 + 1))" "$TMP/pairs" | cut -f1 | awk -v p="$1" '{ printf "%s\t%s\n", $0, p }' >>"$TMP/pickers"
 }
 : >"$TMP/pairs"; : >"$TMP/uncovered"; : >"$TMP/pickers"
+# $TMP/scanners: "<suite>\t<ERE>" for every diff-scoped suite with a `# scans:` header. The always-on
+# lints are left to run-all, which adds them to every diff.
+: >"$TMP/scanners"
+while IFS= read -r t; do
+  [ -n "$t" ] || continue
+  suite_tag always "$t" >/dev/null && continue
+  re="$(suite_scan_re "$t")" && printf '%s\t%s\n' "$t" "$re" >>"$TMP/scanners"
+done <<EOF_SCANS
+$(suite_list | suites_tagged scans)
+EOF_SCANS
+scan_pick() {  # $1 = changed path: "<suite>\tscans <path>" for every scanner whose globs match it
+  [ -s "$TMP/scanners" ] || return 0
+  awk -F'\t' -v f="$1" 'f ~ $2 { print $1 "\tscans " f }' "$TMP/scanners"
+}
 # Every suite (tests/test-*.sh and the module suites under lib/<m>/tests/), and for each module suite
 # its module (lib/<m>): a change anywhere under that module picks it.
 SUITE_FILES="$(suite_list)"
@@ -399,6 +421,7 @@ while IFS= read -r f; do
   if is_suite "$f"; then
     [ -f "$f" ] && printf '%s\tself\n' "$f" >>"$TMP/pairs"
     meta_pick "$f" "" >>"$TMP/pairs" || true
+    scan_pick "$f" >>"$TMP/pairs"
     record_pickers "$f" "$n0"
     continue
   fi
@@ -471,6 +494,8 @@ while IFS= read -r f; do
   fi
   mrc=0; meta_pick "$f" "$hits" >>"$TMP/pairs" || mrc=$?
   [ "$mrc" = 0 ] && covered=1
+  sp="$(scan_pick "$f")"
+  if [ -n "$sp" ]; then printf '%s\n' "$sp" >>"$TMP/pairs"; covered=1; fi
   [ "$covered" = 1 ] || printf '%s\n' "$f" >>"$TMP/uncovered"
   record_pickers "$f" "$n0"
 done <"$TMP/changed"
@@ -502,6 +527,7 @@ for kind in pairs pickers; do
 done
 sort -u -o "$TMP/pairs" "$TMP/pairs"
 cut -f1 "$TMP/pairs" | sort -u >"$TMP/selected"
+if [ -n "${TEST_AFFECTED_PICKERS:-}" ]; then cp "$TMP/pickers" "$TEST_AFFECTED_PICKERS"; fi
 
 if [ ! -s "$TMP/changed" ]; then echo "test-affected: no changes against $BASE"; exit 0; fi
 
@@ -535,8 +561,8 @@ fi
 cache_key() {
   local _pks
   _pks="$(awk -F'\t' -v t="$1" '$1 == t { print $2 }' "$TMP/pickers" | env LC_ALL=C sort -u)"
-  if type test_cache_key >/dev/null 2>&1; then
-    test_cache_key "$1" "$TMP/pats" "$TMP/map" "$_pks"
+  if type test_cache_suite_key >/dev/null 2>&1; then
+    test_cache_suite_key "$1" "$TMP" "$TMP/pickers"
     return
   fi
   {
