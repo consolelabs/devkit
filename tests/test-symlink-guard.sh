@@ -3,10 +3,6 @@
 # A repo can track CLAUDE.md, .claude/backups or _meta as a link to an operator file; the kit must
 # neither read through it nor write through it. Covers lib/config/safe-path.sh and its callers:
 # lib/adopt.sh, hooks/pre-compact-backup.sh, hooks/harvest.sh, lib/reflect/staging-format.py.
-# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
-TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
-trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
-export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PASS=0; FAIL=0

@@ -7,10 +7,6 @@
 #
 # Run: bash tests/test-spec-task-done.sh
 # Exit 0 = all pass. Exit 1 = failures.
-# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
-TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
-trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
-export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -16,10 +16,6 @@
 # RED, then restoring) is a manual Build-time step recorded in `docs/proof-of-done.md`'s
 # Confirmation table, per this tool's own established convention for every prior sub-goal's
 # deliberate-break NC (SPEC-131/132/133/134).
-# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
-TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
-trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
-export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

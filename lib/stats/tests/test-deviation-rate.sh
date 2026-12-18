@@ -14,10 +14,6 @@
 # later fix ever touching its anchor's own files must classify CLEAN, never SUSPECT.
 # Flagging honest zeros would teach people to stop writing the marker -- a benchmark that
 # lies is worse than none. F-nc-deliberate-break proves it is falsifiable, not decorative.
-# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
-TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
-trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
-export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
