@@ -515,9 +515,13 @@ export LAB_BASE LAB_REMOTE LAB_LOCAL
 build_union_repo() {
   local name="$1" tpl=_utpl
   [ -d "$TMPD/uclone-$tpl" ] || _build_union_repo "$tpl" || return 1
-  [ ! -e "$TMPD/uclone-$name" ] || return 1   # a reused name would nest the copy, never overlay it
+  # a reused name would nest the copy, never overlay it
+  [ ! -e "$TMPD/uclone-$name" ] && [ ! -e "$TMPD/ubare-$name" ] || return 1
   cp -R "$TMPD/ubare-$tpl" "$TMPD/ubare-$name" && cp -R "$TMPD/uclone-$tpl" "$TMPD/uclone-$name" || return 1
   git -C "$TMPD/uclone-$name" remote set-url origin "$TMPD/ubare-$name"
+  # The copy has new inodes and mtimes: refresh the index stat data so the clone reads clean to
+  # plumbing (diff-files, diff-index) exactly like a freshly built one.
+  git -C "$TMPD/uclone-$name" update-index -q --refresh >/dev/null 2>&1 || true
 }
 _build_union_repo() {
   local name="$1" work clone
