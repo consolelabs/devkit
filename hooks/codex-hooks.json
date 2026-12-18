@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "hash_file() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 \"$1\"; elif command -v sha256sum >/dev/null 2>&1; then sha256sum \"$1\"; else return 2; fi; }; hash_file \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" | /usr/bin/grep -q '^7eb7321c5812ea60e4b272dd824ebcd962acf4cda47f145fb9f0344250863d73 ' && hash_file \"${PLUGIN_ROOT}/hooks/entry-normalize.jq\" | /usr/bin/grep -q '^edfd3b00160779d1449dabaf9df1bf8255087699efd96455f1d517a8841672dc ' && hash_file \"${PLUGIN_ROOT}/hooks/safety-gate.sh\" | /usr/bin/grep -q '^4613e996d9b6092c1887ec953526f592b15b6574af9d969fbae997152fa52a7e ' || { echo 'dwarves-kit: trusted hook content changed' >&2; exit 2; }; exec bash \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" --runtime codex --event PreToolUse \"${PLUGIN_ROOT}/hooks/safety-gate.sh\"",
+            "command": "hash_file() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 \"$1\"; elif command -v sha256sum >/dev/null 2>&1; then sha256sum \"$1\"; else return 2; fi; }; hash_file \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" | /usr/bin/grep -q '^7eb7321c5812ea60e4b272dd824ebcd962acf4cda47f145fb9f0344250863d73 ' && hash_file \"${PLUGIN_ROOT}/hooks/entry-normalize.jq\" | /usr/bin/grep -q '^edfd3b00160779d1449dabaf9df1bf8255087699efd96455f1d517a8841672dc ' && hash_file \"${PLUGIN_ROOT}/hooks/safety-gate.sh\" | /usr/bin/grep -q '^9a52d48f2141fd0d7a9c42f5fabff2d906d63e53f82e9b8991c73ee5cce9d568 ' || { echo 'dwarves-kit: trusted hook content changed' >&2; exit 2; }; exec bash \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" --runtime codex --event PreToolUse \"${PLUGIN_ROOT}/hooks/safety-gate.sh\"",
             "timeout": 30
           },
           {
@@ -17,7 +17,7 @@
           },
           {
             "type": "command",
-            "command": "hash_file() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 \"$1\"; elif command -v sha256sum >/dev/null 2>&1; then sha256sum \"$1\"; else return 2; fi; }; hash_file \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" | /usr/bin/grep -q '^7eb7321c5812ea60e4b272dd824ebcd962acf4cda47f145fb9f0344250863d73 ' && hash_file \"${PLUGIN_ROOT}/hooks/entry-normalize.jq\" | /usr/bin/grep -q '^edfd3b00160779d1449dabaf9df1bf8255087699efd96455f1d517a8841672dc ' && hash_file \"${PLUGIN_ROOT}/hooks/commit-format.sh\" | /usr/bin/grep -q '^a0669e3c88558538c46f48a5ab3fe4e9be6421a493ed2a5258f04828dc5200d8 ' || { echo 'dwarves-kit: trusted hook content changed' >&2; exit 2; }; exec bash \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" --runtime codex --event PreToolUse \"${PLUGIN_ROOT}/hooks/commit-format.sh\"",
+            "command": "hash_file() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 \"$1\"; elif command -v sha256sum >/dev/null 2>&1; then sha256sum \"$1\"; else return 2; fi; }; hash_file \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" | /usr/bin/grep -q '^7eb7321c5812ea60e4b272dd824ebcd962acf4cda47f145fb9f0344250863d73 ' && hash_file \"${PLUGIN_ROOT}/hooks/entry-normalize.jq\" | /usr/bin/grep -q '^edfd3b00160779d1449dabaf9df1bf8255087699efd96455f1d517a8841672dc ' && hash_file \"${PLUGIN_ROOT}/hooks/commit-format.sh\" | /usr/bin/grep -q '^f3cbdcc7f18bbc445f86f5e36d8040a3393801c91c5b993c812c01ab59c8e237 ' || { echo 'dwarves-kit: trusted hook content changed' >&2; exit 2; }; exec bash \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" --runtime codex --event PreToolUse \"${PLUGIN_ROOT}/hooks/commit-format.sh\"",
             "timeout": 30
           },
           {
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "hash_file() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 \"$1\"; elif command -v sha256sum >/dev/null 2>&1; then sha256sum \"$1\"; else return 2; fi; }; hash_file \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" | /usr/bin/grep -q '^7eb7321c5812ea60e4b272dd824ebcd962acf4cda47f145fb9f0344250863d73 ' && hash_file \"${PLUGIN_ROOT}/hooks/entry-normalize.jq\" | /usr/bin/grep -q '^edfd3b00160779d1449dabaf9df1bf8255087699efd96455f1d517a8841672dc ' && hash_file \"${PLUGIN_ROOT}/hooks/secrets-guard.sh\" | /usr/bin/grep -q '^0438a34548776257a2539b39167c06771c0bcbd71492a68b80abf062e7e5efbf ' || { echo 'dwarves-kit: trusted hook content changed' >&2; exit 2; }; exec bash \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" --runtime codex --event PreToolUse \"${PLUGIN_ROOT}/hooks/secrets-guard.sh\"",
+            "command": "hash_file() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 \"$1\"; elif command -v sha256sum >/dev/null 2>&1; then sha256sum \"$1\"; else return 2; fi; }; hash_file \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" | /usr/bin/grep -q '^7eb7321c5812ea60e4b272dd824ebcd962acf4cda47f145fb9f0344250863d73 ' && hash_file \"${PLUGIN_ROOT}/hooks/entry-normalize.jq\" | /usr/bin/grep -q '^edfd3b00160779d1449dabaf9df1bf8255087699efd96455f1d517a8841672dc ' && hash_file \"${PLUGIN_ROOT}/hooks/secrets-guard.sh\" | /usr/bin/grep -q '^523026620daf274a629b8dcf8f36e87a63e1de9aff035e38d0bcd6f0f1ffc6ba ' || { echo 'dwarves-kit: trusted hook content changed' >&2; exit 2; }; exec bash \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" --runtime codex --event PreToolUse \"${PLUGIN_ROOT}/hooks/secrets-guard.sh\"",
             "timeout": 30
           }
         ]

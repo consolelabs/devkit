@@ -98,6 +98,32 @@ for SH_BIN in "${SHELLS[@]}"; do
   run_case "$SH_BIN" "SGN-wrap2: sh -c split rm -rf src" 2 'sh -c "cd x; rm -rf src"'
   run_case "$SH_BIN" "SGN-wrap3: zsh -c split rm -rf src" 2 'zsh -c "cd x; rm -rf src"'
   run_case "$SH_BIN" "SGN-wrap4: eval split rm -rf src" 2 'eval "cd x; rm -rf src"'
+
+  # --- Review blockers: shapes where a tmp variable may be unset, rebound, or climb out of tmp ---
+  # B1: an assignment that may not run, or runs in a subshell, leaves the variable empty
+  run_case "$SH_BIN" "SGN-B1a: assignment after && then ;" 2 'false && D=/tmp/x; rm -rf $D/Users'
+  run_case "$SH_BIN" "SGN-B1b: assignment in a subshell" 2 '(D=/tmp/x); rm -rf $D/Users'
+  run_case "$SH_BIN" "SGN-B1c: mktemp failure masked by ||" 2 "D=\$($MK -d) || true; rm -rf \$D/Users"
+  run_case "$SH_BIN" "SGN-B1d: assignment inside a substitution" 2 'X=$(D=/tmp/x; echo); rm -rf $D/Users'
+  run_case "$SH_BIN" "SGN-B1e: assignment in a pipeline" 2 'echo a | D=/tmp/x; rm -rf $D/Users'
+  run_case "$SH_BIN" "SGN-B1f: assignment as a background job" 2 'D=/tmp/x & rm -rf $D/Users'
+  # B2: any other way to rebind a tracked variable drops it
+  run_case "$SH_BIN" "SGN-B2a: for loop rebinds" 2 'D=/tmp/x; for D in /etc; do rm -rf $D; done'
+  run_case "$SH_BIN" "SGN-B2b: while read rebinds" 2 'D=/tmp/x; while read -r D; do rm -rf $D; done < list'
+  run_case "$SH_BIN" "SGN-B2c: IFS-prefixed read rebinds" 2 'D=/tmp/x; IFS=/ read -r D; rm -rf $D'
+  run_case "$SH_BIN" "SGN-B2d: += appends a traversal" 2 'D=/tmp/x; D+=/../../etc; rm -rf $D'
+  run_case "$SH_BIN" "SGN-B2e: printf -v rebinds" 2 'D=/tmp/x; printf -v D /etc; rm -rf $D'
+  run_case "$SH_BIN" "SGN-B2f: mapfile rebinds" 2 'D=/tmp/x; mapfile D < /etc/hosts; rm -rf $D'
+  run_case "$SH_BIN" "SGN-B2g: getopts rebinds" 2 'D=/tmp/x; getopts ab D; rm -rf $D'
+  run_case "$SH_BIN" "SGN-B2h: select rebinds" 2 'D=/tmp/x; select D in /etc; do rm -rf $D; done'
+  # B3: a substitution in a tmp path can print ..
+  run_case "$SH_BIN" "SGN-B3a: tmp path with a substitution that prints .." 2 'rm -rf /tmp/$(echo ../etc)'
+  run_case "$SH_BIN" "SGN-B3b: tmp path with a backtick that prints .." 2 'rm -rf /tmp/`echo ../etc`'
+  run_case "$SH_BIN" "SGN-B3c: tmp path with a printf substitution mid-path" 2 'rm -rf /tmp/$(printf ..)/etc'
+  run_case "$SH_BIN" "SGN-B3d: deeper tmp path with a substitution" 2 'rm -rf /tmp/a/$(echo ../..)'
+  # controls the blockers must not break
+  run_case "$SH_BIN" "SG-B1: plain assignment then delete still passes" 0 'D=/tmp/x; rm -rf "$D/sub"'
+  run_case "$SH_BIN" "SG-B1b: assignment chained with && passes" 0 "mkdir -p /tmp/q && D=\$($MK -d) && rm -rf \"\$D\""
 done
 
 printf '\nsafety-gate-false-blocks: %d passed, %d failed\n' "$PASS" "$FAIL"

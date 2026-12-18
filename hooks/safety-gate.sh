@@ -85,7 +85,8 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
   }
   function top() { return d ? st[d] : "" }
   # $( and ` : the inner command walks as its own segments while the outer text waits in
-  # sv[d]; on close it returns with "__SAFE_MKTEMP__" for a simple tmp mktemp call or "_"
+  # sv[d]; on close it returns with "__SAFE_MKTEMP__" for a simple tmp mktemp call or ".."
+  # (any other substitution can print a path that climbs out of tmp, so a target holding it never reads as safe)
   function sub_open(kind) { st[++d] = kind; sv[d] = seg; sn[d] = 0; seg = ""; ws = 1 }
   function tmp_subpath_ok(s,   r) {
     if (index(s, "..") > 0) return 0
@@ -158,7 +159,7 @@ SEGMENTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
   function sub_close(   inner, rep) {
     inner = seg
     emit()
-    rep = "_"
+    rep = ".."
     if (sn[d] == 1 && mktemp_safe(inner)) rep = "__SAFE_MKTEMP__"
     seg = sv[d] rep
     d--
@@ -280,7 +281,45 @@ is_trackable_var() {
   esac
 }
 
+# A variable counts as a safe tmp path only when its assignment always runs in the current shell and
+# nothing can rebind it. Any command shape that breaks that (an assignment after && or || that a later
+# command does not depend on, a subshell or group, a pipeline, a background job, a loop or branch, a
+# substitution that assigns) turns tracking off for the whole command: every $VAR target then blocks.
+# When in doubt, block.
+TRACK_OK=""
+scan_track() {
+  local t w re NL=$'\n'
+  TRACK_OK=0
+  case "$CMD" in *"||"*|*"|"*) return 0 ;; esac
+  t="${CMD//&&/}"; t="${t//>&/}"; t="${t//&>/}"; t="${t//<&/}"
+  case "$t" in *"&"*) return 0 ;; esac
+  t="${CMD//\$((/}"; t="${t//\$(/}"
+  case "$t" in *"("*) return 0 ;; esac
+  t=" ${CMD//[;$NL$'\t']/ } "
+  case "$t" in *" { "*|*" if "*|*" then "*|*" else "*|*" elif "*|*" fi "*|*" while "*|*" until "*|*" do "*|*" done "*|*" for "*|*" select "*|*" case "*|*" esac "*|*" function "*|*" coproc "*) return 0 ;; esac
+  re='&&[^;]*[A-Za-z_][A-Za-z0-9_]*(\+|\[[^]]*\])?=.*[;'"$NL"']'
+  [[ "$CMD" =~ $re ]] && return 0
+  re='\$\([^)]*[;&|'"$NL"']'
+  [[ "$CMD" =~ $re ]] && return 0
+  re='\$\([[:space:]]*[A-Za-z_][A-Za-z0-9_]*(\+|\[[^]]*\])?='
+  [[ "$CMD" =~ $re ]] && return 0
+  # backtick bodies: the text between each pair; an odd count is unreadable
+  t="$CMD"
+  while [[ "$t" == *'`'* ]]; do
+    t="${t#*\`}"
+    [[ "$t" == *'`'* ]] || return 0
+    w="${t%%\`*}"
+    case "$w" in *";"*|*"&"*|*"|"*|*"$NL"*) return 0 ;; esac
+    re='^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*(\+|\[[^]]*\])?='
+    [[ "$w" =~ $re ]] && return 0
+    t="${t#*\`}"
+  done
+  TRACK_OK=1
+}
+track_allowed() { [ -n "$TRACK_OK" ] || scan_track; [ "$TRACK_OK" = 1 ]; }
+
 safe_var_add() {
+  track_allowed || return 0
   case "$SAFE_TMP_VARS" in *" $1 "*) ;; *) SAFE_TMP_VARS="${SAFE_TMP_VARS}$1 " ;; esac
 }
 
@@ -422,8 +461,19 @@ check_segment() {
   set -- $WORDS
   [ $# -eq 0 ] && return 0
 
-  # Track variables safely assigned in standalone assignment segments within this command.
+  # A tracked name that shows up as a bare word (for D in, read D, printf -v D, mapfile D, getopts x D)
+  # or as NAME+= / NAME[i]= can be rebound: it stops counting as a safe tmp path.
   local _a_only=1 _a_lead=1 _a_var _a_val _t _shell_c
+  if [ "$SAFE_TMP_VARS" != " " ]; then
+    for _t in "$@"; do
+      case "$_t" in
+        *+=*|*\[*\]=*) safe_var_drop "${_t%%[+[]*}" ;;
+        *=*|\$*) ;;
+        *) safe_var_drop "$_t" ;;
+      esac
+    done
+  fi
+  # Track variables safely assigned in standalone assignment segments within this command.
   for _t in "$@"; do
     case "$_t" in
       *=*)

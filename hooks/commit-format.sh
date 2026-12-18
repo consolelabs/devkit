@@ -33,7 +33,15 @@ SUBJECTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
     seg = ""
   }
   function sub_open(kind) { st[++d] = kind; sv[d] = seg; seg = ""; ws = 1 }
-  function sub_close() { emit_seg(); seg = sv[d] "\003"; d--; ws = 0 }
+  # A substitution is opaque ("\003"), except the standard agent commit: -m "$(cat <<'EOF' ... EOF)". Its
+  # first non-blank body line (the heredoc is opened by a bare cat) is the subject git will use, so it rides
+  # along after the marker and is linted.
+  function sub_close(   rep) {
+    emit_seg(); rep = "\003"
+    if (hf_ok) rep = "\003" hfirst
+    hf_ok = 0
+    seg = sv[d] rep; d--; ws = 0
+  }
   function arith(kind, at, second) {
     if ((ln, at) in rw) return 0
     st[++d] = "A"; ak[d] = kind; ap[d] = 0; aw[d] = at; ao[d] = second; as[d] = length(seg); al[d] = ln; an[d] = nh
@@ -90,7 +98,7 @@ SUBJECTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
           strip = (substr(line, i + 2, 1) == "-") ? 1 : 0
           k = strip ? 3 : 2
           w = hdword(substr(line, i + k))
-          if (w != "" && !replay) { hm[++nh] = w; hst[nh] = strip }
+          if (w != "" && !replay) { hm[++nh] = w; hst[nh] = strip; hdsub[nh] = (t == "$" && seg ~ /^[ \t]*cat[ \t]*$/) ? 1 : 0 }
           i += k + wl - 1; ws = 0; continue
         }
         seg = seg c; ws = 1; continue
@@ -230,7 +238,15 @@ SUBJECTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
       buf[++nb] = $0
       t = $0
       if (hst[hi]) sub(/^[ \t]+/, "", t)
-      if (t == hm[hi] && ++hi > nh) { inhd = 0; nh = 0 }
+      if (t == hm[hi]) {
+        if (hi == 1 && hdsub[1]) {
+          hfirst = ""
+          for (hk = 1; hk < nb; hk++) { hx = buf[hk]; sub(/^[ \t]+/, "", hx); if (hx != "") { hfirst = hx; break } }
+          gsub(/"/, "\047", hfirst); gsub(/\\/, "/", hfirst); gsub(/[\001-\003]/, "", hfirst)
+          hf_ok = 1
+        }
+        if (++hi > nh) { inhd = 0; nh = 0 }
+      }
       next
     }
     proc($0)
@@ -242,7 +258,7 @@ SUBJECTS=$(printf '%s\n' "$CMD" | awk -v sq="$SQ" '
   }')
 [ -z "$SUBJECTS" ] && exit 0
 
-# Off by config? `[gate] commit_format = false` in the project'\''s gate config (or the operator
+# Off by config? `[gate] commit_format = false` in the project's gate config (or the operator
 # overlay), resolved by lib/gate/gate-policy.sh; this hook reads no config itself.
 # Only exit 1 from the reader means off; a broken reader means on.
 kit_home="$HOME/.claude/devkit"; [ -d "$kit_home/lib" ] || kit_home="$HOME/.claude/dwarves-kit"   # the old root until install.sh fills devkit

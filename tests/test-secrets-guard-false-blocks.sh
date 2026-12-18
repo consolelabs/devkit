@@ -83,6 +83,15 @@ for SH_BIN in "${SHELLS[@]}"; do
   run_case "$SH_BIN" direct "SCN9: cat 0<.env" 2 'cat 0<.env'
   run_case "$SH_BIN" direct "SCN10: while read < .env" 2 'while read -r l; do :; done < .env'
   run_case "$SH_BIN" direct "SCN11: cat server.key filename token" 2 'cat server.key'
+
+  # --- Review blocker B4: a secret path held in a variable and read in another segment ---
+  run_case "$SH_BIN" direct "SCN-B4a: key path in a variable, read after ;" 2 'K=~/.ssh/id_ed25519; cat "$K"'
+  run_case "$SH_BIN" direct "SCN-B4b: key path in a variable, read after &&" 2 'K=~/.ssh/id_ed25519 && cat $K'
+  run_case "$SH_BIN" direct "SCN-B4c: key path in a variable, read by redirect" 2 'K=~/.ssh/id_rsa; while read -r l; do :; done < "$K"'
+  run_case "$SH_BIN" direct "SCN-B4d: exported aws path, braced read" 2 'export K=$HOME/.aws/credentials; head -3 "${K}"'
+  run_case "$SH_BIN" direct "SCN-B4e: read comes before the assignment" 2 'cat "$K"; K=~/.ssh/id_ed25519'
+  run_case "$SH_BIN" direct "SC-B4: harmless variable then read still passes" 0 'K=README.md; cat "$K"'
+  run_case "$SH_BIN" direct "SC-B4b: secret dir listed, unrelated read still passes" 0 'ls -la ~/.ssh; cat "$HOME/README.md"'
 done
 
 printf '\nsecrets-guard-false-blocks: %d passed, %d failed\n' "$PASS" "$FAIL"

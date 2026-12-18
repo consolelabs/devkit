@@ -419,12 +419,28 @@ case "$TOOL" in
         }
         return 0
       }
+      # A word like K=<secret path> puts a secret path in a variable. A reader in ANOTHER segment can then
+      # open it as "$K", so the pair is invisible to the one-segment rule. The command is tainted once any
+      # segment assigns a secret path; any reader that expands a $ word, or a < redirect from one, then blocks
+      # whatever the order of the segments.
+      function assigns_secret(seg,   n, w, i) {
+        n = split(seg, w, /[ \t]+/)
+        for (i = 1; i <= n; i++)
+          if (w[i] ~ /^[A-Za-z_][A-Za-z0-9_]*(\+|\[[^]]*\])?=/ && is_secret_token(w[i])) return 1
+        return 0
+      }
+      function expands_var(seg) {
+        if (has_reader(seg) && index(seg, "$") > 0) return 1
+        return (seg ~ /(^|[^<])<[ \t]*["\047]?\$/)
+      }
       function check_seg(seg) {
         if (seg == "") return
         if (has_secret_redir(seg)) { hit = 1; exit 0 }
         if (has_reader(seg) && is_secret_token(seg)) { hit = 1; exit 0 }
+        if (assigns_secret(seg)) taint = 1
+        if (expands_var(seg)) varread = 1
       }
-      BEGIN { q = ""; seg = ""; hit = 0 }
+      BEGIN { q = ""; seg = ""; hit = 0; taint = 0; varread = 0 }
       {
         n = length($0); ws = 1
         for (i = 1; i <= n; i++) {
@@ -449,6 +465,7 @@ case "$TOOL" in
       }
       END {
         if (!hit && seg != "") check_seg(seg)
+        if (taint && varread) hit = 1
         exit (hit ? 0 : 1)
       }
     '; then

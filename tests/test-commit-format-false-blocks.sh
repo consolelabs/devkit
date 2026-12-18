@@ -81,6 +81,15 @@ for SH_BIN in "${SHELLS[@]}"; do
   run_case "$SH_BIN" "CFN7: --message=bad subject" 2 'git commit --message="bad subject"'
   run_case "$SH_BIN" "CFN8: spec marker in subject" 2 'git commit -m "feat(hooks): add guard for SPEC-014"'
   run_case "$SH_BIN" "CFN9: second commit segment in compound fails" 2 'git commit -m "feat(hooks): ok" && git commit -m "bad second"'
+
+  # --- Review blocker B5: the standard heredoc -m subject is linted again ---
+  run_case "$SH_BIN" "CFN-B5a: heredoc -m with a non-conventional subject" 2 $'git commit -m "$(cat <<\'EOF\'\nbad subject here\n\nBody line.\nEOF\n)"'
+  run_case "$SH_BIN" "CFN-B5b: heredoc -m with an over-long subject" 2 $'git commit -m "$(cat <<\'EOF\'\nfeat(gate): this subject is deliberately far longer than seventy two characters in total\nEOF\n)"'
+  run_case "$SH_BIN" "CFN-B5c: heredoc -m with a spec marker" 2 $'git commit -m "$(cat <<\'EOF\'\nfeat(hooks): add guard for SPEC-014\nEOF\n)"'
+  run_case "$SH_BIN" "CFN-B5d: unquoted delimiter, -a flag" 2 $'git commit -a -m "$(cat <<EOF\nwip stuff\nEOF\n)"'
+  run_case "$SH_BIN" "CFN-B5e: blank lines first, subject is the first text line" 2 $'git commit -m "$(cat <<\'EOF\'\n\nbad subject\nEOF\n)"'
+  run_case "$SH_BIN" "CFN-B5f: heredoc commit after a good commit in a compound" 2 $'git commit -m "feat(hooks): ok" && git commit -m "$(cat <<\'EOF\'\nbad second\nEOF\n)"'
+  run_case "$SH_BIN" "CF-B5: valid heredoc subject with quotes in the body passes" 0 $'git commit -a -m "$(cat <<\'EOF\'\nfix(hooks): lint the heredoc subject\n\nThe body says "quoted" and \'single\' text.\nEOF\n)"'
 done
 
 printf '\ncommit-format-false-blocks: %d passed, %d failed\n' "$PASS" "$FAIL"
