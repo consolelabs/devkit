@@ -5,7 +5,8 @@
 # `kit-<name> skill` mentions. A <placeholder> path is skipped.
 set -uo pipefail
 
-KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Physical path: the template's Kit root line uses cd -P, and mktemp -d is symlinked on macOS.
+KIT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEMPLATE_REL="docs/reference/worker-spec-template.md"
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS + 1)); printf '  PASS  %s\n' "$1"; }
