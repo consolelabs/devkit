@@ -38,7 +38,7 @@ _wired() {  # corpus fixed_string
 
 echo "--- AC1-5: doc-presence (WORKFLOW.md / AGENTS.md carry the required vocabulary) ---"
 
-[ -f "$WORKFLOW" ]; assert "AC1: WORKFLOW.md exists" $?
+if [ -f "$WORKFLOW" ]; then rc=0; else rc=1; fi; assert "AC1: WORKFLOW.md exists" "$rc"
 grep -qi 'mega-goal delegate execution' "$WORKFLOW"; assert "AC1: WORKFLOW.md has a Mega-goal delegate execution section" $?
 grep -qi 'official outer loop' "$WORKFLOW"; assert "AC1: WORKFLOW.md states /goal stays the official outer loop" $?
 
@@ -66,7 +66,7 @@ while IFS= read -r line; do
 done < <(grep -inE 'multiplexer.{0,40}(default-on|on by default|enabled by default)' "$WORKFLOW")
 assert "AC5: WORKFLOW.md does NOT affirmatively describe the multiplexer as default-on" "$overclaim_hit"
 
-[ -f "$AGENTS" ]; assert "AC1: AGENTS.md exists" $?
+if [ -f "$AGENTS" ]; then rc=0; else rc=1; fi; assert "AC1: AGENTS.md exists" "$rc"
 grep -qi 'mega-goal delegate execution' "$AGENTS"; assert "AC1: AGENTS.md points at the delegate-execution section" $?
 
 grep -qi 'read-only subagent panes\|subagent panes' "$WORKFLOW"
