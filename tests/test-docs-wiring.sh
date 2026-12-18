@@ -145,7 +145,7 @@ grep -qi 'strip before independent-check' "$KIT_DIR/WORKFLOW.md"
 assert "AC13: WORKFLOW.md says strip before independent-check" $?
 
 echo "--- AC14 [NEGATIVE CONTROL]: remove the dispatch line, the wiring check fails ---"
-NC_DIR="$(mktemp -d "${TMPDIR:-/tmp}/docs-wiring-nc.XXXXXX")"
+NC_DIR="$(mktemp -d "${TMPDIR:-/tmp}/docs-wiring-nc.XXXXXX")" || exit 1
 for f in ship execute; do grep -vF 'Dispatch `kit:slop-stripper`' "$KIT_DIR/commands/$f.md" > "$NC_DIR/$f.md"; done
 _strip_between "$NC_DIR/ship.md" '### Step 7b: Archive shipped goal drafts' '### Step 8: Open PR'
 assert "AC14: ship.md without the dispatch line FAILS the wiring check" "$(( $? == 0 ))"
