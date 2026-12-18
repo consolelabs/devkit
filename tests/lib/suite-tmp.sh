@@ -21,6 +21,10 @@ suite_tmp_begin() {
   local parent="$1" name="$2" shim
   SUITE_TMP="$(mktemp -d "$parent/t.XXXXXX")" || SUITE_TMP=""
   [ -n "$SUITE_TMP" ] || return 0   # no scratch dir: the suite runs on the host TMPDIR, as before
+  # The physical path: a suite that compares a path it printed with one it resolved (/var is a link to
+  # /private/var on macOS, and a TMPDIR that ends in a slash gives //) must see the same string.
+  SUITE_TMP="$(cd "$SUITE_TMP" && pwd -P)" || SUITE_TMP=""
+  [ -n "$SUITE_TMP" ] || return 0
   export TMPDIR="$SUITE_TMP"
   if [ "$(uname -s)" = "Darwin" ] && [ -x /usr/bin/mktemp ]; then
     shim="$parent/shim"
