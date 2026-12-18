@@ -189,76 +189,95 @@ X="$TMP/xdg 13 dir"; mkdir -p "$X/devkit/logs"; echo a > "$X/devkit/logs/f"
 OUT="$(HOME="$TMP/h13b" XDG_STATE_HOME="$X" CI=1 bash "$GUARD" run spaced-xdg -- bash -c ': > "$XDG_STATE_HOME/devkit/logs/new.log"' 2>&1)"; RC=$?
 if [ "$RC" -eq 1 ] && grep -q 'CREATED.*xdg 13 dir/devkit/logs/new.log' <<<"$OUT"; then ok "XDG_STATE_HOME with spaces: a created file fails"; else no "spaced XDG rc=$RC out=$OUT"; fi
 
-echo "[14] a live agent's run log is not a suite write; a suite write to the same dir still fails"
-LEDGER="$KIT_ROOT/lib/ledger/ledger.sh"
-H="$TMP/h14"; fakehost "$H"; mkdir -p "$H/.local/state/dwarves-kit/logs/runs"
-echo "2026-12-01T00:00:00Z | START | repo=old" > "$H/.local/state/dwarves-kit/logs/runs/old.log"
-# The live writer is its own process, started before the guard: it does not inherit KIT_WRITE_TRACE.
-live_writer() { ( sleep 1; HOME="$1" bash -c 'source "$1"; ledger_append runs/live-agent.log "2026-12-18T00:00:00Z | START | lane=full repo=live-agent"' _ "$LEDGER" ) & LIVE_PID=$!; }
-live_writer "$H"
-OUT="$(guard_run "$H" live-run-log -- sleep 3 2>&1)"; RC=$?; wait "$LIVE_PID"
-if [ "$RC" -eq 0 ] && [ -z "$OUT" ] && [ -f "$H/.local/state/dwarves-kit/logs/runs/live-agent.log" ]; then ok "a run log created by a live process while the suite runs: exit 0, silent"; else no "live run log rc=$RC out=$OUT"; fi
-# Negative control: the same create, made by the suite's own process tree, fails.
-H="$TMP/h14b"; fakehost "$H"
-OUT="$(guard_run "$H" suite-run-log -- bash -c 'source "$1"; ledger_append runs/suite-rid.log "2026-12-18T00:00:00Z | START | lane=full repo=fixture"' _ "$LEDGER" 2>&1)"; RC=$?
-if [ "$RC" -eq 1 ] && grep -q 'CREATED.*runs/suite-rid.log' <<<"$OUT"; then ok "a run log created by the suite: exit 1, names the file"; else no "suite run log rc=$RC out=$OUT"; fi
-# A suite child in a nested shell and an append (not only a create) both stay attributed.
-H="$TMP/h14c"; fakehost "$H"; mkdir -p "$H/.local/state/dwarves-kit/logs/runs"
-echo "2026-12-01T00:00:00Z | START | repo=old" > "$H/.local/state/dwarves-kit/logs/runs/old.log"
-OUT="$(guard_run "$H" suite-append -- bash -c 'bash -c '"'"'source "$1"; ledger_append runs/old.log "GATE | build | ran | x"'"'"' _ "$2"' _ "$LEDGER" "$LEDGER" 2>&1)"; RC=$?
-if [ "$RC" -eq 1 ] && grep -q 'MODIFIED.*runs/old.log' <<<"$OUT"; then ok "a nested suite process appending to an existing run log: exit 1 (no temp path needed)"; else no "suite append rc=$RC out=$OUT"; fi
-# The tolerance is the runs dir only: a create anywhere else under the state dir still fails, traced or not.
-H="$TMP/h14d"; fakehost "$H"; mkdir -p "$H/.local/state/dwarves-kit/logs/runs"
-OUT="$(guard_run "$H" elsewhere -- bash -c ': > "$HOME/.local/state/dwarves-kit/logs/hooks/other.log"; : > "$HOME/.local/state/dwarves-kit/logs/runs/not-a-log.jsonl"' 2>&1)"; RC=$?
-if [ "$RC" -eq 1 ] && grep -q 'CREATED.*hooks/other.log' <<<"$OUT" && grep -q 'CREATED.*runs/not-a-log.jsonl' <<<"$OUT"; then ok "creates outside runs/*.log still fail"; else no "elsewhere rc=$RC out=$OUT"; fi
-# CI and strict stay strict: even a live writer's run log fails there.
-H="$TMP/h14e"; fakehost "$H"; mkdir -p "$H/.local/state/dwarves-kit/logs/runs"
-live_writer "$H"
+# [14]-[17] attribute writers. A live writer is a process that is not a descendant of the guard: here a
+# background child of this script. Every case that should fail is a way a SUITE could write without the
+# env trace (raw echo, python, env -i, an unset or wiped trace); the guard must stay red on all of them.
+unset KIT_WRITE_TRACE KIT_HSG_MARK_DIR
+LEDGER="$KIT_ROOT/lib/ledger/ledger.sh"; HOOK_LIB="$KIT_ROOT/lib/telemetry/hook-log-dir.sh"
+STATE='.local/state/dwarves-kit/logs'
+sethost() { H="$TMP/$1"; fakehost "$H"; mkdir -p "$H/$STATE/runs"; echo "old line" > "$H/$STATE/hooks/spec-drift-guard.log"; }
+# run <label> <cmd...>: the guard as the host user would run it, nothing else in the env.
+gr() { local l="$1"; shift; env -u CI -u KIT_HOST_STATE_GUARD_STRICT HOME="$H" bash "$GUARD" run "$l" -- "$@" 2>&1; }
+# live <home> <script>: a process outside the guard, writing 1s from now.
+live() { ( sleep 1; HOME="$1" bash -c "$2" _ "$LEDGER" "$HOOK_LIB" ) & LIVE_PID=$!; }
+LIVE_RUNLOG='source "$1"; ledger_append runs/live-agent.log "2026-12-18T00:00:00Z | START | lane=full repo=live-agent"'
+LIVE_HOOK='source "$2"; d="$(kit_hook_log_dir)"; echo "2026-12-18T00:00:00Z | DRIFT | f.sh | /private/var/folders/zz/T/other-session-worktree" >> "$d/spec-drift-guard.log"'
+want_fail() {  # <name> <rc> <out> <needle>
+  if [ "$2" -eq 1 ] && grep -q "$4" <<<"$3"; then ok "$1: exit 1, names the file"; else no "$1 rc=$2 out=$3"; fi
+}
+
+echo "[14] a live agent's writes pass: a run log it creates and a hook log line that names its own temp dir"
+sethost h14; live "$H" "$LIVE_RUNLOG"
+OUT="$(gr live-run-log sleep 3)"; RC=$?; wait "$LIVE_PID"
+if [ "$RC" -eq 0 ] && [ -z "$OUT" ] && [ -f "$H/$STATE/runs/live-agent.log" ]; then ok "a run log created by a live process: exit 0, silent"; else no "live run log rc=$RC out=$OUT"; fi
+sethost h14b; live "$H" "$LIVE_HOOK"
+OUT="$(gr live-hook sleep 3)"; RC=$?; wait "$LIVE_PID"
+if [ "$RC" -eq 0 ] && [ -z "$OUT" ] && grep -q other-session-worktree "$H/$STATE/hooks/spec-drift-guard.log"; then ok "a hook line naming a temp dir, by a live process: exit 0"; else no "live hook rc=$RC out=$OUT"; fi
+sethost h14c; live "$H" "$LIVE_HOOK"
+OUT="$(gr suite-resolve-only bash -c 'source "$1"; kit_hook_log_dir >/dev/null' _ "$HOOK_LIB" ; sleep 3)"; RC=$?; wait "$LIVE_PID"
+sethost h14d; live "$H" 'source "$2"; d="$(kit_hook_log_dir)"; echo "DRIFT | f.sh | /Users/x/repo" >> "$d/spec-drift-guard.log"'
+OUT="$(gr suite-resolve-live-write bash -c 'source "$1"; kit_hook_log_dir >/dev/null; sleep 3' _ "$HOOK_LIB")"; RC=$?; wait "$LIVE_PID"
+if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then ok "a suite that only resolves the hooks dir does not fail a live line without a temp path"; else no "resolve-only rc=$RC out=$OUT"; fi
+
+echo "[15] a suite write fails every way it can be made (probes A-H of the PR review)"
+sethost p1; OUT="$(gr A-raw-echo-runlog bash -c 'echo "x | START | repo=fixture" > "$HOME/'$STATE'/runs/zz-leak.log"')"; RC=$?; want_fail A-raw-echo-runlog "$RC" "$OUT" 'CREATED.*runs/zz-leak.log'
+sethost p2; OUT="$(gr B-envi-ledger bash -c 'env -i HOME="$HOME" PATH="$PATH" bash -c "source \"\$1\"; ledger_append runs/sg-9.log START" _ "$1"' _ "$LEDGER")"; RC=$?; want_fail B-envi-ledger "$RC" "$OUT" 'CREATED.*runs/sg-9.log'
+sethost p3; OUT="$(gr C-envi-hook-tmp bash -c 'env -i HOME="$HOME" PATH="$PATH" bash -c "source \"\$1\"; d=\$(kit_hook_log_dir); echo \"DRIFT | /private/var/folders/x/T/fixture\" >> \"\$d/spec-drift-guard.log\"" _ "$1"' _ "$HOOK_LIB")"; RC=$?; want_fail C-envi-hook-tmp "$RC" "$OUT" 'MODIFIED.*spec-drift-guard.log'
+sethost p4; OUT="$(gr D-unset-trace bash -c 'unset KIT_WRITE_TRACE; source "$1"; ledger_append runs/sg-1.log START' _ "$LEDGER")"; RC=$?; want_fail D-unset-trace "$RC" "$OUT" 'CREATED.*runs/sg-1.log'
+sethost p5; OUT="$(gr E-raw-hook-tmp bash -c 'echo "DRIFT | /tmp/fixture-x" >> "$HOME/'$STATE'/hooks/spec-drift-guard.log"')"; RC=$?; want_fail E-raw-hook-tmp "$RC" "$OUT" 'MODIFIED.*spec-drift-guard.log'
+sethost p6; OUT="$(gr F-python-runlog python3 -c 'import os; open(os.path.expanduser("~/'$STATE'/runs/py.log"),"w").write("x\n")')"; RC=$?; want_fail F-python-runlog "$RC" "$OUT" 'CREATED.*runs/py.log'
+sethost p7; OUT="$(gr G-trace-wipe bash -c ': > "$KIT_WRITE_TRACE"; source "$1"; ledger_append runs/sg-2.log START; : > "$KIT_WRITE_TRACE"' _ "$LEDGER")"; RC=$?; want_fail G-trace-wipe "$RC" "$OUT" 'CREATED.*runs/sg-2.log'
+sethost p8; OUT="$(gr H-trace-rm bash -c 'source "$1"; ledger_append runs/sg-3.log START; mv "$KIT_WRITE_TRACE" "$KIT_WRITE_TRACE.gone"' _ "$LEDGER")"; RC=$?; want_fail H-trace-rm "$RC" "$OUT" 'CREATED.*runs/sg-3.log'
+# The suite's own traced writes, and a suite hook run alone, still fail.
+sethost p9; OUT="$(gr suite-run-log bash -c 'source "$1"; ledger_append runs/suite-rid.log START' _ "$LEDGER")"; RC=$?; want_fail suite-run-log "$RC" "$OUT" 'CREATED.*runs/suite-rid.log'
+sethost p10; OUT="$(gr suite-append bash -c 'bash -c '"'"'source "$1"; ledger_append runs/old.log "GATE | build | ran | x"'"'"' _ "$1"' _ "$LEDGER")"; RC=$?; want_fail suite-append "$RC" "$OUT" 'CREATED.*runs/old.log'
+sethost p11; OUT="$(gr suite-hook bash -c 'source "$1"; d="$(kit_hook_log_dir)"; echo "DRIFT | /Users/x/repo" >> "$d/spec-drift-guard.log"' _ "$HOOK_LIB")"; RC=$?; want_fail suite-hook-plain "$RC" "$OUT" 'MODIFIED.*spec-drift-guard.log'
+# The ledger append that the live trace names is not enough on its own: a suite write to a DIFFERENT file in runs/ still fails
+# while a live process writes its own run log.
+sethost p12; live "$H" "$LIVE_RUNLOG"
+OUT="$(gr mixed bash -c 'echo x > "$HOME/'$STATE'/runs/raw-suite.log"; sleep 3')"; RC=$?; wait "$LIVE_PID"
+if [ "$RC" -eq 1 ] && grep -q 'CREATED.*runs/raw-suite.log' <<<"$OUT" && ! grep -q 'live-agent.log' <<<"$OUT"; then ok "a raw suite create fails while the live run log beside it passes"; else no "mixed rc=$RC out=$OUT"; fi
+
+echo "[16] CI and strict mode keep no tolerance, and a bare diff has no trace to excuse a create"
+sethost p13; live "$H" "$LIVE_RUNLOG"
 OUT="$(HOME="$H" CI=true bash "$GUARD" run ci-live -- sleep 3 2>&1)"; RC=$?; wait "$LIVE_PID"
 if [ "$RC" -eq 1 ] && grep -q 'CREATED.*runs/live-agent.log' <<<"$OUT"; then ok "CI set: a live run log fails"; else no "ci live rc=$RC out=$OUT"; fi
-H="$TMP/h14f"; fakehost "$H"; mkdir -p "$H/.local/state/dwarves-kit/logs/runs"
-live_writer "$H"
+sethost p14; live "$H" "$LIVE_RUNLOG"
 OUT="$(HOME="$H" KIT_HOST_STATE_GUARD_STRICT=1 bash "$GUARD" run strict-live -- sleep 3 2>&1)"; RC=$?; wait "$LIVE_PID"
 if [ "$RC" -eq 1 ] && grep -q 'CREATED.*runs/live-agent.log' <<<"$OUT"; then ok "KIT_HOST_STATE_GUARD_STRICT=1: a live run log fails"; else no "strict live rc=$RC out=$OUT"; fi
-# No trace (diff called without hsg_trace_begin) attributes nothing: fail closed.
-H="$TMP/h14g"; fakehost "$H"; mkdir -p "$H/.local/state/dwarves-kit/logs/runs"
-HOME="$H" bash "$GUARD" snapshot "$TMP/s14a"; echo x > "$H/.local/state/dwarves-kit/logs/runs/live-agent.log"; HOME="$H" bash "$GUARD" snapshot "$TMP/s14b"
-OUT="$(env -u KIT_WRITE_TRACE HOME="$H" bash "$GUARD" diff "$TMP/s14a" "$TMP/s14b")"; RC=$?
+sethost p15
+HOME="$H" bash "$GUARD" snapshot "$TMP/s16a"; echo x > "$H/$STATE/runs/live-agent.log"; HOME="$H" bash "$GUARD" snapshot "$TMP/s16b"
+OUT="$(HOME="$H" bash "$GUARD" diff "$TMP/s16a" "$TMP/s16b")"; RC=$?
 if [ "$RC" -eq 1 ] && grep -q 'CREATED.*live-agent.log' <<<"$OUT"; then ok "no trace: a created run log fails closed"; else no "no trace rc=$RC out=$OUT"; fi
 
-echo "[15] run-all: a live run log passes, a suite's ledger write to the same dir fails by suite name"
-H="$TMP/h15"; fakehost "$H"; mkdir -p "$H/.local/state/dwarves-kit/logs/runs"
-K="$TMP/k15"; mkdir -p "$K/tests/lib"
-cp "$KIT_ROOT/tests/run-all.sh" "$K/tests/run-all.sh"
-cp "$KIT_ROOT/tests/lib/"{job-count,suites,timeout,host-state-guard}.sh "$K/tests/lib/"
-printf '#!/usr/bin/env bash\nsleep 3\nexit 0\n' > "$K/tests/test-cleanfixture.sh"
-live_writer "$H"
-OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_TEST_LOCK=0 RUN_ALL_JOBS=1 DWARVES_KIT_LOG_DIR="$TMP/k15logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?; wait "$LIVE_PID"
-if [ "$RC" -eq 0 ] && grep -q 'all 1 suites passed' <<<"$OUT" && [ -f "$H/.local/state/dwarves-kit/logs/runs/live-agent.log" ]; then ok "a live run log during the run: exit 0"; else no "run-all live rc=$RC out=$OUT"; fi
-H="$TMP/h15b"; fakehost "$H"; mkdir -p "$H/.local/state/dwarves-kit/logs/runs"
-printf '#!/usr/bin/env bash\nsleep 2\nunset DWARVES_KIT_LOG_DIR\nsource "%s"\nledger_append runs/suite-rid.log "x"\nsleep 2\nexit 0\n' "$LEDGER" > "$K/tests/test-leakyfixture.sh"
-OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_TEST_LOCK=0 RUN_ALL_JOBS=1 DWARVES_KIT_LOG_DIR="$TMP/k15logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
-if [ "$RC" -eq 1 ] && grep -q 'HOST STATE MUTATED: this run-all run' <<<"$OUT" && grep -q 'CREATED.*runs/suite-rid.log' <<<"$OUT" && grep -q 'suspect suites.*test-leakyfixture' <<<"$OUT"; then
-  ok "a suite's ledger write: exit 1, names the file and test-leakyfixture"
-else no "run-all leak rc=$RC out=$OUT"; fi
+echo "[17] the marker dir: a finished guard leaves none, a dead guard's marker is dropped"
+MD="/tmp/.devkit-host-guard.$UID"; before="$(find "$MD" -type f 2>/dev/null | wc -l | tr -d ' ')"
+sethost p16; gr marker-check true >/dev/null
+after="$(find "$MD" -type f 2>/dev/null | wc -l | tr -d ' ')"
+if [ "$before" = "$after" ]; then ok "hsg_run leaves the marker dir as it found it"; else no "markers before=$before after=$after"; fi
+mkdir -p "$MD"; echo "$TMP/nowhere" > "$MD/999999"
+sethost p17; gr stale-marker true >/dev/null
+if [ ! -e "$MD/999999" ]; then ok "a marker whose pid is dead is dropped at the next begin"; else no "stale marker kept"; rm -f "$MD/999999"; fi
+rmdir "$MD" 2>/dev/null
 
-echo "[16] a live session's hook log line that names its own temp dir is not a suite write; a hook run by the suite still fails"
-HOOK_LIB="$KIT_ROOT/lib/telemetry/hook-log-dir.sh"
-# What hooks/spec-drift-guard.sh does: resolve the dir through kit_hook_log_dir, append "<ts> | DRIFT | <file> | <cwd>".
-hook_write() { HOME="$1" bash -c 'source "$1"; d="$(kit_hook_log_dir)"; mkdir -p "$d"; echo "2026-12-18T00:00:00Z | DRIFT | f.sh | /private/var/folders/zz/T/other-session-worktree" >> "$d/spec-drift-guard.log"' _ "$HOOK_LIB"; }
-export -f hook_write; export HOOK_LIB
-H="$TMP/h16"; fakehost "$H"; echo "old line" > "$H/.local/state/dwarves-kit/logs/hooks/spec-drift-guard.log"
-( sleep 1; hook_write "$H" ) & LIVE_PID=$!
-OUT="$(guard_run "$H" live-hook -- sleep 3 2>&1)"; RC=$?; wait "$LIVE_PID"
-if [ "$RC" -eq 0 ] && [ -z "$OUT" ] && grep -q other-session-worktree "$H/.local/state/dwarves-kit/logs/hooks/spec-drift-guard.log"; then ok "a live hook appends a temp-path line during the run: exit 0"; else no "live hook rc=$RC out=$OUT"; fi
-# Negative control: the same hook, run by the suite, fails.
-H="$TMP/h16b"; fakehost "$H"; echo "old line" > "$H/.local/state/dwarves-kit/logs/hooks/spec-drift-guard.log"
-OUT="$(guard_run "$H" suite-hook -- bash -c 'hook_write "$HOME"' 2>&1)"; RC=$?
-if [ "$RC" -eq 1 ] && grep -q 'MODIFIED.*hooks/spec-drift-guard.log' <<<"$OUT"; then ok "the suite's own hook run: exit 1, names the log"; else no "suite hook rc=$RC out=$OUT"; fi
-# A suite hook that names no temp path is traced too: attribution does not depend on the bytes.
-H="$TMP/h16c"; fakehost "$H"; echo "old line" > "$H/.local/state/dwarves-kit/logs/hooks/spec-drift-guard.log"
-OUT="$(guard_run "$H" suite-hook-plain -- bash -c 'source "$1"; d="$(kit_hook_log_dir)"; echo "DRIFT | /Users/x/repo" >> "$d/spec-drift-guard.log"' _ "$HOOK_LIB" 2>&1)"; RC=$?
-if [ "$RC" -eq 1 ] && grep -q 'MODIFIED.*hooks/spec-drift-guard.log' <<<"$OUT"; then ok "a suite hook line with no temp path still fails"; else no "suite hook plain rc=$RC out=$OUT"; fi
+echo "[18] run-all: a live run log passes; a suite's ledger, raw and env-stripped writes fail by suite name"
+H="$TMP/h18"; fakehost "$H"; mkdir -p "$H/$STATE/runs"
+K="$TMP/k18"; mkdir -p "$K/tests/lib"
+cp "$KIT_ROOT/tests/run-all.sh" "$K/tests/run-all.sh"
+cp "$KIT_ROOT/tests/lib/"{job-count,suites,timeout,host-state-guard,run-lock}.sh "$K/tests/lib/" 2>/dev/null
+printf '#!/usr/bin/env bash\nsleep 3\nexit 0\n' > "$K/tests/test-cleanfixture.sh"
+live "$H" "$LIVE_RUNLOG"
+OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_TEST_LOCK=0 RUN_ALL_JOBS=1 DWARVES_KIT_LOG_DIR="$TMP/k18logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?; wait "$LIVE_PID"
+if [ "$RC" -eq 0 ] && grep -q 'all 1 suites passed' <<<"$OUT" && [ -f "$H/$STATE/runs/live-agent.log" ]; then ok "a live run log during the run: exit 0"; else no "run-all live rc=$RC out=$OUT"; fi
+i=0
+for body in 'source "$LEDGER"; ledger_append runs/suite-rid.log x' 'echo x > "$HOME/'$STATE'/runs/suite-rid.log"' 'env -i HOME="$HOME" PATH="$PATH" LEDGER="$LEDGER" bash -c "source \"\$LEDGER\"; ledger_append runs/suite-rid.log x"'; do
+  i=$((i+1)); H="$TMP/h18$i"; fakehost "$H"; mkdir -p "$H/$STATE/runs"
+  printf '#!/usr/bin/env bash\nsleep 2\nunset DWARVES_KIT_LOG_DIR\nexport LEDGER="%s"\n%s\nsleep 2\nexit 0\n' "$LEDGER" "$body" > "$K/tests/test-leakyfixture.sh"
+  OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_TEST_LOCK=0 RUN_ALL_JOBS=1 DWARVES_KIT_LOG_DIR="$TMP/k18logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
+  if [ "$RC" -eq 1 ] && grep -q 'HOST STATE MUTATED: this run-all run' <<<"$OUT" && grep -q 'CREATED.*runs/suite-rid.log' <<<"$OUT" && grep -q 'suspect suites.*test-leakyfixture' <<<"$OUT"; then
+    ok "leak shape $i: exit 1, names the file and test-leakyfixture"
+  else no "run-all leak $i rc=$RC out=$OUT"; fi
+done
 
 echo
 echo "host-state-guard: $pass passed, $fail failed"

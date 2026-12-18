@@ -28,24 +28,53 @@
 # GREW is judged by the bytes it gained: bytes that carry a temp path (/tmp/, /var/folders/,
 # /private/var/, the expanded $TMPDIR) came from a test fixture and fail; bytes that do not are a live write and
 # pass. Created and removed entries, and a file that shrank or changed in place, always fail.
-# With a writer trace the writer decides for two kinds of file. hsg_trace_begin exports KIT_WRITE_TRACE; the
-# kit's two log writers (ledger_append in lib/ledger/ledger.sh, kit_hook_log_dir in lib/telemetry/hook-log-dir.sh)
-# append the file or dir they are about to write to it, and only the suite's process tree inherits that env.
-# A path in the trace (or under a traced hooks/ dir) always fails, create or append. A hook log that grew
-# without being traced is a live session's, even when its line names that session's temp dir (spec-drift-guard
-# logs the cwd). A new logs/runs/*.log that is not traced is a live agent's gate ledger. Every other file keeps
-# the temp-path rule above, and created and removed entries anywhere else still fail. A write that bypasses both
-# writers is not attributed to the suite.
+# Live writers are attributed by who wrote, never by what they left. hsg_trace_begin starts two traces
+# next to a snapshot: <trace> (the suite's) and <trace>.live, registers the guard pid in a marker dir, and
+# exports KIT_WRITE_TRACE. The kit's two log writers (ledger_append, kit_hook_log_dir) call
+# lib/telemetry/write-trace.sh: with KIT_WRITE_TRACE set the writer is a suite and its path goes to the suite
+# trace; without it, a writer that is NOT a descendant of the guard pid is another process on the host and its
+# path goes to the live trace; a descendant that lost the env (env -i) is logged nowhere.
+# Verdicts for a changed file (strict mode skips all of this and fails everything):
+#   - in the suite trace as a file: fails.
+#   - in the live trace as a file: a live write; a created or grown file passes.
+#   - CREATED and in neither trace (raw echo, python, env -i, a wiped trace): fails.
+#   - a hooks/*.log that grew: the writers name only the dir. Suite-traced dir alone fails; live-traced dir
+#     alone passes; both or neither fall to the temp-path rule above (a live line naming a temp dir can then
+#     still fail when a suite also resolved the real hooks dir, itself an isolation leak).
+#   - any other grown file: the temp-path rule above.
+# Without a trace file (a bare `diff`) only the temp-path rule applies, and creates fail.
 # Strict (no tolerance) when CI is set or KIT_HOST_STATE_GUARD_STRICT=1. Two more knobs:
 #   KIT_HOST_STATE_GUARD=off            skip the guard entirely
 #   KIT_HOST_STATE_GUARD_IGNORE=<ere>   drop diff lines whose path matches this regex
 # The report prints which suites were running when each changed file was written.
 
-# hsg_trace_begin <file>: start an empty writer trace and export it to every process started after.
+_hsg_mark_dir() { printf '%s' "${KIT_HSG_MARK_DIR:-/tmp/.devkit-host-guard.$UID}"; }
+
+# hsg_trace_begin <file>: start an empty suite trace (<file>) and live trace (<file>.live), register this
+# process as the active guard, and export KIT_WRITE_TRACE to every process started after.
 hsg_trace_begin() {
+  local d m
   [ -n "${1:-}" ] || return 2
   : >"$1" || return 2
+  : >"$1.live" || return 2
+  d="$(_hsg_mark_dir)"
+  mkdir -p "$d" 2>/dev/null && chmod 700 "$d" 2>/dev/null
+  for m in "$d"/*; do   # drop a marker whose guard died without calling hsg_trace_end
+    [ -f "$m" ] || continue
+    kill -0 "${m##*/}" 2>/dev/null || rm -f "$m"
+  done
+  printf '%s\n' "$1.live" >"$d/$$" || return 2
+  _HSG_TRACE="$1"
   export KIT_WRITE_TRACE="$1"
+}
+
+# hsg_trace_end: stop attributing. Call it after the last snapshot.
+hsg_trace_end() {
+  local d; d="$(_hsg_mark_dir)"
+  rm -f "$d/$$"
+  rmdir "$d" 2>/dev/null
+  unset KIT_WRITE_TRACE
+  return 0
 }
 
 _hsg_bases() {
@@ -97,16 +126,18 @@ _hsg_gained_names_temp() {
   [ "${st[1]}" -eq 0 ]
 }
 
-# _hsg_traced <trace> <path>: 0 when the suite tree wrote <path>: the trace holds the file itself, or a
-# directory (a line ending in /) above it.
-_hsg_traced() {
-  awk -v p="$2" '$0 == p || (substr($0, length($0)) == "/" && index(p, $0) == 1) { f = 1; exit } END { exit !f }' "$1"
+# _hsg_has <trace> <path>: 0 when the trace lists exactly <path>.
+_hsg_has() { [ -f "$1" ] && grep -qxF -- "$2" "$1"; }
+# _hsg_under <trace> <path>: 0 when the trace lists a directory (a line ending in /) above <path>.
+_hsg_under() {
+  [ -f "$1" ] && awk -v p="$2" 'substr($0, length($0)) == "/" && index(p, $0) == 1 { f = 1; exit } END { exit !f }' "$1"
 }
 
 hsg_diff() {
-  local before="$1" after="$2" ignore="${KIT_HOST_STATE_GUARD_IGNORE:-}" tolerate=1 trace="${3:-${KIT_WRITE_TRACE:-}}"
-  local kind path mtime oldsize newsize
+  local before="$1" after="$2" ignore="${KIT_HOST_STATE_GUARD_IGNORE:-}" tolerate=1 trace="${3:-${_HSG_TRACE:-${KIT_WRITE_TRACE:-}}}" live=""
+  local kind path mtime oldsize newsize sdir ldir
   if [ -n "${CI:-}" ] || [ "${KIT_HOST_STATE_GUARD_STRICT:-}" = "1" ]; then tolerate=0; fi
+  [ -z "$trace" ] || live="$trace.live"
   awk -F'\t' '
     FILENAME == ARGV[1] { b[$2] = $1 "\t" $3 "\t" $4; next }
     { a[$2] = 1; v = $1 "\t" $3 "\t" $4
@@ -115,18 +146,19 @@ hsg_diff() {
     END { for (k in b) if (!(k in a)) print "REMOVED\t" k "\t-" }
   ' "$before" "$after" | env LC_ALL=C sort -t "	" -k2,2 | while IFS="	" read -r kind path mtime; do
     if [ -n "$ignore" ] && [[ "$path" =~ $ignore ]]; then continue; fi
-    if [ "$tolerate" -eq 1 ] && [ "$kind" != REMOVED ] && ! { [ -f "$trace" ] && _hsg_traced "$trace" "$path"; }; then
-      if [ "$kind" = CREATED ] && [ -f "$trace" ] && [[ "$path" == */logs/runs/*.log ]]; then
-        continue # a live agent's run log: the suite tree never wrote it
-      fi
-      if [ "$kind" = MODIFIED ]; then
+    if [ "$tolerate" -eq 1 ] && [ "$kind" != REMOVED ] && ! _hsg_has "$trace" "$path"; then
+      if [ "$kind" = CREATED ]; then
+        _hsg_has "$live" "$path" && continue   # a live writer made it; a create in neither trace falls through and fails
+      else
         oldsize="$(HSG_P="$path" awk -F'\t' '$2 == ENVIRON["HSG_P"] && $1 == "f" { print $3; exit }' "$before")"
         newsize="$(HSG_P="$path" awk -F'\t' '$2 == ENVIRON["HSG_P"] && $1 == "f" { print $3; exit }' "$after")"
-        # Grew: a hook log the suite tree did not write is a live session's, whatever paths its line names;
-        # any other file is a live write when the gained bytes name no temp path.
-        if [[ "$oldsize" =~ ^[0-9]+$ ]] && [[ "$newsize" =~ ^[0-9]+$ ]] && [ "$newsize" -gt "$oldsize" ] \
-           && { { [ -f "$trace" ] && [[ "$path" == */logs/hooks/*.log ]]; } || ! _hsg_gained_names_temp "$path" "$oldsize"; }; then
-          continue
+        if [[ "$oldsize" =~ ^[0-9]+$ ]] && [[ "$newsize" =~ ^[0-9]+$ ]] && [ "$newsize" -gt "$oldsize" ]; then
+          if _hsg_has "$live" "$path"; then continue; fi
+          sdir=1; ldir=1; _hsg_under "$trace" "$path" || sdir=0; _hsg_under "$live" "$path" || ldir=0
+          if [[ "$path" == */logs/hooks/*.log ]] && [ "$sdir" -eq 1 ] && [ "$ldir" -eq 0 ]; then :   # only the suite resolved this dir
+          elif [[ "$path" == */logs/hooks/*.log ]] && [ "$sdir" -eq 0 ] && [ "$ldir" -eq 1 ]; then continue   # only a live process did
+          elif ! _hsg_gained_names_temp "$path" "$oldsize"; then continue
+          fi
         fi
       fi
     fi
@@ -175,7 +207,8 @@ hsg_run() {
   hsg_snapshot "$tmp/after" || { echo "host-state-guard: snapshot failed" >&2; return 2; }
   hsg_diff "$tmp/before" "$tmp/after" "$tmp/trace" >"$tmp/diff"
   hsg_report "$label" "$tmp/diff" || leak=1
-  unset KIT_WRITE_TRACE
+  hsg_trace_end
+  _HSG_TRACE=""
   rm -rf "$tmp"
   [ "$leak" -eq 1 ] && return 1
   return "$rc"

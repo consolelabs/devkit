@@ -33,8 +33,10 @@ kit_hook_log_dir() {
   fi
   [ -n "$root" ] || root="${XDG_STATE_HOME:-$HOME/.local/state}/devkit/logs"
   command -v kit_note_unmigrated >/dev/null 2>&1 && kit_note_unmigrated "$root"
-  # Writer trace (tests/lib/host-state-guard.sh): note the dir a suite's hook is about to write, so the guard
-  # can tell it from a live session's hook. Unset outside a test run; never fails the hook.
-  [ -z "${KIT_WRITE_TRACE:-}" ] || printf '%s/\n' "$root/hooks" 2>/dev/null >> "$KIT_WRITE_TRACE" || true
+  # Writer trace for tests/lib/host-state-guard.sh (see lib/telemetry/write-trace.sh); no fork unless a guard is active.
+  if [ -n "${KIT_WRITE_TRACE:-}" ] || [ -d "${KIT_HSG_MARK_DIR:-/tmp/.devkit-host-guard.$UID}" ]; then
+    # shellcheck source=lib/telemetry/write-trace.sh
+    . "$_KIT_HOOK_LOG_LIB/write-trace.sh" 2>/dev/null && kit_write_trace "$root/hooks/" || true
+  fi
   printf '%s' "$root/hooks"
 }

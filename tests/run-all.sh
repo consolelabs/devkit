@@ -659,7 +659,7 @@ while IFS= read -r t; do
   "$BASH" "$0" --run-one "$t" "$OUTDIR"
 done <"$seriallist"
 [ "$to_run" -gt 0 ] && echo "" >&2
-[ "$HSG" -eq 1 ] && hsg_snapshot "$OUTDIR/host-state.after"
+[ "$HSG" -eq 1 ] && hsg_snapshot "$OUTDIR/host-state.after" && hsg_trace_end
 
 # --- phase 3: collate in glob order ------------------------------------------
 # A timeout and a red assertion are DIFFERENT facts and are accumulated separately. Both
