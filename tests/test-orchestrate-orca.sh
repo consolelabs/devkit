@@ -99,7 +99,7 @@ oenv() {  # run a command with the Orca env
 }
 TO=$(command -v timeout || command -v gtimeout || true)   # bounds a run that must halt, when a timeout binary exists
 orun()  { oenv bash "$ORCH" run "$MEGA" --backend orca "$@"; }
-orun_t() { oenv ${TO:+"$TO" 60} bash "$ORCH" run "$MEGA" --backend orca "$@"; }
+orun_t() { oenv ${TO:+"$TO" 60} bash "$ORCH" run "$MEGA" --backend orca; }
 tick()  { ORCA_MAX_TICKS=1 orun >"$W/tick.out" 2>&1; }
 ostat() { oenv bash "$ORCH" status "$MEGA" 2>/dev/null; }
 sset()  { ORCA_STUB_STATE="$STATE" "$STUB" _set "$@"; }
@@ -362,7 +362,8 @@ tc_AC9() {
   expect "$got_blocked" "$expected_blocked" "every Task not completed is set to blocked"
   expect_no_match "$c" "task-update --id $t1 " "the completed Task is left alone"
   expect "$(ls "$MEGA/.orchestrate/orca/map.tsv" 2>/dev/null)" "" "map.tsv moved aside"
-  expect "$(ls "$MEGA/.orchestrate/orca/" | grep -c '^map.tsv.reset-')" 1 "the moved map is kept"
+  local rst=( "$MEGA/.orchestrate/orca/map.tsv.reset-"* )
+  expect "$([ -e "${rst[0]}" ] && printf '%s' "${#rst[@]}" || echo 0)" 1 "the moved map is kept"
   case_end
 }
 
@@ -636,7 +637,7 @@ tc_permission_pin() {
   mkcase
   ORCA_PERMISSION_MODE=ask ORCA_MAX_TICKS=0 orun >"$W/o.out" 2>&1; expect "$?" 64 "a non-bypass attestation is refused"
   expect_match "$(cat "$W/o.out")" 'bypass-permissions' "the refusal tells the operator what to set"
-  ORCA_PERMISSION_MODE= ORCA_MAX_TICKS=0 orun >"$W/o.out" 2>&1; expect "$?" 64 "no attestation is refused"
+  ORCA_PERMISSION_MODE='' ORCA_MAX_TICKS=0 orun >"$W/o.out" 2>&1; expect "$?" 64 "no attestation is refused"
   expect "$(ls "$STATE/calls.log" 2>/dev/null)" "" "no Orca call before the refusal"
   mkdir -p "$W/cfgroot-bypass" "$W/cfgroot-empty" "$W/cfgproj-bypass"
   printf '[mega]\norca_permission_mode = "bypass"\n' > "$W/cfgroot-bypass/kit.toml"

@@ -32,7 +32,7 @@ Command: printf 'Reply with exactly: AGY_ECHO_OK\n' | agy --model gemini-4-neon 
 Exit: 2
 Output:
 flag needs an argument: -p
-Result: RED as expected
+Verdict: RED, as expected
 ```
 
 Also verified `-p` before `--model` (`agy -p --model gemini-4-neon ... "Reply..."`) exits 2 with `Error: -p took "--model" as its prompt, so the intended prompt was left as an argument and ignored`, proving `-p` must be last for `argv` mode.
@@ -66,7 +66,7 @@ Command: devin -p --permission-mode dangerous --respect-workspace-trust false "R
 Exit: 2
 Output:
 error: the argument '--print [<PROMPT>]' cannot be used with '[PATH]...'
-Result: RED as expected
+Verdict: RED, as expected
 ```
 
 Omitting `--prompt-file` with `</dev/null` also exits 1 (`Error: Print mode runs a single turn non-interactively, so it needs a prompt`). `devin -p < file` (stdin) also delivers prompts, while `file` (`--prompt-file`) is used per design so stdin stays closed.

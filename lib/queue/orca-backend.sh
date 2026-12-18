@@ -110,7 +110,7 @@ _orca_gate_of() {  # dir sg disp task
 # Task that is never dispatched; its dependents depend on the accept Task.
 _orca_task_id() { printf '%s' "$1" | jq -r '.id // .task.id // .taskId // empty'; }
 orca_plan() {  # dir
-  local dir="$1" od roadmap="$1/ROADMAP.md" run out slug progress=1 pass
+  local dir="$1" od roadmap="$1/ROADMAP.md" run out slug progress=1 _pass
   od=$(_orca_dir "$dir"); mkdir -p "$od"; slug=$(_orca_slug "$dir")
   run=$(_orca_run_id "$dir")
   if [ -z "$run" ]; then
@@ -121,16 +121,16 @@ orca_plan() {  # dir
   fi
   : >> "$od/map.tsv"
   # Passes let a dependent be created after a dependency that the ROADMAP lists later.
-  for pass in 1 2 3 4 5 6 7 8; do
+  for _pass in 1 2 3 4 5 6 7 8; do
     [ "$progress" = 1 ] || break
     progress=0
-    local sg policy checked line deps d dtask depjson sep tid gf ptr
+    local sg policy checked line deps d dtask depjson sep tid gf ptr dep_args=()
     while IFS=$'\t' read -r sg policy checked; do
       [ "$checked" = 0 ] || continue
       [ -n "$(_orca_map_task "$dir" "$sg" work)" ] && continue
       line=$(_sg_line "$roadmap" "$sg")
       deps=$(printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" || true)
-      depjson=""; sep=""; local missing=0
+      depjson=""; sep=""; dep_args=(); local missing=0
       for d in $deps; do
         [ "$(_subgoals "$roadmap" | awk -F'\t' -v i="$d" '$1==i{print $3}')" = 1 ] && continue
         dtask=$(_orca_map_task "$dir" "$d" accept); [ -n "$dtask" ] || dtask=$(_orca_map_task "$dir" "$d" work)
@@ -138,6 +138,7 @@ orca_plan() {  # dir
         depjson="$depjson$sep\"$dtask\""; sep=","
       done
       [ "$missing" = 0 ] || continue
+      [ -n "$depjson" ] && dep_args=(--deps "[$depjson]")
       gf=$(_goalfile "$dir" "$sg")
       ptr="Target: ${gf:-no goal file}
 Change: the \`Done =\` line in ${gf:-no goal file}
@@ -145,7 +146,7 @@ Constraints: the \`## Touches\` section in ${gf:-no goal file}
 Ownership: the \`## Touches\` section in ${gf:-no goal file}
 Observable acceptance: push branch $(_sg_branch "$gf" "$sg") to origin, then run: bash $ORCH_DIR/orchestrate.sh flip $(cd "$dir" && pwd -P) $sg (a gate sub-goal pushes and does NOT flip)
 Read and follow $(cd "$dir" && pwd -P)/.orchestrate/orca/$sg.prompt.md"
-      out=$(_orca task-create --spec "$ptr" --task-title "$slug $sg" ${depjson:+--deps "[$depjson]"} \
+      out=$(_orca task-create --spec "$ptr" --task-title "$slug $sg" ${dep_args[@]+"${dep_args[@]}"} \
             --retry-request "$run-$sg" --run "$run" --json 2>/dev/null) || { echo "[orca] task-create $sg failed" >&2; continue; }
       tid=$(_orca_task_id "$out"); [ -n "$tid" ] || { echo "[orca] task-create $sg returned no id" >&2; continue; }
       printf '%s\t%s\twork\n' "$tid" "$sg" >> "$od/map.tsv"; progress=1; _TICK_ACTED=$((_TICK_ACTED + 1))
@@ -323,14 +324,14 @@ _orca_consume() {  # dir sg checked
 # `## Touches` from the first member, and both would stop a serial Orca run.
 _orca_dispatch() {  # dir rows
   local dir="$1" rows="$2" roadmap="$1/ROADMAP.md" run repo od gate cap occupied=0 admitted=0
-  local sg state reason task disp _r policy gf other deps dep dep_n base branch pfile rmodel reffort route_out route_rc out rc h agent
-  local occ_files=() f ok started
+  local sg state _reason task disp _r policy gf other deps dep dep_n base branch pfile rmodel reffort route_out route_rc out rc h agent
+  local occ_files=() ok started
   run=$(_orca_run_id "$dir"); repo=$(_orca_repo "$dir"); od=$(_orca_dir "$dir")
   gate="$LIB_ROOT/gate/dispatch-gate.sh"; cap="$WAVE_CAP"
   # Occupied: any sub-goal with a Dispatch or a recorded start counts toward the cap and the Touches
   # check, INDETERMINATE included (an unknown worker may be live). A gate! sub-goal that has begun and
   # is not DONE stops every new start.
-  while IFS=$'\t' read -r sg state reason task disp _r; do
+  while IFS=$'\t' read -r sg state _reason task disp _r; do
     policy=$(_subgoals "$roadmap" | awk -F'\t' -v i="$sg" '$1==i{print $2}')
     started=0
     case "$state" in
@@ -342,7 +343,7 @@ _orca_dispatch() {  # dir rows
       case "$state" in DONE|READY|WAITING) ;; *) return 0 ;; esac
     fi
   done <<<"$rows"
-  while IFS=$'\t' read -r sg state reason task disp _r; do
+  while IFS=$'\t' read -r sg state _reason task disp _r; do
     [ "$state" = READY ] || continue
     policy=$(_subgoals "$roadmap" | awk -F'\t' -v i="$sg" '$1==i{print $2}')
     # prior-Dispatch guard: any Dispatch at all, or a failed start, is an operator matter.
