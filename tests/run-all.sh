@@ -426,7 +426,7 @@ awk -v only="$ONLY" -v use_picked="${PICKED:+1}" '
   }' "$_runners" "$_picked_f" "$OUTDIR/all-suites" >"$_cand_ids"
 
 # --- CI drops: work another job already does, or that only a full run needs ----------
-# Lint-job suites: on Linux under --shard, the suites the workflow's `lint` job lists (its `checks=(`
+# Lint-job suites: in CI on Linux under --shard, the suites the workflow's `lint` job lists (its `checks=(`
 # block in .github/workflows/test.yml) are dropped. That job runs them on every event and the summary
 # gates it, so a Linux shard ran each one twice. macOS shards keep them: the lint job is ubuntu only,
 # and test-bash32-parse runs a real bash 3.2 only on macOS.
@@ -435,7 +435,8 @@ awk -v only="$ONLY" -v use_picked="${PICKED:+1}" '
 # or dispatch run keeps it. No readable change range keeps it too.
 _drops="$OUTDIR/drops"
 : >"$_drops"
-if [ -n "$SHARD_N" ] && [ "$(uname -s 2>/dev/null)" = Linux ] && [ -r "$KIT_DIR/.github/workflows/test.yml" ]; then
+if [ -n "$SHARD_N" ] && [ -n "${CI:-}" ] && [ "$(uname -s 2>/dev/null)" = Linux ] \
+   && [ -r "$KIT_DIR/.github/workflows/test.yml" ]; then
   awk '/^[[:space:]]*checks=\(/ { on = 1; next } on && /^[[:space:]]*\)/ { exit }
        on && $1 ~ /^tests\/test-[^\/]*\.sh$/ { print $1 "\tthe lint job runs it" }' \
     "$KIT_DIR/.github/workflows/test.yml" >>"$_drops"
@@ -444,18 +445,26 @@ if [ "$MODE" = "--all" ] && [ -n "${CI:-}" ]; then
   case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" in
     pull_request*:*|push:refs/heads/*)
       # The change: a PR checkout is a merge onto the base, so the merge-base with origin/master is
-      # the base tip; a master push is its own merge-base, so the change is HEAD's last commit.
+      # the base tip. A branch push is its own merge-base: the change starts at the push's `before`
+      # commit (the event payload), else HEAD's parent. --no-renames keeps a moved-out path.
       _range=""
       if _mb="$(git merge-base HEAD origin/master 2>/dev/null)"; then
-        [ "$_mb" = "$(git rev-parse HEAD 2>/dev/null)" ] && _mb="$(git rev-parse --verify --quiet HEAD^ 2>/dev/null)"
-        [ -n "$_mb" ] && _range="$(git -c core.quotepath=off diff --name-only "$_mb" HEAD 2>/dev/null)" || _range=""
+        if [ "$_mb" = "$(git rev-parse HEAD 2>/dev/null)" ]; then
+          _mb=""
+          if [ -r "${GITHUB_EVENT_PATH:-}" ] && command -v jq >/dev/null 2>&1; then
+            _mb="$(jq -r '.before // empty' "$GITHUB_EVENT_PATH" 2>/dev/null)"
+            git rev-parse --verify --quiet "${_mb:-x}^{commit}" >/dev/null 2>&1 || _mb=""
+          fi
+          [ -n "$_mb" ] || _mb="$(git rev-parse --verify --quiet HEAD^ 2>/dev/null)"
+        fi
+        [ -n "$_mb" ] && _range="$(git -c core.quotepath=off diff --no-renames --name-only "$_mb" HEAD 2>/dev/null)" || _range=""
       fi
       if [ -n "$_range" ]; then
         while IFS= read -r t; do
           [ -n "$t" ] || continue
           _re="^$(printf '%s' "$t" | sed 's/[.]/\\./g')\$"
           _sre="$(suite_scan_re "$t")" && _re="$_re|$_sre"
-          awk -v re="$_re" '$0 ~ re { hit = 1 } END { exit !hit }' <<<"$_range" \
+          NIGHTLY_RE="$_re" awk 'BEGIN { re = ENVIRON["NIGHTLY_RE"] } $0 ~ re { hit = 1 } END { exit !hit }' <<<"$_range" \
             || printf '%s\tnightly only, the change touches none of its scans\n' "$t" >>"$_drops"
         done <<EOF_NIGHTLY
 $(suites_tagged nightly <"$OUTDIR/all-suites")

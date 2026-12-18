@@ -66,9 +66,10 @@ test_cache_build_index() {
   test_cache_file_ids >"$tmp/files"
 }
 
-# test_cache_file_ids: "<path>\t<id>" for every tracked and untracked file. The id is the index blob
-# sha, or the content sha for a file that differs from the index or is untracked; `gone` for a tracked
-# file deleted from the working tree. One git call for the clean files, one hash batch for the rest.
+# test_cache_file_ids: "<path>\t<id>" for every tracked and untracked file. The id is the index mode
+# and blob sha, or the exec bit and content sha for a file that differs from the index or is untracked;
+# `gone` for a tracked file deleted from the working tree. A mode-only change (chmod -x) counts.
+# One git call for the clean files, one hash batch for the rest.
 test_cache_file_ids() {
   local dirty f
   local files=()
@@ -77,11 +78,13 @@ test_cache_file_ids() {
     git -c core.quotepath=off ls-files --others --exclude-standard 2>/dev/null || true
   } | awk 'NF' | env LC_ALL=C sort -u)"
   {
-    git -c core.quotepath=off ls-files -s 2>/dev/null | awk -F'\t' '{ split($1, m, " "); print $2 "\t" m[2] }'
+    git -c core.quotepath=off ls-files -s 2>/dev/null | awk -F'\t' '{ split($1, m, " "); print $2 "\t" m[1] ":" m[2] }'
     if [ -n "$dirty" ]; then
       while IFS= read -r f; do
         if [ -L "$f" ]; then printf '%s\tlink:%s\n' "$f" "$(readlink "$f" 2>/dev/null || true)"
-        elif [ -f "$f" ]; then files+=("$f")
+        elif [ -f "$f" ]; then
+          files+=("$f")
+          if [ -x "$f" ]; then printf '%s\t+x\n' "$f"; fi
         else printf '%s\tgone\n' "$f"
         fi
       done <<EOF_DIRTY
@@ -91,7 +94,8 @@ EOF_DIRTY
         test_cache_hash_files "${files[@]}" | awk '{ h = $NF; sub(/ [^ ]*$/, ""); print $0 "\t" h }'
       fi
     fi
-  } | awk -F'\t' '{ id[$1] = $2 } END { for (p in id) print p "\t" id[p] }' | env LC_ALL=C sort
+  } | awk -F'\t' '$2 == "+x" { x[$1] = 1; next } { id[$1] = $2 }
+      END { for (p in id) print p "\t" id[p] ((p in x) ? ":x" : "") }' | env LC_ALL=C sort
 }
 
 # test_cache_suite_key <suite> <index_dir> <pickers_file>: the cache key, the same in both runners.
@@ -130,7 +134,7 @@ EOF_PICKED
       fi
     fi
     if [ -n "$scope_re" ] && [ -n "$scope_rows" ]; then
-      awk -F'\t' -v re="$scope_re" '$1 ~ re { print "scope " $0 }' "$scope_rows"
+      SCOPE_RE="$scope_re" awk -F'\t' 'BEGIN { re = ENVIRON["SCOPE_RE"] } $1 ~ re { print "scope " $0 }' "$scope_rows"
     fi
     if [ -s "$pats" ] && [ -s "$map" ]; then
       srcs="$({ grep -oFf "$pats" "$suite" 2>/dev/null || true; } \

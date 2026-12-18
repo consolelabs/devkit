@@ -399,9 +399,12 @@ printf 'doc-v2\n' >"$K3/docs/data.txt"
 O6B="$(run_k3 --changed 2>&1)"
 printf 'new\n' >"$K3/docs/added.txt"
 O6C="$(run_k3 --changed 2>&1)"
-if grep -qE '^test-scoped +ok$' <<<"$O6B" && grep -qE '^test-scoped +ok$' <<<"$O6C" && [ "$(count3 scoped)" = "3" ]; then
-  ok "negative control: editing a scanned file, or adding one, invalidates the scoped lint"
-else bad "scoped key, inside edit: scoped=$(count3 scoped) b=$O6B c=$O6C"; fi
+chmod +x "$K3/docs/data.txt"
+O6D="$(run_k3 --changed 2>&1)"
+if grep -qE '^test-scoped +ok$' <<<"$O6B" && grep -qE '^test-scoped +ok$' <<<"$O6C" && grep -qE '^test-scoped +ok$' <<<"$O6D" \
+   && [ "$(count3 scoped)" = "4" ]; then
+  ok "negative control: editing a scanned file, adding one, or flipping its exec bit invalidates the scoped lint"
+else bad "scoped key, inside edit: scoped=$(count3 scoped) b=$O6B c=$O6C d=$O6D"; fi
 
 echo "[7] bin/test-affected and run-all --changed share one cache key"
 printf 'echo bar-v4\n' >"$K3/lib/bar/bar.sh"

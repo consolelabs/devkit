@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # some captures only swallow output
 # nightly: reruns the ceremony cases under lib mutations; in CI --all it runs on schedule, tags and dispatch, else only when its scans change
-# scans: lib/classify/ lib/gate/ship-rules.sh tests/test-ceremony-fits-diff*.sh tests/lib/ceremony-fits-diff-stub.sh
+# scans: lib/classify/ lib/gate/ship-rules.sh lib/gate/lane-data.sh lib/gate/proof-ledger.sh lib/config/kit-config.sh lib/telemetry/kit-log-dir.sh defaults/kit.toml tests/test-ceremony-fits-diff*.sh tests/lib/ceremony-fits-diff-stub.sh
 # test-ceremony-fits-diff-mutations-core.sh -- Rule A core mutation negative-control checks, split from tests/test-ceremony-fits-diff.sh.
 # Run: bash tests/test-ceremony-fits-diff-mutations-core.sh [case ...]   (standalone, or via tests/test-ceremony-fits-diff.sh)
 # Harness and fixtures: tests/lib/ceremony-fits-diff-stub.sh

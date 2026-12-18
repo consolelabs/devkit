@@ -99,7 +99,7 @@ _suite_header_re() {
   awk -v always="$2" '
     FNR == 1 && /^#!/ { next }
     !/^#/ { exit }
-    index($0, "# scans:") == 1 { globs = substr($0, 9); exit }
+    index($0, "# scans:") == 1 { globs = substr($0, 9); if (globs ~ /[^ \t]/) exit }
     index($0, "# always:") == 1 { a = 1 }
     END {
       n = split(globs, g, /[ \t]+/); re = ""
