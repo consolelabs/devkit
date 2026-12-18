@@ -18,10 +18,32 @@ ORCA_POLL_SECS="${ORCA_POLL_SECS:-30}"
 ORCA_IDLE_MIN="${ORCA_IDLE_MIN:-20}"
 ORCA_GATE_TIMEOUT_SECS="${ORCA_GATE_TIMEOUT_SECS:-86400}"
 ORCA_ERROR_LIMIT="${ORCA_ERROR_LIMIT:-5}"
-ORCA_AGENT="${ORCA_AGENT:-claude}"
 ORCA_MIN_VERSION="1.4.209"
 _TICK_ACTED=0 _TICK_ROWS="" _O_OK=0 _O_BW="" _O_TL="" _O_WL="" _O_GL="" _O_IB="" _O_CK=""
 # ORCA_MAX_TICKS (unset = unbounded) is a test seam: run at most N ticks, 0 = plan only.
+
+# Map a Harness: vendor id to Orca's --agent id. Harnesses with no Orca agent (pi, opencode)
+# fail pre-flight with exit 64.
+_orca_agent_for_harness() {  # harness
+  case "${1:-}" in
+    claude|antigravity|devin|codex) printf '%s\n' "$1" ;;
+    *) echo "orchestrate: Harness: '${1:-}' has no Orca agent id (supported under Orca: claude antigravity devin codex)" >&2; return 64 ;;
+  esac
+}
+
+# Fail closed before any Orca antigravity dispatch: Orca's worker-start has no --settings flag,
+# so require ~/.gemini/antigravity-cli/settings.json to set .useG1Credits to exact JSON false.
+_orca_antigravity_g1_ok() {
+  local cfg="${HOME:-}/.gemini/antigravity-cli/settings.json" val=""
+  if [ -f "$cfg" ]; then
+    val=$(jq -r 'if has("useG1Credits") and (.useG1Credits | type) == "boolean" then (.useG1Credits | tostring) else "" end' "$cfg" 2>/dev/null || true)
+  fi
+  if [ "$val" != "false" ]; then
+    echo "orchestrate: Harness: 'antigravity' under --backend orca requires \"useG1Credits\": false in $cfg (refusing dispatch; zero worker-start calls made)" >&2
+    return 64
+  fi
+  return 0
+}
 
 _orca_dir() { printf '%s/.orchestrate/orca\n' "$1"; }
 _orca() { "$ORCA_CMD" orchestration "$@" </dev/null; }
@@ -102,7 +124,7 @@ _orca_gate_of() {  # dir sg disp task
 # Task that is never dispatched; its dependents depend on the accept Task.
 _orca_task_id() { printf '%s' "$1" | jq -r '.id // .task.id // .taskId // empty'; }
 orca_plan() {  # dir
-  local dir="$1" od roadmap="$1/ROADMAP.md" run out slug progress=1 pass
+  local dir="$1" od roadmap="$1/ROADMAP.md" run out slug progress=1 _pass
   od=$(_orca_dir "$dir"); mkdir -p "$od"; slug=$(_orca_slug "$dir")
   run=$(_orca_run_id "$dir")
   if [ -z "$run" ]; then
@@ -113,16 +135,16 @@ orca_plan() {  # dir
   fi
   : >> "$od/map.tsv"
   # Passes let a dependent be created after a dependency that the ROADMAP lists later.
-  for pass in 1 2 3 4 5 6 7 8; do
+  for _pass in 1 2 3 4 5 6 7 8; do
     [ "$progress" = 1 ] || break
     progress=0
-    local sg policy checked line deps d dtask depjson sep tid gf ptr
+    local sg policy checked line deps d dtask depjson sep tid gf ptr dep_args=()
     while IFS=$'\t' read -r sg policy checked; do
       [ "$checked" = 0 ] || continue
       [ -n "$(_orca_map_task "$dir" "$sg" work)" ] && continue
       line=$(_sg_line "$roadmap" "$sg")
       deps=$(printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" || true)
-      depjson=""; sep=""; local missing=0
+      depjson=""; sep=""; dep_args=(); local missing=0
       for d in $deps; do
         [ "$(_subgoals "$roadmap" | awk -F'\t' -v i="$d" '$1==i{print $3}')" = 1 ] && continue
         dtask=$(_orca_map_task "$dir" "$d" accept); [ -n "$dtask" ] || dtask=$(_orca_map_task "$dir" "$d" work)
@@ -130,6 +152,7 @@ orca_plan() {  # dir
         depjson="$depjson$sep\"$dtask\""; sep=","
       done
       [ "$missing" = 0 ] || continue
+      [ -n "$depjson" ] && dep_args=(--deps "[$depjson]")
       gf=$(_goalfile "$dir" "$sg")
       ptr="Target: ${gf:-no goal file}
 Change: the \`Done =\` line in ${gf:-no goal file}
@@ -137,7 +160,7 @@ Constraints: the \`## Touches\` section in ${gf:-no goal file}
 Ownership: the \`## Touches\` section in ${gf:-no goal file}
 Observable acceptance: push branch $(_sg_branch "$gf" "$sg") to origin, then run: bash $ORCH_DIR/orchestrate.sh flip $(cd "$dir" && pwd -P) $sg (a gate sub-goal pushes and does NOT flip)
 Read and follow $(cd "$dir" && pwd -P)/.orchestrate/orca/$sg.prompt.md"
-      out=$(_orca task-create --spec "$ptr" --task-title "$slug $sg" ${depjson:+--deps "[$depjson]"} \
+      out=$(_orca task-create --spec "$ptr" --task-title "$slug $sg" ${dep_args[@]+"${dep_args[@]}"} \
             --retry-request "$run-$sg" --run "$run" --json 2>/dev/null) || { echo "[orca] task-create $sg failed" >&2; continue; }
       tid=$(_orca_task_id "$out"); [ -n "$tid" ] || { echo "[orca] task-create $sg returned no id" >&2; continue; }
       printf '%s\t%s\twork\n' "$tid" "$sg" >> "$od/map.tsv"; progress=1; _TICK_ACTED=$((_TICK_ACTED + 1))
@@ -160,7 +183,7 @@ _orca_jq() { printf '%s' "$1" | jq -r "${@:2}"; }   # json jqargs...
 
 _orca_sg_state() {  # dir sg policy checked   -> _S_STATE _S_REASON _S_TASK _S_DISP _S_RUNG
   local dir="$1" sg="$2" policy="$3" checked="$4" roadmap="$1/ROADMAP.md"
-  local gf branch repo slug task atask ts row live dstat wait gate gres gid q bnote line
+  local gf branch repo slug task atask ts row live dstat wait gate gres gid q bnote line fanin
   _S_STATE=""; _S_REASON=""; _S_DISP="-"; _S_RUNG="?"
   slug=$(_orca_slug "$dir"); repo=$(_orca_repo "$dir")
   gf=$(_goalfile "$dir" "$sg"); branch=$(_sg_branch "$gf" "$sg")
@@ -227,10 +250,53 @@ _orca_sg_state() {  # dir sg policy checked   -> _S_STATE _S_REASON _S_TASK _S_D
   line=$(_sg_line "$roadmap" "$sg")
   case "$ts" in
     ready)   q=$(_sg_deps_blocked "$roadmap" "$line")
-             if [ -z "$q" ]; then _S_STATE=READY; else _S_STATE=WAITING; _S_REASON="deps $q"; fi ;;
+             if [ -n "$q" ]; then
+               _S_STATE=WAITING; _S_REASON="deps $q"
+             else
+               fanin=$(_orca_fanin_state "$dir" "$sg")
+               case "$fanin" in
+                 deps-closed-unmerged) _S_STATE=BLOCKED; _S_REASON="deps-closed-unmerged" ;;
+                 deps-unmerged)        _S_STATE=WAITING; _S_REASON="deps-unmerged" ;;
+                 *)                    _S_STATE=READY ;;
+               esac
+             fi ;;
     pending) q=$(_sg_deps_blocked "$roadmap" "$line"); _S_STATE=WAITING; _S_REASON="${q:+deps $q}"; : "${_S_REASON:=orca-pending}" ;;
     *)       _S_STATE=INDETERMINATE; _S_REASON="unknown-task-status:$ts" ;;
   esac
+}
+
+_orca_sg_deps() {  # roadmap sg
+  local line; line=$(_sg_line "$1" "$2")
+  printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" || true
+}
+
+# Return dependency <dep>'s PR state on GitHub (`MERGED`, `OPEN`, `CLOSED`, or empty). Looks up
+# by ROADMAP `PR #<n>` when present, else by the dependency's branch name.
+_orca_dep_pr_state() {  # dir dep
+  local dir="$1" dep="$2" repo pr ref
+  repo=$(_orca_repo "$dir")
+  pr=$(_sg_pr "$dir/ROADMAP.md" "$dep")
+  if [ -n "$pr" ]; then ref="$pr"; else ref=$(_sg_branch "$(_goalfile "$dir" "$dep")" "$dep"); fi
+  [ -n "$ref" ] || return 0
+  (cd "$repo" && "${GH_CMD:-gh}" pr view "$ref" --json state -q .state 2>/dev/null | head -1) # merged-ok: fan-in dispatch checks whether each dependency PR is merged or closed; deletes nothing
+}
+
+# For a fan-in sub-goal (2+ SG deps), emit `ready`, `deps-unmerged`, or `deps-closed-unmerged`.
+# For 0 or 1 dep, emits `ready` and never calls gh.
+_orca_fanin_state() {  # dir sg
+  local dir="$1" sg="$2" deps d n=0 st unmerged=0
+  deps=$(_orca_sg_deps "$dir/ROADMAP.md" "$sg")
+  for d in $deps; do n=$((n + 1)); done
+  [ "$n" -ge 2 ] || { printf 'ready'; return 0; }
+  for d in $deps; do
+    st=$(_orca_dep_pr_state "$dir" "$d")
+    case "$st" in
+      MERGED) ;;
+      CLOSED) printf 'deps-closed-unmerged'; return 0 ;;
+      *)      unmerged=1 ;;
+    esac
+  done
+  if [ "$unmerged" = 1 ]; then printf 'deps-unmerged'; else printf 'ready'; fi
 }
 
 orca_derive() {  # dir -> TSV rows on stdout
@@ -276,14 +342,14 @@ _orca_consume() {  # dir sg checked
 # `## Touches` from the first member, and both would stop a serial Orca run.
 _orca_dispatch() {  # dir rows
   local dir="$1" rows="$2" roadmap="$1/ROADMAP.md" run repo od gate cap occupied=0 admitted=0
-  local sg state reason task disp _r policy gf other deps dep base branch pfile rmodel reffort route_out route_rc out rc line
-  local occ_files=() f ok started
+  local sg state _reason task disp _r policy gf other deps dep dep_n base branch pfile rmodel reffort route_out route_rc out rc h agent
+  local occ_files=() ok started
   run=$(_orca_run_id "$dir"); repo=$(_orca_repo "$dir"); od=$(_orca_dir "$dir")
   gate="$LIB_ROOT/gate/dispatch-gate.sh"; cap="$WAVE_CAP"
   # Occupied: any sub-goal with a Dispatch or a recorded start counts toward the cap and the Touches
   # check, INDETERMINATE included (an unknown worker may be live). A gate! sub-goal that has begun and
   # is not DONE stops every new start.
-  while IFS=$'\t' read -r sg state reason task disp _r; do
+  while IFS=$'\t' read -r sg state _reason task disp _r; do
     policy=$(_subgoals "$roadmap" | awk -F'\t' -v i="$sg" '$1==i{print $2}')
     started=0
     case "$state" in
@@ -295,7 +361,7 @@ _orca_dispatch() {  # dir rows
       case "$state" in DONE|READY|WAITING) ;; *) return 0 ;; esac
     fi
   done <<<"$rows"
-  while IFS=$'\t' read -r sg state reason task disp _r; do
+  while IFS=$'\t' read -r sg state _reason task disp _r; do
     [ "$state" = READY ] || continue
     policy=$(_subgoals "$roadmap" | awk -F'\t' -v i="$sg" '$1==i{print $2}')
     # prior-Dispatch guard: any Dispatch at all, or a failed start, is an operator matter.
@@ -310,15 +376,26 @@ _orca_dispatch() {  # dir rows
       for other in ${occ_files[@]+"${occ_files[@]}"}; do bash "$gate" disjoint "$gf" "$other" >/dev/null 2>&1 || { ok=0; break; }; done
       [ "$ok" = 1 ] || continue
     fi
-    line=$(_sg_line "$roadmap" "$sg")
-    deps=$(printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" || true)
-    base=""
-    for dep in $deps; do base=$(_sg_branch "$(_goalfile "$dir" "$dep")" "$dep"); done
+    deps=$(_orca_sg_deps "$roadmap" "$sg")
+    dep_n=0; base=""
+    for dep in $deps; do dep_n=$((dep_n + 1)); base=$(_sg_branch "$(_goalfile "$dir" "$dep")" "$dep"); done
+    if [ "$dep_n" -ge 2 ]; then
+      base=$(_default_branch "$repo")
+    fi
     branch=$(_sg_branch "$gf" "$sg")
+    h=$(_harness_of "$gf") || { _orca_ev "$dir" "$sg" blocked "-" "$task" "harness rejected"; continue; }
+    agent=$(_orca_agent_for_harness "$h") || { _orca_ev "$dir" "$sg" blocked "-" "$task" "unsupported orca agent"; continue; }
+    if [ "$agent" = antigravity ] && ! _orca_antigravity_g1_ok; then
+      _orca_ev "$dir" "$sg" blocked "-" "$task" "antigravity useG1Credits not false"; continue
+    fi
     route_out=$(_route "$gf"); route_rc=$?
-    IFS=$'\t' read -r rmodel reffort <<<"$route_out"
+    rmodel="${route_out%%$'\t'*}"; reffort="${route_out#*$'\t'}"
     if [ "$route_rc" != 0 ]; then _orca_ev "$dir" "$sg" blocked "-" "$task" "routing rejected"; continue; fi
-    [ -n "$rmodel" ] && rmodel=$(printf '%s' "$rmodel" | tr '[:upper:]' '[:lower:]')
+    if [ "$agent" = devin ] && [ -n "$rmodel" ]; then
+      echo "[orchestrate] [orca] WARN: $sg sets Model: '$rmodel', but Model: is ignored for devin (never pass --model to devin); dropping --model." >&2
+      rmodel=""
+    fi
+    [ -n "$rmodel" ] && [ "$agent" = claude ] && rmodel=$(printf '%s' "$rmodel" | tr '[:upper:]' '[:lower:]')
     if [ -n "$reffort" ] && [ -z "$rmodel" ]; then
       echo "[orchestrate] [orca] WARN: $sg has Effort: without Model:; Orca needs --model for --effort, dropping the effort." >&2; reffort=""
     fi
@@ -330,7 +407,7 @@ _orca_dispatch() {  # dir rows
         *) printf 'Then run: bash %s/orchestrate.sh flip %s %s\n' "$ORCH_DIR" "$(cd "$dir" && pwd -P)" "$sg" ;;
       esac
     } > "$pfile"
-    out=$(_orca worker-start --task "$task" --agent "$ORCA_AGENT" --worktree new-top-level --name "$branch" \
+    out=$(_orca worker-start --task "$task" --agent "$agent" --worktree new-top-level --name "$branch" \
           --repo "path:$repo" ${base:+--base-branch "$base"} ${rmodel:+--model "$rmodel"} ${reffort:+--effort "$reffort"} \
           --run "$run" --retry-request "$run-$sg-start" --json 2>&1); rc=$?
     _TICK_ACTED=$((_TICK_ACTED + 1))
@@ -478,23 +555,23 @@ _orca_version_ok() {  # version-text
   [ $((a * 1000000 * 1000000 + b * 1000000 + c)) -ge $((ma * 1000000 * 1000000 + mb * 1000000 + mc)) ]
 }
 
-# File-only pre-flight, before any Orca call: Harness, Model tier, SG-dependency fan-in.
+# File-only pre-flight, before any Orca call: Harness, Model tier.
 _orca_preflight_files() {  # dir
-  local dir="$1" roadmap="$1/ROADMAP.md" sg policy checked gf h line n
+  local dir="$1" roadmap="$1/ROADMAP.md" sg policy checked gf h
   while IFS=$'\t' read -r sg policy checked; do
     [ "$checked" = 0 ] || continue
     gf=$(_goalfile "$dir" "$sg")
     h=$(_harness_of "$gf") || return 64
-    [ "$h" = claude ] || { echo "orchestrate: Harness: '$h' in $gf is not supported under --backend orca (claude only)" >&2; return 64; }
+    _orca_agent_for_harness "$h" >/dev/null || return 64
+    if [ "$h" = antigravity ]; then
+      _orca_antigravity_g1_ok || return 64
+    fi
     _route "$gf" >/dev/null || return 64
-    line=$(_sg_line "$roadmap" "$sg")
-    n=$(printf '%s' "$line" | grep -oE 'depends[^,]*' | grep -oE "$BOX_SG_RE" | wc -l | tr -d ' ')
-    [ "$n" -le 1 ] || { echo "orchestrate: $sg has $n SG dependencies; --backend orca supports one (no merge step without PRs)" >&2; return 64; }
   done < <(_subgoals "$roadmap")
   return 0
 }
 
-# Numeric knobs are rejected the way WAVE_CAP is. ORCA_AGENT is claude only in the trial.
+# Numeric knobs are rejected the way WAVE_CAP is.
 _orca_preflight_env() {
   local v name min
   for v in ORCA_POLL_SECS:0 ORCA_IDLE_MIN:1 ORCA_GATE_TIMEOUT_SECS:1 ORCA_ERROR_LIMIT:1 ORCA_MAX_TICKS:0; do
@@ -503,7 +580,6 @@ _orca_preflight_env() {
     case "${!name}" in ''|*[!0-9]*) echo "orchestrate: $name must be a non-negative integer (got: '${!name}')" >&2; return 64 ;; esac
     [ "${!name}" -ge "$min" ] || { echo "orchestrate: $name must be >= $min (got: '${!name}')" >&2; return 64; }
   done
-  [ "$ORCA_AGENT" = claude ] || { echo "orchestrate: ORCA_AGENT must be claude in the trial (got: '$ORCA_AGENT')" >&2; return 64; }
 }
 
 _orca_all_checked() { [ "$(_subgoals "$1/ROADMAP.md" | awk -F'\t' '$3==0{n++} END{print n+0}')" = 0 ]; }
@@ -526,13 +602,14 @@ orca_run() {  # dir dry
   # Permission mode is pinned to bypass, the mode Arm A uses. `worker-start` has no permission option
   # and Orca has no read verb for the launch mode, so the operator attests it and the run refuses
   # without the attestation.
-  [ "${ORCA_PERMISSION_MODE:-}" = bypass ] || {
-    echo "orchestrate: --backend orca needs Orca's Claude agent launch set to bypass-permissions (the mode Arm A pins with CLAUDE_FLAGS). Orca offers no CLI option or read verb for it: set it in Orca, then export ORCA_PERMISSION_MODE=bypass." >&2
+  [ "$(_orca_permission_mode)" = bypass ] || {
+    echo "orchestrate: --backend orca needs Orca's agent launch set to bypass-permissions (the mode Arm A pins with CLAUDE_FLAGS). Orca offers no CLI option or read verb for it: set it in Orca, then set [mega] orca_permission_mode = \"bypass\" in kit-root/operator kit.toml or export ORCA_PERMISSION_MODE=bypass." >&2
     return 64; }
   out=$("$ORCA_CMD" --version 2>/dev/null) || { echo "orchestrate: orca-unreachable: --version exit $?" >&2; return 1; }
   _orca_version_ok "$out" || { echo "orchestrate: orca-too-old: $(printf '%s' "$out" | head -1) (need $ORCA_MIN_VERSION or later)" >&2; return 64; }
   od=$(_orca_dir "$dir"); _TICK_ACTED=0
   _orca_lock_take "$dir" || return $?
+  [ -f "$dir/.orchestrate/backend" ] || { mkdir -p "$dir/.orchestrate"; printf '%s\n' orca > "$dir/.orchestrate/backend"; }
   # shellcheck disable=SC2064
   trap "_orca_lock_release $(printf '%q' "$dir")" EXIT
   while :; do
@@ -577,7 +654,8 @@ orca_run() {  # dir dry
       echo "[orchestrate] halted: $row" >&2; return 1
     fi
     # Nothing runnable, running or held, and this tick changed nothing: halt with the first reason.
-    if [ "$_TICK_ACTED" = 0 ] && ! printf '%s\n' "$_TICK_ROWS" | awk -F'\t' '$2 ~ /^(READY|RUNNING|PARKED|HELD|DONE-UNSEEN|INDETERMINATE)$/{f=1} END{exit !f}' \
+    # Fan-in WAITING deps-unmerged stays alive so the runner polls until dep PRs merge.
+    if [ "$_TICK_ACTED" = 0 ] && ! printf '%s\n' "$_TICK_ROWS" | awk -F'\t' '$2 ~ /^(READY|RUNNING|PARKED|HELD|DONE-UNSEEN|INDETERMINATE)$/ || ($2=="WAITING" && $3=="deps-unmerged"){f=1} END{exit !f}' \
        && ! _orca_all_checked "$dir"; then
       row=$(printf '%s\n' "$_TICK_ROWS" | awk -F'\t' '$2!="DONE"{print $1" "$2" "$3; exit}')
       _orca_lock_release "$dir"; trap - EXIT
@@ -645,6 +723,7 @@ _orca_reset_body() {  # dir
   ts=$(date +%s)
   mv -f "$od/map.tsv" "$od/map.tsv.reset-$ts" 2>/dev/null
   mv -f "$od/run" "$od/run.reset-$ts" 2>/dev/null
+  [ -f "$dir/.orchestrate/backend" ] && mv -f "$dir/.orchestrate/backend" "$dir/.orchestrate/backend.reset-$ts" 2>/dev/null || true
   if [ -n "$bad" ]; then echo "orca-reset: could not settle:$bad" >&2; return 1; fi
   _say "[orchestrate] orca-reset: run $run settled; map moved aside."
 }
