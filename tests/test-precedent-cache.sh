@@ -25,7 +25,8 @@ printf '#!/usr/bin/env bash\n# gadget-backup: nightly gadget archive\n' > "$T/ex
 printf 'scripts %s\n' "$T/extra" > "$T/registry.txt"
 
 q() { bash "$KIT/bin/precedent" find --surface inventory --registry "$T/registry.txt" "$@" 2>&1; }
-cache_stamp() { stat -f '%i:%m' "$T/cache"/inventory-*.json 2>/dev/null || stat -c '%i:%Y' "$T/cache"/inventory-*.json 2>/dev/null; }
+# GNU first: BSD stat rejects -c, but GNU stat -f means filesystem status and exits 0 with unrelated output
+cache_stamp() { stat -c '%i:%Y' "$T/cache"/inventory-*.json 2>/dev/null || stat -f '%i:%m' "$T/cache"/inventory-*.json 2>/dev/null; }
 now() { python3 -c 'import time; print(time.perf_counter())'; }
 
 # golden: uncached == cold cache == warm cache, for a word query, --json and --clauses
@@ -46,8 +47,8 @@ WARM="$(python3 -c "print(round($t1 - $t0, 3))")"
 PRECEDENT_NO_CACHE=1 q widget >/dev/null; t2="$(now)"
 COLD="$(python3 -c "print(round($t2 - $t1, 3))")"
 echo "# inventory scan: warm ${WARM}s, uncached ${COLD}s"
-python3 -c "import sys; sys.exit(0 if $WARM < 0.5 * $COLD else 1)" && ok "warm call is under half the uncached time" || no "warm ${WARM}s vs uncached ${COLD}s"
-[ -z "${PRECEDENT_STRICT_TIMING:-}" ] || { python3 -c "import sys; sys.exit(0 if $WARM < 0.3 else 1)" && ok "warm call under 0.3 s" || no "warm call ${WARM}s is not under 0.3 s"; }
+# the speed ratio depends on the machine (a small CI checkout scans in 0.16 s), so it is strict-only; the hit itself is proven above
+[ -z "${PRECEDENT_STRICT_TIMING:-}" ] || { python3 -c "import sys; sys.exit(0 if $WARM < 0.5 * $COLD else 1)" && ok "warm call is under half the uncached time" || no "warm ${WARM}s vs uncached ${COLD}s"; python3 -c "import sys; sys.exit(0 if $WARM < 0.3 else 1)" && ok "warm call under 0.3 s" || no "warm call ${WARM}s is not under 0.3 s"; }
 
 # a touched registry file misses (the cache file is rewritten)
 before="$(cache_stamp)"; sleep 0.05; touch "$T/registry.txt"
