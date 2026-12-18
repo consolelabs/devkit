@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2046 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-lane-deescalate.sh -- SPEC-141, kit-run-integrity sub-goal 07 (ID-257 kit half).
 # Proves: a normal/full ship whose diff stayed under the floor FIRES the advisory nudge +
 # appends the ledger action line; a diff at/over the floor stays silent (the FALSE-POSITIVE

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-naming-aliases.sh -- command, skill, and session verb renames with 0-byte aliases.
 #
 # Verifies:

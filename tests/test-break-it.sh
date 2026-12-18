@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319,SC2046 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-break-it.sh -- SPEC-247, the adversarial prober lens.
 #
 # Like test-agent-effectiveness.sh and test-review-team-plants.sh, we cannot

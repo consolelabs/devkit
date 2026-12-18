@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2046 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-lane-escalation.sh -- SPEC-094, kit-hardening SG-06.
 # Validates the spec->build-boundary lane re-classification: the `escalate` verb
 # (up-only, advisory), the gate-ledger re-plan it drives (start --amend adds rigor),
