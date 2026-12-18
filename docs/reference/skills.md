@@ -25,6 +25,6 @@ Skills have no slash command. Claude loads one when your intent matches its desc
 
 ## Command adapters for other runtimes
 
-`kit-wrap`, `kit-ship`, `kit-verify`, `kit-docs`, `kit-review`, `kit-retro`, `kit-grill`, `kit-think`, `kit-design` and `kit-debug` are not in the table above. They are generated skills that let Antigravity, Codex and Devin run the matching `/kit:<name>` command. Claude Code does not load them. Details: [`agent-runtimes.md`](agent-runtimes.md#lifecycle-command-adapters-integrationsagent-skills).
+`kit-wrap`, `kit-ship`, `kit-verify`, `kit-docs`, `kit-review`, `kit-retro`, `kit-grill`, `kit-think`, `kit-design`, `kit-debug`, `kit-execute`, `kit-spec`, `kit-spec-critique`, `kit-greenlight` and `kit-slop-stripper` are not in the table above. They are generated skills that let Antigravity, Codex and Devin run the matching `/kit:<name>` command (`kit-slop-stripper` runs the `kit:slop-stripper` agent file). Claude Code does not load them. Details: [`agent-runtimes.md`](agent-runtimes.md#lifecycle-command-adapters-integrationsagent-skills).
 
 <!-- provenance: ADR-0034 -->
