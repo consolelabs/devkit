@@ -17,7 +17,7 @@ no(){ echo "  FAIL: $*" >&2; fail=$((fail+1)); }
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-export DWARVES_KIT_LOG_DIR="$TMP/logs" KIT_SUITE_TIMES_FILE="$TMP/times.tsv" KIT_TEST_LOCK=0
+export DWARVES_KIT_LOG_DIR="$TMP/logs" KIT_SUITE_TIMES_FILE="$TMP/times.tsv" KIT_SUITE_LOCK=off
 g() { git -c user.name=t -c user.email=t@t "$@"; }
 
 mkkit() {  # $1 = dir ; a committed kit-shaped repo with tests/ and module suites

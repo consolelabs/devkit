@@ -19,7 +19,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'chmod -R u+rwx "$TMP" 2>/dev/null; rm -rf "$TMP"' EXIT
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-export KIT_TEST_LOCK=0 KIT_LOAD_WARN=100000
+export KIT_SUITE_LOCK=off KIT_LOAD_WARN=100000
 unset CI KIT_RUN_ALL RUN_ALL_NO_CACHE RUN_ALL_TIMINGS_FILE KIT_LEDGER_DIR DEVKIT_LOG_DIR
 export DWARVES_KIT_LOG_DIR="$TMP/default-logs"
 export KIT_SUITE_TIMES_FILE="$TMP/suite-times.tsv"
@@ -36,7 +36,7 @@ mk_full_kit() {  # $1 = dir
      "$d/tests/lib/"
   cp "$DIR/lib/telemetry/kit-log-dir.sh" "$d/lib/telemetry/"
   cp "$DIR/lib/config/kit-config.sh" "$d/lib/config/"
-  printf 'run_lock_exec() { return 0; }\n' >"$d/tests/lib/run-lock.sh"
+  printf 'run_lock_acquire() { return 0; }\nrun_lock_release() { return 0; }\n' >"$d/tests/lib/run-lock.sh"
   printf '1.0.0\n' >"$d/VERSION"
 }
 
@@ -82,7 +82,7 @@ else bad "test-affected gitlocks: rc=$RC_TA out=$OUT_TA"; fi
 K1B="$TMP/k1b"; mkdir -p "$K1B/tests/lib" "$K1B/bin"
 cp "$RA" "$K1B/tests/run-all.sh"
 cp "$DIR/tests/lib/job-count.sh" "$DIR/tests/lib/suites.sh" "$DIR/tests/lib/timeout.sh" "$K1B/tests/lib/"
-printf 'run_lock_exec() { return 0; }\n' >"$K1B/tests/lib/run-lock.sh"
+printf 'run_lock_acquire() { return 0; }\nrun_lock_release() { return 0; }\n' >"$K1B/tests/lib/run-lock.sh"
 cat >"$K1B/bin/test-affected" <<'EOF'
 #!/usr/bin/env bash
 [ "${GIT_OPTIONAL_LOCKS:-}" = "0" ] || exit 1
@@ -316,7 +316,7 @@ KS="$TMP/ks"
 mkdir -p "$KS/tests/lib"
 cp "$RA" "$KS/tests/run-all.sh"
 cp "$DIR/tests/lib/job-count.sh" "$DIR/tests/lib/suites.sh" "$DIR/tests/lib/timeout.sh" "$KS/tests/lib/"
-printf 'run_lock_exec() { return 0; }\n' >"$KS/tests/lib/run-lock.sh"
+printf 'run_lock_acquire() { return 0; }\nrun_lock_release() { return 0; }\n' >"$KS/tests/lib/run-lock.sh"
 
 ORDER_LOG="$TMP/sched-order.log"
 mk_sched_suite() {  # $1 = suite name, $2 = padding comment lines

@@ -227,9 +227,10 @@ test-reaper-delta 4
 test-reflect-propose 4
 test-repokit-harness 4
 test-run-all-changed 4
-test-run-lock 4
+test-run-lock 21
 test-ship-gate-identities 4
 test-subagent-panes 4
+test-suite-admission 41
 test-suites-collect 4
 test-whole-spec-dispatch 4
 lib-skill-curator-test-hook-async 3

@@ -6,7 +6,7 @@
 # queued on the host lock and started the 25 minute run, past the local --all refusal. --help
 # and -h now print the header and exit 0, as bin/test-affected and tests/lib/suite-times.sh do.
 #
-# Every case runs a COPY of run-all.sh inside a throwaway tree that holds one sentinel suite and a
+# Every case runs a COPY of run-all.sh inside a throwaway tree that holds a sentinel suite, a second always-on suite and a
 # stub run-lock.sh, under a hard timeout. The stub records that the lock was asked for and the
 # sentinel records that a suite ran, so a refusal that came too late is visible and the real
 # suites and the real host lock are out of reach, red or green.
@@ -31,7 +31,8 @@ cp "$RA" "$K/tests/run-all.sh"; cp "$TA" "$K/bin/test-affected"
 cp "$DIR/tests/lib/job-count.sh" "$DIR/tests/lib/suites.sh" "$DIR/tests/lib/timeout.sh" "$K/tests/lib/"
 # The markers live outside the repo, so they never read as a diff to --changed.
 MARK="$TMP/marks"; mkdir -p "$MARK"
-printf 'run_lock_exec() { : >"%s/lock-taken"; return 0; }\n' "$MARK" >"$K/tests/lib/run-lock.sh"
+printf 'run_lock_acquire() { : >"%s/lock-taken"; return 0; }\nrun_lock_release() { return 0; }\n' "$MARK" >"$K/tests/lib/run-lock.sh"
+printf '#!/usr/bin/env bash\n# always: a second fixture suite, so a --changed run has two to run and takes the lock\nexit 0\n' >"$K/tests/test-second.sh"
 printf '#!/usr/bin/env bash\n# always: fixture, so --changed picks it too\n: >"%s/suite-ran"\nexit 0\n' "$MARK" >"$K/tests/test-sentinel.sh"
 ( cd "$K" && g init -q -b master && g add -A && g commit -qm init )
 
@@ -71,12 +72,13 @@ for h in --help -h; do
   else no "$h: rc=$RC lock=$LOCK ran=$RAN out=$OUT err=$ERR"; fi
 done
 
-echo "[4] every documented form is still accepted, takes the lock, and runs the suite"
+echo "[4] every documented form is still accepted and runs the suite; a run of two suites takes the lock, a one-suite --only run does not"
 for args in "--only sentinel" "--time --only sentinel" "--only sentinel --time" "--changed HEAD" "--changed HEAD --time" "--time --changed" ""; do
   # shellcheck disable=SC2086
   RA_RUN $args
-  if [ "$RC" -eq 0 ] && [ "$LOCK" -eq 1 ] && [ "$RAN" -eq 1 ]; then ok "accepted: ${args:-<bare>}"
-  else no "'${args:-<bare>}': rc=$RC lock=$LOCK ran=$RAN out=$OUT err=$ERR"; fi
+  want_lock=1; case "$args" in *--only*) want_lock=0 ;; esac
+  if [ "$RC" -eq 0 ] && [ "$LOCK" -eq "$want_lock" ] && [ "$RAN" -eq 1 ]; then ok "accepted: ${args:-<bare>} (lock=$LOCK)"
+  else no "'${args:-<bare>}': rc=$RC lock=$LOCK (want $want_lock) ran=$RAN out=$OUT err=$ERR"; fi
 done
 rm -f "$MARK/lock-taken" "$MARK/suite-ran"
 ( unset KIT_RUN_ALL KIT_TEST_LOCK_HELD; cd "$K" && CI=true kit_timeout 30 bash "$K/tests/run-all.sh" --all --time ) >"$TMP/so" 2>"$TMP/se"; RC=$?

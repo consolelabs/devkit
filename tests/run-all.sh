@@ -43,6 +43,10 @@
 #        run), tune [--write] [--allow-lower] (bin/test-affected.timeouts from the p95s, D4's rule). Every run appends one line per suite to that history, see
 #        tests/lib/suite-times.sh. A write failure there never changes this script's exit code.
 # Env:   KIT_RUN_ALL=1             allow --all outside CI (the nightly job sets it)
+#        KIT_SUITE_LOCK=off|<path>  admission control (tests/lib/run-lock.sh): a run of two or more suites takes the
+#                                  host lock ($HOME/.local/state/mini-suite.lock, or <path>) and waits while the
+#                                  1-minute load is 30 or more or macOS free swap is under 4 GB. Gives up after
+#                                  KIT_TEST_LOCK_WAIT seconds (default 1800) with exit 75. off skips it; CI skips it.
 #        RUN_ALL_JOBS=<n>         parallel suites (default: auto on macOS, 1 elsewhere)
 #        RUN_ALL_TIMINGS_FILE=<f> per-suite seconds for --shard balancing and parallel longest-first scheduling (default tests/run-all.timings)
 #        RUN_ALL_NO_CACHE=1       disable the local --changed PASS cache
@@ -69,7 +73,7 @@
 #        KIT_HOST_STATE_GUARD_IGNORE=<ere>  drop guard findings whose path matches
 #        DWARVES_KIT_LOG_DIR / KIT_LEDGER_DIR  the kit log root (lib/telemetry/kit-log-dir.sh); a failed
 #                                  suite's full output is kept under <root>/run-all/<stamp>/<suite>.out
-# Exit:  0 all green, 1 one or more failed (every failure is listed at the end).
+# Exit:  0 all green, 1 one or more failed (every failure is listed at the end), 75 gave up waiting for the host lock.
 
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -144,7 +148,7 @@ if [ "${_ok:-1}" -ne 1 ]; then
   exit 64
 fi
 
-# --all is the ~25 minute full glob, and it holds the per-host test lock below for all of it,
+# --all is the ~25 minute full glob, and it holds the per-host test lock (taken just before the suites start) for all of it,
 # so one session's --all queued every other session's run behind it. A README line saying
 # "release only" did not stop that; this refusal does. GitHub Actions sets CI=true, the
 # nightly job sets KIT_RUN_ALL=1. Checked before the lock, so a refused run never waits on it.
@@ -156,9 +160,6 @@ if [ "$_list" -ne 1 ]; then
       exit 64
     fi
   done
-
-  # One heavy run at a time per host (tests/lib/run-lock.sh); re-execs this script under the lock.
-  source "$KIT_DIR/tests/lib/run-lock.sh"; run_lock_exec "$KIT_DIR/tests/run-all.sh" "$@"
 fi
 
 # Order-free options are pulled out of the argument list before the positional parsing below
@@ -532,6 +533,16 @@ done <"$candidates"
 count=$(wc -l <"$runlist" | tr -d ' ')
 n_serial=$(wc -l <"$seriallist" | tr -d ' ')
 to_run=$(( count - cached ))
+
+# Admission control (tests/lib/run-lock.sh): a run that starts more than one suite takes the host lock and
+# waits out a busy host; a run of one suite (or none) takes nothing. Gives up with exit 75. The lock goes
+# back in the EXIT trap, so a failed suite, a Ctrl-C and a TERM all release it.
+# A fixture kit that lacks the helper runs ungated.
+if [ "$to_run" -gt 1 ] && [ -f "$KIT_DIR/tests/lib/run-lock.sh" ]; then
+  source "$KIT_DIR/tests/lib/run-lock.sh"
+  _RL_CMD="$KIT_DIR/tests/run-all.sh $*" run_lock_acquire || exit $?
+  trap 'rm -rf "$OUTDIR"; run_lock_release' EXIT
+fi
 
 # One warning line on a loaded host, once, before the parallel phase (warning only; it exits 0).
 [ "$to_run" -gt 0 ] && [ -f "$KIT_DIR/lib/host/load-warn.sh" ] && { bash "$KIT_DIR/lib/host/load-warn.sh" "this run-all run" || true; }

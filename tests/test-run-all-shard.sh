@@ -80,10 +80,11 @@ mkkit() {
   cp "$RA" "$d/tests/run-all.sh"
   cp "$DIR/tests/lib/job-count.sh" "$DIR/tests/lib/suites.sh" "$DIR/tests/lib/timeout.sh" "$d/tests/lib/"
   cat >"$d/tests/lib/run-lock.sh" <<'EOF'
-run_lock_exec() {
+run_lock_acquire() {
   if [ -n "${SHARD_TEST_LOCK_MARK:-}" ]; then : >"$SHARD_TEST_LOCK_MARK"; fi
   return 0
 }
+run_lock_release() { return 0; }
 EOF
 }
 

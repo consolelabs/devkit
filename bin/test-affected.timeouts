@@ -219,7 +219,7 @@ test-routing 60
 test-run-all-changed 60
 test-run-all-time 60
 test-run-all-timeout 60
-test-run-lock 60
+test-run-lock 120
 test-runs-dashboard 60
 test-security-hardening 60
 test-self-grill-watcher 60
@@ -238,6 +238,7 @@ test-stable-interface 60
 test-staging-stage 60
 test-stats-no-persist 60
 test-subagent-panes 60
+test-suite-admission 180
 test-suite-knob 60
 test-suites-collect 60
 test-sync 60

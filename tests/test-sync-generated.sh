@@ -43,7 +43,7 @@ run_lock_exec "\$0" "\$@"
 echo "ran"
 EOF
 chmod +x "$PROBE"
-nc_out="$(env -u CI -u KIT_TEST_LOCK_HELD KIT_TEST_LOCK=1 KIT_TEST_LOCK_DIR="$LOCK_DIR" KIT_TEST_LOCK_WAIT=1 KIT_TEST_LOCK_POLL=1 bash "$PROBE" 2>&1)"
+nc_out="$(env -u CI -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK_DIR" KIT_TEST_LOCK_WAIT=1 KIT_TEST_LOCK_POLL=1 bash "$PROBE" 2>&1)"
 case "$nc_out" in
   *"waiting for test lock held by pid $HOLDER_PID"*)
     ok "negative control: run_lock_exec waits on held lock" ;;
@@ -52,7 +52,7 @@ case "$nc_out" in
 esac
 
 # Positive check: test-meta.sh must complete without waiting on the held lock.
-meta_out="$(env -u CI -u KIT_TEST_LOCK_HELD KIT_TEST_LOCK=1 KIT_TEST_LOCK_DIR="$LOCK_DIR" KIT_TEST_LOCK_WAIT=300 KIT_TEST_LOCK_POLL=1 bash "$KIT_DIR/tests/test-meta.sh" 2>&1)"
+meta_out="$(env -u CI -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK_DIR" KIT_TEST_LOCK_WAIT=300 KIT_TEST_LOCK_POLL=1 bash "$KIT_DIR/tests/test-meta.sh" 2>&1)"
 meta_rc=$?
 if [ "$meta_rc" -eq 0 ]; then
   ok "test-meta.sh exits 0 while run-lock is held"
@@ -156,7 +156,7 @@ else
 fi
 
 echo "=== 3. run-all.sh --changed HEAD --list includes promoted always-on guards ==="
-list_out="$(KIT_TEST_LOCK=0 bash "$KIT_DIR/tests/run-all.sh" --changed HEAD --list 2>&1)"
+list_out="$(KIT_SUITE_LOCK=off bash "$KIT_DIR/tests/run-all.sh" --changed HEAD --list 2>&1)"
 for suite in test-mktemp-template-guard test-registry-freshness-guard test-reserved-config-guard; do
   case "$list_out" in
     *"$suite"*) ok "run-all --changed HEAD --list includes $suite" ;;
