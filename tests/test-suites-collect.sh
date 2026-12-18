@@ -17,7 +17,7 @@ no(){ echo "  FAIL: $*" >&2; fail=$((fail+1)); }
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-export DWARVES_KIT_LOG_DIR="$TMP/logs" KIT_SUITE_TIMES_FILE="$TMP/times.tsv" KIT_TEST_LOCK=0
+export DWARVES_KIT_LOG_DIR="$TMP/logs" KIT_SUITE_TIMES_FILE="$TMP/times.tsv" KIT_SUITE_LOCK=off
 g() { git -c user.name=t -c user.email=t@t "$@"; }
 
 mkkit() {  # $1 = dir ; a committed kit-shaped repo with tests/ and module suites
@@ -118,6 +118,7 @@ else no "missing: $MISSING dupes: $DUPES"; fi
 
 echo "[8] real tree: every Python test under lib/ is reached by a tests/test-*.sh"
 ORPH=""
+# shellcheck disable=SC2044  # paths under lib/ hold no spaces
 for py in $(find lib -path '*/tests/test_*.py' -type f -not -path '*/fixtures/*'); do
   d="$(dirname "$py")"
   grep -lE "$(basename "$py")|${d%/tests}\b" tests/test-*.sh >/dev/null 2>&1 || ORPH="$ORPH $py"

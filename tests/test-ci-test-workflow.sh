@@ -404,7 +404,8 @@ cp "$DIR/tests/run-all.sh" "$REAL_REPO/tests/run-all.sh"
 cp "$DIR/bin/test-affected" "$REAL_REPO/bin/test-affected"
 cp "$DIR/tests/lib/job-count.sh" "$DIR/tests/lib/suites.sh" "$DIR/tests/lib/timeout.sh" "$REAL_REPO/tests/lib/"
 cat > "$REAL_REPO/tests/lib/run-lock.sh" <<'EOF'
-run_lock_exec() { return 0; }
+run_lock_acquire() { return 0; }
+run_lock_release() { return 0; }
 EOF
 cat > "$REAL_REPO/tests/run-all.timings" <<'EOF'
 test-alpha 95
