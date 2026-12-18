@@ -72,5 +72,14 @@ for z in hooks bin skills; do
 done
 
 echo ""
+echo "=== bin/id-scan and the bin/lint shim ==="
+for z in hooks bin; do
+  a="$(bin/id-scan --zone "$z" --count 2>&1)"; b="$(bin/lint --zone "$z" --count 2>&1)"
+  [ "$a" = "$b" ] && [ -n "$a" ] && ok "zone '$z': bin/lint output equals bin/id-scan ($a)" || no "zone '$z': shim '$b' != id-scan '$a'"
+done
+a="$(bin/id-scan --zone made-up-zone 2>&1)"; ra=$?; b="$(bin/lint --zone made-up-zone 2>&1)"; rb=$?
+[ "$a" = "$b" ] && [ "$ra" = 1 ] && [ "$rb" = 1 ] && ok "shim matches id-scan on a refusal (exit 1, same text)" || no "shim refusal differs (id-scan rc=$ra, lint rc=$rb)"
+
+echo ""
 if [ "$FAIL" -gt 0 ]; then echo "test-lint-scattered-ids: $PASS passed, $FAIL FAILED" >&2; exit 1; fi
 echo "test-lint-scattered-ids: all $PASS passed"

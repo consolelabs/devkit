@@ -36,7 +36,7 @@ The spine, step by step:
 | `/kit:start` | Shows where you are and what to do next | nothing (read-only) |
 | `/kit:assign` | Turns a board row into a scoped goal, picks the lane, claims the row | a goal draft in `<repo>/.claude/goals/` |
 | `/kit:spec` | Writes the contract: tasks, acceptance criteria, verification | `docs/specs/SPEC-NNN-<slug>.md` |
-| `/kit:spec-validate` | Attacks the spec with seven lenses; Status becomes VALIDATED | the verdict in the spec |
+| `/kit:spec-critique` | Attacks the spec with seven lenses; Status becomes VALIDATED | the verdict in the spec |
 | `/kit:execute` | One builder, then end verifiers, then up to two fix retries | commits and a verification log |
 | `/kit:review` | A verdict on the diff: SHIP, FIX THEN SHIP or DO NOT SHIP | a `## Review` section in the spec |
 | `/kit:docs` | Brings README and CHANGELOG back in line with the code | doc edits |

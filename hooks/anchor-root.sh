@@ -3,12 +3,30 @@
 # Claude Code: anchor-root.sh <hook-path> [args...]
 # Other runtimes: anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <hook-path>
 
-_module_off() {
+# The module answer is cached (lib/config/hook-module-cache.sh), keyed on the mtimes of every config
+# file the lookup reads, so an edit flips it at once. A valid hit costs no fork.
+_spine() {
   case "${1##*/}" in
   safety-gate.sh|secrets-guard.sh|ship-gate.sh|spec-drift-guard.sh|commit-format.sh|anti-rationalization.sh) ;;
-  *) bash "${2:-${0%/*}/../lib/config/hook-module.sh}" off "${1##*/}" 2>/dev/null && return 0 ;;
+  *) return 1 ;;
   esac
-  return 1
+}
+
+_module_hit() { # sets _hm_res (on|off) on a valid cache hit; no fork
+  local hm="${2:-${0%/*}/../lib/config/hook-module.sh}"
+  _spine "$1" && return 1
+  [ -f "${hm%/*}/hook-module-cache.sh" ] || return 1
+  # shellcheck source=../lib/config/hook-module-cache.sh
+  . "${hm%/*}/hook-module-cache.sh"
+  _hm_cache_init "${1##*/}" "$hm" "${_inv:-$PWD}"
+  _hm_cache_hit
+}
+
+_module_off() {
+  _spine "$1" && return 1
+  # shellcheck disable=SC2154 # _hm_res is set by _hm_cache_hit
+  if _module_hit "$@"; then [ "$_hm_res" = off ]; return; fi
+  bash "${2:-${0%/*}/../lib/config/hook-module.sh}" off "${1##*/}" "${_inv:-$PWD}" 2>/dev/null
 }
 
 if [ "${1:-}" = --runtime ]; then
@@ -131,6 +149,9 @@ if [ "${1:-}" = --runtime ]; then
 fi
 
 export DEVKIT_INVOCATION_CWD="$PWD" DWARVES_KIT_INVOCATION_CWD="$PWD"
+_inv="$PWD"
+# A cached "off" answers before the git fork: the module state is keyed on the invocation dir.
+_module_hit "$1" && [ "$_hm_res" = off ] && exit 0
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")"
 case "$(pwd -P)/" in "$ROOT"/*) cd "$ROOT" 2>/dev/null || true ;; esac
 # Module gate. A plugin install registers every hook (hooks/hooks.json), so the module choice

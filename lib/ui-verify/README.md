@@ -117,7 +117,7 @@ All runtime state sits under one install root. A removal reports these paths and
 
 - the install root directory (`bash lib/config/data-path.sh path cache ui-verify`: the npm install and the browsers together)
 - `lib/ui-verify/` (this runner, `package.json`, `package-lock.json`, this README)
-- `agents/ui-acceptance-verifier.md` and its row in the "Lens escalation" table of `commands/battery.md`
+- `agents/ui-acceptance-verifier.md` and its row in the "Lens escalation" table of `commands/final-review.md`
 - the `cache ui-verify` entry in `lib/config/data-path.sh` and the `UI_VERIFY_HOME` row in `lib/config/module-registry.md`
 - the doc rows (`docs/MANUAL.md`, `docs/reference/architecture.md`, `docs/reference/workflow-paths.md`, `docs/reference/FEATURES.md`, `commands/kit-health.md`, `docs/reference/PHILOSOPHY.md`, `CHANGELOG.md`)
 - `tests/fixtures/ui-verify/` and `tests/test-ui-acceptance-verifier.sh`

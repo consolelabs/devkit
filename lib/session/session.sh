@@ -9,7 +9,7 @@
 # `bash lib/session/<x>/bin/session-*` call-site keeps working.
 #
 # Usage:
-#   session.sh observe <args...>   -> lib/session/observe/bin/session-observe (own usage)
+#   session.sh usage <args...>     -> lib/session/observe/bin/session-observe (alias: observe)
 #   session.sh recall <args...>    -> lib/session/recall/bin/session-recall (own usage)
 #   session.sh intel <args...>     -> lib/session/intel/bin/session-intel (own usage)
 #   session.sh report <args...>    -> lib/session/observe/bin/session-report (own usage)
@@ -24,7 +24,8 @@ usage() { sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 main() {
   local verb="${1:-}"; [ $# -gt 0 ] && shift || true
   case "$verb" in
-    observe)  exec "$SESSION_DIR/observe/bin/session-observe" "$@" ;;
+    usage)    exec "$SESSION_DIR/observe/bin/session-observe" "$@" ;;
+    observe)  exec "$SESSION_DIR/observe/bin/session-observe" "$@" ;; # alias for usage
     recall)   exec "$SESSION_DIR/recall/bin/session-recall" "$@" ;;
     intel)    exec "$SESSION_DIR/intel/bin/session-intel" "$@" ;;
     report)   exec "$SESSION_DIR/observe/bin/session-report" "$@" ;;

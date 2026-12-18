@@ -47,12 +47,13 @@ Index by loop stage (formerly "leg"; [`reference/workflow-paths.md`](reference/w
 | Stage | Commands |
 |---|---|
 | (front door) | `/kit:start`, `/kit:onboard`, `/kit:adopt` |
-| Shape | `/kit:wayfind`, `/kit:grill`, `/kit:think`, `/kit:design`, `/kit:prototype`, `/kit:devs-team`, `/kit:visual-team`, `/kit:ui-design`, `/kit:assign`, `/kit:spec`, `/kit:spec-validate`, `/kit:test-plan`, `/kit:feature-map` |
+| Shape | `/kit:wayfind`, `/kit:grill`, `/kit:think`, `/kit:design`, `/kit:prototype`, `/kit:devs-team`, `/kit:visual-team`, `/kit:ui-design`, `/kit:assign`, `/kit:spec`, `/kit:spec-critique`, `/kit:test-plan`, `/kit:feature-map` |
 | Build | `/kit:execute`, `/kit:next`, `/kit:dispatch`, `/kit:mega`, `/kit:debug` |
 | Watch | `/kit:explain`, `/kit:pitch` (render the record outward; the read plane itself is the `stats` skill + `session` CLI, not a command) |
-| Check | `/kit:review`, `/kit:review-team`, `/kit:test-plan-review-team`, `/kit:test-write`, `/kit:verify`, `/kit:quiz-gate`, `/kit:battery`, `/kit:ship`, `/kit:greenlight` |
+| Check | `/kit:review`, `/kit:review-team`, `/kit:test-plan-review-team`, `/kit:test-write`, `/kit:verify`, `/kit:quiz-gate`, `/kit:final-review`, `/kit:ship`, `/kit:greenlight` |
 | Reflect | `/kit:wrap`, `/kit:retro`, `/kit:docs`, `/kit:absorb` |
 | (meta) | `/kit:kit-health`, `/kit:draft-agent`, `/kit:gauntlet` |
+| (aliases) | `/kit:battery` (alias for `/kit:final-review`), `/kit:spec-validate` (alias for `/kit:spec-critique`) |
 
 ### `/kit:start`
 
@@ -140,7 +141,7 @@ Opt-in downstream UI-design loop (downstream-facing; the kit has no UI, so it ca
 
 ### `/kit:test-plan`
 
-Opt-in lane between `/kit:spec-validate` and `/kit:execute`. Reads the active spec's acceptance criteria and writes a `## Test plan` coverage matrix (with a `proof` column naming the command/artifact per case) into the active spec, across happy-path / boundary / failure-injection / security / regression. `/kit:execute` reads that section as its coverage target and uses each case's `proof` as the per-step verify. A coverage target, not exhaustive; not a roundtable. Next comes `/kit:test-plan-review-team --light` (Coverage and Oracle lenses, one pass), or the full team when the spec's `Depth:` names a blind-spot.
+Opt-in lane between `/kit:spec-critique` and `/kit:execute`. Reads the active spec's acceptance criteria and writes a `## Test plan` coverage matrix (with a `proof` column naming the command/artifact per case) into the active spec, across happy-path / boundary / failure-injection / security / regression. `/kit:execute` reads that section as its coverage target and uses each case's `proof` as the per-step verify. A coverage target, not exhaustive; not a roundtable. Next comes `/kit:test-plan-review-team --light` (Coverage and Oracle lenses, one pass), or the full team when the spec's `Depth:` names a blind-spot.
 
 ### `/kit:test-plan-review-team`
 
@@ -224,13 +225,17 @@ schedules, sequences, or merges. Source: SPEC-036; ADR-0022.
 **Common gotcha:** the research agents (when the depth asks for them) are parallel-dispatched via Task tool. If your Claude Code is older than v2.0.60, they fall back to inline research and the run is slower.
 **Template sections:** the generated spec scaffolds Solution depth (approaches / chosen + why / extensibility, SPEC-008), plus an optional `### Interfaces (I/O contract)` under Technical Design and an optional `## Failure modes` table. Both optional sections are lane-scoped; Reviewers 2 and 5 check them when present. It also pins `## Verification` (the command(s) that prove the spec done) and `## Open questions` (the blocker landing zone a `/goal` loop appends to), so a validated spec is natively pointer-`/goal`-ready (SPEC-012 P1). An optional, on-demand `## Amendments` section (added only when a mid-flight amend happens, never an empty scaffold) records add-scope provenance during a build.
 
-### `/kit:spec-validate`
+### `/kit:spec-critique`
 
 **Phase:** adversarial review of the spec
 **Reads:** `docs/specs/SPEC-NNN-<slug>.md`
 **Writes:** the Spec Validation Report; on APPROVED, Status VALIDATED and `Validate ran`; on NEEDS-REVISION, `Validate rejected "NEEDS-REVISION: <criticals>"`; on a Reviewer 6 critical, `design-record skipped "critical: <finding>"`. Dispatched READ-ONLY, it writes nothing and the lead records.
 **When to invoke:** rarely by hand. `/kit:spec` step 5 dispatches it in a fresh-context `general-purpose` subagent after `Spec ran` (Sonnet for Reviewers 1 to 5 and 7 on every lane, Reviewer 6 on Opus), and `/kit:execute`'s validation preflight dispatches it on a normal, full, or backfill spec whose rid has no passing validate line; a critical stops execute before task 1. Both run it on large specs only: a small spec (normal lane, `standard` or absent `Depth:`, at most 3 tasks; `bash lib/spec/spec.sh depth size <spec>`) records a Validate override and relies on the post-build review. `/kit:wrap` step 10 workers stop with `VALIDATE PENDING` and the lead validates. Never run it on a spec you wrote: a self-run pass is not validation.
 **Common gotcha:** 7 reviewers (security, failure-mode, assumption-destroyer, scope-critic, solution-design & extensibility, design-record, sustainability) run sequentially. Budget ~12-14 minutes. The 5th reviewer flags shallow or non-extensible designs and is calibrated against false positives + legacy specs. The 6th, Reviewer 6 (SPEC-122 / ADR-0031 §1), is the one BLOCKING check in the set: a design-bearing spec with an empty `## Design` block cannot flip to VALIDATED. The 7th (SPEC-314) is advisory: a spec that leaves a long-lived job, service, dependency, credential, or paid call behind must answer run cost, owner and liveness, dependency lifespan, retirement, and handover; a short-lived spec passes in one line.
+
+### `/kit:spec-validate`
+
+**Alias for:** `/kit:spec-critique` (`commands/spec-validate.md`, `disable-model-invocation: true`). Kept for backward compatibility; use `/kit:spec-critique`.
 
 ### `/kit:execute`
 
@@ -295,13 +300,17 @@ Related, **builder lookup** (inside `/kit:execute`): the spec text is classified
 **When to invoke:** after a manual edit post-build, on a branch built elsewhere, or for a read-only `/goal`-loop check, when you want the test levels re-run without a rebuild
 **Common gotcha:** it reports, it does not fix. On FAIL, run `/kit:next` or `/kit:execute` to repair. The integration base ref is the merge-base with the default branch (no build base ref exists outside `/execute`).
 
-### `/kit:battery`
+### `/kit:final-review`
 
 **Phase:** verify (the full independent right arm for a finished branch)
 **Reads:** a target (default: the cwd branch; or a worktree path, or `owner/repo#N`), the spec's `## Verification`, and the diff against the compare ref
 **Writes:** no code. Three legs run in parallel in fresh contexts: acceptance verify (re-executes the commands verbatim), code review (domain lenses on escalation), and the `kit:advisor` lens. Findings merge into one verdict (SHIP / FIX THEN SHIP / DO NOT SHIP), recorded in the gate ledger under the branch slug; the lead applies fixes.
-**When to invoke:** you ask for "the battery" or "overtest this", or a LARGE or hard-path change finishes. A Size gate (`lib/gate/battery-gate.sh`) prints `SKIP` below the changed-line floor (150 by default) unless the diff touches a hard path.
-**Common gotcha:** a SKIP is final unless you explicitly asked for the battery; a small change owes a proof of done instead. State a numeric baseline of known failures, or known debt reads as new failures. Never review inline in the session that wrote the code and call it the battery. Detail: `commands/battery.md`.
+**When to invoke:** you ask for "final review", "run the battery", or "overtest this", or a LARGE or hard-path change finishes. A Size gate (`lib/gate/battery-gate.sh`) prints `SKIP` below the changed-line floor (150 by default) unless the diff touches a hard path.
+**Common gotcha:** a SKIP is final unless you explicitly asked for final review / the battery; a small change owes a proof of done instead. State a numeric baseline of known failures, or known debt reads as new failures. Never review inline in the session that wrote the code and call it final review. Detail: `commands/final-review.md`.
+
+### `/kit:battery`
+
+**Alias for:** `/kit:final-review` (`commands/battery.md`, `disable-model-invocation: true`). Kept for backward compatibility; use `/kit:final-review`.
 
 ### `/kit:docs`
 
@@ -407,7 +416,7 @@ The full hook inventory (every hook, its event, the message it prints, its knobs
 source file) lives in ONE place: `docs/reference/hooks.md`. For which hook backstops what and why (hard /
 advisory / convenience), read `docs/reference/architecture.md` "Hook fallback layer". This section
 deliberately does not duplicate the inventory: a second copy drifted to 14 of 25 rows before the
-2026-07-31 doc-drift run caught it, missing `ship-gate` among others.
+2026-07-31 doc-audit run caught it, missing `ship-gate` among others.
 
 One advisory worth knowing by name: `context-readiness` (SessionStart) reads the active spec's
 status plus the board's queued count (`board:Nq`, SPEC-083) and suggests the next step; silent
@@ -456,8 +465,8 @@ The `harvest` hook stages learnings when a session compacts or ends. The harvest
 | `agent-effectiveness` | `/kit:draft-agent` (Step 4.7) | Read-only: validates a new/changed agent def's effectiveness (tools minimal-yet-sufficient, description fires right, instructions unambiguous, tier fits); diff-keyed, advisory, fail-safe |
 | `code-reviewer` | `/review-team` | Focused review with configurable lens |
 | `security-reviewer` | `/review-team` | Deep OWASP-style audit |
-| `break-it` | `/kit:battery` (escalation lens, behavioral code with tests) | Read-only adversarial prober: hunts one concrete input or call sequence the suite does not constrain, returns `PROBE`/`NO-PROBE`; rung 2 of the coverage -> probe -> mutation ladder, before `lib/gate/mutation-smoke.sh` |
-| `advisor` | `/review-team` (Step 2b) and `/kit:battery` (leg 3), critique; `/kit:spec` design-time pass and `/kit:mega` convergence gate, over-suggest | Read-only kit-default EXTRA cross-cutting lens; two modes (P5 critique + P6 over-suggest); additive, never replaces the specialized reviewers |
+| `break-it` | `/kit:final-review` (escalation lens, behavioral code with tests) | Read-only adversarial prober: hunts one concrete input or call sequence the suite does not constrain, returns `PROBE`/`NO-PROBE`; rung 2 of the coverage -> probe -> mutation ladder, before `lib/gate/mutation-smoke.sh` |
+| `advisor` | `/review-team` (Step 2b) and `/kit:final-review` (leg 3), critique; `/kit:spec` design-time pass and `/kit:mega` convergence gate, over-suggest | Read-only kit-default EXTRA cross-cutting lens; two modes (P5 critique + P6 over-suggest); additive, never replaces the specialized reviewers |
 | `brief-reviewer` | (right-arm parity roster; dispatchable on the brief/decision doc) | Read-only static left-arm reviewer of the design brief (`DECISION-BRIEF-<slug>.md` or a spec's Problem/Context) for clarity, completeness, testability |
 | `acceptance-verifier` | (right-arm parity roster; dispatchable at the spec's acceptance boundary) | Read-only dynamic verifier: executes the active spec's `## Verification` section end to end, maps each AC to a passing check |
 | `system-verifier` | (right-arm parity roster; dispatchable as the whole-project check) | Read-only dynamic verifier: runs the full unscoped project test suite, the right-arm mirror of design |
@@ -478,9 +487,9 @@ The `harvest` hook stages learnings when a session compacts or ends. The harvest
 | `data-etl-worker` | `/execute` builder lookup | Write-capable data-pipeline implementer; extract/transform/load, DuckDB SQL for the transform, idempotent re-runs, schema validation, no silent row drops |
 | `claim-verifier` | dispatched on a load-bearing free-text claim | Read-only adversarial panel: runs N in-context independent skeptics (default N=3, distinct attack angles, default-refute-if-uncertain, fail-closed) over an ARBITRARY claim and returns a structured majority-vote verdict (HOLDS/REFUTED + tally + threshold + per-skeptic reasons) |
 | `test-writer` | `/kit:test-write` | Write-capable: turns a reviewed test-plan coverage matrix into runnable test code, one case per matrix row, in the repo's existing test framework; scope-locked to test files, frozen-evaluator on the spec's AC/Verification |
-| `audit-scanner` | doc-drift + topology-drift skills (Tier 2) | Shared read-only evidence scanner for audit-loop instances: receives a target set + contract + evidence class, returns per-item verdicts (audit-loop grammar) with quoted evidence and severity; never fixes, roster has no write path |
+| `audit-scanner` | doc-audit + topology-drift skills (Tier 2) | Shared read-only evidence scanner for audit-loop instances: receives a target set + contract + evidence class, returns per-item verdicts (audit-loop grammar) with quoted evidence and severity; never fixes, roster has no write path |
 | `devops-triage` | on-demand ("triage this production alert/error") | Read-only production-alert triage: bounded root-cause verdict from Workers Logs history + git log/diff/show around the deploy sha; NOT for local repro or test failures (that is `/kit:debug`); cannot modify the codebase or post anywhere |
-| `ui-acceptance-verifier` | `/kit:battery` (escalation lens, a UI change with a preview URL for the head commit and a lead-written `scenario.json`) | First slice, scenario layer only (no sign-in pages). Read-only: runs the kit's runner (`lib/ui-verify/run.mjs`) over the preview and returns a per-criterion PASS, FAIL or NO-CHECK in the acceptance-verifier grammar; the runner judges every row, the agent checks that every criterion has a scenario entry and maps the runner's result to a verdict |
+| `ui-acceptance-verifier` | `/kit:final-review` (escalation lens, a UI change with a preview URL for the head commit and a lead-written `scenario.json`) | First slice, scenario layer only (no sign-in pages). Read-only: runs the kit's runner (`lib/ui-verify/run.mjs`) over the preview and returns a per-criterion PASS, FAIL or NO-CHECK in the acceptance-verifier grammar; the runner judges every row, the agent checks that every criterion has a scenario entry and maps the runner's result to a verdict |
 
 ## Path-scoped rules
 

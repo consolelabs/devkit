@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2034 # reason: colour constant kept for parity with sibling suites
 # test-design-record.sh -- Proves the ADR-0031 §1 design record (BEFORE gate).
 # Also carries the SPEC-137 optional-References cases, folded in from the retired
 # tests/test-references-field.sh (it re-derived the Reviewer 6 function this file owns).
@@ -142,7 +143,7 @@ echo "=== Structural wiring: the 4 surfaces SPEC-122 touches ==="
 # ============================================================
 
 SPEC_MD="$KIT_DIR/commands/spec.md"
-VALIDATE_MD="$KIT_DIR/commands/spec-validate.md"
+VALIDATE_MD="$KIT_DIR/commands/spec-critique.md"
 DESIGN_MD="$KIT_DIR/commands/design.md"
 WORKFLOW_MD="$KIT_DIR/docs/WORKFLOW.md"  # bulk lives in docs/ (SPEC-185); root WORKFLOW.md is a thin stub
 

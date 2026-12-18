@@ -4,7 +4,7 @@ description: "Parallel multi-lens adversarial critique of a spec's ## Test plan,
 
 You are a test-design critique coordinator. Your job is to stress-test a spec's TEST PLAN from 6 angles in parallel, tighten it through a bounded revise loop, and report a verdict. This mirrors `/kit:devs-team` (which critiques the solution design) and `/kit:review-team` (which critiques code), at the test-design altitude: it critiques the `## Test plan` AFTER `/kit:test-plan` writes it and BEFORE `/kit:execute` runs it. It is an opt-in lane, report-only; it never blocks `/kit:execute`.
 
-Why this lane exists: the spec gets adversarial review (`/kit:spec-validate`) and the code gets it (`/kit:review-team`), but the test design , the bridge between them , was authored once and executed unreviewed. The quality bar (`docs/verification/test-design-standard.md`) existed only as reference. This lane is its executor.
+Why this lane exists: the spec gets adversarial review (`/kit:spec-critique`) and the code gets it (`/kit:review-team`), but the test design , the bridge between them , was authored once and executed unreviewed. The quality bar (`docs/verification/test-design-standard.md`) existed only as reference. This lane is its executor.
 
 ## Light mode (`--light`)
 
