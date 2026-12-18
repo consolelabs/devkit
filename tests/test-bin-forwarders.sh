@@ -38,7 +38,7 @@ echo "== census: bin/ is exactly the ADR-0034 SG-04 target set =="
 # answers with its own contract. A bin/ entry with no such block is still the drift this
 # census exists to catch. test-affected.timeouts is data, not an executable: the one per-suite
 # timeout table that bin/test-affected and tests/run-all.sh both read.
-EXPECTED="activate audit board classify config flick gate goal intake lint mega plugin-check precedent proof-asset proof-capture prose-rag queue reflect release session skill-improve skill-review spec stats test-affected test-affected.timeouts worktree-provision wrap"
+EXPECTED="activate agent-hooks audit board classify config flick gate goal intake lint mega plugin-check precedent proof-asset proof-capture prose-rag queue reflect release session skill-improve skill-review spec stats test-affected test-affected.timeouts worktree-provision wrap"
 ACTUAL="$(ls -1 "$KIT_DIR/bin" | sort | tr '\n' ' ' | sed 's/ $//')"
 EXPECTED_SORTED="$(printf '%s\n' $EXPECTED | sort | tr '\n' ' ' | sed 's/ $//')"
 if [ "$ACTUAL" = "$EXPECTED_SORTED" ]; then
