@@ -42,7 +42,7 @@ git -C "$R" add -A; git -C "$R" commit -qm notes
 eq "HEAD with notes passes" "$(hook hooks/ship-gate.sh "$R" 'git push origin HEAD')" 0
 # The destination keeps the slug, the source is the commit before the notes landed.
 eq "HEAD~1 without notes blocks" "$(hook hooks/ship-gate.sh "$R" 'git push origin HEAD~1:refs/heads/feat/notes')" 2
-eq "the block is MISSING-NOTES" "$(said MISSING-NOTES)" yes
+eq "the block names the notes file" "$(said 'an implementation-notes file')" yes
 
 echo "== a force push skips no check =="
 F="$WORK/force"; mkrepo "$F" force   # no gate recorded
@@ -50,7 +50,7 @@ N="$WORK/plain"; mkrepo "$N" plain nomarker
 for flag in --force -f -uf --force-with-lease; do
   eq "adopted repo, missing gates, $flag blocks" "$(hook hooks/ship-gate.sh "$F" "git push $flag origin feat/force")" 2
   eq "unadopted repo, missing gates, $flag blocks" "$(hook hooks/ship-gate.sh "$N" "git push $flag origin feat/plain")" 2
-  eq "unadopted repo, $flag names the missing gate" "$(said MISSING-GATE)" yes
+  eq "unadopted repo, $flag names the missing steps" "$(said 'no record of these steps')" yes
 done
 
 echo "== agent-guard =="

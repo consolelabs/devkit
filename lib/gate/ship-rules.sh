@@ -38,6 +38,8 @@ _SR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _SR_POLICY="$_SR_DIR/gate-policy.sh"
 _SR_LCLS="$_SR_DIR/../classify/lane-classify.sh"
 _SR_SPEC_SH="$_SR_DIR/../spec/spec.sh"
+# shellcheck source=lib/gate/scratch-repo.sh
+source "$_SR_DIR/scratch-repo.sh" 2>/dev/null || scratch_push() { return 1; }   # an install too old to carry it exempts nothing
 
 _sr_log() {  # _sr_log <log-line-tail>
   # The caller that owns the audit log (the hook) sets SHIP_RULES_LOG=1 and names its log dir in
@@ -97,12 +99,18 @@ ship_rule_large_spec() {
   rid_q=$(printf '%q' "$rid")
   _sr_log "BLOCKED | ship-gate | $rid ($lane, large, no validate)"
   {
-    echo "BLOCKED: ship-gate. Spec '$rid' is large (4+ tasks, a deeper Depth, or no countable task) and has no validate gate that ran or was overridden."
-    echo "Rule: a large normal-lane spec needs the fresh-context validation before it ships (\`bash <kit>/lib/spec/spec.sh depth size $shown\`). Run /kit:spec-validate, or log an explicit override (recorded for audit):"
-    echo "  bash \"$ledger\" override $rid_q validate \"<reason>\""
-    echo "Or switch the lane gates off for this repo: [gate] lane_gates = false in the committed project kit config (lib/gate/README.md, 'Switching a gate off')."
+    echo "BLOCKED: ship-gate. Spec '$rid' is large (4+ tasks, a deeper Depth, or no countable task), and no fresh-context validation is recorded for it."
+    echo "  - validate"
+    echo "Fix: /kit:spec-validate"
+    echo "To waive it with an audited reason: bash \"$ledger\" override $rid_q validate \"<reason>\""
+    echo "To see why it counts as large: bash <kit>/lib/spec/spec.sh depth size $shown"
   } >&2
   return 2
+}
+
+# sr_plain_gaps <gate-ledger check output>: its MISSING-* lines as a plain list, one step per line.
+sr_plain_gaps() {
+  printf '%s\n' "$1" | sed -E -e 's/^MISSING-GATE: ([^ ]+).*/  - \1/' -e 's/^MISSING-NOTES: /  - /'
 }
 
 # _sr_log_all <lines>: append every line of a multi-line log tail under one timestamp, in one write.
@@ -209,15 +217,11 @@ ship_rule_floor() {
   rid_q=$(printf '%q' "$rid")
   _sr_log "BLOCKED | ship-gate | $rid (hard-path ${fk%%:*})"
   {
-    echo "BLOCKED: ship-gate. This diff touches a hard path ($fk); the full lane's gates apply whatever the spec's Lane says:"
-    [ -n "$spec" ] || echo "(no spec found for '$rid'; a hard-path diff owes the full lane's gates with or without one)"
-    printf '%s\n' "$gaps" | sed 's/^/  /'
-    echo "Run the missing gate(s), or log an explicit override (recorded for audit):"
-    echo "  bash \"$ledger\" override $rid_q <phase> \"<reason>\""
-    if [ "$(printf '%s\n' "$gaps" | grep -c '^MISSING-GATE:')" -gt 1 ]; then
-      echo "Several gates are missing: one command overrides all of them with one audited reason (10+ chars, one row per gate):"
-      echo "  bash \"$ledger\" override-all $rid_q \"<reason>\" --lane full --kit-lanes"
-    fi
+    echo "BLOCKED: ship-gate. This branch touches a hard path ($fk), which needs every step of the full lane whatever lane the spec names. The run ledger has no record of these steps:"
+    sr_plain_gaps "$gaps"
+    echo "Fix: bash \"$ledger\" override-all $rid_q \"<reason>\" --lane full --kit-lanes"
+    echo "That logs one audited reason (10+ characters) for every step. For a step that did run: bash \"$ledger\" record $rid_q <step> ran \"<what ran>\""
+    [ -n "$spec" ] || echo "(no spec found for '$rid'; a hard path owes these steps with or without one)"
   } >&2
   return 2
 }
@@ -241,6 +245,7 @@ _sr_fixture_email() {  # _sr_fixture_email <email>: 0 when fixture-shaped
 ship_rule_identities() {
   local root="$1" base="$2" head="$3" out rec sha ae ce co e bad="" short
   git -C "$root" remote get-url origin >/dev/null 2>&1 || return 0   # no origin: a scratch repo, nothing to protect
+  scratch_push "$root" origin && return 0   # a temp fixture that pushes to a temp origin
   ship_rules_switch_on fixture_identities "$root" "$base" || return 0   # read at the merge base: a push cannot switch off its own check
   if [ -z "$base" ] || [ -z "$head" ]; then echo "ship-gate: fixture identity check skipped (no base to compare against)" >&2; return 0; fi
   [ "$base" != "$head" ] || return 0
@@ -264,7 +269,8 @@ ship_rule_identities() {
   {
     echo "BLOCKED: ship-gate. These commits carry a fixture git identity (bare-hostname or .local domain, t@t.dev, example.com, .test); it would reach a real branch and show as a stranger contributor:"
     printf '%s' "$bad"
-    echo "Fix: git commit --amend --reset-author (last commit), or git rebase -i with --reset-author per commit; a Co-authored-by line needs a message edit."
+    echo "Fix: git commit --amend --reset-author --no-edit"
+    echo "That mends the last commit. For older ones: git rebase <base> --exec 'git commit --amend --reset-author --no-edit'. A Co-authored-by line needs a message edit."
     echo "Then check 'git config user.email' in this worktree: a test or script left a fixture value there (an unset identity on a Mac gives user@Host.local)."
     echo "A legit internal domain that looks like this: set 'fixture_identities = false' under [gate] in a committed .kit.toml."
   } >&2

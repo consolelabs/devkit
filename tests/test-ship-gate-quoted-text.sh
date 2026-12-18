@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-ship-gate-quoted-text.sh -- push words inside the quoted text of an inert command (orca orchestration,
 # grep, rg, echo, git commit) do not engage hooks/ship-gate.sh; a real push, a push after
-# the quoted text, echo and commit-message text, a pipe into a shell and `orca terminal send` (which types into a shell) still do.
+# the quoted text, a pipe into a shell and default-branch push text typed into a terminal still do.
 #
 # Engagement is read off the exit code at the merge stage on a repo whose full-lane spec has no gates
 # recorded: engaged = 2 (blocked), not engaged = 0.
@@ -44,8 +44,9 @@ check "orca orchestration worker-start --spec '...'" '[ "$(rc "orca orchestratio
 check "orca orchestration send --body \"...\"" '[ "$(rc "orca orchestration send --body \"then $GP -u origin HEAD\" --type status")" = 0 ]'
 check "grep for the words" '[ "$(rc "grep -rn '"'"'$GP origin'"'"' docs")" = 0 ]'
 check "rg for the words" '[ "$(rc "rg \"$GP origin\" docs")" = 0 ]'
-check "echo of the words stays engaged (pinned in test-ship-gate-refs-block)" '[ "$(rc "echo '"'"'run $GP later'"'"'")" = 2 ]'
-check "git commit message naming the words stays engaged (pinned in test-ship-gate-refs-block)" '[ "$(rc "git commit -m \"fix: stop the $GP loop\"")" = 2 ]'
+check "echo of the words" '[ "$(rc "echo '"'"'run $GP later'"'"'")" = 0 ]'
+check "git commit message naming the words" '[ "$(rc "git commit -m \"fix: stop the $GP loop\"")" = 0 ]'
+check "orca terminal send text that names a feature branch" '[ "$(rc "orca terminal send --text '"'"'$GP -u origin feat/x'"'"'")" = 0 ]'
 
 echo "RED: still engaged (blocked, gates missing at the merge stage)"
 check "a real push" '[ "$(rc "$GP -u origin HEAD")" = 2 ]'
@@ -54,7 +55,7 @@ check "a push after an orca orchestration call" '[ "$(rc "orca orchestration sen
 check "a real push with quoted arguments" '[ "$(rc "$GP \"origin\" HEAD")" = 2 ]'
 check "a pipe into a shell keeps the text whole" '[ "$(rc "echo '"'"'$GP -u origin HEAD'"'"' | sh")" = 2 ]'
 check "grep output piped on keeps the text whole" '[ "$(rc "grep '"'"'$GP origin'"'"' f | sh")" = 2 ]'
-check "orca terminal send types into a shell: engaged" '[ "$(rc "orca terminal send --text '"'"'$GP -u origin HEAD'"'"'")" = 2 ]'
+check "orca terminal send text that names the default branch" '[ "$(rc "orca terminal send --text '"'"'$GP origin master'"'"'")" = 2 ]'
 check "bash -c with the words engaged" '[ "$(rc "bash -c '"'"'$GP -u origin HEAD'"'"'")" = 2 ]'
 check "a command substitution inside the quoted text engages" '[ "$(rc "echo \"\$($GP -u origin HEAD)\"")" = 2 ]'
 

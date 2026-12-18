@@ -118,7 +118,13 @@ can never fake, satisfy, or mask a gate. Keep that property when adding a marker
 
 ### The review verdict rule (`ship-rules.sh`)
 
-**Stage.** `hooks/ship-gate.sh` runs the ledger-completeness rules (required lane gates, validate-by-size, the hard-path floor, the full-lane notes file) as blocks only at the merge stage (`KIT_SHIP_GATE_STAGE=merge`, set by the wrap verbs; mega-merge runs the same rules directly). A plain feature-branch push is the PreToolUse hook at the `push` stage: those gaps print as a notice and the push goes through so a PR can open for CI and review. A force push always runs at the merge stage. The default-branch refusal, an unparsable push, the proof-of-done check and the review verdict below block at both stages.
+**Stage.** `hooks/ship-gate.sh` runs the proof-of-done check and the ledger-completeness rules (required lane gates, the `Lane:` header, validate-by-size, the hard-path floor, the full-lane notes file) as blocks only at the merge stage: a `gh pr merge` in an agent's shell, or `KIT_SHIP_GATE_STAGE=merge`, set by the wrap verbs (mega-merge runs the same rules directly). A feature-branch push, `--force-with-lease` included, is the PreToolUse hook at the `push` stage: those gaps print as a notice and the push goes through so a PR can open for CI and review. For `gh pr merge <n>` the hook asks `gh` for the PR's head commit and checks that commit; a PR it cannot read is refused. A merge from the GitHub web page runs no hook.
+
+**What stops a push.** `push-refs.sh` names every branch a command pushes, whatever else is in the call (`cd`, an env prefix, a redirect, a commit, a wrapper). It refuses a push only when it lands, or could land, on a default branch: `origin $B` with an unreadable `B` could, `origin "feat/$B"` could not. It also refuses a push after a step that can re-point it (a git config write, a write into `.git`, `GIT_DIR`, `HOME`), `--all`, `--mirror` and a plain force push. A repo in a temp directory whose remote is in a temp directory too is a test fixture and is never refused (`scratch-repo.sh`, `KIT_SCRATCH_ROOTS`).
+
+**Content directories.** `[gate] inert_dirs = ["research", "_meta"]` in a repo's committed kit config lists directories that hold notes or data. Text, data and image files there owe no proof of done; a script or a `.sql` file there still does. The list is read at the merge base, so a branch cannot add its own directory.
+
+**Messages.** A refusal says what is missing and gives one `Fix:` command. `ship-gate.sh --json` prints the same refusal as one object, `{schema: "devkit.ship-gate/1", ok, code, message, missing, fix}`; rule codes appear only there.
 
 `hooks/ship-gate.sh` refuses a `git push` or `gh pr create` while the branch spec's last review
 verdict is `DO NOT SHIP`. `ship_rule_review_verdict` finds the spec the way the lane check does
@@ -267,7 +273,9 @@ bash tests/test-ledger-substrate.sh      # the one append substrate
 bash tests/test-quiz-gate.sh             # SPEC-125 grounded questions + anti-fatigue
 bash tests/test-front-door-advisory.sh   # front-door drift warns, clean diff / missing binary / no front_door skill stay silent, hook relays it in the systemMessage, a hanging binary is cut, a blocking gate still wins
 bash tests/test-ship-gate-fail-closed.sh # SPEC-048
-bash tests/test-ship-gate-refs-block.sh  # a push the gate cannot account for is refused in an adopted repo
+bash tests/test-push-refs.sh             # the push parser: which branches a command pushes, what it refuses
+bash tests/test-ship-gate-feature-push.sh # a feature push is never stopped for proof or steps; a merge is
+bash tests/test-ship-gate-refs-block.sh  # past bypasses: a push that could reach the default branch is refused
 bash tests/test-ceremony-fits-diff.sh    # docs-only diffs class inert; comment-only edits skip the hard-path floor
 bash tests/test-ship-gate-review-verdict.sh # DO NOT SHIP verdict blocks; last wins; ledger cross-check; key off
 bash tests/test-gate-ledger-amend.sh        # start --amend raises freely, lowering needs --lower --reason; review-verdict reader

@@ -2108,7 +2108,7 @@ SGR="$DWARVES_KIT_LOG_DIR/sg-repo"; mkdir -p "$SGR"
   && git add -A && git -c user.email=t@t -c user.name=t commit -qm init ) >/dev/null 2>&1
 SG_OUT=$(cd "$SGR" && echo '{"tool_input":{"command":"git push -u origin feat/sg-demo"}}' | CLAUDE_PLUGIN_ROOT="$KIT_DIR" bash "$SG" 2>&1); SG_RC=$?
 assert_exit "ship-gate blocks a feature push with missing gates" 2 "$SG_RC"
-assert_output_contains "ship-gate names the missing gate" "MISSING-GATE" "$SG_OUT"
+assert_output_contains "ship-gate names the missing step" "  - build" "$SG_OUT"
 for g in Spec Validate Build Review Ship; do bash "$GL" record sg-demo "$g" ran "x" >/dev/null 2>&1; done
 SG_RC2=$(cd "$SGR" && echo '{"tool_input":{"command":"git push -u origin feat/sg-demo"}}' | CLAUDE_PLUGIN_ROOT="$KIT_DIR" bash "$SG" >/dev/null 2>&1; echo $?)
 assert_exit "ship-gate allows the push once gates are recorded" 0 "$SG_RC2"

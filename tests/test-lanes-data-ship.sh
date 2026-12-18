@@ -214,7 +214,7 @@ case_ship_slug_quoted() {
   ship_fixture migration none
   _git checkout -q -b 'feat/a!b' >/dev/null 2>&1
   HOOK_CMD="git push -u origin feat/a!b" run_hook
-  if [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qF 'override a\!b <phase>'; then pass ship-slug-quoted
+  if [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qF 'override-all a\!b '; then pass ship-slug-quoted
   else fail ship-slug-quoted "rc=$HOOK_RC err=$HOOK_ERR"; fi
 }
 
@@ -235,7 +235,8 @@ case_ship_merge_base_once() {
   [ -z "$bad" ] && pass ship-merge-base-once || fail ship-merge-base-once "$bad"
 }
 
-# Fail-closed ref parsing: every ref the command could push is accounted for, or the push blocks.
+# Ref parsing at the merge stage: a feature push beside other steps is read; one that could reach the default
+# branch, or whose commit cannot be read, blocks.
 case_ship_fail_closed_refs() {
   mkrepo_remote main; new_log
   _git checkout -q -B feat/evil main >/dev/null 2>&1
@@ -253,14 +254,14 @@ case_ship_fail_closed_refs() {
 0|git push
 0|git push -u origin feat/x
 0|git push origin HEAD
-2|git log -1 --format="%s about git push" && git push -u origin feat/x
-2|git push -u origin feat/x && gh pr create --fill
+0|git log -1 --format="%s about git push" && git push -u origin feat/x
+0|git push -u origin feat/x && gh pr create --fill
 2|git push origin feat/evil
 2|git push origin feat/x feat/evil
 2|git push --all origin
 2|git push --mirror origin
-2|git push --tags origin
-2|git push --follow-tags origin
+0|git push --tags origin
+0|git push --follow-tags origin
 2|git push origin $ev:refs/heads/feat/y
 2|git push origin feat/evil~0:feat/y
 2|git push origin feat/evil && git push origin feat/x
@@ -398,7 +399,7 @@ case_ship_continuation_and_heredoc() {
   HOOK_CMD="$(printf 'git push \\\n  origin feat/evil')" run_hook
   [ "$HOOK_RC" = 2 ] || bad="$bad [line continuation: rc=$HOOK_RC]"
   HOOK_CMD="$(printf "bash -s <<'X'\ngit push origin feat/evil\nX")" run_hook
-  { [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -q 'heredoc or here-string'; } || bad="$bad [bash -s heredoc: rc=$HOOK_RC]"
+  [ "$HOOK_RC" = 2 ] || bad="$bad [bash -s heredoc: rc=$HOOK_RC]"
   HOOK_CMD="sh <<< 'git push origin feat/evil'" run_hook
   [ "$HOOK_RC" = 2 ] || bad="$bad [sh here-string: rc=$HOOK_RC]"
   HOOK_CMD="$(printf "cat <<'X'\ngit push origin feat/evil\nX")" run_hook
