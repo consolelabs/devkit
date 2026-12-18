@@ -125,6 +125,34 @@ else
   assert "AC10: the sweep CATCHES the planted over-claim ('$PLANTED_CLAIM')" 1
 fi
 
+echo "--- AC12-13: the slop strip runs before the PR, ahead of any independent-check ---"
+
+# _strip_between <file> <heading before> <heading after>: 0 when the slop-stripper dispatch line
+# sits strictly between the two headings (first match of each, by line number), 1 otherwise.
+_strip_between() {
+  local f="$1" a b d
+  a="$(grep -nF -- "$2" "$f" | head -1 | cut -d: -f1)"
+  b="$(grep -nF -- "$3" "$f" | head -1 | cut -d: -f1)"
+  d="$(grep -nF -- 'Dispatch `kit:slop-stripper`' "$f" | head -1 | cut -d: -f1)"
+  [ -n "$a" ] && [ -n "$b" ] && [ -n "$d" ] && [ "$a" -lt "$d" ] && [ "$d" -lt "$b" ]
+}
+
+_strip_between "$KIT_DIR/commands/ship.md" '### Step 7b: Archive shipped goal drafts' '### Step 8: Open PR'
+assert "AC12: /kit:ship dispatches kit:slop-stripper after the Step 7 commits and before the Step 8 PR" $?
+_strip_between "$KIT_DIR/commands/execute.md" '### Step 3: End verification' '### Step 4: Completion'
+assert "AC13: /kit:execute dispatches kit:slop-stripper after end verification and before completion" $?
+grep -qi 'strip before independent-check' "$KIT_DIR/WORKFLOW.md"
+assert "AC13: WORKFLOW.md says strip before independent-check" $?
+
+echo "--- AC14 [NEGATIVE CONTROL]: remove the dispatch line, the wiring check fails ---"
+NC_DIR="$(mktemp -d "${TMPDIR:-/tmp}/docs-wiring-nc.XXXXXX")"
+for f in ship execute; do grep -vF 'Dispatch `kit:slop-stripper`' "$KIT_DIR/commands/$f.md" > "$NC_DIR/$f.md"; done
+_strip_between "$NC_DIR/ship.md" '### Step 7b: Archive shipped goal drafts' '### Step 8: Open PR'
+assert "AC14: ship.md without the dispatch line FAILS the wiring check" "$(( $? == 0 ))"
+_strip_between "$NC_DIR/execute.md" '### Step 3: End verification' '### Step 4: Completion'
+assert "AC14: execute.md without the dispatch line FAILS the wiring check" "$(( $? == 0 ))"
+rm -rf "$NC_DIR"
+
 echo ""
 echo "=== $PASS/$TOTAL passed ==="
 [ "$FAIL" -eq 0 ]

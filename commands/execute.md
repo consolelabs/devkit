@@ -209,6 +209,12 @@ bash lib/gate/recheck-sample.sh decide "$RID" 1    # Lane: full (effective lane 
 
 After an end PASS, check off every task: `bash lib/spec/spec.sh task-done docs/specs/SPEC-NNN-<slug>.md TASK-A --commit <sha> --verify-log docs/verification/<spec-slug>.md --command '<cmd>' --exit <n> --excerpt '<output>' --verdict PASS` (never commits; commit both paths yourself). The `(verified)` tag separates pipeline-verified tasks from manually approved ones.
 
+### Step 3b: Strip slop (before the PR)
+
+Runs once, after the end verifiers PASS and every task is checked off, before Step 4 and before any push. The branch diff must be committed: a diff of uncommitted files is empty.
+
+Dispatch `kit:slop-stripper` (`agents/slop-stripper.md`) as a subagent with `rid=<rid>` in its description and the base `git merge-base origin/<default-branch> HEAD`. Commit its edits alone as `refactor: strip slop`; commit nothing on a `Verdict: CLEAN` with no edits. A `Verdict: PARTIAL (...)` goes in the Step 4 summary with its reason, and a suspected bug it reports is read, never auto-fixed. If the strip commits edits, re-run the same `## Verification` commands once; a failure there is a revert of that commit, not a fix round. The strip goes before any independent-check, because a new commit voids an earlier pass.
+
 ### Step 4: Completion
 
 Show the execution summary:
@@ -222,6 +228,7 @@ Escalations: [N] (required human intervention)
 Closed: [N] (spec judged wrong-shaped, dropped rather than retried)
 Commits: [N]
 Tests: [pass/fail]
+Strip: [CLEAN | PARTIAL (reason) | skipped (no code in the diff)]
 check-edited: [paths, or none]
 Re-audit: [sampled / skipped key=<rid>; any Re-audit: FAIL]
 Files changed: [list]

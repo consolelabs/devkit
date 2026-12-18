@@ -161,6 +161,12 @@ proven per-link dance (retarget child BEFORE merging the parent, squash-merge, r
 the child on the new tip with a superset-safe merge). `--dry-run` prints the plan first.
 This replaces the manual merge of Step 8's output, not Step 8 itself. A repo that sets `[merge] command` in its committed `.kit.toml` merges every link through that command instead of the plain squash, and a refusal stops the chain (the same key `bin/wrap land` honors).
 
+### Step 7c: Strip slop (before the PR)
+
+Runs after the Step 6 commit and the Step 7 docs commit, before the Step 8 push, so every code commit exists and no later commit voids an independent-check pass. Skip when the diff holds no code (docs only) or when `/kit:execute` already ran its Step 3b on this head with no commit since.
+
+Dispatch `kit:slop-stripper` (`agents/slop-stripper.md`) as a subagent with the base `git merge-base origin/<default-branch> HEAD`. Commit its edits alone as `refactor: strip slop`; commit nothing on `Verdict: CLEAN` with no edits. Put its final `Verdict:` line in the Step 9 summary. Re-run Step 2's tests once after a strip commit.
+
 ### Step 8: Open PR (if on a feature branch)
 
 If the current branch is not main/master:
@@ -222,6 +228,7 @@ Branch: [branch]
 Version: [old] -> [new] (or "no version file")
 Commits: [N]
 Tests: [pass/fail/skipped]
+Strip: [CLEAN | PARTIAL (reason) | skipped]
 Review: [SHIP / FIX THEN SHIP / skipped]
 Changelog: [updated / created / skipped]
 Docs updated: [list]

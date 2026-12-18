@@ -1,0 +1,1 @@
+- changed: `/kit:execute` (Step 3b) and `/kit:ship` (Step 7c) now dispatch `kit:slop-stripper` before the PR and commit its edits alone as `refactor: strip slop`. The root `WORKFLOW.md` states the order: strip before independent-check, because a new commit voids an earlier pass. `/kit:review-team` still never runs the strip itself.
