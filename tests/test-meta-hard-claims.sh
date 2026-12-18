@@ -1,6 +1,5 @@
 #!/bin/bash
 # always: a doc edit anywhere can add a HARD mark with no code behind it
-# scans: *.md *.txt *.svg docs/ commands/ .agents/skills/ examples/ agents/ hooks/ lib/ tests/
 # test-meta-hard-claims.sh -- a HARD claim exists only when code enforces it.
 # Run: bash tests/test-meta-hard-claims.sh   (standalone, or via the tests/test-meta.sh runner)
 # Harness (counters, colors, assert_eq/assert_true): tests/lib/meta-stub.sh

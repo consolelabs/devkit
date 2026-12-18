@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scans: commands/*.md agents/*.md .agents/skills/*/SKILL.md skills/*/SKILL.md hooks/ settings.json lib/*.sh lib/*.py scripts/check-features-sync.sh tests/fixtures/gates-on/
+# scans: commands/*.md agents/*.md .agents/skills/*/SKILL.md skills/*/SKILL.md hooks/ settings.json lib/*.sh lib/*.py scripts/check-features-sync.sh tests/fixtures/gates-on/ defaults/kit.toml
 # (diff-scoped: the registry inputs and hooks/; ship-gate and the CI lint job still check every push)
 # test-registry-freshness-guard.sh -- the registry check verb, and the pre-push arm
 # that calls it. Cases 1-3 drive lib/registry/feature-registry.sh directly; cases

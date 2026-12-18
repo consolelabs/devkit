@@ -157,8 +157,8 @@ else
 fi
 
 echo "=== 3. run-all.sh --changed HEAD --list includes promoted always-on guards ==="
-# CI unset: with CI set, an empty diff falls back to every suite and the check passes vacuously.
-list_out="$(env -u CI KIT_TEST_LOCK=0 bash "$KIT_DIR/tests/run-all.sh" --changed HEAD --list 2>&1)"
+# CI and KIT_RUN_ALL unset: with either set, an empty diff falls back to every suite and the check passes vacuously.
+list_out="$(env -u CI -u KIT_RUN_ALL KIT_TEST_LOCK=0 bash "$KIT_DIR/tests/run-all.sh" --changed HEAD --list 2>&1)"
 for suite in test-mktemp-template-guard test-reserved-config-guard; do
   case "$list_out" in
     *"$suite"*) ok "run-all --changed HEAD --list includes $suite" ;;

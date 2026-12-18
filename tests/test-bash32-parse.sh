@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # always: checks every shipped shell file parses and wrap runtime paths work under macOS /bin/bash 3.2
-# scans: install.sh bin/ hooks/ lib/ scripts/
+# scans: install.sh bin/ hooks/ lib/ scripts/ defaults/kit.toml
 # test-bash32-parse.sh -- every shell file the kit ships (bin/, hooks/, lib/,
 # scripts/, install.sh) must parse cleanly under Apple's stock /bin/bash 3.2,
 # and runtime-only 3.2 traps ("$(...)" bodies, empty arrays under set -u) must
