@@ -131,3 +131,7 @@ Broke: `python3 -c 'p=".github/workflows/repokit.yml"; s=open(p).read(); assert 
 
 - Live GitHub Actions execution of the new `pr-checks` job and `Owner readiness summary` Step Summary runs from the base branch (`pull_request_target`) only after merge; this PR is checked by the current `master` copy of `.github/workflows/repokit.yml`.
 - Pre-existing repo-wide `repokit doc-check` findings (18 findings) and `contributor_cold_start` / `agent_context` advisory gaps (`docs/SYSTEM-DESIGN.md` referencing `.claude/rules/` and env var docs) are outside the scope of this harness sync PR.
+
+## Rollback
+
+Revert the merge commit on `master` with `git revert <merge-sha>` to restore the prior repokit harness files, `kit.toml` keys (`door_paths` / `product_paths`), and workflow pins cleanly. No external state, database schema, or release artifact is mutated by this PR.
