@@ -29,9 +29,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-SHARDED_5_2='[{"os":"ubuntu-latest","shard":1,"shard_total":5},{"os":"ubuntu-latest","shard":2,"shard_total":5},{"os":"ubuntu-latest","shard":3,"shard_total":5},{"os":"ubuntu-latest","shard":4,"shard_total":5},{"os":"ubuntu-latest","shard":5,"shard_total":5},{"os":"macos-latest","shard":1,"shard_total":2},{"os":"macos-latest","shard":2,"shard_total":2}]'
-SHARDED_5_5='[{"os":"ubuntu-latest","shard":1,"shard_total":5},{"os":"ubuntu-latest","shard":2,"shard_total":5},{"os":"ubuntu-latest","shard":3,"shard_total":5},{"os":"ubuntu-latest","shard":4,"shard_total":5},{"os":"ubuntu-latest","shard":5,"shard_total":5},{"os":"macos-latest","shard":1,"shard_total":5},{"os":"macos-latest","shard":2,"shard_total":5},{"os":"macos-latest","shard":3,"shard_total":5},{"os":"macos-latest","shard":4,"shard_total":5},{"os":"macos-latest","shard":5,"shard_total":5}]'
-FAST_2_2='[{"os":"ubuntu-latest","shard":1,"shard_total":2},{"os":"ubuntu-latest","shard":2,"shard_total":2},{"os":"macos-latest","shard":1,"shard_total":2},{"os":"macos-latest","shard":2,"shard_total":2}]'
+SHARDED_5_2='[{"os":"ubuntu-latest","shard":1,"shard_total":5},{"os":"ubuntu-latest","shard":2,"shard_total":5},{"os":"ubuntu-latest","shard":3,"shard_total":5},{"os":"ubuntu-latest","shard":4,"shard_total":5},{"os":"ubuntu-latest","shard":5,"shard_total":5},{"os":"macos-build","shard":1,"shard_total":2},{"os":"macos-build","shard":2,"shard_total":2}]'
+SHARDED_5_5='[{"os":"ubuntu-latest","shard":1,"shard_total":5},{"os":"ubuntu-latest","shard":2,"shard_total":5},{"os":"ubuntu-latest","shard":3,"shard_total":5},{"os":"ubuntu-latest","shard":4,"shard_total":5},{"os":"ubuntu-latest","shard":5,"shard_total":5},{"os":"macos-build","shard":1,"shard_total":5},{"os":"macos-build","shard":2,"shard_total":5},{"os":"macos-build","shard":3,"shard_total":5},{"os":"macos-build","shard":4,"shard_total":5},{"os":"macos-build","shard":5,"shard_total":5}]'
+FAST_2_2='[{"os":"ubuntu-latest","shard":1,"shard_total":2},{"os":"ubuntu-latest","shard":2,"shard_total":2},{"os":"macos-build","shard":1,"shard_total":2},{"os":"macos-build","shard":2,"shard_total":2}]'
 
 # Build a baseline Jobs API payload for 5 ubuntu + 2 macOS (or custom matrix).
 # Usage: make_jobs_json <out_file> [jq_transform] [matrix_json] [label]
@@ -61,7 +61,7 @@ make_jobs_json() {
             conclusion: "success",
             runner_id: (2000 + $i),
             runner_name: "GitHub Actions \(2000 + $i)",
-            labels: [$m.os],
+            labels: (if $m.os == "macos-build" then ["self-hosted", "macos-build"] else [$m.os] end),
             steps: [{name: "Set up job"}, {name: "Complete job"}]
           }
         ]
@@ -91,10 +91,11 @@ run_case() {
       LANE_MODE=sharded \
       FAST_RESULT=skipped \
       SHARD_RESULT=abandoned \
-      MATRIX_OS='["ubuntu-latest","macos-latest"]' \
+      EVENT_NAME=push \
+      MATRIX_OS='["ubuntu-latest","macos-build"]' \
       FAST_SHARD_TOTAL=1 \
       SHARDED_MATRIX="$SHARDED_5_2" \
-      FAST_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":1},{"os":"macos-latest","shard":1,"shard_total":1}]' \
+      FAST_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":1},{"os":"macos-build","shard":1,"shard_total":1}]' \
       MACOS_LANE=run \
       MACOS_REASON="push event" \
       GITHUB_STEP_SUMMARY="$step_sum" \
@@ -134,13 +135,13 @@ run_case "forced Jobs API check with 5 ubuntu + 2 macOS all green exits 0" 0 "$J
 echo "[2] Neutral macOS no-runner cancel cases"
 J_MAC2_NR0="$TMP/mac2-nr0.json"
 make_jobs_json "$J_MAC2_NR0" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .conclusion = "cancelled" | .runner_id = 0 | .runner_name = "" | .steps = []
     else . end)
 '
 run_case "macOS 2/2 no-runner cancel (runner_id=0, runner_name=\"\", steps=[]) -> neutral PASS" 0 "$J_MAC2_NR0" \
-  "summary: NEUTRAL macOS no-runner cancel: test (macos-latest, shard 2/2)"
-if grep -qF "test (macos-latest, shard 2/2)" "$TMP/step-summary.md"; then
+  "summary: NEUTRAL macOS no-runner cancel: test (macos-build, shard 2/2)"
+if grep -qF "test (macos-build, shard 2/2)" "$TMP/step-summary.md"; then
   ok "neutral macOS no-runner cancel appended to GITHUB_STEP_SUMMARY"
 else
   no "expected GITHUB_STEP_SUMMARY to name neutral macOS shard"
@@ -148,17 +149,17 @@ fi
 
 J_MAC1_NULL="$TMP/mac1-null.json"
 make_jobs_json "$J_MAC1_NULL" '
-  .jobs |= map(if .name == "test (macos-latest, shard 1/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 1/2)"
     then .conclusion = "cancelled" | .runner_id = null | .runner_name = null | .steps = []
     else . end)
 '
 run_case "macOS 1/2 no-runner cancel (null runner_id/name, SHARD_RESULT=cancelled) -> neutral PASS" 0 "$J_MAC1_NULL" \
-  "summary: NEUTRAL macOS no-runner cancel: test (macos-latest, shard 1/2)" \
+  "summary: NEUTRAL macOS no-runner cancel: test (macos-build, shard 1/2)" \
   SHARD_RESULT=cancelled
 
 J_BOTH_MAC="$TMP/mac-both.json"
 make_jobs_json "$J_BOTH_MAC" '
-  .jobs |= map(if (.name == "test (macos-latest, shard 1/2)" or .name == "test (macos-latest, shard 2/2)")
+  .jobs |= map(if (.name == "test (macos-build, shard 1/2)" or .name == "test (macos-build, shard 2/2)")
     then .conclusion = "cancelled" | .runner_id = 0 | .runner_name = "" | .steps = []
     else . end)
 '
@@ -167,28 +168,28 @@ run_case "both macOS shards (1/2 and 2/2) no-runner cancelled while all 5 ubuntu
 
 J_FAST_NR="$TMP/fast-nr.json"
 make_jobs_json "$J_FAST_NR" '
-  .jobs |= map(if .name == "test (macos-latest, fast 2/2)"
+  .jobs |= map(if .name == "test (macos-build, fast 2/2)"
     then .conclusion = "cancelled" | .runner_id = 0 | .runner_name = "" | .steps = []
     else . end)
 ' "$FAST_2_2" "fast"
 run_case "test-fast macOS 2/2 no-runner cancel passes when ubuntu fast shards succeed" 0 "$J_FAST_NR" \
-  "summary: NEUTRAL macOS no-runner cancel: test (macos-latest, fast 2/2)" \
+  "summary: NEUTRAL macOS no-runner cancel: test (macos-build, fast 2/2)" \
   LANE_MODE=fast FAST_RESULT=abandoned SHARD_RESULT=skipped FAST_MATRIX="$FAST_2_2" FAST_SHARD_TOTAL=2
 
 J_50094984419="$TMP/replay-50094984419.json"
 make_jobs_json "$J_50094984419" '
-  .jobs |= map(if .name == "test (macos-latest, shard 5/5)"
+  .jobs |= map(if .name == "test (macos-build, shard 5/5)"
     then .conclusion = "cancelled" | .runner_id = 0 | .runner_name = "" | .runner_group_id = 0 | .runner_group_name = "" | .steps = []
     else . end)
 ' "$SHARDED_5_5" "shard"
 run_case "replay of run 50094984419 attempt-2 shape passes as neutral" 0 "$J_50094984419" \
-  "summary: NEUTRAL macOS no-runner cancel: test (macos-latest, shard 5/5)" \
+  "summary: NEUTRAL macOS no-runner cancel: test (macos-build, shard 5/5)" \
   SHARDED_MATRIX="$SHARDED_5_5"
 
 echo "[3] Negative controls: real macOS failures, timeouts, post-runner cancels, and skips MUST FAIL"
 J_MAC_FAIL="$TMP/mac-fail.json"
 make_jobs_json "$J_MAC_FAIL" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .conclusion = "failure"
     else . end)
 '
@@ -197,22 +198,22 @@ run_case "negative control: SHARD_RESULT=failure with macOS failure -> FAIL" 1 "
   SHARD_RESULT=failure
 
 run_case "negative control: SHARD_RESULT=abandoned with real macOS failure -> FAIL in evaluator" 1 "$J_MAC_FAIL" \
-  "test (macos-latest, shard 2/2) failed closed (conclusion=failure" \
+  "test (macos-build, shard 2/2) failed closed (conclusion=failure" \
   SHARD_RESULT=abandoned
 
 J_50094984419_FAIL="$TMP/replay-50094984419-fail.json"
 make_jobs_json "$J_50094984419_FAIL" '
-  .jobs |= map(if .name == "test (macos-latest, shard 5/5)"
+  .jobs |= map(if .name == "test (macos-build, shard 5/5)"
     then .conclusion = "failure"
     else . end)
 ' "$SHARDED_5_5" "shard"
 run_case "negative control: mutated 50094984419 shard 5/5 failure -> FAIL" 1 "$J_50094984419_FAIL" \
-  "test (macos-latest, shard 5/5) failed closed (conclusion=failure" \
+  "test (macos-build, shard 5/5) failed closed (conclusion=failure" \
   SHARDED_MATRIX="$SHARDED_5_5"
 
 J_MAC_TMO="$TMP/mac-tmo.json"
 make_jobs_json "$J_MAC_TMO" '
-  .jobs |= map(if .name == "test (macos-latest, shard 1/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 1/2)"
     then .conclusion = "timed_out"
     else . end)
 '
@@ -221,7 +222,7 @@ run_case "negative control: macOS timed_out -> FAIL" 1 "$J_MAC_TMO" \
 
 J_MAC_POST="$TMP/mac-post.json"
 make_jobs_json "$J_MAC_POST" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .conclusion = "cancelled" | .runner_id = 1000009315 | .runner_name = "GitHub Actions 1000009315" | .steps = [{name: "Set up job"}]
     else . end)
 '
@@ -230,7 +231,7 @@ run_case "negative control: macOS cancelled AFTER runner assigned -> FAIL" 1 "$J
 
 J_MAC_RID="$TMP/mac-rid.json"
 make_jobs_json "$J_MAC_RID" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .conclusion = "cancelled" | .runner_id = 1000009315 | .runner_name = "" | .steps = []
     else . end)
 '
@@ -239,7 +240,7 @@ run_case "negative control: macOS cancelled with non-zero runner_id -> FAIL" 1 "
 
 J_MAC_RNAME="$TMP/mac-rname.json"
 make_jobs_json "$J_MAC_RNAME" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .conclusion = "cancelled" | .runner_id = 0 | .runner_name = "GitHub Actions 1" | .steps = []
     else . end)
 '
@@ -248,7 +249,7 @@ run_case "negative control: macOS cancelled with non-empty runner_name -> FAIL" 
 
 J_MAC_STEPS="$TMP/mac-steps.json"
 make_jobs_json "$J_MAC_STEPS" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .conclusion = "cancelled" | .runner_id = 0 | .runner_name = "" | .steps = [{name: "Set up job"}]
     else . end)
 '
@@ -257,7 +258,7 @@ run_case "negative control: macOS cancelled with non-empty steps -> FAIL" 1 "$J_
 
 J_MAC_LBL_UBU="$TMP/mac-lbl-ubu.json"
 make_jobs_json "$J_MAC_LBL_UBU" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .conclusion = "cancelled" | .runner_id = 0 | .runner_name = "" | .steps = [] | .labels = ["ubuntu-latest"]
     else . end)
 '
@@ -266,7 +267,7 @@ run_case "negative control: macOS cancelled with ubuntu-latest label -> FAIL" 1 
 
 J_MAC_LBL_EMPTY="$TMP/mac-lbl-empty.json"
 make_jobs_json "$J_MAC_LBL_EMPTY" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .conclusion = "cancelled" | .runner_id = 0 | .runner_name = "" | .steps = [] | .labels = []
     else . end)
 '
@@ -275,12 +276,83 @@ run_case "negative control: macOS cancelled with empty labels -> FAIL" 1 "$J_MAC
 
 J_MAC_SKIP="$TMP/mac-skip.json"
 make_jobs_json "$J_MAC_SKIP" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .conclusion = "skipped" | .runner_id = null | .runner_name = null | .steps = []
     else . end)
 '
-run_case "negative control: macOS skipped -> FAIL" 1 "$J_MAC_SKIP" \
+run_case "negative control: macOS skipped on non-PR -> FAIL" 1 "$J_MAC_SKIP" \
   "conclusion=skipped"
+
+echo "[3b] Fork-PR macOS skip neutrality and same-repo negative controls"
+run_case "fork PR with macOS skipped (SHARD_RESULT=abandoned) -> neutral PASS" 0 "$J_MAC_SKIP" \
+  "summary: NEUTRAL macOS fork-PR skip: test (macos-build, shard 2/2)" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=someone/devkit PR_BASE_REPO=consolelabs/devkit
+if grep -qF "NEUTRAL macOS fork-PR skip: test (macos-build, shard 2/2)" "$TMP/step-summary.md"; then
+  ok "neutral macOS fork-PR skip appended to GITHUB_STEP_SUMMARY"
+else
+  no "expected GITHUB_STEP_SUMMARY to name neutral fork-PR macOS skip"
+fi
+
+run_case "fork PR with macOS skipped (forced Jobs API check) -> neutral PASS" 0 "$J_MAC_SKIP" \
+  "1 macOS shard(s) skipped on fork PR treated as neutral" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=someone/devkit PR_BASE_REPO=consolelabs/devkit \
+  SHARD_RESULT=success CI_SUMMARY_FORCE_JOBS_CHECK=1
+
+run_case "deleted fork PR (empty PR_HEAD_REPO) with macOS skipped -> neutral PASS" 0 "$J_MAC_SKIP" \
+  "summary: NEUTRAL macOS fork-PR skip: test (macos-build, shard 2/2)" \
+  EVENT_NAME=pull_request PR_HEAD_REPO="" PR_BASE_REPO=consolelabs/devkit
+
+run_case "negative control: same-repo PR with macOS skipped (SHARD_RESULT=abandoned) -> FAIL" 1 "$J_MAC_SKIP" \
+  "conclusion=skipped" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit
+
+run_case "negative control: same-repo PR with macOS skipped (forced Jobs API check) -> FAIL" 1 "$J_MAC_SKIP" \
+  "conclusion=skipped" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit \
+  SHARD_RESULT=success CI_SUMMARY_FORCE_JOBS_CHECK=1
+
+run_case "negative control: PR with missing PR_BASE_REPO and macOS skipped -> FAIL" 1 "$J_MAC_SKIP" \
+  "conclusion=skipped" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=someone/devkit PR_BASE_REPO=""
+
+J_MAC_FORK_STEPS="$TMP/mac-fork-steps.json"
+make_jobs_json "$J_MAC_FORK_STEPS" '
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
+    then .conclusion = "skipped" | .runner_id = 0 | .runner_name = "" | .steps = [{name: "Set up job"}]
+    else . end)
+'
+run_case "negative control: fork PR with macOS skipped and non-empty steps -> FAIL" 1 "$J_MAC_FORK_STEPS" \
+  "steps=1" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=someone/devkit PR_BASE_REPO=consolelabs/devkit
+
+J_MAC_FORK_RID="$TMP/mac-fork-rid.json"
+make_jobs_json "$J_MAC_FORK_RID" '
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
+    then .conclusion = "skipped" | .runner_id = 1001 | .runner_name = "" | .steps = []
+    else . end)
+'
+run_case "negative control: fork PR with macOS skipped and non-zero runner_id -> FAIL" 1 "$J_MAC_FORK_RID" \
+  "runner_id=1001" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=someone/devkit PR_BASE_REPO=consolelabs/devkit
+
+J_UBU_FORK_SKIP="$TMP/ubu-fork-skip.json"
+make_jobs_json "$J_UBU_FORK_SKIP" '
+  .jobs |= map(if .name == "test (ubuntu-latest, shard 3/5)"
+    then .conclusion = "skipped" | .runner_id = null | .runner_name = null | .steps = []
+    else . end)
+'
+run_case "negative control: fork PR with ubuntu shard skipped -> FAIL" 1 "$J_UBU_FORK_SKIP" \
+  "ubuntu required: conclusion=skipped" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=someone/devkit PR_BASE_REPO=consolelabs/devkit
+
+run_case "negative control: fork PR with real macOS failure -> FAIL" 1 "$J_MAC_FAIL" \
+  "conclusion=failure" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=someone/devkit PR_BASE_REPO=consolelabs/devkit
+
+run_case "negative control: same-repo PR claiming fork-PR skip reason -> FAIL" 1 "" \
+  "event is not a fork PR" \
+  EVENT_NAME=pull_request PR_HEAD_REPO=consolelabs/devkit PR_BASE_REPO=consolelabs/devkit \
+  SHARD_RESULT=success MACOS_LANE=skip MACOS_REASON="fork PR (self-hosted macOS skipped)"
 
 echo "[4] Ubuntu, lint, changes, plan, and macos-skip strictness"
 J_UBU_FAIL="$TMP/ubu-fail.json"
@@ -356,19 +428,19 @@ run_case "missing expected ubuntu shard 5/5 -> FAIL" 1 "$J_MISS_UBU" \
 
 J_MISS_MAC="$TMP/miss-mac.json"
 make_jobs_json "$J_MISS_MAC" '
-  .jobs |= map(select(.name != "test (macos-latest, shard 2/2)"))
+  .jobs |= map(select(.name != "test (macos-build, shard 2/2)"))
   | .total_count = (.jobs | length)
 '
 run_case "missing expected macOS shard 2/2 -> FAIL" 1 "$J_MISS_MAC" \
-  "missing expected matrix job test (macos-latest, shard 2/2)"
+  "missing expected matrix job test (macos-build, shard 2/2)"
 
 J_DUP_JOB="$TMP/dup-job.json"
 make_jobs_json "$J_DUP_JOB" '
-  .jobs += [.jobs[] | select(.name == "test (macos-latest, shard 1/2)")]
+  .jobs += [.jobs[] | select(.name == "test (macos-build, shard 1/2)")]
   | .total_count = (.jobs | length)
 '
 run_case "duplicate job entry for expected shard -> FAIL" 1 "$J_DUP_JOB" \
-  "duplicate job entries for test (macos-latest, shard 1/2)"
+  "duplicate job entries for test (macos-build, shard 1/2)"
 
 J_TRUNC="$TMP/trunc.json"
 make_jobs_json "$J_TRUNC" '.total_count = ((.jobs | length) + 5)'
@@ -385,15 +457,15 @@ run_case "unexpected extra failed job in run -> FAIL" 1 "$J_EXTRA_FAIL" \
 
 J_EXTRA_MAT="$TMP/extra-mat.json"
 make_jobs_json "$J_EXTRA_MAT" '
-  .jobs += [{id: 902, name: "test (macos-latest, shard 3/5)", status: "completed", conclusion: "success", runner_id: 2099, runner_name: "GitHub Actions 2099", labels: ["macos-latest"], steps: [{name: "Set up job"}]}]
+  .jobs += [{id: 902, name: "test (macos-build, shard 3/5)", status: "completed", conclusion: "success", runner_id: 2099, runner_name: "GitHub Actions 2099", labels: ["self-hosted", "macos-build"], steps: [{name: "Set up job"}]}]
   | .total_count = (.jobs | length)
 '
 run_case "unexpected matrix job outside planned matrix -> FAIL" 1 "$J_EXTRA_MAT" \
-  "unexpected matrix job test (macos-latest, shard 3/5) outside planned matrix"
+  "unexpected matrix job test (macos-build, shard 3/5) outside planned matrix"
 
 J_INPROG="$TMP/inprog.json"
 make_jobs_json "$J_INPROG" '
-  .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+  .jobs |= map(if .name == "test (macos-build, shard 2/2)"
     then .status = "in_progress" | .conclusion = null
     else . end)
 '
@@ -453,7 +525,7 @@ wait "$late_pid" 2>/dev/null
 if command -v python3 >/dev/null 2>&1; then
   J_ALL_PAG="$TMP/all-pag.json"
   make_jobs_json "$J_ALL_PAG" '
-    .jobs |= map(if .name == "test (macos-latest, shard 2/2)"
+    .jobs |= map(if .name == "test (macos-build, shard 2/2)"
       then .conclusion = "cancelled" | .runner_id = 0 | .runner_name = "" | .steps = []
       else . end)
   '
@@ -525,7 +597,7 @@ PY
       GITHUB_TOKEN="test-token-123"
 
     run_case "multi-page Jobs API response (page=1 + page=2) passes neutral macOS cancel" 0 "" \
-      "summary: NEUTRAL macOS no-runner cancel: test (macos-latest, shard 2/2)" \
+      "summary: NEUTRAL macOS no-runner cancel: test (macos-build, shard 2/2)" \
       GITHUB_API_URL="http://127.0.0.1:${port}" \
       GITHUB_REPOSITORY="consolelabs/devkit" \
       GITHUB_RUN_ID="50094984419" \

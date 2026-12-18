@@ -2,13 +2,15 @@
 # ci-summary.sh -- evaluate GitHub Actions test (summary) gate.
 #
 # Preserves strict pass requirements for changes, lint, plan, test-docs, and every
-# ubuntu-latest shard, while treating a macos-latest shard cancelled before runner
+# ubuntu-latest shard, while treating a macos-build shard cancelled before runner
 # assignment (conclusion=cancelled, runner_id null/0, runner_name empty, steps=[])
-# as neutral via the GitHub Actions Jobs API.
+# as neutral via the GitHub Actions Jobs API, and treating a skipped macos-build
+# shard as neutral only for fork PRs (never same-repo PRs or non-PR events).
 #
 # Fails closed on: real macOS failures/timeouts, macOS cancels after runner assignment,
-# any ubuntu failure/cancel/skip, any lint/changes/plan/docs failure, API errors,
-# truncated pagination, or missing/duplicate expected jobs.
+# same-repo or non-PR macOS skips, any ubuntu failure/cancel/skip, any
+# lint/changes/plan/docs failure, API errors, truncated pagination, or
+# missing/duplicate expected jobs.
 set -uo pipefail
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kit-ci-summary.XXXXXX")" || exit 1
@@ -28,6 +30,15 @@ SHARDED_MATRIX="${SHARDED_MATRIX:-}"
 FAST_MATRIX="${FAST_MATRIX:-}"
 MACOS_LANE="${MACOS_LANE:-}"
 MACOS_REASON="${MACOS_REASON:-}"
+EVENT_NAME="${EVENT_NAME:-}"
+PR_HEAD_REPO="${PR_HEAD_REPO:-}"
+PR_BASE_REPO="${PR_BASE_REPO:-}"
+IS_FORK_PR=false
+if [ "$EVENT_NAME" = "pull_request" ] \
+  && [ -n "$PR_BASE_REPO" ] \
+  && [ "$PR_HEAD_REPO" != "$PR_BASE_REPO" ]; then
+  IS_FORK_PR=true
+fi
 
 echo "changes: ${CHANGES_RESULT:-none} (docs_only=${DOCS_ONLY:-none})"
 echo "plan: ${PLAN_RESULT:-none} (mode=${LANE_MODE:-none}, os=${MATRIX_OS:-none}, fast_shards=${FAST_SHARD_TOTAL:-none})"
@@ -39,6 +50,17 @@ echo "macos: ${MACOS_LANE:-none} (${MACOS_REASON:-no plan})"
 
 if [ "$MACOS_LANE" = "skip" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   echo "macOS skipped on purpose: ${MACOS_REASON:-unknown}. It runs on master push and nightly." >> "$GITHUB_STEP_SUMMARY"
+fi
+
+if [ "$MACOS_LANE" = "skip" ]; then
+  case "$MACOS_REASON" in
+    "fork PR"*)
+      if [ "$IS_FORK_PR" != "true" ]; then
+        echo "summary: FAIL (macos skipped as fork PR, but event is not a fork PR: event=${EVENT_NAME:-empty}, head=${PR_HEAD_REPO:-empty}, base=${PR_BASE_REPO:-empty})" >&2
+        exit 1
+      fi
+      ;;
+  esac
 fi
 
 if [ "$CHANGES_RESULT" != "success" ]; then
@@ -115,7 +137,7 @@ if [ -z "$active_matrix" ] || ! jq -e '
   type == "array"
   and length > 0
   and all(.[]; type == "object"
-    and (.os == "ubuntu-latest" or .os == "macos-latest")
+    and (.os == "ubuntu-latest" or .os == "macos-build")
     and ((.shard | type) == "number" and (.shard | floor) == .shard and .shard >= 1)
     and ((.shard_total | type) == "number" and (.shard_total | floor) == .shard_total and .shard_total >= 1))
   and any(.[]; .os == "ubuntu-latest")
@@ -218,9 +240,9 @@ fetch_jobs_json() {
 
 cat > "$TMP_DIR/eval.jq" <<'EOF'
 if (type != "object") or ((.total_count | type) != "number") or ((.jobs | type) != "array") then
-  {ok: false, retryable: false, neutral_macos: [], errors: ["jobs payload missing numeric total_count or jobs array"]}
+  {ok: false, retryable: false, neutral_macos: [], neutral_fork: [], errors: ["jobs payload missing numeric total_count or jobs array"]}
 elif (.jobs | length) < .total_count then
-  {ok: false, retryable: false, neutral_macos: [], errors: ["jobs list truncated: got \(.jobs | length) of \(.total_count) total_count"]}
+  {ok: false, retryable: false, neutral_macos: [], neutral_fork: [], errors: ["jobs list truncated: got \(.jobs | length) of \(.total_count) total_count"]}
 else
   .jobs as $jobs
   | ($matrix | map("test (\(.os), \($label) \(.shard)/\(.shard_total))")) as $expected_names
@@ -236,7 +258,7 @@ else
       )
     ) as $core_errs
   | (
-      reduce $matrix[] as $m ({errs: [], neutral: []};
+      reduce $matrix[] as $m ({errs: [], neutral: [], neutral_fork: []};
         ("test (\($m.os), \($label) \($m.shard)/\($m.shard_total))") as $jname
         | ($jobs | map(select(.name == $jname))) as $hits
         | if ($hits | length) == 0 then
@@ -255,13 +277,24 @@ else
                 else
                   .errs += [{retryable: false, msg: "\($jname) failed closed (ubuntu required: conclusion=\($j.conclusion // "null"), runner_id=\($j.runner_id // "null"))"}]
                 end
-              elif $m.os == "macos-latest" then
+              elif $m.os == "macos-build" then
                 if ($j.conclusion == "success") then .
+                elif ($is_fork_pr == true)
+                  and ($j.conclusion == "skipped")
+                  and ($j.runner_id == null or $j.runner_id == 0)
+                  and ($j.runner_name == null or $j.runner_name == "")
+                  and ($steps != null and ($steps | length) == 0)
+                then
+                  .neutral_fork += [{
+                    name: $jname,
+                    id: ($j.id // "unknown"),
+                    conclusion: $j.conclusion
+                  }]
                 elif ($j.conclusion == "cancelled")
                   and ($j.runner_id == null or $j.runner_id == 0)
                   and ($j.runner_name == null or $j.runner_name == "")
                   and ($steps != null and ($steps | length) == 0)
-                  and ($labels != null and ($labels | index("macos-latest") != null))
+                  and ($labels != null and ($labels | index("macos-build") != null))
                 then
                   .neutral += [{
                     name: $jname,
@@ -284,7 +317,7 @@ else
       reduce ($jobs[] | select((.name // "") != "test (summary)")) as $j ([];
         if (($j.conclusion // "") == "failure" or ($j.conclusion // "") == "timed_out") then
           . + [{retryable: false, msg: "unexpected job \($j.name // "unknown") concluded with \($j.conclusion)"}]
-        elif (($j.name // "") | test("^test \\((ubuntu|macos)-latest, ")) and (($expected_names | index($j.name)) == null) then
+        elif (($j.name // "") | test("^test \\((ubuntu-latest|macos-build), ")) and (($expected_names | index($j.name)) == null) then
           . + [{retryable: false, msg: "unexpected matrix job \($j.name) outside planned matrix"}]
         else .
         end
@@ -295,6 +328,7 @@ else
       ok: (($all_errs | length) == 0),
       retryable: (any($all_errs[]; .retryable == true) and all($all_errs[]; .retryable == true)),
       neutral_macos: $mat_res.neutral,
+      neutral_fork: $mat_res.neutral_fork,
       errors: ($all_errs | map(.msg) | unique)
     }
 end
@@ -322,13 +356,14 @@ while [ "$attempt" -le "$retries" ]; do
     exit 1
   fi
 
-  if ! eval_out="$(jq -c --argjson matrix "$active_matrix" --arg label "$active_label" -f "$TMP_DIR/eval.jq" "$TMP_DIR/jobs.json" 2>"$TMP_DIR/jq.err")"; then
+  if ! eval_out="$(jq -c --argjson matrix "$active_matrix" --arg label "$active_label" --argjson is_fork_pr "$IS_FORK_PR" -f "$TMP_DIR/eval.jq" "$TMP_DIR/jobs.json" 2>"$TMP_DIR/jq.err")"; then
     echo "summary: FAIL (jobs JSON evaluation failed: $(tr '\n' ' ' < "$TMP_DIR/jq.err"))" >&2
     exit 1
   fi
 
   if jq -e '.ok == true' >/dev/null 2>&1 <<<"$eval_out"; then
     neutral_count="$(jq -r '.neutral_macos | length' <<<"$eval_out")"
+    neutral_fork_count="$(jq -r '.neutral_fork | length' <<<"$eval_out")"
     if [ "$neutral_count" -gt 0 ]; then
       while IFS= read -r line; do
         [ -n "$line" ] || continue
@@ -336,8 +371,23 @@ while [ "$attempt" -le "$retries" ]; do
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
         fi
-      done < <(jq -r '.neutral_macos[] | "summary: NEUTRAL macOS no-runner cancel: \(.name) (job_id=\(.id), conclusion=\(.conclusion), runner_id=\(.runner_id // "null"), runner_name=\(.runner_name | @json), steps=\(.steps); cancelled before a hosted macOS runner was assigned)"' <<<"$eval_out")
+      done < <(jq -r '.neutral_macos[] | "summary: NEUTRAL macOS no-runner cancel: \(.name) (job_id=\(.id), conclusion=\(.conclusion), runner_id=\(.runner_id // "null"), runner_name=\(.runner_name | @json), steps=\(.steps); cancelled before a macOS runner was assigned)"' <<<"$eval_out")
+    fi
+    if [ "$neutral_fork_count" -gt 0 ]; then
+      while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        echo "$line"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+        fi
+      done < <(jq -r '.neutral_fork[] | "summary: NEUTRAL macOS fork-PR skip: \(.name) (job_id=\(.id), conclusion=\(.conclusion); self-hosted macOS runner skipped on fork PR)"' <<<"$eval_out")
+    fi
+    if [ "$neutral_count" -gt 0 ] && [ "$neutral_fork_count" -gt 0 ]; then
+      echo "summary: PASS (all required jobs succeeded; ${neutral_count} macOS shard(s) cancelled before runner assignment and ${neutral_fork_count} skipped on fork PR treated as neutral)"
+    elif [ "$neutral_count" -gt 0 ]; then
       echo "summary: PASS (all required jobs succeeded; ${neutral_count} macOS shard(s) cancelled before runner assignment treated as neutral)"
+    elif [ "$neutral_fork_count" -gt 0 ]; then
+      echo "summary: PASS (all required jobs succeeded; ${neutral_fork_count} macOS shard(s) skipped on fork PR treated as neutral)"
     else
       echo "summary: PASS (all required jobs verified via jobs API)"
     fi

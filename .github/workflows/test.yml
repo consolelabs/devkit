@@ -7,15 +7,17 @@ name: test
 #   401..600s  -> test-fast (3 shards ubuntu, 2 shards macOS if selected)
 #   > 600s     -> full sharded matrix (5 shards ubuntu, 2 shards macOS if selected)
 # macOS runs on master pushes, v* tags, the nightly schedule (04:00 ICT / 21:00 UTC), and
-# workflow_dispatch. A ready PR runs macOS only when it has the `macos` label or touches a
+# workflow_dispatch using the self-hosted Mini VM pool (`["self-hosted","macos-build"]`).
+# A ready same-repo PR runs macOS only when it has the `macos` label or touches a
 # macOS-sensitive path (bin/, hooks/, install.sh, deploy/macos/, the CI lane files; list in
-# tests/lib/ci-plan.sh). Every other PR and every draft runs ubuntu-latest only, and
+# tests/lib/ci-plan.sh). Fork PRs, draft PRs, and all other PRs run ubuntu-latest only, and
 # `test (summary)` names why macOS was skipped. `labeled` re-plans a PR when the label is added.
 # Docs-only PRs (the `changes` job below) skip plan and the whole test matrix. Lint and one
 # ubuntu job for the always-on tree-wide lints still run, and `test (summary)` still reports,
-# so branch protection keeps working. `test (summary)` delegates to `tests/lib/ci-summary.sh`
-# and treats a macOS shard cancelled before runner assignment as neutral while failing closed on
-# real macOS failures, post-runner cancels, timeouts, or any ubuntu/lint failure.
+# so branch protection keeps working. `test (summary)` delegates to `tests/lib/ci-summary.sh`,
+# treats a macOS shard cancelled before runner assignment as neutral, and treats a skipped
+# macOS shard as neutral only for fork PRs (never same-repo PRs) while failing closed on real
+# macOS failures, post-runner cancels, timeouts, or any ubuntu/lint failure.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
@@ -146,7 +148,8 @@ jobs:
       # else, any error, and any non-PR event leave it false, so the full lane runs. Greps read
       # here-strings, never a pipe: grep -q closing early would SIGPIPE a pipe and flip the test.
       # diff.renames=false makes the selector see a rename as delete plus add, like the file list.
-      # A ready PR with the `macos` label is never docs-only: the label asks for the macOS lane.
+      # A ready same-repo PR with the `macos` label is never docs-only: the label asks for the macOS lane.
+      # Fork PRs cannot reach self-hosted macOS runners, so the label never forces them off docs-only.
       - name: Detect a docs-only change
         id: filter
         env:
@@ -154,10 +157,16 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           PR_MACOS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
         run: |
           docs_only=false
-          if [ "$PR_MACOS_LABEL" = "true" ] && [ "$PR_DRAFT" != "true" ]; then
-            echo "macos label on a ready PR: keeping the full lane"
+          is_fork_pr=false
+          if [ "$EVENT_NAME" = "pull_request" ] && { [ -z "$PR_HEAD_REPO" ] || [ -z "$PR_BASE_REPO" ] || [ "$PR_HEAD_REPO" != "$PR_BASE_REPO" ]; }; then
+            is_fork_pr=true
+          fi
+          if [ "$is_fork_pr" != "true" ] && [ "$PR_MACOS_LABEL" = "true" ] && [ "$PR_DRAFT" != "true" ]; then
+            echo "macos label on a ready same-repo PR: keeping the full lane"
           elif [ "$EVENT_NAME" = "pull_request" ] && git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
             files="$(git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...HEAD")" || files=""
             inert='^(docs/.*\.md|[^/]+\.md|LICENSE|\.github/ISSUE_TEMPLATE/.*|\.github/pull_request_template\.md)$'
@@ -204,13 +213,15 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           PR_MACOS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
         run: bash tests/lib/ci-plan.sh
 
   test-fast:
     name: test (${{ matrix.os }}, fast ${{ matrix.shard }}/${{ matrix.shard_total }})
     needs: [plan]
     if: needs.plan.outputs.mode == 'fast'
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-build' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name != '' && github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name)) && fromJSON('["self-hosted","macos-build"]') || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -230,14 +241,26 @@ jobs:
           enable-cache: true
           cache-dependency-glob: lib/stats/uv.lock
 
+      - name: Ensure a modern bash (macOS ships 3.2)
+        if: matrix.os == 'macos-build'
+        run: |
+          if [ -x /opt/homebrew/bin/brew ]; then
+            export PATH="/opt/homebrew/bin:$PATH"
+          elif [ -x /usr/local/bin/brew ]; then
+            export PATH="/usr/local/bin:$PATH"
+          fi
+          if command -v brew >/dev/null 2>&1; then
+            brew_bin="$(brew --prefix)/bin"
+            echo "$brew_bin" >> "$GITHUB_PATH"
+            export PATH="$brew_bin:$PATH"
+          fi
+          major="$(bash -c 'echo ${BASH_VERSINFO[0]}' 2>/dev/null || echo 0)"
+          if [ "${major:-0}" -lt 4 ]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install bash
+          fi
+
       - name: Verify jq available
         run: jq --version
-
-      - name: Install a modern bash (macOS ships 3.2)
-        if: matrix.os == 'macos-latest'
-        run: |
-          brew install bash
-          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
 
       - name: Verify bash 4+ is first on PATH
         run: |
@@ -252,7 +275,7 @@ jobs:
       # shell injection via expressions is impossible.
       - name: Run affected tests shard ${{ matrix.shard }}/${{ matrix.shard_total }} (tests/run-all.sh --changed)
         env:
-          RUN_ALL_TIMEOUT_FLOOR_SECS: ${{ matrix.os == 'macos-latest' && '300' || '' }}
+          RUN_ALL_TIMEOUT_FLOOR_SECS: ${{ matrix.os == 'macos-build' && '300' || '' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           RUN_ALL_SHARD: ${{ matrix.shard }}/${{ matrix.shard_total }}
         run: bash tests/run-all.sh --changed "$PR_BASE_SHA" --shard "${RUN_ALL_SHARD:-1/1}" --time
@@ -261,13 +284,13 @@ jobs:
     name: test (${{ matrix.os }}, shard ${{ matrix.shard }}/${{ matrix.shard_total }})
     needs: [plan]
     if: needs.plan.outputs.mode == 'sharded'
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-build' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name != '' && github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name)) && fromJSON('["self-hosted","macos-build"]') || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        # 5 ubuntu shards (~6m each) + 2 macOS shards (~32-38m each, balanced 50/50 by
-        # tests/run-all.timings, well below GitHub Actions' 360m job timeout) cut hosted
-        # macOS concurrency from 5 to 2 while keeping 100% suite coverage on macOS.
+        # 5 ubuntu shards (~6m each) + 2 macOS shards (balanced 50/50 by tests/run-all.timings,
+        # well below GitHub Actions' 360m job timeout) keep self-hosted macOS VM concurrency at 2
+        # while maintaining 100% suite coverage on macOS.
         include: ${{ fromJson(needs.plan.outputs.sharded_matrix) }}
     steps:
       # Pinned to release SHA to defend against tag-replay supply-chain attack.
@@ -285,24 +308,37 @@ jobs:
           enable-cache: true
           cache-dependency-glob: lib/stats/uv.lock
 
-      # jq ships preinstalled on both hosted images, so the step below only verifies it.
-      # An `apt-get update` used to run first on Ubuntu, and it refreshed EVERY configured
-      # source, including the Google Chrome repo the image preinstalls. Never refresh the
-      # index to reach a preinstalled tool: the verify step below is the real gate, and it
-      # fails loudly if an image ever drops jq.
-      - name: Verify jq available
-        run: jq --version
-
       # macOS ships bash 3.2 (2007) as /bin/bash for licensing reasons, and it is first on
       # PATH. Parts of the kit declare bash 4+ at the top of the file and use mapfile or
       # declare -A; those run fine on a developer Mac because Homebrew bash is on PATH there.
-      # Install it so CI matches the environment the code is actually written for, rather
-      # than rewriting working code to satisfy a shell nobody develops against.
-      - name: Install a modern bash (macOS ships 3.2)
-        if: matrix.os == 'macos-latest'
+      # Ensure Homebrew bin is first on PATH and install bash if missing so CI matches the
+      # environment the code is actually written for, rather than rewriting working code to
+      # satisfy a shell nobody develops against.
+      - name: Ensure a modern bash (macOS ships 3.2)
+        if: matrix.os == 'macos-build'
         run: |
-          brew install bash
-          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+          if [ -x /opt/homebrew/bin/brew ]; then
+            export PATH="/opt/homebrew/bin:$PATH"
+          elif [ -x /usr/local/bin/brew ]; then
+            export PATH="/usr/local/bin:$PATH"
+          fi
+          if command -v brew >/dev/null 2>&1; then
+            brew_bin="$(brew --prefix)/bin"
+            echo "$brew_bin" >> "$GITHUB_PATH"
+            export PATH="$brew_bin:$PATH"
+          fi
+          major="$(bash -c 'echo ${BASH_VERSINFO[0]}' 2>/dev/null || echo 0)"
+          if [ "${major:-0}" -lt 4 ]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install bash
+          fi
+
+      # jq ships preinstalled on both Ubuntu hosted images and the Mini VM pool, so the step
+      # below only verifies it. An `apt-get update` used to run first on Ubuntu, and it refreshed
+      # EVERY configured source, including the Google Chrome repo the image preinstalls. Never
+      # refresh the index to reach a preinstalled tool: the verify step below is the real gate,
+      # and it fails loudly if an image ever drops jq.
+      - name: Verify jq available
+        run: jq --version
 
       - name: Verify bash 4+ is first on PATH
         run: |
@@ -313,15 +349,15 @@ jobs:
       - name: Pre-warm lib/stats virtualenv
         run: uv sync --project lib/stats --frozen
 
-      # macos-latest ran at high load on 3 cores, far slower than the host bin/test-affected.timeouts
-      # was measured on, and two 60 s suites hit their ceiling. The floor lifts every ceiling to 300 s
-      # on that job only: a listed higher ceiling keeps its own value, and a real hang still ends at
-      # 300 s. Empty on ubuntu, which falls back to the per-suite file.
+      # Hosted macos-latest previously ran on 3 cores and two 60 s suites hit their ceiling.
+      # The Mini macos-build VMs have 6 vCPUs, and we keep the 300 s floor as a safety margin
+      # under concurrent VM load: a listed higher ceiling keeps its own value, and a real hang
+      # still ends at 300 s. Empty on ubuntu, which falls back to the per-suite file.
       # RUN_ALL_SHARD is passed through env (not interpolated into run:) so shell injection via
       # expressions is impossible.
       - name: Run test shard ${{ matrix.shard }}/${{ matrix.shard_total }} (tests/run-all.sh)
         env:
-          RUN_ALL_TIMEOUT_FLOOR_SECS: ${{ matrix.os == 'macos-latest' && '300' || '' }}
+          RUN_ALL_TIMEOUT_FLOOR_SECS: ${{ matrix.os == 'macos-build' && '300' || '' }}
           RUN_ALL_SHARD: ${{ matrix.shard }}/${{ matrix.shard_total }}
         run: bash tests/run-all.sh --all --shard "${RUN_ALL_SHARD:-1/1}" --time
 
@@ -376,5 +412,8 @@ jobs:
           FAST_MATRIX: ${{ needs.plan.outputs.fast_matrix }}
           MACOS_LANE: ${{ needs.plan.outputs.macos }}
           MACOS_REASON: ${{ needs.plan.outputs.macos_reason }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
           GITHUB_TOKEN: ${{ github.token }}
         run: bash tests/lib/ci-summary.sh
