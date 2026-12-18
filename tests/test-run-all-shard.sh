@@ -9,7 +9,7 @@ ok() { echo "  ok: $*"; pass=$((pass + 1)); }
 no() { echo "  FAIL: $*" >&2; fail=$((fail + 1)); }
 
 export KIT_RUN_ALL=1
-unset RUN_ALL_TIMINGS_FILE RUN_ALL_SHARD
+unset RUN_ALL_TIMINGS_FILE RUN_ALL_SHARD GITHUB_EVENT_NAME GITHUB_REF
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit-shard.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP"' EXIT

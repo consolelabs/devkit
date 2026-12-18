@@ -465,13 +465,13 @@ EOF_NIGHTLY
   esac
 fi
 if [ -s "$_drops" ]; then
-  awk -F'\t' '
-    FILENAME == ARGV[1] { drop[$1] = 1; next }
-    !($3 in drop) { printf "%d\t%s\t%s\n", ++n, $2, $3 }' "$_drops" "$_cand_ids" >"$_cand_ids.kept"
+  # One skip line per dropped candidate, printed by the first shard only, as a `# requires:` skip is.
+  awk -F'\t' -v said="$OUTDIR/dropped" -v quiet="$([ "$LIST" -eq 1 ] || [ "${SHARD_K:-1}" != 1 ] && echo 1)" '
+    FILENAME == ARGV[1] { why[$1] = $2; next }
+    $3 in why { if (!quiet) printf "%-46s skip (%s)\n", $2, why[$3] > said; next }
+    { printf "%d\t%s\t%s\n", ++n, $2, $3 }' "$_drops" "$_cand_ids" >"$_cand_ids.kept"
   mv -f "$_cand_ids.kept" "$_cand_ids"
-  if [ "$LIST" -ne 1 ]; then
-    while IFS="$(printf '\t')" read -r t why; do printf '%-46s skip (%s)\n' "$(suite_id "$t")" "$why"; done <"$_drops"
-  fi
+  [ -s "$OUTDIR/dropped" ] && cat "$OUTDIR/dropped"
 fi
 
 # Shard assignment runs BEFORE `# requires:` skips so every shard owns the same suite set
