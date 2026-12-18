@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2046 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-lane-escalation.sh -- SPEC-094, kit-hardening SG-06.
 # Validates the spec->build-boundary lane re-classification: the `escalate` verb
 # (up-only, advisory), the gate-ledger re-plan it drives (start --amend adds rigor),
@@ -77,6 +78,9 @@ assert_contains "AC3: same-rank re-class also HOLDs (bug vs bug-ranked text)" "H
 # existing downgrade guard (lane_check / the 'check' verb) is untouched and still blocks
 CHECK_OUT="$(bash "$LC" check tiny "add user authentication with jwt sessions" 2>&1)"
 assert_contains "AC6: the pre-existing 'check' downgrade guard still fires (untouched)" "LANE-DOWNGRADE" "$CHECK_OUT"
+assert_contains "AC6: the downgrade warning opens with a plain sentence" "Warning: this task sounds bigger than the size of change you picked (tiny)" "$CHECK_OUT"
+assert_contains "AC6: the downgrade warning puts the code last, in parentheses" "(LANE-DOWNGRADE: chosen=tiny suggested=" "$CHECK_OUT"
+TOTAL=$((TOTAL+1)); if grep -qF "matches a heavier lane; size up or say why" <<<"$CHECK_OUT"; then echo -e "  ${RED}FAIL${NC} AC6: old downgrade wording is gone"; FAIL=$((FAIL+1)); else echo -e "  ${GREEN}PASS${NC} AC6: old downgrade wording is gone"; PASS=$((PASS+1)); fi
 
 # ============================================================
 echo ""

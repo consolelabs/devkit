@@ -24,7 +24,7 @@ to it.
 
 ## The steps, in stage terms
 
-1. **Watch (collect + report).** Three depths, same stage: `session observe`
+1. **Watch (collect + report).** Three depths, same stage: `session usage` (alias `session observe`)
    (deterministic parsing, free), `session semantic` (cheap LLM topic signal,
    cron), `session audit run` (expensive agentic deep audit, weekly / on
    demand). The audit writes one dated report; every recommendation carries an
@@ -55,7 +55,7 @@ to it.
 | Surface | Reads | Depth | Cadence |
 |---|---|---|---|
 | `stats` `sessions` table + `stats digest` | transcripts, numeric allowlist ONLY (SPEC-135 privacy wall) | scorecard numbers | weekly |
-| `session observe` / `session intel` | transcripts, content-adjacent detail | deterministic usage/friction views + digest | weekly cron |
+| `session usage` / `session intel` | transcripts, content-adjacent detail | deterministic usage/friction views + digest | weekly cron |
 | `session audit run` | transcripts, agentic exploration | evidence-tiered findings + owner-tagged recommendations | weekly / on demand |
 
 The audit is the only layer that produces *change decisions with metric

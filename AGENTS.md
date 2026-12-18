@@ -29,7 +29,7 @@ Smallest verifiable increment, verified locally, committed. Routing: design -> `
 
 AC met, verifier ran check against `Done =`, review recorded, proof captured (`Output:` or image; `ship-gate` refuses words alone).
 
-- **Fast tests:** `tests/run-all.sh --changed --time`; never `--all` locally (`docs/reference/operations.md`).
+- **Fast tests:** inner loop `bin/test-affected` after each edit; one `tests/run-all.sh --changed --time` right before PR open (it adds the always-on lints; CI runs it again); never `--all` locally (`docs/reference/operations.md`).
 - **Deployable-done:** `stateful` diffs (`proof-ledger.sh classify`) owe `deploy-proof` + `UAT` (`proof-ledger.sh check`); inert/library/refactor/docs unchanged.
 
 ## 4. Pause if (ask a human)

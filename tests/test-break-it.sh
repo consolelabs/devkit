@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319,SC2046 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-break-it.sh -- SPEC-247, the adversarial prober lens.
 #
 # Like test-agent-effectiveness.sh and test-review-team-plants.sh, we cannot
@@ -29,7 +30,7 @@
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 A="$KIT_DIR/agents/break-it.md"
-BAT="$KIT_DIR/commands/battery.md"
+BAT="$KIT_DIR/commands/final-review.md"
 WF="$KIT_DIR/docs/WORKFLOW.md"
 META="$KIT_DIR/tests/test-meta-review-verifiers.sh"
 FIX="$KIT_DIR/tests/fixtures/break-it"

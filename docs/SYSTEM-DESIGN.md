@@ -92,9 +92,9 @@ lanes:
 nodes:
   - {id: bgate, name: brief-reviewer, note: "agent, clarity and testability", tone: rose, lane: gates, at: [0, 0]}
   - {id: dgate, name: /kit:devs-team, note: 5 lenses on the design, tone: rose, lane: gates, at: [0, 1]}
-  - {id: sgate, name: /kit:spec-validate, note: "7 lenses, sets VALIDATED", tone: rose, lane: gates, at: [0, 2]}
+  - {id: sgate, name: /kit:spec-critique, note: "7 lenses, sets VALIDATED", tone: rose, lane: gates, at: [0, 2]}
   - {id: cgate, name: "/kit:review, review-team", note: "code, security and domain lenses", tone: rose, lane: gates, at: [0, 3]}
-  - {id: battery, name: /kit:battery, note: "re-run, lenses, advisor", tone: rose, lane: gates, at: [0, 4]}
+  - {id: battery, name: /kit:final-review, note: "re-run, lenses, advisor", tone: rose, lane: gates, at: [0, 4]}
   - {id: brief, name: Brief, note: "/kit:think, assign, grill", tone: blue, at: [1, 0]}
   - {id: design, name: Design, note: "/kit:design, prototype", tone: blue, at: [2, 1]}
   - {id: spec, name: Spec, note: "/kit:spec", tone: blue, at: [3, 2]}
@@ -207,7 +207,7 @@ level: L2
 review:
   - "ship-gate compares the spec's `## Review` verdict with the one recorded in the run ledger, but the ledger is append-only, not tamper-proof: any writer can append a line. Should ledger writes be signed or fenced?"
   - Seven commands write one spec file (replace-not-stack sections). Keep the single file, or split Review and Test plan into sibling files?
-  - The UML design review is advisory. Should `/kit:spec-validate` require a rendered UML set for full-lane work, or stay advisory?
+  - The UML design review is advisory. Should `/kit:spec-critique` require a rendered UML set for full-lane work, or stay advisory?
 lanes:
   - {id: up, name: board and planes, tone: gray}
   - {id: plan, name: plan, tone: blue}
@@ -230,7 +230,7 @@ nodes:
   - {id: ledger, name: gate-ledger, note: gates cluster, kind: ext, lane: down, at: [3, 5]}
   - {id: docs, name: "spec, brief, verification log", note: repo docs, kind: store, lane: down, at: [3, 6]}
   - {id: ship, name: /kit:ship, note: "tests, version, PR", lane: land, at: [0, 8]}
-  - {id: review, name: "review-team, battery", note: "## Review verdict", lane: land, at: [1, 8]}
+  - {id: review, name: "review-team, final-review", note: "## Review verdict", lane: land, at: [1, 8]}
   - {id: lenses, name: lenses and advisor, note: "security, code, domain, break-it", lane: land, at: [2, 8]}
   - {id: wrap, name: /kit:wrap and bin/wrap, note: "land, merge, tidy, distill", lane: land, at: [0, 9]}
 edges:
@@ -1612,7 +1612,7 @@ transitions:
 Invariants:
 
 - I-I1 (atomic settings writes): every mutation of `settings.json` writes to `mktemp` in the same directory, validates with `jq -e .`, and atomically `mv`s into place; a merge failure exits `1`, never `0`.
-- I-I2 (zero CWD side effects): `install.sh` never writes to relative `.claude/rules/` in `$PWD`; project-level rules belong to `lib/adopt.sh` only.
+- I-I2 (zero CWD side effects): `install.sh` never writes a project-level rules directory under `$PWD`; project-level rules belong to `lib/adopt.sh` only.
 - I-I3 (symmetric owned uninstall): everything `install.sh` creates (`~/.local/bin` shims, `statusLine`, the `VERSION` symlink, owned links) is recorded in `INSTALL-STAMP` and removed by `--uninstall`; unowned user symlinks and files in `commands/` and `agents/` are never deleted.
 - I-I4 (refusal is nonzero): `--with` in plugin-compat mode, or unknown flags after `--uninstall`, exits `64`, never `0`.
 

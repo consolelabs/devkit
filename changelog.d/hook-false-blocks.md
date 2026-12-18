@@ -1,0 +1,1 @@
+- fixed: `commit-format.sh` engages only on `git commit` (ignoring `git commit-tree`), strips heredoc bodies, reads `-m` only from the commit segment, lints the first line of a `-m "$(cat <<'EOF' ...)"` subject, and leads its block message with plain English.

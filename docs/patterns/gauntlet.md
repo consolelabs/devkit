@@ -185,7 +185,7 @@ first run.
 9. **Post-SOLID rot.** The artifact drifts as its estate evolves; a converged
    gauntlet is a snapshot. Cadence: one regression round after any major
    artifact change (the command's "When to reach for this" already
-   names this), and wire the artifact files into the repo's doc-drift audit set so
+   names this), and wire the artifact files into the repo's doc-audit set so
    ordinary drift detection covers the quiet periods.
 10. **Round economics need measuring.** A round = docker build + agent run.
     Record per-round wall-clock and token cost in ROUNDS.md from the first run;

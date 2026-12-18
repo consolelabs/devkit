@@ -1,8 +1,8 @@
 # docdrift
 
-Tier 1 path check of the `kit:doc-drift` audit loop. `refcheck.sh` reads living docs and prints one row per path reference that does not resolve. It is mechanical and costs no model tokens. `external.sh` checks a diff against public docs that live outside the repo (below).
+Tier 1 path check of the `kit:doc-audit` (formerly `kit:doc-drift`) audit loop. `refcheck.sh` reads living docs and prints one row per path reference that does not resolve. It is mechanical and costs no model tokens. `external.sh` checks a diff against public docs that live outside the repo (below).
 
-The skill that drives it is `skills/doc-drift/SKILL.md` (process step 3); the pattern is `docs/patterns/audit-loop.md`.
+The skill that drives it is `skills/doc-audit/SKILL.md` (process step 3); the pattern is `docs/patterns/audit-loop.md`.
 
 ## Use
 

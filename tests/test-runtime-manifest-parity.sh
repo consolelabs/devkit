@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: cheap cross-file parity; a hook manifest or a doc's guard count can drift alone
+# scans: hooks/ AGENTS.md .cursor/rules/repokit.mdc docs/reference/agent-runtimes.md docs/reference/hooks.md docs/reference/install.md docs/product/ROADMAP.md docs/product/USER-JOURNEY.md
 # test-runtime-manifest-parity.sh -- the four hook manifests wire the same guards.
 #
 # A guard is the last hooks/*.sh of a PreToolUse or Stop command, so the wrappers around it

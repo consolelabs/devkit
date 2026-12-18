@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: no test helper registers a temp dir in an array AND prints it back.
+# scans: tests/
 # test-tmp-registry-subshell.sh -- a helper `_mk() { d="$(mktemp -d ...)"; TMPS+=("$d"); printf '%s' "$d"; }`
 # is always called as `d="$(_mk)"`. The command substitution is a subshell, so the `TMPS+=` never
 # reaches the parent shell, the EXIT trap walks an empty array and every fixture dir stays in

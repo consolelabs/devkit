@@ -83,7 +83,7 @@ All portable `SKILL.md` playbooks live in `.agents/skills/<name>/SKILL.md` (with
 
 ## Lifecycle command adapters (`integrations/agent-skills/`)
 
-Ten lifecycle commands also run in Antigravity, Codex and Devin, as the skills `kit-wrap`, `kit-ship`, `kit-verify`, `kit-docs`, `kit-review`, `kit-retro`, `kit-grill`, `kit-think`, `kit-design` and `kit-debug`. Codex may show the name as `kit:kit-wrap`.
+Fourteen lifecycle commands and one agent also run in Antigravity, Codex and Devin, as the skills `kit-wrap`, `kit-ship`, `kit-verify`, `kit-docs`, `kit-review`, `kit-retro`, `kit-grill`, `kit-think`, `kit-design`, `kit-debug`, `kit-execute`, `kit-spec`, `kit-spec-critique`, `kit-greenlight` and `kit-slop-stripper`. Codex may show the name as `kit:kit-wrap`. `kit-spec-validate` is not an adapter: `/kit:spec-validate` is an alias stub for `/kit:spec-critique`.
 
 ```text
   commands/wrap.md  (the one source)
@@ -98,12 +98,13 @@ Ten lifecycle commands also run in Antigravity, Codex and Devin, as the skills `
 
 - **Thin on purpose.** `agy` loads only the first 24,000 bytes of a skill body, and `commands/wrap.md` is longer. The adapter holds no command text. It finds the kit root, tells the agent to read the whole command file, and translates Claude-only terms.
 - **Folder links, real files.** Codex ignores a symlinked `SKILL.md`, so `install.sh` links the folder.
-- **Runtime notes.** `integrations/agent-skills/manifest.tsv` holds one row per command with its note. `kit-wrap` runs the landing half only and merges only PRs named with `--pr`.
+- **Agent-file mode.** A manifest row with a third column `agent` makes the adapter read `agents/<name>.md` instead of `commands/<name>.md`. `kit-slop-stripper` is the one row today. The agent's `tools:` and `model:` frontmatter do not bind in these runtimes; the adapter says so and labels the result "self-checked, not independent".
+- **Runtime notes.** `integrations/agent-skills/manifest.tsv` holds one row per adapter with its note. `kit-wrap` runs the landing half only and merges only PRs named with `--pr`.
 - **Instructions, not enforcement.** An adapter tells the agent what to do. Only the registered hook manifest blocks anything.
 - **Change one.** Edit the command or the manifest, then run `bash lib/registry/agent-skills.sh generate`. `agent-skills.sh check` fails on drift and runs inside `tests/test-meta.sh`.
 
 ## Authoring surfaces and CLI fallback
 
-- **Slash commands (`commands/*.md`) and subagent prompts (`agents/*.md`)** are Claude Code authoring surfaces. The 10 commands above reach the other runtimes through their adapters; the rest are Claude Code only.
+- **Slash commands (`commands/*.md`) and subagent prompts (`agents/*.md`)** are Claude Code authoring surfaces. The 14 commands above reach the other runtimes through their adapters; the rest are Claude Code only.
 - **Standalone CLI (`bin/<subsystem>`)** works identically in every runtime and bare terminal without slash commands (for example `bin/board`, `bin/classify`, `bin/gate`, `bin/spec`, `bin/stats`, `bin/wrap`, `bin/precedent`).
 - **Session lifecycle hooks** (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PreCompact`, `SessionEnd`, `Notification`, `PermissionRequest`, `StatusLine`) run only in Claude Code today; `codex-hooks.json`, `agy-hooks.json`, and `devin-hooks.json` cover `PreToolUse` and `Stop`.

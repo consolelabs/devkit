@@ -7,7 +7,7 @@ Part of the `cc-elevation` self-observability axis. Full design: `SPEC.md`. Why 
 ## Install
 
 Installed by the kit's `--with session` module: `install.sh` puts a single `session`
-shim on `~/.local/bin` (ADR-0034 one-grammar entry); this tool is `session observe`
+shim on `~/.local/bin` (ADR-0034 one-grammar entry); this tool is `session usage` (alias: `session observe`)
 (and its siblings `session report` / `session semantic`). Direct deep path for dev:
 `lib/session/observe/bin/session-observe`.
 

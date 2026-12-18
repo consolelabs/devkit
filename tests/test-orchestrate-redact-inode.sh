@@ -19,6 +19,7 @@
 # Run: bash tests/test-orchestrate-redact-inode.sh   (exit 0 = pass, 1 = fail)
 
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORCH="$KIT/lib/queue/orchestrate.sh"
 fails=0

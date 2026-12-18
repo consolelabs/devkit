@@ -418,7 +418,9 @@ cat > "$SEAM_LATE" <<EOF
 #!/usr/bin/env bash
 case "\$1" in
   *wt-f1-a1)
-    ( cd "$TMPD_P/wt-f1-b2" && nohup sleep 45 </dev/null >/dev/null 2>&1 & echo "\$!" > "$PID_LATE_F" )
+    # cd BEFORE the fork: the holder is born with its cwd in wt-f1-b2. Inside the async list the cd
+    # ran in the child, which a loaded host can leave unscheduled past the sweep's live recheck.
+    cd "$TMPD_P/wt-f1-b2" && { nohup sleep 45 </dev/null >/dev/null 2>&1 & echo "\$!" > "$PID_LATE_F"; }
     ;;
 esac
 exit 0

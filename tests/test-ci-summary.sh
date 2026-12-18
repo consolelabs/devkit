@@ -420,6 +420,36 @@ run_case "missing GITHUB_RUN_ID in API mode -> FAIL" 1 "" \
   GITHUB_REPOSITORY="consolelabs/devkit" GITHUB_RUN_ID="" GITHUB_TOKEN="tok"
 
 echo "[6] Live HTTP API error and multi-page pagination tests"
+# wait_for_port <port-file> <server-pid> <max-tenths-of-a-second>: print the port once the server
+# wrote it. The server binds port 0, so a busy port is not the risk; the risk is a slow python
+# start on a loaded runner, which a fixed 4 s wait lost. Fails at once when the server died.
+wait_for_port() {
+  local pf="$1" pid="$2" max="$3" i=0
+  while [ "$i" -lt "$max" ]; do
+    if [ -s "$pf" ]; then cat "$pf"; return 0; fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+      [ -s "$pf" ] && { cat "$pf"; return 0; }
+      return 1
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+WFP="$TMP/wfp"; mkdir -p "$WFP"
+( sleep 1.5; echo 4242 > "$WFP/slow.port" ) & slow_pid=$!
+got="$(wait_for_port "$WFP/slow.port" "$slow_pid" 40)"
+[ "$got" = "4242" ] && ok "wait_for_port: a server that needs 1.5 s to start is found" || no "wait_for_port missed a slow start (got [$got])"
+wait "$slow_pid" 2>/dev/null
+( exit 1 ) & dead_pid=$!; wait "$dead_pid" 2>/dev/null
+t0=$SECONDS
+wait_for_port "$WFP/dead.port" "$dead_pid" 300 >/dev/null; dead_rc=$?
+[ "$dead_rc" -ne 0 ] && [ $((SECONDS - t0)) -lt 3 ] && ok "wait_for_port: a server that died fails at once, not after the full wait" || no "wait_for_port on a dead server: rc=$dead_rc after $((SECONDS - t0)) s"
+# negative control: with the cap too short for the start time (the old 4 s wait on a slow runner) the port is missed
+( sleep 2; echo 4343 > "$WFP/late.port" ) & late_pid=$!
+wait_for_port "$WFP/late.port" "$late_pid" 10 >/dev/null; late_rc=$?
+[ "$late_rc" -ne 0 ] && ok "negative control: a wait shorter than the start time misses the port" || no "negative control: a 1 s wait still found a 2 s server"
+wait "$late_pid" 2>/dev/null
 if command -v python3 >/dev/null 2>&1; then
   J_ALL_PAG="$TMP/all-pag.json"
   make_jobs_json "$J_ALL_PAG" '
@@ -483,16 +513,7 @@ PY
   python3 "$TMP/mock_api.py" "$PORT_FILE" "$TMP/page1.json" "$TMP/page2.json" "$HTTP_LOG" &
   HTTP_PID=$!
 
-  port=""
-  tries=0
-  while [ "$tries" -lt 40 ]; do
-    if [ -s "$PORT_FILE" ]; then
-      port="$(cat "$PORT_FILE")"
-      break
-    fi
-    sleep 0.1
-    tries=$((tries + 1))
-  done
+  port="$(wait_for_port "$PORT_FILE" "$HTTP_PID" 300)" || port=""
 
   if [ -n "$port" ]; then
     run_case "HTTP 500 from Jobs API fails closed" 1 "" \

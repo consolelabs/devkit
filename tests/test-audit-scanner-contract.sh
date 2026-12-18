@@ -24,7 +24,7 @@
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 AGENT="${AUDIT_SCANNER_AGENT_FILE:-$KIT_DIR/agents/audit-scanner.md}"
-DOC_DRIFT="$KIT_DIR/skills/doc-drift/SKILL.md"
+DOC_DRIFT="$KIT_DIR/skills/doc-audit/SKILL.md"
 TOPOLOGY_DRIFT="$KIT_DIR/skills/topology-drift/SKILL.md"
 
 PASS=0; FAIL=0; TOTAL=0
@@ -42,7 +42,7 @@ roster_is_read_only() {
   { trap '' PIPE; printf '%s\n' "$fm" 2>/dev/null || :; } | grep -qE '^[[:space:]]*-[[:space:]]*(Write|Edit|NotebookEdit)[[:space:]]*$' && { echo "write tool"; rc=1; }
   # Read/Grep/Glob present
   for t in Read Grep Glob; do
-    { trap '' PIPE; printf '%s\n' "$fm" 2>/dev/null || :; } | grep -qE "^[[:space:]]*-[[:space:]]*$t[[:space:]]*\$" || { echo "missing $t"; rc=1; }
+    { trap '' PIPE; printf '%s\n' "$fm" 2>/dev/null || :; } | grep -qE "^[[:space:]]*-[[:space:]]*${t}[[:space:]]*\$" || { echo "missing $t"; rc=1; }
   done
   # every Bash(...) pattern from the read-only verb allowlist
   local pats
@@ -59,7 +59,7 @@ roster_is_read_only() {
 
 echo "=== AC1: agents/audit-scanner.md tools roster is read-only ==="
 
-[ -f "$AGENT" ]; assert "agents/audit-scanner.md exists" $?
+agent_rc=0; [ -f "$AGENT" ] || agent_rc=1; assert "agents/audit-scanner.md exists" "$agent_rc"
 
 REASONS="$(roster_is_read_only "$AGENT")"; RC=$?
 assert "roster is read-only (no bare Bash / Write / Edit; Read+Grep+Glob; Bash verbs allowlisted)" $RC "($REASONS)"
@@ -75,8 +75,8 @@ grep -qi 'general-purpose' "$DOC_DRIFT"
 assert "doc-drift names the general-purpose fallback" $?
 grep -qi 'general-purpose' "$TOPOLOGY_DRIFT"
 assert "topology-drift names the general-purpose fallback" $?
-grep -q 'doc-drift' "$AGENT"
-assert "agent body names doc-drift as a dispatching instance" $?
+grep -q 'doc-audit' "$AGENT"
+assert "agent body names doc-audit as a dispatching instance" $?
 grep -q 'topology-drift' "$AGENT"
 assert "agent body names topology-drift as a dispatching instance" $?
 

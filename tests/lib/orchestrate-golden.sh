@@ -6,6 +6,7 @@
 # tiered-verification edit; test-orchestrate-tiered.sh C9 diffs a fresh run against it.
 # Usage: bash tests/lib/orchestrate-golden.sh [<kit-root>]
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 KIT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit-golden.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP"' EXIT

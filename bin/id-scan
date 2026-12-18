@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# bin/id-scan -- STABLE consumer entrypoint for the scattered-id enumerator.
+#
+# Lists spec/task/ADR/ticket ids that sit outside their sanctioned homes; always exits 0.
+# Resolution is relative to this file's own location, so it works identically in the kit repo
+# (dev) and in the copied install ($DWARVES_KIT/bin next to $DWARVES_KIT/lib).
+#
+# Usage: id-scan --zone <name>|--all [--count]   (forwards to lib/lint/scattered-ids.sh)
+set -euo pipefail
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec bash "$SELF_DIR/../lib/lint/scattered-ids.sh" "$@"

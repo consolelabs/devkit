@@ -34,6 +34,6 @@ STARTED=$(grep -h '| START' "$ROOT"/runs/*.log 2>/dev/null | awk -F' \\| ' -v s=
 [ -n "$STARTED" ] && exit 0
 
 ledger_append "$STREAM" "$(date -u +%Y-%m-%dT%H:%M:%SZ) | WARNED" 2>/dev/null || true
-jq -n --arg ctx "📚 **Batch-debt warning**: this session has merged 2+ PRs with no lane START in the gate ledger since the first merge, so the batch is closing with its understanding debt unrecorded. Fix in one line: \`gate-ledger.sh start <rid> <lane> <lane> <type>\` then \`gate-ledger.sh debt <rid> significance=high worthiness=high verdict=tap response=defer\`. A batch with nothing to absorb can dismiss this." \
+jq -n --arg ctx "📚 **Batch-debt warning**: you merged 2+ PRs in this session and never said how big the work was, so nothing records what you still need to review. Run the two commands below to log it, or ignore this if there is nothing to review (size of change, gate ledger): \`gate-ledger.sh start <rid> <lane> <lane> <type>\` then \`gate-ledger.sh debt <rid> significance=high worthiness=high verdict=tap response=defer\`." \
   '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $ctx}}'
 exit 0
