@@ -5,6 +5,10 @@
 # (SPEC-184); a non-enabled module's CLI is absent; a user-owned (non-kit) file at
 # the shim path is never clobbered; a stale symlink (the ops-toolkit cc-elevation
 # shape this feature replaces) IS replaced. Hermetic: installs into mktemp HOMEs.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -euo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # Per-case HOME decides where install.sh and adopt write state; an exported XDG_STATE_HOME would override it and reach the host (tests/test-host-state-guard.sh).

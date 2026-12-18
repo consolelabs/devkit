@@ -14,6 +14,10 @@
 # 2 skips (not drop the gate, not report skipped=0, not mislabel it as 100% ceremony with no
 # skip visibility) , a benchmark that silently drops or mislabels a legitimate skip is worse
 # than none.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

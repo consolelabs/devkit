@@ -3,6 +3,10 @@
 # created on shell-only installs, skipped (and cleaned up) when the kit is also
 # installed as a Claude Code plugin. Runs the full installer with HOME and
 # CLAUDE_DIR sandboxed so nothing touches the real ~/.claude or ~/.local/bin.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 KIT_DIR="$(pwd)"

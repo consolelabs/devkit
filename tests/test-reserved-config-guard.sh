@@ -13,6 +13,9 @@
 # not a silent no-op a user mistakes for a working toggle."
 #
 # Run: bash tests/test-reserved-config-guard.sh
+# Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
@@ -56,7 +59,7 @@ echo "== NC lint-load-bearing: the grep genuinely catches a planted live-path re
 # A vacuously-green lint proves nothing (SPEC-183's same NC pattern). Plant a fake
 # consumer that DOES call kit_config_get team.actor_identity and confirm the same
 # grep this test uses would flag it.
-FAKE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$FAKE_DIR"' EXIT
+FAKE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$FAKE_DIR"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 mkdir -p "$FAKE_DIR/lib/fake"
 cat > "$FAKE_DIR/lib/fake/fake-team-consumer.sh" <<'EOF'
 #!/usr/bin/env bash

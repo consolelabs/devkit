@@ -4,6 +4,10 @@
 # slash-colliding paths, the shared per-repo lock serializes verbs and nests
 # inside one process, and archive-unmerged completes a push that already landed.
 # modules under test: lib/wrap/wrap-common.sh lib/wrap/wrap-apply.sh lib/wrap/wrap-merge.sh lib/wrap/wrap-sweep.sh lib/wrap/wrap-session.sh lib/wrap/wrap-start.sh
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$KIT_DIR/tests/lib/wrap-stub.sh"

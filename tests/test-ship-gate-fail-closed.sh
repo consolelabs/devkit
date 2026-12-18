@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # test-ship-gate-fail-closed.sh -- the lane arm fails CLOSED on spec-exists-no-lane in an adopted
 # repo, and stays fail-open everywhere else. Drives hooks/ship-gate.sh with crafted stdin.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"   # quality gates are opt-in; this suite exercises them ON

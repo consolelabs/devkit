@@ -12,6 +12,9 @@
 #   AC6  NEVER must-pass: a waved change still merges (no verb blocks; every advisory path exits 0)
 #
 # Run: bash tests/test-quiz-gate.sh   (exit 0 = all AC green)
+# Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 QG="$KIT_DIR/lib/gate/quiz-gate.sh"
@@ -25,7 +28,7 @@ gitq() { git -C "$1" "${@:2}"; }
 mkrepo() { local d="$1"; mkdir -p "$d"; git init -q -b master "$d"; gitq "$d" config user.email t@t; gitq "$d" config user.name t; }
 
 LOGDIR="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-trap 'rm -rf "$LOGDIR"' EXIT
+trap 'rm -rf "$LOGDIR"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 export DWARVES_KIT_LOG_DIR="$LOGDIR"
 
 # ---------------------------------------------------------------------------
@@ -99,7 +102,7 @@ assert "AC2 a DEBT-only ledger fails gate check (response lines never satisfy a 
 echo "=== AC3: engage routes through the understand.teach seam (dispatch, not reimplementation) ==="
 # Fixture operator kit.toml with understand.teach FILLED, isolated from the real machine's own
 # ~/.config/dwarves-kit/kit.toml (KIT_CONFIG_OPERATOR points here instead).
-OPDIR="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$LOGDIR" "$OPDIR"' EXIT
+OPDIR="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$LOGDIR" "$OPDIR"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 mkdir -p "$OPDIR/filled" "$OPDIR/none" "$OPDIR/whitespace"
 printf '[understand]\nteach = "fixture-teacher"\n' > "$OPDIR/filled/kit.toml"
 printf '[understand]\nteach = " "\n' > "$OPDIR/whitespace/kit.toml"

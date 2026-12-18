@@ -7,6 +7,10 @@
 # a clean fatal error (NOT a silent relative-path write); DWARVES_KIT_LOG_DIR back-compat;
 # and the SHARED-ROOT NC (gate-ledger writes under KIT_LEDGER_DIR, the substrate reads the
 # same root -- the two planes meet on one root).
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"

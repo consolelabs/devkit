@@ -158,6 +158,8 @@ if [ -n "$MIRROR_HERMES_HOME" ]; then
     mirror_exit() {
       local status=$?
       mirror_cleanup
+      # The discard dir only parks throwaway copies for the cleanup above; nothing reads it afterwards.
+      [ -z "${MIRROR_DISCARD:-}" ] || rm -rf -- "$MIRROR_DISCARD"
       if [ "$status" -eq 0 ] && [ -n "$MIRROR_RESULT_RC" ]; then
         printf '%s\n' "$MIRROR_RESULT_TEXT" | python3 "$HEALTH_BIN" record --leg mirror --rc "$MIRROR_RESULT_RC" --health-state-file "$HEALTH_STATE" 2>&1 | sed 's/^/    /'
       fi

@@ -5,6 +5,10 @@
 # explicit cleaned --subject and --body to gh pr merge --squash, and fails
 # closed on internal orchestration tokens in PR merge titles/scopes.
 # modules under test: lib/wrap/wrap-common.sh lib/wrap/wrap-merge.sh lib/wrap/wrap-land.sh
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/wrap-stub.sh
 source "$KIT_DIR/tests/lib/wrap-stub.sh"

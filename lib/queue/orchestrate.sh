@@ -342,7 +342,8 @@ _mtime() {
 # holder writes its PID to "$lockdir/pid"; `_lock` blocks/retries with a short sleep until it wins.
 # A STALE lock is reclaimed ONLY when: [ -n "$lockdir" ] AND the recorded PID fails `kill -0` (the
 # holder crashed) OR the lock age exceeds FLIP_LOCK_STALE_SECS AND that PID is dead. Reclaim is
-# `rmdir` after moving the pid file aside -- NEVER `rm -rf` (rmdir refuses a non-empty/odd path).
+# `rmdir` after removing the one pid file (`rm -f` on that single path, moving it to TMPDIR left a
+# file per lock behind) -- NEVER `rm -rf` (rmdir refuses a non-empty/odd path).
 
 # 0 = stale (reclaimable) / 1 = fresh. A LIVE holder PID is never stale (the holder is working);
 # a DEAD recorded PID is stale (crash); an unreadable/absent PID is stale only past the timeout so
@@ -361,11 +362,11 @@ _lock_stale() {  # lockdir
   [ "$age" -ge "$FLIP_LOCK_STALE_SECS" ] && return 0 || return 1
 }
 
-# Reclaim a stale lock: move the stale pid file aside (never `rm`), then `rmdir` the emptied dir.
+# Reclaim a stale lock: remove the stale pid file, then `rmdir` the emptied dir.
 _lock_reclaim() {  # lockdir
   local lockdir="$1"
   [ -n "$lockdir" ] || return 1
-  [ -e "$lockdir/pid" ] && mv -f "$lockdir/pid" "${TMPDIR:-/tmp}/flip-stale-pid.$$.$RANDOM" 2>/dev/null
+  [ -e "$lockdir/pid" ] && rm -f "$lockdir/pid" 2>/dev/null
   rmdir "$lockdir" 2>/dev/null
 }
 
@@ -391,7 +392,7 @@ _unlock() {  # lockdir
   [ -d "$lockdir" ] || return 0
   pid=$( [ -f "$lockdir/pid" ] && tr -dc '0-9' < "$lockdir/pid" 2>/dev/null )  # guard the open: benign mkdir-before-pid-write race must not leak stderr
   if [ -z "$pid" ] || [ "$pid" = "$$" ]; then
-    [ -e "$lockdir/pid" ] && mv -f "$lockdir/pid" "${TMPDIR:-/tmp}/flip-own-pid.$$.$RANDOM" 2>/dev/null
+    [ -e "$lockdir/pid" ] && rm -f "$lockdir/pid" 2>/dev/null
     rmdir "$lockdir" 2>/dev/null
   fi
 }

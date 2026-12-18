@@ -11,9 +11,12 @@ export KIT_CONFIG_OPERATOR="$KIT_DIR/tests/fixtures/gates-on"   # quality gates 
 # Isolate hook logs to a temp dir so the suite never writes into the real
 # ~/.claude/dwarves-kit/logs. The log-writing hooks honor DWARVES_KIT_LOG_DIR
 # (default unchanged in production). Removed on exit; the :? guard refuses to
-# rm an empty path.
-DWARVES_KIT_LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dwarves-kit-test-logs.XXXXXX")" || exit 1; export DWARVES_KIT_LOG_DIR
-trap 'rm -rf "${DWARVES_KIT_LOG_DIR:?}"' EXIT
+# rm an empty path. Every temp dir this suite makes lives under ONE root (TMPDIR below), removed on
+# exit with the logs: the sections that make a repo or a dir and never remove it left them in the host temp dir.
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dwarves-kit-test.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
+DWARVES_KIT_LOG_DIR="$(mktemp -d "$TMPDIR/dwarves-kit-test-logs.XXXXXX")" || exit 1; export DWARVES_KIT_LOG_DIR
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 
 PASS=0
 FAIL=0
@@ -2647,7 +2650,7 @@ rm -rf "$PR80"
 # output-offload.sh -- threshold + reversible offload (SG-06)
 # ============================================================
 OFFLOAD_CACHE="$(mktemp -d "${TMPDIR:-/tmp}/dwarves-kit-offload-test.XXXXXX")" || exit 1
-trap 'rm -rf "${DWARVES_KIT_LOG_DIR:?}" "${OFFLOAD_CACHE:?}"' EXIT
+trap 'rm -rf "${DWARVES_KIT_LOG_DIR:?}" "${OFFLOAD_CACHE:?}" "${TEST_TMP_ROOT:?}"' EXIT
 run_offload() {  # $1=input json ; sets OFFLOAD_OUT ; budget = 25 tokens (~100 chars)
   OFFLOAD_OUT=$(printf '%s' "$1" | XDG_CACHE_HOME="$OFFLOAD_CACHE" OFFLOAD_MAX_TOKENS=25 \
     bash "$KIT_DIR/hooks/output-offload.sh" 2>/dev/null)

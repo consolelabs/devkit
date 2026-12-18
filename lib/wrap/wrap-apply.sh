@@ -1705,18 +1705,24 @@ _apply_commit_merged() {
     out="$(_detached_commit_merged --prs-json "$_APPLY_PRS_MERGED" "$repo" "$def" "$ghs" "$sha")"
     case "$out" in SAFE*) printf '%s\n' "$out"; return 0 ;; esac
   fi
+  # Both callers run this in a $(...) subshell, so the file minted here never reaches the parent's
+  # _apply_batch_prs_clear: this call removes what it made (one file per call leaked before).
+  local minted=0
   if [ -z "$_APPLY_PRS_MERGED_ALL" ]; then
     _APPLY_PRS_MERGED_ALL="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || _APPLY_PRS_MERGED_ALL=""
+    [ -n "$_APPLY_PRS_MERGED_ALL" ] && minted=1
     if [ -n "$_APPLY_PRS_MERGED_ALL" ]; then
       url="$(_origin_url "$repo")"
       gh pr list --repo "$url" --state merged --limit "$_ORIGIN_PR_LIMIT" --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository > "$_APPLY_PRS_MERGED_ALL" 2>/dev/null || : > "$_APPLY_PRS_MERGED_ALL" # merged-ok: cached repo-wide merged PR list for detached HEAD headRefOid lookup
     fi
   fi
   if [ -n "$_APPLY_PRS_MERGED_ALL" ] && [ -s "$_APPLY_PRS_MERGED_ALL" ]; then
-    _detached_commit_merged --prs-json "$_APPLY_PRS_MERGED_ALL" "$repo" "$def" "$ghs" "$sha"
+    out="$(_detached_commit_merged --prs-json "$_APPLY_PRS_MERGED_ALL" "$repo" "$def" "$ghs" "$sha")"
   else
-    _detached_commit_merged "$repo" "$def" "$ghs" "$sha"
+    out="$(_detached_commit_merged "$repo" "$def" "$ghs" "$sha")"
   fi
+  if [ "$minted" = 1 ]; then rm -f "$_APPLY_PRS_MERGED_ALL"; _APPLY_PRS_MERGED_ALL=""; fi
+  printf '%s\n' "$out"
 }
 
 # ponytail: a branch whose merged PR sits past the list cap is kept; raise the cap if that bites.
