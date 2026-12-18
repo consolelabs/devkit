@@ -418,7 +418,9 @@ cat > "$SEAM_LATE" <<EOF
 #!/usr/bin/env bash
 case "\$1" in
   *wt-f1-a1)
-    ( cd "$TMPD_P/wt-f1-b2" && nohup sleep 45 </dev/null >/dev/null 2>&1 & echo "\$!" > "$PID_LATE_F" )
+    # cd BEFORE the fork: the holder is born with its cwd in wt-f1-b2. Inside the async list the cd
+    # ran in the child, which a loaded host can leave unscheduled past the sweep's live recheck.
+    cd "$TMPD_P/wt-f1-b2" && { nohup sleep 45 </dev/null >/dev/null 2>&1 & echo "\$!" > "$PID_LATE_F"; }
     ;;
 esac
 exit 0
@@ -435,11 +437,8 @@ SW_F1="$TMPD/sweep-fix1.json"
 [ -s "$PID_LATE_F" ] && late_pid="$(cat "$PID_LATE_F")" || late_pid=""
 chk "fix1 late-holder + caller-wt sweep exits 0" "$rc"
 chk "fix1 wt-f1-a1 removed before late holder spawned" "$([ ! -e "$TMPD_P/wt-f1-a1" ]; echo $?)"
-_f1_fail=$FAIL
 chk "fix1 wt-f1-b2 kept by live busy recheck with holder pid" \
   "$([ -d "$TMPD_P/wt-f1-b2" ] && jq -e '.repos[0].rows[] | select(.branch == "feat/b2") | .verdict == "keep" and (.reason | startswith("busy, held by pid")) and (.holder | type == "number")' "$SW_F1" >/dev/null 2>&1; echo $?)"
-# On a miss, show what the sweep decided for feat/b2: the row alone tells a lost holder from a wrong reason.
-[ "$FAIL" -eq "${_f1_fail:-$FAIL}" ] || { echo "    feat/b2 row: $(jq -c '.repos[0].rows[] | select(.branch == "feat/b2")' "$SW_F1" 2>&1)"; echo "    late pid: ${late_pid:-none} alive: $(kill -0 "${late_pid:-0}" 2>/dev/null && echo yes || echo no)"; sed 's/^/    err: /' "$TMPD/sweep-fix1.err"; }
 chk "fix1 wt-f1-caller skipped with caller's own worktree reason" \
   "$([ -d "$TMPD_P/wt-f1-caller" ] && jq -e '.repos[0].rows[] | select(.branch == "feat/caller") | .verdict == "keep" and .reason == "caller'\''s own worktree (leave it)"' "$SW_F1" >/dev/null 2>&1; echo $?)"
 [ -n "${late_pid:-}" ] && kill "$late_pid" 2>/dev/null || true
