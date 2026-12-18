@@ -32,21 +32,20 @@ SUGGEST_FILE=$(mktemp)   # escalate prints one `LANE-SUGGEST: full (...)` line o
 bash lib/classify/lane-classify.sh escalate "$CURRENT_LANE" docs/specs/SPEC-NNN-<slug>.md 2>"$SUGGEST_FILE"
 ```
 
-Spec words never pick `full`: a hard-gate match is only a `LANE-SUGGEST` line, and the operator assigns `full`. Show that line at the Step 1 go checkpoint so the operator can assign it before the build. `ESCALATE` below is for the lighter lanes.
+Spec words never pick `full`: a hard-gate match is only a `LANE-SUGGEST` line; the operator assigns `full`. Show it at the Step 1 go checkpoint. `ESCALATE` below is for the lighter lanes.
 
 - **`ESCALATE <current> -> <heavier>`**: the spec's own text classifies to a heavier lane
   than the one it carries. Re-plan up-only -- this never stops the run, it only adds
   rigor:
   1. `bash lib/gate/gate-ledger.sh start --amend "$RID" <heavier> <classified-lane> <chosen-type> <ctype> <repo>` -- readers take the LAST START-AMEND (raising the lane needs no flag; lowering needs `--lower --reason`), so the effective lane becomes `<heavier>` and its extra measure-twice gates are required for this run.
   2. Bump the spec's `Lane:` header UP to `<heavier>` (never down): `hooks/ship-gate.sh` reads it to pick the required gate set, so the heavier set is enforced at ship.
-  3. `bash lib/gate/gate-ledger.sh action "$RID" "lane escalated <current> -> <heavier> at spec->build boundary"` -- one durable line naming the escalation.
+  3. `bash lib/gate/gate-ledger.sh action "$RID" "lane escalated <current> -> <heavier> at spec->build boundary"`: one durable line.
 - **`HOLD <current>`**: the spec-implied lane is the same or lighter than the current
   one. Do nothing: the downgrade guard (mirrors `lane-classify.sh check`); a lighter
   re-classification is refused.
 
 Advisory + recorded, not a hard block (per PHILOSOPHY): `escalate` exits
-0 for any known lane (64 for a name that is no lane), and a skipped re-check does not stop `/kit:execute`. An unescalated
-lane still surfaces at push (`hooks/ship-gate.sh`) and at `/kit:retro` (`lib/telemetry/lane-telemetry.sh misfires`).
+0 for any known lane (64 for a name that is no lane), and a skipped re-check does not stop `/kit:execute`. An unescalated lane still surfaces at push (`hooks/ship-gate.sh`) and at `/kit:retro` (`lib/telemetry/lane-telemetry.sh misfires`).
 
 ### Validation preflight
 
@@ -208,7 +207,7 @@ After an end PASS, check off every task: `bash lib/spec/spec.sh task-done docs/s
 ### Step 3b: Strip slop (before the PR)
 
 Once every task is checked off, before any push:
-Dispatch `kit:slop-stripper` as `/kit:ship` Step 7c says (base `git merge-base origin/<default-branch> HEAD`, edits committed alone as `refactor: strip slop`). Show its `Verdict:` line in Step 4.
+Dispatch `kit:slop-stripper` as `/kit:ship` Step 7c says (base `git merge-base origin/<default-branch> HEAD`, edits committed alone as `refactor: strip slop`), then re-run `## Verification` (not ship's Step 2); revert the strip commit on failure. Show its `Verdict:` in Step 4.
 
 ### Step 4: Completion
 

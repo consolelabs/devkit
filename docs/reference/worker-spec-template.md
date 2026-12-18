@@ -7,15 +7,17 @@ The same lines run in an Orca worker (`worker-start --agent <agent>`), in a plai
 ## Shared head (every builder)
 
 ```text
-Kit root: K=$(cd -P "$(dirname "$(command -v gate)")/.." && pwd)
+Kit root: K=$(cd -P "$(dirname "$(command -v gate)")/.." 2>/dev/null && pwd) && test -f "$K/commands/execute.md" || { echo 'kit bin/ not on PATH'; exit 1; }
 Lane: <tiny|normal|full|bug>
 Spec: <repo>/docs/specs/SPEC-<NNN>-<slug>.md (Status: VALIDATED), or the task text below for tiny
 Base: origin/<default branch>
 Done: <one observable outcome>
 Never: push to <default branch>, force-push, delete files, add AI co-author trailers, request independent-check.
+Commits: conventional `type(scope): subject`; no wave, phase, PR-number or v0.x tokens in the subject; no AI Co-Authored-By trailers.
+Report: worker_done and the PR body open with the Result card (Verdict, Proof, Risk, Needs Han, Shape), one sentence per line, STE-lite: verdict first, short plain sentences, no em or en dashes.
 ```
 
-`HOME` is not a safe way to find the kit: an Orca Claude worker runs with a per-profile `HOME`. The line above works in every runtime.
+`HOME` is not a safe way to find the kit: an Orca Claude worker runs with a per-profile `HOME`. The kit's `bin/` must be on `PATH` (`install.sh` does not put it there); if it is not, the line stops with `kit bin/ not on PATH` instead of pointing `K` at the wrong folder.
 
 ## Claude worker (`--agent claude`)
 

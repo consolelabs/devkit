@@ -52,6 +52,20 @@ else
     *) bad "control: failed, but did not name the renamed file: $out" ;; esac
 fi
 
+# The kit-root line: resolves K with the kit's bin/ on PATH, and fails closed without it.
+KLINE="$(sed -n 's/^Kit root: //p' "$KIT_DIR/$TEMPLATE_REL")"
+resolve_k() { # <PATH value> -> prints K, or the failure message
+  (cd "$T" && PATH="$1" bash -c "$KLINE"'; printf "%s" "$K"' 2>&1)
+}
+check "the shared head has a kit-root line" test -n "$KLINE"
+check "kit bin/ on PATH: K resolves to the kit root" test "$(resolve_k "$KIT_DIR/bin:/usr/bin:/bin")" = "$KIT_DIR"
+out="$(resolve_k "/usr/bin:/bin")"
+check "control: no gate on PATH fails closed with the message" test "$out" = "kit bin/ not on PATH"
+check "control: no gate on PATH never yields a K" test "$out" != "$T"
+
+check "the shared head carries the Commits and Report lines" \
+  sh -c 'grep -q "^Commits: .*Co-Authored-By" "$1" && grep -q "^Report: .*Result card" "$1"' _ "$KIT_DIR/$TEMPLATE_REL"
+
 check "the root WORKFLOW.md links the template" grep -qF "$TEMPLATE_REL" "$KIT_DIR/WORKFLOW.md"
 
 printf '\ntest-worker-spec-template.sh: %d passed, %d failed\n' "$PASS" "$FAIL"
