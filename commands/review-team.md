@@ -335,13 +335,14 @@ before merge, dispatch `kit:slop-stripper` (agents/slop-stripper.md) with the ba
 applies surgical, behavior-preserving edits to the branch diff (redundant comments
 and signature-restating docstrings, unused or speculative branch code,
 over-defensive handling, unnecessary casts, flattenable nesting, patterns
-inconsistent with the file) and returns a STRIP REPORT. Never auto-run, and
-`review.apply_findings` does not change that: a strip rewrites the whole diff on
+inconsistent with the file) and returns a STRIP REPORT. `/kit:review-team` never
+runs it itself (`/kit:execute` Step 3b and `/kit:ship` Step 7c do, before the PR),
+and `review.apply_findings` does not change that: a strip rewrites the whole diff on
 style grounds rather than fixing a verified finding, so there is no per-item
 judgment to stand behind it. That is the line between the two. A `gated_auto`
 finding is applied only after `kit:responding-to-review` verified that specific item
-(never blindly); the strip has no such per-item verification, so it stays
-the operator's call. Run `/kit:verify` after the strip, then `/kit:ship`.
+(never blindly); the strip has no such per-item verification, so it is a
+separate step, not a review fix. Run `/kit:verify` after the strip, then `/kit:ship`.
 
 <!-- review-loop -->
 ### Step 5b: The bounded review-fix loop (full lane)
