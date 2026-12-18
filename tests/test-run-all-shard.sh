@@ -293,7 +293,7 @@ ci_list() { ( cd "$K9" && CI=true GITHUB_EVENT_NAME="$1" GITHUB_REF="$2" bash te
 N_PR="$(ci_list pull_request refs/pull/1/merge)"
 N_SCHED="$(ci_list schedule refs/heads/master)"
 N_TAG="$(ci_list push refs/tags/v1.0.0)"
-N_LOCAL="$(cd "$K9" && CI= KIT_RUN_ALL=1 bash tests/run-all.sh --all --list)"
+N_LOCAL="$(cd "$K9" && CI='' KIT_RUN_ALL=1 bash tests/run-all.sh --all --list)"
 printf 'echo t2\n' >"$K9/lib/target.sh"; g9 commit -qam target
 N_PR_HIT="$(ci_list pull_request refs/pull/1/merge)"
 g9 checkout -q master; g9 merge -q --ff-only feat; g9 update-ref refs/remotes/origin/master HEAD

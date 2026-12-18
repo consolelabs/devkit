@@ -102,11 +102,11 @@ test_cache_suite_key() {
   test_cache_key "$1" "$2/pats" "$2/map" "$picks" "$(suite_scope_re "$1")" "$2/files"
 }
 
-# test_cache_key <suite> <pats_file> <map_file> [<picked_paths_nl>] [<scope_re> <files>]
-# <scope_re> selects the <files> rows (test_cache_file_ids) the suite's scope covers; they are hashed
+# test_cache_key <suite> <pats_file> <map_file> [<picked_paths_nl>] [<scope_re> <scope_rows>]
+# <scope_re> selects the <scope_rows> rows (test_cache_file_ids) the suite's scope covers; they are hashed
 # into the key with everything else, so a scoped lint costs one awk, not a second hash.
 test_cache_key() {
-  local suite="$1" pats="$2" map="$3" picked="${4:-}" scope_re="${5:-}" files="${6:-}"
+  local suite="$1" pats="$2" map="$3" picked="${4:-}" scope_re="${5:-}" scope_rows="${6:-}"
   local pk s srcs
   local pk_files=() src_files=()
   {
@@ -129,8 +129,8 @@ EOF_PICKED
         test_cache_hash_files "${pk_files[@]}" | awk '{ print "picked " $0 }'
       fi
     fi
-    if [ -n "$scope_re" ] && [ -n "$files" ]; then
-      awk -F'\t' -v re="$scope_re" '$1 ~ re { print "scope " $0 }' "$files"
+    if [ -n "$scope_re" ] && [ -n "$scope_rows" ]; then
+      awk -F'\t' -v re="$scope_re" '$1 ~ re { print "scope " $0 }' "$scope_rows"
     fi
     if [ -s "$pats" ] && [ -s "$map" ]; then
       srcs="$({ grep -oFf "$pats" "$suite" 2>/dev/null || true; } \
