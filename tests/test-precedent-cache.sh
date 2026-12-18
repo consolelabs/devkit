@@ -11,7 +11,8 @@ set -uo pipefail
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PASS=0; FAIL=0
 ok() { PASS=$((PASS + 1)); echo "ok - $1"; }
-no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; }
+FAILED=""
+no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; FAILED="$FAILED\nNOT ok - $1"; }
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
@@ -33,7 +34,7 @@ for args in "widget ledger" "--json widget gadget" "--clauses --quiet widget syn
   want="$(PRECEDENT_NO_CACHE=1 q $args)"
   # shellcheck disable=SC2086 # $args is a word list on purpose
   cold="$(q $args)"; warm="$(q $args)"
-  [ "$cold" = "$want" ] && [ "$warm" = "$want" ] && ok "golden: cold and warm equal the uncached output ($args)" || no "golden differs for '$args'"
+  [ "$cold" = "$want" ] && [ "$warm" = "$want" ] && ok "golden: cold and warm equal the uncached output ($args)" || no "golden differs for '$args' (want ${#want} bytes, cold ${#cold}, warm ${#warm}; first line want: $(printf '%s' "$want" | head -1) | cold: $(printf '%s' "$cold" | head -1))"
 done
 case "$(q widget)" in *widget-sync*) ok "the fixture is scanned (widget-sync listed)" ;; *) no "the fixture is not scanned" ;; esac
 
@@ -74,5 +75,6 @@ printf '#!/usr/bin/env bash\n# gizmo-tune: tune gizmos\n' > "$T/extra/gizmo-tune
 case "$(nk gizmo)" in *gizmo-tune*) no "negative control: the unchecked cache still saw the new file" ;; *) ok "negative control: a cache with no signature check misses the new file" ;; esac
 case "$(PRECEDENT_NO_CACHE=1 q gizmo)" in *gizmo-tune*) ok "negative control: the real scan does see the new file" ;; *) no "negative control: the fixture file is invisible to the real scan" ;; esac
 
+[ -z "$FAILED" ] || printf '%b\n' "$FAILED"
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
