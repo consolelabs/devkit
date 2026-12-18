@@ -76,7 +76,6 @@ tests/test-mega-gate-head.sh	1
 tests/test-mega-reconcile.sh	1
 tests/test-memory-tidy-contract.sh	2
 tests/test-model-routing.sh	1
-tests/test-modules-table.sh	2
 tests/test-orchestrate-gate-dispatch.sh	1
 tests/test-orchestrate.sh	2
 tests/test-pipefail-sigpipe-lint.sh	8

@@ -29,6 +29,11 @@ table_problems() {
   local table="$1"; shift
   local pairs manifest
   pairs="$(awk -F'\t' '/^#/ || NF < 4 { next } $3 != "-" { n = split($3, p, " "); for (i = 1; i <= n; i++) print $1 "\t" p[i] }' "$table")"
+  # grep -q reads a here-string, never a pipe: under pipefail, grep -q exits on its first match and
+  # the producer's next write dies of SIGPIPE, which reads as "no match" (a flaky false fault).
+  local pair_ids pair_scripts
+  pair_ids="$(printf '%s\n' "$pairs" | awk -F'\t' '{ print $2 }')"
+  pair_scripts="$(printf '%s\n' "$pairs" | awk -F'\t' '{ s = $2; sub(/^[A-Za-z]*:/, "", s); print s }')"
   # a script wired by two modules, or a module row twice
   printf '%s\n' "$pairs" | awk -F'\t' '{ k = $2; sub(/^[A-Za-z]*:/, "", k); if (k in seen && seen[k] != $1) print "script in two modules: " k " (" seen[k] ", " $1 ")"; seen[k] = $1 }'
   awk -F'\t' '/^#/ || NF < 4 { next } seen[$1]++ { print "module listed twice: " $1 }' "$table"
@@ -40,8 +45,8 @@ table_problems() {
       [ -z "$w" ] && continue
       case "$w" in *:anchor-root.sh) continue ;; esac
       script="${w#*:}"
-      if ! printf '%s\n' "$pairs" | awk -F'\t' '{ print $2 }' | grep -qxF "$w"; then
-        if printf '%s\n' "$pairs" | awk -F'\t' '{ s = $2; sub(/^[A-Za-z]*:/, "", s); print s }' | grep -qxF "$script"; then
+      if ! grep -qxF -- "$w" <<<"$pair_ids"; then
+        if grep -qxF -- "$script" <<<"$pair_scripts"; then
           echo "$(basename "$manifest"): $script is wired under $w, the table names a different event"
         else
           echo "$(basename "$manifest"): $w is in no module"
@@ -52,7 +57,7 @@ table_problems() {
     while IFS=$'\t' read -r _m pair; do
       [ -z "$pair" ] && continue
       case "$pair" in statusLine:*) continue ;; esac
-      printf '%s\n' "$wired" | grep -qxF "$pair" || echo "$(basename "$manifest"): table pair $pair is not wired"
+      grep -qxF -- "$pair" <<<"$wired" || echo "$(basename "$manifest"): table pair $pair is not wired"
     done <<< "$pairs"
   done
   # every table script exists on disk
