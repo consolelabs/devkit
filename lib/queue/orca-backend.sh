@@ -544,7 +544,7 @@ _orca_lock_take() {  # dir -> 0 taken, 75 held by a live runner
 }
 _orca_lock_release() {  # dir
   local od; od=$(_orca_dir "$1")
-  _unlock "$od/run.lock"; mv -f "$od/run.lock.start" "${TMPDIR:-/tmp}/orca-lock-start.$$" 2>/dev/null; return 0
+  _unlock "$od/run.lock"; rm -f "$od/run.lock.start" 2>/dev/null; return 0
 }
 
 # ---- run ------------------------------------------------------------------------------------

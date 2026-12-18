@@ -23,6 +23,10 @@
 #     samples of evidence (a single multi-file commit must never fake evidence-sufficiency).
 #   - S-nofire: a genuinely dependent pair (shared file) with the SAME non-overlapping windows
 #     that would otherwise fire must NOT fire.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

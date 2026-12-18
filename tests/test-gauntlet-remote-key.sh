@@ -5,6 +5,10 @@
 # gets past that guard once the operator file sets a ref. The shipped kit.toml leaves the
 # ref empty. Hermetic: ssh is a stub on PATH; no network, no 1P.
 # Run: bash tests/test-gauntlet-remote-key.sh
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PASS=0; FAIL=0

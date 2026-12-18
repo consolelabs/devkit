@@ -6,6 +6,10 @@
 # lib/session/tests/test-handoffs.sh).
 #
 # Run: bash lib/goal/tests/test-megagoals.sh
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 DIR="$(cd "$(dirname "$0")/.." && pwd)"     # lib/goal

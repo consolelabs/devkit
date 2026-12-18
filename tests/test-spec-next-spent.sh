@@ -15,7 +15,7 @@ SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/kit-spec-spent.XXXXXX")" || exit 1
 MAIN_PID="$$"
 BG_PIDS=()
 cleanup() {
-  [ "$(sh -c 'echo $PPID')" = "$MAIN_PID" ] || return 0
+  [ "$(exec sh -c 'echo $PPID')" = "$MAIN_PID" ] || return 0
   local p
   for p in "${BG_PIDS[@]+"${BG_PIDS[@]}"}"; do
     kill -9 "$p" 2>/dev/null || true

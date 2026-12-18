@@ -4,6 +4,10 @@
 # set for ALL 4 source shapes (pipe-log kit corpus + sqlite tide + json tg-cleanup +
 # markdown learned-ledger), points every source env var at it, and asserts hand-verified
 # VALUES (not just non-empty counts). No live source is read; no source is mutated.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

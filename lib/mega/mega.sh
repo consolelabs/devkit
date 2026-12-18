@@ -680,19 +680,17 @@ _tick_lock() {
 _tick_lock_pid() { local p; p="$(head -n1 "$1/pid" 2>/dev/null)"; [[ "$p" =~ ^[0-9]+$ ]] && printf '%s' "$p"; return 0; }
 
 _tick_unlock() {
-  local aside
   [ -n "${T_LOCK:-}" ] && [ -d "$T_LOCK" ] || { T_LOCK=""; return 0; }
   if [ "$(_tick_lock_pid "$T_LOCK")" = "$$" ]; then
-    aside="$(mktemp "${TMPDIR:-/tmp}/mega-tick-pid.XXXXXX")" && mv -f "$T_LOCK/pid" "$aside" 2>/dev/null
+    rm -f "$T_LOCK/pid" 2>/dev/null   # our own pid file: moving it aside left one per tick in TMPDIR
     rmdir "$T_LOCK" 2>/dev/null
   fi
   T_LOCK=""
 }
 
 _tick_aside_tmp() {
-  local aside
   [ -n "${T_TMP:-}" ] && [ -e "$T_TMP" ] || { T_TMP=""; return 0; }
-  aside="$(mktemp "${TMPDIR:-/tmp}/mega-tick-tmp.XXXXXX")" && mv -f "$T_TMP" "$aside" 2>/dev/null
+  rm -f "$T_TMP" 2>/dev/null   # our own scratch file: moving it aside left one per tick in TMPDIR
   T_TMP=""
 }
 

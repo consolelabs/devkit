@@ -13,6 +13,10 @@
 #   - A-unknown / A-thin / A-share-low: each other clause blocks alone, and each has a
 #     control run (a lowered floor or threshold) that fires, so the floor is the blocker.
 #   - S-tokens: a message id repeated on two lines counts once (the last line wins).
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

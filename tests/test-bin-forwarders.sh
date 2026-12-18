@@ -18,6 +18,10 @@
 # Hermetic: learn-debt reads point DWARVES_KIT_LOG_DIR at a temp dir; board promote runs
 # in an empty temp repo. `stats` needs uv (the module's own dependency) -- SKIPs cleanly
 # where uv is absent, same precedent as tests/test-stats-no-persist.sh.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"

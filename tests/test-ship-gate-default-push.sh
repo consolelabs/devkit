@@ -4,6 +4,10 @@
 # however the destination is spelled: an explicit refspec or one git derives from the current
 # branch, push.default, the upstream, or remote.<name>.push. KIT_ALLOW_DEFAULT_PUSH=1 in the
 # hook's own environment is the one escape; the same words as a command prefix are not.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 # Pin git config: an operator's global push.default must not change what the fixtures mean.

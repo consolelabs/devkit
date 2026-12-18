@@ -6,6 +6,10 @@
 #
 # Run: bash tests/test-meta-agent.sh   (exit 0 = pass, 1 = fail)
 
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 FIX="$KIT_DIR/tests/fixtures/meta-agent"
 PASS=0; FAIL=0; TOTAL=0

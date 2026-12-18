@@ -15,7 +15,7 @@ fail() { printf 'FAIL %s\n' "$1"; FAILED=$((FAILED + 1)); }
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit-as-race.XXXXXX")" || exit 1
 MAIN_PID="$$"
 cleanup() {
-  [ "$(sh -c 'echo $PPID')" = "$MAIN_PID" ] || return 0
+  [ "$(exec sh -c 'echo $PPID')" = "$MAIN_PID" ] || return 0
   local p
   for p in "${BG_PIDS[@]+"${BG_PIDS[@]}"}"; do
     kill -9 "$p" 2>/dev/null || true

@@ -25,7 +25,7 @@ TMPD="$(cd "$TMPD" && pwd)"
 # git records a worktree path fully resolved, so a report line naming one carries the
 # symlink-free form of TMPD on macOS (/private/var...), not the logical one.
 TMPD_P="$(cd "$TMPD" && pwd -P)"; export TMPD_P
-trap 'chmod -R u+w "$TMPD" 2>/dev/null; rm -rf "$TMPD"' EXIT
+trap 'chmod -R u+w "$TMPD" 2>/dev/null; rm -rf "$TMPD"; [ -z "${TEST_TMP_ROOT:-}" ] || rm -rf "$TEST_TMP_ROOT"' EXIT   # TEST_TMP_ROOT: the suite's scratch root, when it set one
 
 # Pin the operator config overlay at a path that does not exist, so the operator's REAL
 # ~/.config/dwarves-kit/kit.toml can never reach a case that does not set it deliberately.

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # test-hook-util.sh -- lib/reflect/hook-util.sh: the helpers the bash staging hooks share. The
 # Linux cases run on any host by putting a stat shim on the PATH that answers like GNU stat.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../lib/reflect/hook-util.sh

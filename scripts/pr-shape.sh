@@ -775,6 +775,9 @@ elif ! command -v shellcheck >/dev/null 2>&1; then
     note "shellcheck: skipped, shellcheck is not installed on this machine"
 else
     work="$(mktemp -d "${TMPDIR:-/tmp}/pr-shape.XXXXXX")"
+    # Removed on every exit path, a failed check and a signal included: each CI run
+    # and each local run used to leave one dir behind in the per-user temp dir.
+    trap 'rm -rf "$work"' EXIT
     # --norc: a .shellcheckrc from the PR must not steer shellcheck (for
     # example external-sources to read runner files). Older shellcheck lacks it.
     norc=""
