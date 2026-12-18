@@ -223,19 +223,24 @@ case "$got" in *RAN-*) no "negative control: a no-mtime cache still saw the flip
 
 # timing: the hit path is well under the old lookup (the miss path = old cost plus a write)
 cp "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/anchor-root.sh.bak"
-timeit() { # $1=anchor dir  -> p50 microseconds over 25 runs of an off-module hook
-  local s e ts=()
-  for _ in $(seq 25); do
-    s=$EPOCHREALTIME
-    (cd "$T/proj" && KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/slop-cleaner.sh" </dev/null >/dev/null 2>&1)
-    e=$EPOCHREALTIME; ts+=($(( ${e/./} - ${s/./} )))
-  done
-  printf '%s\n' "${ts[@]}" | sort -n | sed -n 13p
+time1() { # $1=anchor dir -> T1 = microseconds for one run of an off-module hook (no capture fork)
+  local s e
+  s=$EPOCHREALTIME
+  (cd "$T/proj" && KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/slop-cleaner.sh" </dev/null >/dev/null 2>&1)
+  e=$EPOCHREALTIME; T1=$(( ${e/./} - ${s/./} ))
+}
+p50() { printf '%s\n' "$@" | sort -n | sed -n 13p; }
+timeit_pair() { # $1 $2=anchor dirs -> "p50a p50b" microseconds over 25 runs each
+  # The two dirs alternate run by run, so a load spike on a shared host lands on both samples
+  # instead of on one whole batch (25 cached runs, then 25 uncached ones, flipped the ratio).
+  local a=() b=()
+  for _ in $(seq 25); do time1 "$1"; a+=("$T1"); time1 "$2"; b+=("$T1"); done
+  echo "$(p50 "${a[@]}") $(p50 "${b[@]}")"
 }
 reset; rm -rf "$T/cache"; printf '[modules]\ncosmetic = false\n' > "$T/proj/.kit.toml"; backdate
 if [ -n "${EPOCHREALTIME:-}" ]; then
   mkdir -p "$T/old/hooks" "$T/old/lib/config"; cp "$T/kit/hooks/"*.sh "$T/old/hooks/"; cp "$T/kit/lib/config/modules.tsv" "$T/kit/lib/config/hook-module.sh" "$T/old/lib/config/"   # no cache lib: always the full lookup
-  tripwire_off; HIT="$(timeit "$T/kit")"; MISS="$(timeit "$T/old")"
+  tripwire_off; read -r HIT MISS <<<"$(timeit_pair "$T/kit" "$T/old")"
   echo "# off-hook p50: cached $((HIT / 1000)).$(( (HIT % 1000) / 100 )) ms, uncached $((MISS / 1000)).$(( (MISS % 1000) / 100 )) ms"
   [ "$HIT" -lt $((MISS * 7 / 10)) ] && ok "timing: cached off-hook p50 is under 70% of the uncached lookup" || no "timing: cached $HIT us vs uncached $MISS us"
 else ok "timing: skipped (no EPOCHREALTIME in this bash)"; fi
@@ -247,7 +252,9 @@ LISTED="$(awk -F'\t' '!/^#/ && NF >= 4 { n = split($3, t, " "); for (i = 1; i <=
 MISSING=""
 for h in $(grep -o 'hooks/[a-z-]*\.sh' "$KIT/hooks/hooks.json" | sed 's|hooks/||' | sort -u); do
   [ "$h" = anchor-root.sh ] && continue
-  printf '%s\n' "$LISTED" | grep -qx "$h" || MISSING="$MISSING $h"
+  # A here-string, not printf into grep: grep -q exits on the first match and, under pipefail,
+  # the line-buffered printf's next write dies of SIGPIPE and reads as "missing".
+  grep -qxF -- "$h" <<<"$LISTED" || MISSING="$MISSING $h"
 done
 [ -z "$MISSING" ] && ok "every hooks.json hook is in the module table" || no "hooks.json hooks missing from the module table:$MISSING"
 

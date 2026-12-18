@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # wrap-stub.sh -- shared harness for the tests/test-wrap-*.sh suites: set flags, $WRAP,
 # chk/chk_has/chk_no, TMPD and its cleanup trap, the config/ledger pins, the gh stub on
-# PATH, gitc/build_remote/make_clone/set_stub, the three bare remotes, and the fixture
+# PATH, gitc/build_remote/make_clone/set_stub, build_shared_remotes, and the fixture
 # builders more than one suite uses. Sourced, never executed: a suite sets KIT_DIR,
 # then sources this file.
 # modules under test (the test-affected cache key greps this line):
@@ -480,9 +480,23 @@ set_stub() { # set_stub <remote name> <default branch>
   export GH_STUB_MERGED_wt_clean="[{\"headRefOid\":\"$(git -C "$bare" rev-parse wt-clean)\",\"baseRefName\":\"$def\",\"mergedAt\":\"2026-01-01T00:00:00Z\"}]"
 }
 
-build_remote rmain main
-build_remote rmaster master
-build_remote rdev develop
+# build_shared_remotes -- the rmain/rmaster/rdev bare remotes, built below only for a suite whose
+# file names one of them (a build is about 30 git spawns; the other suites, and each wrap-land
+# section child, paid for three). rmaster and rdev are copies of rmain with the default branch
+# renamed: the same trees and branches build_remote would make, without rebuilding them.
+build_shared_remotes() {
+  [ -d "$TMPD/bare-rmain" ] && return 0
+  build_remote rmain main || return 1
+  local r
+  for r in rmaster:master rdev:develop; do
+    cp -R "$TMPD/bare-rmain" "$TMPD/bare-${r%%:*}" || return 1
+    git -C "$TMPD/bare-${r%%:*}" branch -m main "${r#*:}" || return 1
+  done
+}
+# A sourcing file that cannot be read gets the remotes: the skip is only for a suite proven not to use them.
+if [ ! -r "${BASH_SOURCE[1]:-}" ] || grep -qE '(^|[^a-z])r(main|master|dev)([^a-z]|$)' "${BASH_SOURCE[1]}"; then
+  build_shared_remotes || exit 1
+fi
 
 export GH_STUB_OPEN_PRS='[{"number":7,"title":"wrap the session","headRefName":"feat/wrap"}]'
 PR7_OID=deadbeefcafe1234567890abcdef1234567890ab
@@ -495,7 +509,23 @@ LAB_REMOTE=$'# Lab log\n\n---\n\n2026-09-02 · remote: the incoming line\n2026-0
 LAB_LOCAL=$'# Lab log\n\n---\n\n2026-09-03 · local: the other session line\n2026-09-01 · base: the first line\n'
 export LAB_BASE LAB_REMOTE LAB_LOCAL
 
-build_union_repo() { # build_union_repo <name> -- bare origin plus a clone on main
+# build_union_repo <name> -- bare origin plus a clone on main. The shape never varies, so it is
+# built once per suite as a template and each case gets its own `cp -R` of the bare and the clone,
+# with the clone's origin url pointed at its own bare. Nothing commits in the clone, so no detached
+# `git maintenance` can race the copy.
+build_union_repo() {
+  local name="$1" tpl=_utpl
+  # The stamp, not the dir: a build that failed halfway must not become every case's template.
+  [ -e "$TMPD/uclone-$tpl.ok" ] || { _build_union_repo "$tpl" && : > "$TMPD/uclone-$tpl.ok"; } || return 1
+  # a reused name would nest the copy, never overlay it
+  [ ! -e "$TMPD/uclone-$name" ] && [ ! -e "$TMPD/ubare-$name" ] || return 1
+  cp -R "$TMPD/ubare-$tpl" "$TMPD/ubare-$name" && cp -R "$TMPD/uclone-$tpl" "$TMPD/uclone-$name" || return 1
+  git -C "$TMPD/uclone-$name" remote set-url origin "$TMPD/ubare-$name" || return 1
+  # The copy has new inodes and mtimes: refresh the index stat data so the clone reads clean to
+  # plumbing (diff-files, diff-index) exactly like a freshly built one.
+  git -C "$TMPD/uclone-$name" update-index -q --refresh >/dev/null 2>&1 || true
+}
+_build_union_repo() {
   local name="$1" work clone
   work="$TMPD/uwork-$name"; clone="$TMPD/uclone-$name"
   mkdir -p "$work/_meta"
