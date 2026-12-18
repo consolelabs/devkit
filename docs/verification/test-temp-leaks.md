@@ -15,7 +15,7 @@ Exit: 0
 Output: test-host-load-warn ok (it was red on host load 50), test-mktemp-template-guard ok, test-proof-capture-route ok, test-run-all-cache-schedule ok,
         test-suppression-creep ok, test-test-affected-cache ok, test-test-affected-parallel ok, test-test-affected ok
 
-Command: 73 edited suites, each with a private TMPDIR, leftover counted after (bash /tmp/lc1.sh <repo> <suite>)
+Command: 73 suites edited at that point (12 since reverted), each with a private TMPDIR, leftover counted after (bash /tmp/lc1.sh <repo> <suite>)
 Exit: 0
 Output: 73 of 73 rc=0; 0 leftover, except uv's own lock file in 1 suite
 ```
@@ -44,7 +44,7 @@ Per suite, old code, private TMPDIR, what stayed behind: `test-orchestrate-orca`
 | `lib/queue/orchestrate.sh`, `lib/queue/orca-backend.sh`, `lib/mega/mega.sh` | the lock pid file was moved to `TMPDIR` on every unlock (3000 `flip-own-pid`, 1300 `orca-lock-start`, 300 `mega-tick-pid`) |
 | `lib/wrap/wrap-apply.sh` | PR snapshot file minted in a subshell never reached the parent's cleanup |
 | four tests | the cleanup guard `[ "$(sh -c 'echo $PPID')" = "$MAIN_PID" ]` never matched, so cleanup never ran |
-| 65 tests | one scratch root, removed on exit |
+| 53 tests | one scratch root, removed on exit (12 suites with old shellcheck warnings left as they were; the runner contains them) |
 
 ## Not done
 
