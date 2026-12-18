@@ -20,7 +20,7 @@ consolelabs/devkit plugin            writes ~/.claude/devkit            the runt
 | Step | What happens | What it touches |
 |---|---|---|
 | 1. Install | Copies the kit into `~/.claude/devkit/` (with backward-compatible `~/.claude/dwarves-kit` symlink, or plugin dir), writes `settings.json` entries atomically | `install.sh`, `hooks/hooks.json` |
-| 2. Adapters | `lib/registry/agent-skills.sh` renders the 10 `kit-*` skill links into `~/.agents/skills/` | `integrations/agent-skills/` |
+| 2. Adapters | `lib/registry/agent-skills.sh` renders the 15 `kit-*` skill links into `~/.agents/skills/` | `integrations/agent-skills/` |
 | 3. First session | SessionStart hook fires: anchor-root checks modules, context hooks inject board state and lane hints | `hooks/anchor-root.sh`, `hooks/session/` |
 | 4. Verify | `bash tests/test-hooks.sh` in the kit repo; non-Claude runtimes run `lib/codex/approve.sh check` (Codex) or confirm the manifest registration | `tests/` |
 | 5. Uninstall (opt out) | `bash install.sh --uninstall` removes the owned entries and leaves a note on any file it did not write | `install.sh` |

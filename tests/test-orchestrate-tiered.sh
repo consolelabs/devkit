@@ -3,6 +3,7 @@
 # merged tree (docs/specs/SPEC-421-tiered-verification.md rules 3 and 4, base tree run removed): cases C6 to C9 of the spec's test plan, plus the mega-merge --expect-head refusal (C7).
 # Offline: a throwaway repo from tests/lib/node-fixture.sh, a gh stub and a merge-hook recorder.
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORCH="$KIT/lib/queue/orchestrate.sh"
 MM="$KIT/lib/goal/mega-merge.sh"

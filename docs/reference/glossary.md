@@ -48,7 +48,7 @@ prose, prefer the plain word.
 | phase | one gate checkpoint inside a lane's run (grill, spec, review, ...) |
 | stage | one of the five loop stages: Shape / Build / Watch / Check / Reflect |
 | wayfind | plan a big chunk of work as a shared decision map before splitting it |
-| doc-drift | the docs no longer match the code (sibling of spec-drift) |
+| doc-drift | the docs no longer match the code (sibling of spec-drift; audit skill: `kit:doc-audit`) |
 | diff floor | the check at push that gives a diff touching a hard path (migration, auth, secrets, CI, kit config, data loss) the full lane's gates |
 | ceremony (lens) | how many gate records and subagent dispatches a run made, next to what it shipped and caught (`stats ceremony`) |
 | topology-drift | the audit of every kit feature against its path map |

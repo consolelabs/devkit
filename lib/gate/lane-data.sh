@@ -324,24 +324,32 @@ _ld_door_to_ere() {
   '
 }
 
-# _ld_door_paths_pair <kit-toml> <repokit-toml>: emit door_paths EREs from <kit-toml> [repo],
-# falling back to <repokit-toml> (top-level or [repo]) only when [repo].door_paths is not declared
+# _ld_door_paths_pair <kit-toml> <repokit-toml>: emit protected_paths and door_paths EREs from
+# <kit-toml> [repo] (unioning both keys when both are declared), falling back to <repokit-toml>
+# (top-level or [repo]) only when neither [repo].protected_paths nor [repo].door_paths is declared
 # in <kit-toml>.
 _ld_door_paths_pair() {
-  local kf="$1" rf="$2" arr
-  if arr="$(_kit_toml_get_array "$kf" repo door_paths 2>/dev/null)"; then
+  local kf="$1" rf="$2" arr found=0
+  if arr="$(_kit_toml_get_array "$kf" repo protected_paths 2>/dev/null)"; then
+    found=1
     [ -n "$arr" ] && printf '%s\n' "$arr" | _ld_door_to_ere
-    return 0
+  fi
+  if arr="$(_kit_toml_get_array "$kf" repo door_paths 2>/dev/null)"; then
+    found=1
+    [ -n "$arr" ] && printf '%s\n' "$arr" | _ld_door_to_ere
+  fi
+  [ "$found" -eq 1 ] && return 0
+  if arr="$(_kit_toml_get_array "$rf" "" protected_paths 2>/dev/null)"; then
+    [ -n "$arr" ] && printf '%s\n' "$arr" | _ld_door_to_ere
   fi
   if arr="$(_kit_toml_get_array "$rf" "" door_paths 2>/dev/null)"; then
     [ -n "$arr" ] && printf '%s\n' "$arr" | _ld_door_to_ere
-    return 0
   fi
 }
 
-# lane_door_hard_paths: EREs auto-inherited from [repo].door_paths in kit.toml (or repokit.toml
-# fallback). Unions working-tree, HEAD, and KIT_FLOOR_CONFIG_AT so an uncommitted edit cannot
-# drop a door path.
+# lane_door_hard_paths: EREs auto-inherited from [repo].protected_paths / [repo].door_paths in
+# kit.toml (or repokit.toml fallback). Unions working-tree, HEAD, and KIT_FLOOR_CONFIG_AT so an
+# uncommitted edit cannot drop a protected path.
 lane_door_hard_paths() {
   local d r tmpk tmpr
   d="$(kit_config_project_dir)"

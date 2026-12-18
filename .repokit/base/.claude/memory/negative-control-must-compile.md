@@ -3,7 +3,7 @@ name: negative-control-must-compile
 description: A negative control that is red because the break does not compile proves nothing.
 ---
 
-`scripts/negctl.sh` only looks at the exit code, so a break that leaves a Go variable unused gives `[build failed]`, which it reports as RED.
+`scripts/negative-control.sh` only looks at the exit code, so a break that leaves a Go variable unused gives `[build failed]`, which it reports as RED.
 
 **Why:** the test never ran, so the block does not show that the test catches the break.
 

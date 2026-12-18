@@ -16,6 +16,7 @@
 # harness.sh is SOURCED so the functions are directly callable; its `BASH_SOURCE == $0` guard keeps
 # the CLI dispatch from firing on source.
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../lib/queue/harness.sh
 source "$KIT/lib/queue/harness.sh"
@@ -37,10 +38,12 @@ assert_mode() {  # label vendor expected
 }
 
 echo "== prompt delivery mode =="
-assert_mode "claude reads stdin"    claude   stdin
-assert_mode "codex reads stdin"     codex    stdin
-assert_mode "pi takes a positional" pi       argv
-assert_mode "opencode positional"   opencode argv
+assert_mode "claude reads stdin"    claude      stdin
+assert_mode "antigravity takes -p"  antigravity argv
+assert_mode "devin takes prompt-file" devin     file
+assert_mode "codex reads stdin"     codex       stdin
+assert_mode "pi takes a positional" pi          argv
+assert_mode "opencode positional"   opencode    argv
 
 echo "== argv resolution, model + effort present =="
 assert_argv "claude full" \
@@ -83,12 +86,57 @@ high
 --auto" \
   opencode anthropic/claude-sonnet-5 high
 
+assert_argv "antigravity full (-p last, G1 credits disabled)" \
+"agy
+--settings
+{\"useG1Credits\":false}
+--model
+gemini-4-neon
+--effort
+medium
+--dangerously-skip-permissions
+-p" \
+  antigravity gemini-4-neon medium
+
+# Negative control (Blocker 1): devin with Model: set warns once and emits NO --model in argv.
+devin_m_err="$(mktemp "${TMPDIR:-/tmp}/kit-devin-merr.XXXXXX")" || exit 1
+devin_m_out=$(harness_argv devin swe-2-1-medium 2>"$devin_m_err")
+devin_m_e=$(cat "$devin_m_err"); rm -f "$devin_m_err"
+[ "$devin_m_out" = "$(printf 'devin\n-p\n--permission-mode\ndangerous\n--respect-workspace-trust\nfalse')" ] \
+  && pass "devin with Model: emits no --model in argv" \
+  || { fail "devin with Model: argv"; printf 'got:\n%s\n' "$devin_m_out"; }
+case "$devin_m_out" in
+  *--model*|*swe-2-1-medium*) fail "negative control: devin argv leaked --model" ;;
+  *) pass "negative control: devin Model: absent from argv" ;;
+esac
+case "$devin_m_e" in
+  *WARN*Model:*devin*) pass "devin with Model: warns once on stderr" ;;
+  *) fail "devin with Model: missing WARN"; printf 'stderr: %s\n' "$devin_m_e" ;;
+esac
+
 echo "== empty model/effort emit no flag (vendor default wins) =="
 assert_argv "claude bare" \
 "claude
 -p
 --dangerously-skip-permissions" \
   claude
+
+assert_argv "antigravity bare (-p last, G1 credits disabled)" \
+"agy
+--settings
+{\"useG1Credits\":false}
+--dangerously-skip-permissions
+-p" \
+  antigravity
+
+assert_argv "devin bare (never emits --model)" \
+"devin
+-p
+--permission-mode
+dangerous
+--respect-workspace-trust
+false" \
+  devin
 
 assert_argv "codex bare" \
 "codex
@@ -104,6 +152,21 @@ assert_argv "claude model-only (no --effort)" \
 haiku
 --dangerously-skip-permissions" \
   claude haiku
+
+echo "== devin drops effort and Model with WARN =="
+devin_err_file="$(mktemp "${TMPDIR:-/tmp}/kit-devin-err.XXXXXX")" || exit 1
+devin_out=$(harness_argv devin swe-2-1-medium high 2>"$devin_err_file")
+devin_err=$(cat "$devin_err_file"); rm -f "$devin_err_file"
+[ "$devin_out" = "$(printf 'devin\n-p\n--permission-mode\ndangerous\n--respect-workspace-trust\nfalse')" ] \
+  && pass "devin with Model and effort omits both from argv" \
+  || { fail "devin with effort argv"; printf 'got:\n%s\n' "$devin_out"; }
+case "$devin_err" in
+  *WARN*effort*|*WARN*Effort*) pass "devin with effort emits WARN on stderr" ;;
+  *) fail "devin with effort missing WARN"; printf 'stderr: %s\n' "$devin_err" ;;
+esac
+[ "$(printf '%s\n' "$devin_err" | grep -c 'WARN.*Model:')" = 1 ] \
+  && pass "devin with Model emits single WARN on stderr" \
+  || { fail "devin Model WARN count"; printf 'stderr: %s\n' "$devin_err"; }
 
 echo "== codex effort keeps its quotes as ONE argv element =="
 # The wire format is one-token-per-line precisely so this token survives intact; a space-split
@@ -125,6 +188,23 @@ case "$got" in
        && pass "unset flags var degrades to a clean flagless argv, never a truncated one" \
        || { fail "unset-flags argv shape"; printf 'got:\n%s\n' "$got"; } ;;
 esac
+got=$(unset ANTIGRAVITY_FLAGS; harness_argv antigravity gemini-4-neon 2>&1)
+[ "$got" = "$(printf 'agy\n--settings\n{"useG1Credits":false}\n--model\ngemini-4-neon\n-p')" ] \
+  && pass "unset ANTIGRAVITY_FLAGS degrades cleanly, keeps --settings and -p" \
+  || { fail "unset ANTIGRAVITY_FLAGS argv"; printf 'got:\n%s\n' "$got"; }
+# Negative control (Blocker 2): removing --settings useG1Credits from harness.sh fails the check.
+mut_harness="$(mktemp "${TMPDIR:-/tmp}/kit-harness-mut.XXXXXX")" || exit 1
+sed "s/--settings '{\"useG1Credits\":false}'//" "$KIT/lib/queue/harness.sh" > "$mut_harness"
+mut_out=$(bash -c 'source "$1"; harness_argv antigravity' _ "$mut_harness")
+rm -f "$mut_harness"
+case "$mut_out" in
+  *useG1Credits*) fail "negative control: mutant harness without --settings still emitted useG1Credits" ;;
+  *) pass "negative control: removing --settings useG1Credits fails the check" ;;
+esac
+got=$(unset DEVIN_FLAGS; harness_argv devin 2>&1)
+[ "$got" = "$(printf 'devin\n-p')" ] \
+  && pass "unset DEVIN_FLAGS degrades cleanly" \
+  || { fail "unset DEVIN_FLAGS argv"; printf 'got:\n%s\n' "$got"; }
 
 echo "== unknown vendor is rejected, never defaulted =="
 if out=$(harness_argv nope 2>&1); then
@@ -133,8 +213,10 @@ else
   rc=$?
   [ "$rc" = 64 ] && pass "unknown vendor exits 64" || { fail "unknown vendor rc"; echo "got rc=$rc"; }
 fi
-harness_known claude && pass "harness_known claude" || fail "harness_known claude"
-harness_known nope   && fail "harness_known should reject nope" || pass "harness_known rejects nope"
+harness_known claude      && pass "harness_known claude"      || fail "harness_known claude"
+harness_known antigravity && pass "harness_known antigravity" || fail "harness_known antigravity"
+harness_known devin       && pass "harness_known devin"       || fail "harness_known devin"
+harness_known nope        && fail "harness_known should reject nope" || pass "harness_known rejects nope"
 
 echo "== fable tier fix (the regression this branch closes) =="
 # orchestrate.sh's _route is the gate. Source it and drive the allowlist directly.

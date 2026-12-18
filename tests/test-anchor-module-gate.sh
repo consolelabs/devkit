@@ -12,9 +12,10 @@ no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; }
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
+export HOOK_MODULE_CACHE_DIR="$T/cache"   # never write the real ~/.cache
 mkdir -p "$T/kit/hooks" "$T/kit/lib/config" "$T/proj" "$T/op" "$T/root"
 cp "$KIT/hooks/anchor-root.sh" "$T/kit/hooks/"
-cp "$KIT/lib/config/modules.tsv" "$KIT/lib/config/hook-module.sh" "$T/kit/lib/config/"
+cp "$KIT/lib/config/modules.tsv" "$KIT/lib/config/hook-module.sh" "$KIT/lib/config/hook-module-cache.sh" "$T/kit/lib/config/"
 # stub hooks print a marker and exit 7, so "ran" is distinguishable from "skipped" (exit 0)
 for h in slop-cleaner board-row-gate ship-gate safety-gate unlisted-hook money-gate; do
   printf '#!/bin/bash\necho RAN-%s\nexit 7\n' "$h" > "$T/kit/hooks/$h.sh"
@@ -139,17 +140,121 @@ if KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/ro
 reset
 
 # negative control: with the gate block removed the opt-in hook runs when it should be skipped
-cp "$KIT/lib/config/modules.tsv" "$KIT/lib/config/hook-module.sh" "$T/kit/lib/config/"
+cp "$KIT/lib/config/modules.tsv" "$KIT/lib/config/hook-module.sh" "$KIT/lib/config/hook-module-cache.sh" "$T/kit/lib/config/"
 awk '/^# Module gate/ { skip = 1 } /^# A \.sh hook runs under/ { skip = 0 } !skip' "$KIT/hooks/anchor-root.sh" > "$T/kit/hooks/anchor-root.sh"
 got="$(run slop-cleaner)"
 case "$got" in 7:RAN-*) ok "negative control: without the gate an off module's hook runs" ;; *) no "negative control (got [$got])" ;; esac
+
+# --- the answer is cached, keyed on the mtimes of every config file the lookup reads ---
+# hit_run <hook>: like run, but hook-module.sh is a tripwire that records a fork. The cache must
+# answer without it. Config files are backdated so the cache file is strictly newer than them.
+HM_REAL="$T/hook-module.real"; cp "$T/kit/lib/config/hook-module.sh" "$HM_REAL"
+backdate() { for f in "$T/proj/.kit.toml" "$T/proj/kit.toml" "$T/op/kit.toml" "$T/root/kit.toml" "$T/kit/lib/config/modules.tsv"; do [ ! -e "$f" ] || touch -t 202001010000 "$f"; done; }
+tripwire_on() { printf '#!/bin/bash\necho forked >> "%s/forks"\nexit 1\n' "$T" > "$T/kit/lib/config/hook-module.sh"; : > "$T/forks"; }
+tripwire_off() { cp "$HM_REAL" "$T/kit/lib/config/hook-module.sh"; }
+cp "$KIT/lib/config/modules.tsv" "$T/kit/lib/config/"
+cp "$KIT/hooks/anchor-root.sh" "$T/kit/hooks/anchor-root.sh"
+
+reset; rm -rf "$T/cache"
+printf '[modules]\ncosmetic = false\n' > "$T/proj/.kit.toml"; backdate
+want "cache: first call (miss) skips an off module" slop-cleaner skipped
+tripwire_on
+want "cache: second call (hit) answers off without forking hook-module.sh" slop-cleaner skipped
+[ ! -s "$T/forks" ] && ok "cache: the hit path forked nothing" || no "cache: the hit path forked hook-module.sh"
+tripwire_off
+# flip the module between two calls: the second call sees it
+printf '[modules]\ncosmetic = true\n' > "$T/proj/.kit.toml"
+want "cache: flip off -> on is seen by the very next call" slop-cleaner ran
+backdate; want "cache: (re-prime) on after the flip" slop-cleaner ran
+tripwire_on
+want "cache: on answer is a hit too" slop-cleaner ran
+[ ! -s "$T/forks" ] && ok "cache: the on answer forked nothing" || no "cache: on answer forked hook-module.sh"
+tripwire_off
+printf '[modules]\ncosmetic = false\n' > "$T/proj/.kit.toml"
+want "cache: flip on -> off is seen by the very next call" slop-cleaner skipped
+# a config file that did not exist when cached must invalidate once it appears
+reset; rm -rf "$T/cache"; backdate
+want "cache: no config, opt-in module skipped" slop-cleaner skipped
+printf '[modules]\ncosmetic = true\n' > "$T/op/kit.toml"
+want "cache: a config file created after caching is seen" slop-cleaner ran
+# removing a config file must invalidate too
+backdate; want "cache: (re-prime with operator file)" slop-cleaner ran
+rm -f "$T/op/kit.toml"
+want "cache: a removed config file is seen" slop-cleaner skipped
+# a different project dir gets its own answer
+reset; rm -rf "$T/cache"; mkdir -p "$T/proj2"
+printf '[modules]\ncosmetic = true\n' > "$T/proj/.kit.toml"; backdate
+want "cache: project A has the module on" slop-cleaner ran
+got="$(cd "$T/proj2" && KIT_PROJECT_ROOT="$T/proj2" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/slop-cleaner.sh" </dev/null)"
+[ -z "$got" ] && ok "cache: project B (no config) is not served project A's answer" || no "cache: project B served A's answer (got [$got])"
+
+# legacy operator config: with only ~/.config/dwarves-kit/kit.toml present, a devkit/kit.toml created
+# later must invalidate the cached answer (both candidate paths are in the cache key, present or not)
+runx() { (cd "$T/proj" && unset KIT_CONFIG_OPERATOR && XDG_CONFIG_HOME="$T/xdg" KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/slop-cleaner.sh" </dev/null; echo "rc=$?"); }
+legacy_seq() { # $1=kit copy to run -> prints the answer after devkit/kit.toml appears
+  reset; rm -rf "$T/cache" "$T/xdg"; mkdir -p "$T/xdg/dwarves-kit" "$T/xdg/devkit"
+  printf '[modules]\ncosmetic = false\n' > "$T/xdg/dwarves-kit/kit.toml"; touch -t 202001010000 "$T/xdg/dwarves-kit/kit.toml"; backdate
+  runx "$1" >/dev/null; runx "$1" >/dev/null
+  printf '[modules]\ncosmetic = true\n' > "$T/xdg/devkit/kit.toml"
+  runx "$1"
+}
+got="$(legacy_seq "$T/kit")"
+case "$got" in *RAN-*) ok "cache: a devkit/kit.toml created after a legacy dwarves-kit one is seen" ;; *) no "cache: stale after devkit/kit.toml appeared next to a legacy config (got [$got])" ;; esac
+# negative control: the old probe list (built from the already-switched legacy path) never watches devkit/kit.toml
+mkdir -p "$T/oldprobe/hooks" "$T/oldprobe/lib/config"
+cp "$T/kit/hooks/"*.sh "$T/oldprobe/hooks/"; cp "$T/kit/lib/config/modules.tsv" "$T/kit/lib/config/hook-module-cache.sh" "$T/oldprobe/lib/config/"
+sed 's|"\$_ob/devkit/kit.toml" "\$_ob/dwarves-kit/kit.toml")|"$_o/kit.toml" "${_o%/devkit}/dwarves-kit/kit.toml")|' "$KIT/lib/config/hook-module.sh" > "$T/oldprobe/lib/config/hook-module.sh"
+grep -q '_o%/devkit}/dwarves-kit/kit.toml")' "$T/oldprobe/lib/config/hook-module.sh" && ok "negative control compiles: the old probe list is back in the copy" || no "negative control did not compile: the old probe list is not in the copy"
+got="$(legacy_seq "$T/oldprobe")"
+case "$got" in *RAN-*) no "negative control: the old probe list still saw devkit/kit.toml appear" ;; *) ok "negative control: the old probe list serves the stale answer, so the regression test would fail it" ;; esac
+reset; rm -rf "$T/cache" "$T/xdg"
+
+# negative control: a cache with no mtime key serves the stale answer, so the flip is missed
+mkdir -p "$T/nokey/hooks" "$T/nokey/lib/config"
+cp "$T/kit/hooks/"*.sh "$T/nokey/hooks/"; cp "$T/kit/lib/config/modules.tsv" "$T/kit/lib/config/hook-module.sh" "$T/nokey/lib/config/"
+sed 's|\[ -e "\$f" \] && \[ "\$_hm_cache_file" -nt "\$f" \] \|\| return 1|:|' "$KIT/lib/config/hook-module-cache.sh" > "$T/nokey/lib/config/hook-module-cache.sh"
+grep -q -- ' -nt ' "$T/nokey/lib/config/hook-module-cache.sh" && no "negative control did not compile: the mtime check is still there" || ok "negative control compiles: mtime check removed from the cache copy"
+nk() { (cd "$T/proj" && KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$T/nokey/hooks/anchor-root.sh" "$T/nokey/hooks/slop-cleaner.sh" </dev/null; echo "rc=$?"); }
+reset; rm -rf "$T/cache"; printf '[modules]\ncosmetic = false\n' > "$T/proj/.kit.toml"; backdate
+nk >/dev/null; nk >/dev/null
+printf '[modules]\ncosmetic = true\n' > "$T/proj/.kit.toml"
+got="$(nk)"
+case "$got" in *RAN-*) no "negative control: a no-mtime cache still saw the flip" ;; *) ok "negative control: a cache with no mtime key misses the flip (stays off), so the flip test would fail it" ;; esac
+
+# timing: the hit path is well under the old lookup (the miss path = old cost plus a write)
+cp "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/anchor-root.sh.bak"
+time1() { # $1=anchor dir -> T1 = microseconds for one run of an off-module hook (no capture fork)
+  local s e
+  s=$EPOCHREALTIME
+  (cd "$T/proj" && KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/slop-cleaner.sh" </dev/null >/dev/null 2>&1)
+  e=$EPOCHREALTIME; T1=$(( ${e/./} - ${s/./} ))
+}
+p50() { printf '%s\n' "$@" | sort -n | sed -n 13p; }
+timeit_pair() { # $1 $2=anchor dirs -> "p50a p50b" microseconds over 25 runs each
+  # The two dirs alternate run by run, so a load spike on a shared host lands on both samples
+  # instead of on one whole batch (25 cached runs, then 25 uncached ones, flipped the ratio).
+  local a=() b=()
+  for _ in $(seq 25); do time1 "$1"; a+=("$T1"); time1 "$2"; b+=("$T1"); done
+  echo "$(p50 "${a[@]}") $(p50 "${b[@]}")"
+}
+reset; rm -rf "$T/cache"; printf '[modules]\ncosmetic = false\n' > "$T/proj/.kit.toml"; backdate
+if [ -n "${EPOCHREALTIME:-}" ]; then
+  mkdir -p "$T/old/hooks" "$T/old/lib/config"; cp "$T/kit/hooks/"*.sh "$T/old/hooks/"; cp "$T/kit/lib/config/modules.tsv" "$T/kit/lib/config/hook-module.sh" "$T/old/lib/config/"   # no cache lib: always the full lookup
+  tripwire_off; read -r HIT MISS <<<"$(timeit_pair "$T/kit" "$T/old")"
+  echo "# off-hook p50: cached $((HIT / 1000)).$(( (HIT % 1000) / 100 )) ms, uncached $((MISS / 1000)).$(( (MISS % 1000) / 100 )) ms"
+  [ "$HIT" -lt $((MISS * 7 / 10)) ] && ok "timing: cached off-hook p50 is under 70% of the uncached lookup" || no "timing: cached $HIT us vs uncached $MISS us"
+else ok "timing: skipped (no EPOCHREALTIME in this bash)"; fi
+rm -f "$T/kit/hooks/anchor-root.sh.bak"
+reset
 
 # every hooks.json target is either in the table or a known unlisted hook
 LISTED="$(awk -F'\t' '!/^#/ && NF >= 4 { n = split($3, t, " "); for (i = 1; i <= n; i++) { sub(/^[A-Za-z]*:/, "", t[i]); print t[i] } }' "$KIT/lib/config/modules.tsv" | sort -u)"
 MISSING=""
 for h in $(grep -o 'hooks/[a-z-]*\.sh' "$KIT/hooks/hooks.json" | sed 's|hooks/||' | sort -u); do
   [ "$h" = anchor-root.sh ] && continue
-  printf '%s\n' "$LISTED" | grep -qx "$h" || MISSING="$MISSING $h"
+  # A here-string, not printf into grep: grep -q exits on the first match and, under pipefail,
+  # the line-buffered printf's next write dies of SIGPIPE and reads as "missing".
+  grep -qxF -- "$h" <<<"$LISTED" || MISSING="$MISSING $h"
 done
 [ -z "$MISSING" ] && ok "every hooks.json hook is in the module table" || no "hooks.json hooks missing from the module table:$MISSING"
 

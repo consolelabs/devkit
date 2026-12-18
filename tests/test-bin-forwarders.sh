@@ -38,7 +38,7 @@ echo "== census: bin/ is exactly the ADR-0034 SG-04 target set =="
 # answers with its own contract. A bin/ entry with no such block is still the drift this
 # census exists to catch. test-affected.timeouts is data, not an executable: the one per-suite
 # timeout table that bin/test-affected and tests/run-all.sh both read.
-EXPECTED="activate audit board classify config flick gate goal intake lint mega plugin-check precedent proof-asset proof-capture prose-rag queue reflect release session skill-improve skill-review spec stats test-affected test-affected.timeouts worktree-provision wrap"
+EXPECTED="activate agent-hooks audit board classify config flick gate goal id-scan intake lint mega plugin-check precedent proof-asset proof-capture prose-rag queue reflect release session skill-improve skill-review spec stats test-affected test-affected.timeouts worktree-provision wrap"
 ACTUAL="$(ls -1 "$KIT_DIR/bin" | sort | tr '\n' ' ' | sed 's/ $//')"
 EXPECTED_SORTED="$(printf '%s\n' $EXPECTED | sort | tr '\n' ' ' | sed 's/ $//')"
 if [ "$ACTUAL" = "$EXPECTED_SORTED" ]; then
@@ -86,9 +86,11 @@ assert_true "reflect drain reports nothing staged (honest-empty)" "$(grep -q 'no
 out="$("$KIT_DIR/bin/reflect" bogus-verb 2>&1)"; rc=$?
 v=0; [ $rc -eq 1 ] || v=1; assert_true "reflect rejects an unknown verb (exit 1)" "$v"
 
-echo "== session: all five verbs route through the one dispatcher =="
+echo "== session: all five verbs (plus usage/observe alias) route through the one dispatcher =="
+out="$("$KIT_DIR/bin/session" usage --help 2>&1)"
+assert_true "session usage reaches its tool" "$(grep -q 'usage: session-observe' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/session" observe --help 2>&1)"
-assert_true "session observe reaches its tool" "$(grep -q 'usage: session-observe' <<<"$out"; echo $?)"
+assert_true "session observe alias reaches its tool" "$(grep -q 'usage: session-observe' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/session" intel --help 2>&1)"
 assert_true "session intel reaches its tool" "$(grep -q 'usage: session-intel' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/session" recall 2>&1 || true)"

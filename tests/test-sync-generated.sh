@@ -4,7 +4,8 @@
 #      (with negative control proving run_lock_exec blocks on that same lock).
 #   2. scripts/sync-generated.sh --check passes on a clean tree, fails naming every drifted
 #      generated file on a drifted copy (negative control), and --fix idempotently repairs all four.
-#   3. tests/run-all.sh --changed HEAD --list includes the promoted # always: guards.
+#   3. tests/run-all.sh --changed HEAD --list includes the promoted # always: guards; the registry
+#      freshness guard is diff-scoped by its # scans: header.
 set -uo pipefail
 export LC_ALL=C
 
@@ -156,13 +157,20 @@ else
 fi
 
 echo "=== 3. run-all.sh --changed HEAD --list includes promoted always-on guards ==="
-list_out="$(KIT_TEST_LOCK=0 bash "$KIT_DIR/tests/run-all.sh" --changed HEAD --list 2>&1)"
-for suite in test-mktemp-template-guard test-registry-freshness-guard test-reserved-config-guard; do
+# CI and KIT_RUN_ALL unset: with either set, an empty diff falls back to every suite and the check passes vacuously.
+list_out="$(env -u CI -u KIT_RUN_ALL KIT_TEST_LOCK=0 bash "$KIT_DIR/tests/run-all.sh" --changed HEAD --list 2>&1)"
+for suite in test-mktemp-template-guard test-reserved-config-guard; do
   case "$list_out" in
     *"$suite"*) ok "run-all --changed HEAD --list includes $suite" ;;
     *) no "run-all --changed HEAD --list missing $suite" ;;
   esac
 done
+# The registry guard is diff-scoped: its # scans: header picks it for a registry input or hooks/ edit.
+reg_head="$(sed -n '2,3p' "$KIT_DIR/tests/test-registry-freshness-guard.sh")"
+case "$reg_head" in
+  "# scans: "*hooks/*) ok "test-registry-freshness-guard is diff-scoped by its # scans: header" ;;
+  *) no "test-registry-freshness-guard header lost its # scans: line: $reg_head" ;;
+esac
 
 echo ""
 echo "=== $PASS passed, $FAIL failed ==="

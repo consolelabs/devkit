@@ -52,6 +52,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # inventory_cache, when loaded by path
+import inventory_cache  # noqa: E402 reason: sys.path insert above must run first
+
 # ---------------------------------------------------------------------------
 # SECRET_SHAPE_RE and LINE_CAP mirror lib/session/recall/session_recall.py:189-211
 # (a second copy, the regex pinned equal by a test, not a shared import).
@@ -200,6 +203,8 @@ def score(terms, name: str, haystack: str, name_weight: int = 2, hay_weight: int
     if isinstance(terms, Clauses):
         return clause_score(terms, name, haystack, name_weight, hay_weight, require_all,
                             max_terms)
+    if isinstance(terms, Recorder):
+        return terms.note("one", ((name, haystack, name_weight, hay_weight, require_all, max_terms),))
     terms = query_terms(tuple(terms))
     if not terms or (max_terms and len(terms) > max_terms):
         return 0
@@ -229,6 +234,42 @@ def score(terms, name: str, haystack: str, name_weight: int = 2, hay_weight: int
         if phrase.search(name_l) or phrase.search(hay_l):
             weight += 3
     return matched * COVERAGE_SCALE + weight
+
+
+class Recorder:
+    """Stands in for the query terms during the cold scan (inventory_cache.py): `score` and
+    `score_multi` log their arguments as a scoring plan instead of scoring, and RecordingSections
+    pairs each plan with the item it scores. A replay scores the plans against a real query."""
+
+    def __init__(self):
+        self.pending = None
+
+    def note(self, how, calls):
+        if self.pending is not None:
+            raise RuntimeError("two scores before one add")
+        self.pending = (how, calls)
+        return 1
+
+
+def eval_plan(terms, how: str, calls) -> int:
+    """`one`: the first call. `max`: the larger of two. `or`: the first, else the second.
+    `or1`: the first, else 1 when the second scores. Same lazy order as the live scanners."""
+    s = score(terms, *calls[0])
+    if how == "one":
+        return s
+    if how == "max":
+        return max(s, score(terms, *calls[1]))
+    if s:
+        return s
+    t = score(terms, *calls[1])
+    return t if how == "or" else (1 if t else 0)
+
+
+def score_multi(terms, how: str, *calls) -> int:
+    """A score built from two `score` calls (each call is the argument tuple after `terms`)."""
+    if isinstance(terms, Recorder):
+        return terms.note(how, calls)
+    return eval_plan(terms, how, calls)
 
 
 # ---------------------------------------------------------------------------
@@ -690,6 +731,7 @@ class Sections:
         self.catalog = []
         self._paths = set()
         self.flt = flt or {}
+        self.track_paths = True  # off in a replay: has_path only matters while scanning
 
     def ensure(self, title: str):
         return self._data.setdefault(title, {"skip": None, "hits": [], "notes": []})
@@ -708,17 +750,60 @@ class Sections:
         return real in self._paths
 
     def add(self, title: str, s: int, text: str, item=None):
-        text = safe_text(text + (estate_tag(item) if item else ""))
+        self.store(title, s, safe_text(text + (estate_tag(item) if item else "")), item)
+
+    def store(self, title: str, s: int, text: str, item=None):
+        """`add` with the final (sanitized, tagged) text: a replay stores what the scan stored."""
         if item is not None:
             item["text"] = text
             self.catalog.append(item)
-            self._paths.add(os.path.realpath(item["path"]))
+            if self.track_paths:
+                self._paths.add(os.path.realpath(item["path"]))
         if s <= 0 or not item_passes(self.flt, item):
             return
         self.ensure(title)["hits"].append((s, text, item))
 
     def items(self):
         return list(self._data.items())
+
+
+class RecordingSections(Sections):
+    """Sections for the cold scan: logs every call as an op, in order, for replay()."""
+
+    def __init__(self, rec: Recorder):
+        super().__init__()
+        self.rec = rec
+        self.ops = []
+
+    def ensure(self, title: str):
+        self.ops.append(["ensure", title])
+        return super().ensure(title)
+
+    def set_skip(self, title: str, note: str):
+        self.ops.append(["skip", title, note])
+        super().set_skip(title, note)
+
+    def add(self, title: str, s: int, text: str, item=None):
+        plan, self.rec.pending = self.rec.pending, None
+        if plan is None:
+            raise RuntimeError("add without a score")
+        super().add(title, 1, text, item)
+        final = item["text"] if item is not None else safe_text(text)
+        self.ops.append(["add", title, plan[0], plan[1], final, dict(item) if item is not None else None])
+
+
+def replay(ops, terms, flt=None) -> Sections:
+    sections = Sections(flt)
+    sections.track_paths = False
+    for op in ops:
+        if op[0] == "ensure":
+            sections.ensure(op[1])
+        elif op[0] == "skip":
+            sections.set_skip(op[1], op[2])
+        else:
+            _, title, how, calls, text, item = op
+            sections.store(title, eval_plan(terms, how, calls), text, item)
+    return sections
 
 
 def skip_note(path: str) -> str:
@@ -887,7 +972,8 @@ def scan_repo_research(root: str, label_prefix: str, terms, sections: Sections, 
 def note_score(terms, stem: str, desc: str, body_flat: str) -> int:
     """A memory note: the slug and description may match partially; the whole body counts
     only toward an all-terms match (a long body shares some words with almost any query)."""
-    return max(score(terms, stem, desc), score(terms, stem, f"{desc} {body_flat}", require_all=True))
+    return score_multi(terms, "max", (stem, desc, 2, 1, False, 0),
+                       (stem, f"{desc} {body_flat}", 2, 1, True, 0))
 
 
 def add_memory_entries(sections: Sections, title: str, dirpath: str, label_prefix: str, terms):
@@ -1023,9 +1109,8 @@ def add_skill_entries(sections: Sections, title: str, dirpath: str, terms, label
         # a skill's name/description weighs double; coverage (terms matched) still dominates.
         # A body-only match counts for a short query only: a long skill body holds every word
         # of a five-plus-word query (the harvest sweep's pattern slugs) and was its top pick.
-        head_score = score(terms, skill_name, desc, name_weight=4, hay_weight=2)
-        s = head_score or (1 if score(terms, "", body, require_all=True,
-                                      max_terms=SKILL_BODY_MAX_TERMS) else 0)
+        s = score_multi(terms, "or1", (skill_name, desc, 4, 2, False, 0),
+                        ("", body, 2, 1, True, SKILL_BODY_MAX_TERMS))
         item = make_item("skill", skill_name, first_sentence(desc).strip("\"' "), fp, source,
                          estate_from_frontmatter(fm))
         sections.add(title, s, label + suffix(first_sentence(desc)), item)
@@ -1080,9 +1165,8 @@ def add_markdown_entries(sections: Sections, title: str, dirpath: str, terms, ki
                 if line and not line.startswith("#"):
                     desc = line
                     break
-        s = score(terms, name, desc, name_weight=4, hay_weight=2)
-        if not s and stem != name:
-            s = score(terms, stem, desc, name_weight=4, hay_weight=2)
+        s = (score_multi(terms, "or", (name, desc, 4, 2, False, 0), (stem, desc, 4, 2, False, 0))
+             if stem != name else score(terms, name, desc, name_weight=4, hay_weight=2))
         item = make_item(kind, name, first_sentence(desc).strip("\"' "), fp, source,
                          estate_from_frontmatter(fm))
         sections.add(title, s, f"{kind} {label_tag}{name}" + suffix(first_sentence(desc)), item)
@@ -1347,8 +1431,9 @@ def scan_launchd(sections: Sections, home: str, terms, title: str = "launchd"):
 # ---------------------------------------------------------------------------
 # Orchestration.
 # ---------------------------------------------------------------------------
-def build_sections(root: str, kit_root: str, home: str, registry_rows, terms, flt=None) -> Sections:
-    sections = Sections(flt)
+def build_sections(root: str, kit_root: str, home: str, registry_rows, terms, flt=None,
+                   sections=None) -> Sections:
+    sections = sections or Sections(flt)
 
     seen_repo_paths = {os.path.realpath(root)}
     skills_seen = {}
@@ -1836,6 +1921,29 @@ def cmd_index(args):
     return 0
 
 
+def cached_sections(root, kit_root, home, registry_path, registry_rows, terms, flt) -> Sections:
+    """build_sections, through the warm cache when it is on. The cold scan runs once with a
+    Recorder and writes its ops; a warm call replays them against this query. A scan the recorder
+    cannot describe (it raises) falls back to the plain scan and writes nothing."""
+    if not inventory_cache.enabled():
+        return build_sections(root, kit_root, home, registry_rows, terms, flt)
+    path = inventory_cache.cache_file(root, kit_root, home, registry_path)
+    ops = inventory_cache.load(path)
+    if ops is None:
+        rec = Recorder()
+        rs = RecordingSections(rec)
+        try:
+            with inventory_cache.Track() as track:
+                for dep in (registry_path, __file__, inventory_cache.__file__):
+                    track.touch(dep)
+                build_sections(root, kit_root, home, registry_rows, rec, None, rs)
+            ops = json.loads(json.dumps(rs.ops))
+        except (RuntimeError, TypeError, ValueError):
+            return build_sections(root, kit_root, home, registry_rows, terms, flt)
+        inventory_cache.save(path, track.deps, ops)
+    return replay(ops, terms, flt)
+
+
 def main(argv):
     args = build_arg_parser().parse_args(argv)
 
@@ -1853,7 +1961,7 @@ def main(argv):
         or [w for w in words_str.lower().split() if w]
 
     home = os.path.expanduser("~")
-    sections = build_sections(args.root, args.kit, home, registry_rows, terms, flt)
+    sections = cached_sections(args.root, args.kit, home, registry_path, registry_rows, terms, flt)
     ranked = with_exact(rank_sections(sections), exact_matches(sections.catalog, words_str, flt),
                         dedupe=not args.json)
 

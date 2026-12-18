@@ -9,4 +9,5 @@
 
 ## Bookkeeping
 <!-- Link an issue with Closes #<n>, or note no-board-row: <reason, 10+ characters> for a typo or tooling fix. -->
+<!-- Optional marker lines, one per line, each with a reason of 10+ characters: no-board-row:, no-proof: -->
 Closes #

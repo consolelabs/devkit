@@ -39,7 +39,7 @@ At the start of the pass (after any refusal guard below passes), run `bin/audit 
 3. **Tier 1, mechanical pass, zero model cost, every record.** For each record, extract and
    check the mechanical claims:
    - marker well-formedness is DELEGATED, never restated here: run `bash lib/gauntlet/stats.sh`
-     first (like doc-drift runs `test-meta.sh` first). Its Pass-1 sweep is the single enforcer of
+     first (like doc-audit runs `test-meta.sh` first). Its Pass-1 sweep is the single enforcer of
      the `[[QL-VERDICT ...]]` / `[[AB-VERDICT ...]]` grammar across the whole corpus; a non-zero
      exit naming a file is a pre-confirmed marker finding. Do not re-implement the regex here, so
      the grammar cannot desync from its enforcer,
@@ -101,7 +101,7 @@ At the start of the pass (after any refusal guard below passes), run `bin/audit 
 
 On-demand first: run after a gauntlet campaign lands, before citing corpus numbers in a report,
 or when a record's honesty is in question. For a recurring pass, wire `/loop` or a schedule the
-same way `doc-drift` does. The kit ships no cron or scheduler, so wiring one is the operator's job.
+same way `doc-audit` does. The kit ships no cron or scheduler, so wiring one is the operator's job.
 
 This instance's declared cadence is monthly, in the `## Cadence` table of `docs/patterns/audit-loop.md`: a pass is DUE every 30 days, which never means one fired.
 Record a finished pass with `bin/audit ran gauntlet-proof-audit "<one line>"`, including a CLEAN one, so

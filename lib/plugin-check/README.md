@@ -64,6 +64,21 @@ plugin-check update <name> --apply   # OPERATOR ONLY: actually run the bump (see
 `INSTALLED` / `UPSTREAM` show the version when it is a real one, else a short commit sha
 (the comparison is sha-primary; the version is display-only and absent for some plugins).
 
+## `wiring`: dead and doubled hook entries
+
+```bash
+plugin-check wiring                      # ~/.claude/settings.json, ./.claude/settings.json, ./.claude/settings.local.json
+plugin-check wiring path/to/settings.json ...
+```
+
+Reads each settings file and reports, per entry (file, event, command):
+
+- `DEAD`: the hook script path does not exist. Resolves `$HOME`, `~` and, for a project file, `$CLAUDE_PROJECT_DIR`; a path with any other variable is skipped, never called dead.
+- `DOUBLED`: a kit hook (any script named in the kit's `hooks/hooks.json`) wired by the settings file while the kit plugin is installed, so it runs twice. Skipped when the plugin is not installed, because an installer-wired kit has no plugin copy.
+- `UNREADABLE`: the file is not valid JSON, so it could not be checked.
+
+Exit 1 on any finding, 0 when clean. Needs `jq` only. Test: `tests/test-plugin-check-wiring.sh`.
+
 ## `update`: dry-run by default
 
 `update` prints the exact commands and runs nothing:

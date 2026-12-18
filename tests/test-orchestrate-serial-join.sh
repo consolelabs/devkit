@@ -4,6 +4,7 @@
 # Offline: a throwaway repo from tests/lib/node-fixture.sh and a mock `claude` that merges the node's
 # branch into origin main and flips the box, the way a serial worker merges its own PR.
 set -uo pipefail
+unset ORCA_PERMISSION_MODE
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ORCH="$KIT/lib/queue/orchestrate.sh"
 # shellcheck source=tests/lib/node-fixture.sh

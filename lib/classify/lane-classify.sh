@@ -369,7 +369,7 @@ lane_check() {
   _emit_suggest
 
   if [ "$cr" -lt "$sr" ]; then
-    echo "LANE-DOWNGRADE: chosen=$chosen suggested=$suggested -- the task text matches a heavier lane; size up or say why" >&2
+    echo "Warning: this task sounds bigger than the size of change you picked ($chosen). Pick the larger size ($suggested), or say why the smaller one is fine (LANE-DOWNGRADE: chosen=$chosen suggested=$suggested)." >&2
     desc_trunc="$(printf '%s' "$desc" | tr '\n' ' ' | cut -c1-100)"
     # NB (arch review): unlike the other 5 corpus libs (which migrate at load), lane-classify
     # migrates HERE, at the downgrade-write path -- classify/explain run far more often WITHOUT
@@ -520,8 +520,8 @@ deescalate() {
   [[ "$lines" =~ ^[0-9]+$ ]] || return 0
 
   if [ "$lines" -lt "$floor" ]; then
-    printf 'LANE-DEESCALATE: shipped as %s but the diff stayed tiny-sized (%s changed line(s) < floor=%s); consider `tiny` lane next time\n' \
-      "$chosen" "$lines" "$floor"
+    printf 'Tip: this change was only %s changed line(s), under the %s-line cutoff, so the smallest size of change (tiny) would have done instead of %s. Try tiny next time (LANE-DEESCALATE: shipped as %s, lines=%s, floor=%s).\n' \
+      "$lines" "$floor" "$chosen" "$chosen" "$lines" "$floor"
     if [ -n "$rid" ]; then
       bash "$GATE_LEDGER" action "$rid" "lane-deescalate chosen=$chosen lines=$lines floor=$floor verdict=misroute-tiny" >/dev/null 2>&1 || true
     fi
@@ -1192,7 +1192,7 @@ _lc_json() {
       if [ "$rc" -eq 0 ]; then classify_core ${REMAIN[@]+"${REMAIN[@]:1}"}; suggested="$LANE"; fi
       state="$(jq -nc --arg c "$chosen" --arg s "$suggested" --arg e "$(cat "$err")" \
         '{chosen: (if $c == "" then null else $c end), suggested: (if $s == "" then null else $s end),
-          downgrade: ($e | test("(^|\n)LANE-DOWNGRADE:")), suggest_full: ($e | test("(^|\n)LANE-SUGGEST: full"))}')" ;;
+          downgrade: ($e | test("LANE-DOWNGRADE:")), suggest_full: ($e | test("(^|\n)LANE-SUGGEST: full"))}')" ;;
     escalate)
       state="$(printf '%s' "$out" | jq -Rsc 'split("\n")[0] // "" | split(" ") as $w
         | {decision: (if ($w[0] // "") == "" then null else $w[0] end),

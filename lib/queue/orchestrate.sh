@@ -19,10 +19,11 @@
 #                  detects (backlog.sh present -> both, else roadmap). Event-sourced + derived;
 #                  ROADMAP.md stays canonical, the repo-wide BACKLOG cockpit is never touched.
 #   --step/--stream are opt-in; default behavior is unchanged (Mechanism A).
-#   orchestrate.sh run <dir> --backend orca   OPT-IN trial: Orca Tasks + supervised workers instead of
-#                  one `claude -p` per sub-goal (also MEGA_BACKEND=orca; the flag wins; allowed:
-#                  claude|orca). lib/queue/orca-backend.sh is sourced ONLY then; the default path never
-#                  loads it and never calls $ORCA_CMD.
+#   orchestrate.sh run <dir> --backend orca|claude|auto   `auto` (default) picks `orca` when
+#                  orca >= 1.4.209 is reachable and kit-root/operator `[mega] orca_permission_mode =
+#                  "bypass"`, else falls back to headless `claude` (also MEGA_BACKEND; flag wins).
+#                  The chosen backend is pinned in .orchestrate/backend. lib/queue/orca-backend.sh is
+#                  sourced ONLY when running on `orca`; the headless path never loads it or calls $ORCA_CMD.
 #   orchestrate.sh status <dir>       derived per-sub-goal state under the Orca backend (TSV); with no Orca
 #                  run, a read-only claude-backend report (roadmap counts, running sub-goals, last events, driver)
 #   orchestrate.sh orca-reset <dir>   stop and release this run's Orca Dispatches, block its Tasks
@@ -757,7 +758,25 @@ _ROUTE_MODEL_ALLOWLIST="opus sonnet haiku fable"
 # enablement is an operator decision the PR cannot forge. Tradeoff: per-project enablement via a
 # committed `.kit.toml` is intentionally UNSUPPORTED for this one knob (a committed file is
 # PR-writable); this is the single place the normal project-wins precedence is inverted, on purpose.
-_harness_allowed() { _kit_toml_get "$(kit_config_root)" mega enabled_agent_clis; }
+_harness_allowed() {
+  local v
+  v=$(_kit_toml_get "$(kit_config_operator)" mega enabled_agent_clis)
+  [ -n "$v" ] && { printf '%s' "$v"; return 0; }
+  _kit_toml_get "$(kit_config_root)" mega enabled_agent_clis
+}
+
+# Operator/kit-root-only attestation for Orca bypass permission mode (`[mega] orca_permission_mode`).
+# Never reads a project .kit.toml or kit.toml. Explicit ORCA_PERMISSION_MODE env var wins when set.
+_orca_permission_mode() {
+  local v=""
+  if [ -n "${ORCA_PERMISSION_MODE+x}" ]; then
+    printf '%s' "$ORCA_PERMISSION_MODE"
+    return 0
+  fi
+  v=$(_kit_toml_get "$(kit_config_operator)" mega orca_permission_mode)
+  [ -n "$v" ] && { printf '%s' "$v"; return 0; }
+  _kit_toml_get "$(kit_config_root)" mega orca_permission_mode
+}
 
 # The goal file's `Harness:` header, lowercased, defaulting to `claude`. This is the ONE
 # place the vendor is decided; everything downstream branches on its result. Three outcomes:
@@ -831,7 +850,7 @@ _route() {
   # kit.toml.example's own shipped `default_model = "sonnet"` line -- once an adopter installs
   # that file as their kit-root kit.toml, THIS lookup picks it up as the kit-root layer, same
   # as any other operator-set value.
-  if [ -z "$model" ]; then
+  if [ -z "$model" ] && [ "$harness" = claude ]; then
     model=$(kit_config_get mega.default_model)
   fi
   if [ -n "$model" ] && [ "$harness" = claude ]; then
@@ -1244,7 +1263,7 @@ _run_one_session_vendor() {  # dir id pfile harness stream
   # but this function must defend itself for any direct caller.)
   route_out=$(_route "$gf"); route_rc=$?
   [ "$route_rc" = 0 ] || { echo "[orchestrate] $id: routing rejected (see the 'orchestrate:' reason above); not dispatching to '$harness'." >&2; return 64; }
-  IFS=$'\t' read -r model effort <<<"$route_out"
+  model="${route_out%%$'\t'*}"; effort="${route_out#*$'\t'}"
 
   # Degrade WARN. `WATCHDOG_STALL_SECS` is included (review): the vendor path cannot run the
   # stall watchdog either (it needs the same stream-json capture the vendor CLIs lack), so an
@@ -1257,6 +1276,7 @@ _run_one_session_vendor() {  # dir id pfile harness stream
   while IFS= read -r t; do argv+=("$t"); done < <(harness_argv "$harness" "$model" "$effort")
   [ "${#argv[@]}" -gt 0 ] || { echo "[orchestrate] $id: harness '$harness' resolved to an empty argv; not dispatching" >&2; return 64; }
   pmode=$(harness_prompt_mode "$harness") || return 64
+  [ "$harness" = devin ] && model=""
 
   _say "[orchestrate] $id -> harness '$harness' (${model:-default model}${effort:+, $effort}), prompt via $pmode"
   # The prompt is delivered per the adapter's declared mode. Getting this wrong does not error, it
@@ -1264,6 +1284,7 @@ _run_one_session_vendor() {  # dir id pfile harness stream
   # is why the mode is data the adapter owns rather than a guess made here.
   case "$pmode" in
     stdin) "${argv[@]}" < "$pfile" || rc=$? ;;
+    file)  "${argv[@]}" --prompt-file "$pfile" </dev/null || rc=$? ;;
     argv)
       # Leading-newline guard (review HIGH, 2026-07-22): the prompt is a trailing positional here, so
       # if its first char is `-` (a benign `---` markdown rule atop POINTER_PROMPT.md, or a hostile
@@ -1274,7 +1295,7 @@ _run_one_session_vendor() {  # dir id pfile harness stream
       # portable equivalent. Ceiling: relies on the CLI treating `arg[0]=='-'` as an option marker
       # (both do); a future vendor that differs needs a per-vendor delivery branch.
       prompt=$'\n'"$(cat "$pfile")"
-      "${argv[@]}" "$prompt" || rc=$? ;;
+      "${argv[@]}" "$prompt" </dev/null || rc=$? ;;
     *)     echo "[orchestrate] $id: unknown prompt mode '$pmode'" >&2; return 64 ;;
   esac
   _ROS_SLOG=""   # no transcript capture on this path; the caller's token/handoff hooks are slog-gated
@@ -1972,7 +1993,7 @@ _wave_spawn() {  # megadir roadmap repo mega_abs id
   # sub-goal's session ever spawns, same as a worktree-setup failure just above.
   route_flags=""
   route_out=$(_route "$gf"); route_rc=$?
-  IFS=$'\t' read -r rmodel reffort <<<"$route_out"
+  rmodel="${route_out%%$'\t'*}"; reffort="${route_out#*$'\t'}"
   if [ "$route_rc" != 0 ]; then
     # Generic like the serial path -- _route rejects both an off-allowlist model tier and
     # an unknown/not-enabled harness, each already reasoned to stderr.
@@ -3034,14 +3055,73 @@ _orca_load() {
   . "${ORCA_BACKEND_LIB:-$ORCH_DIR/orca-backend.sh}" || { echo "orchestrate: cannot load the Orca backend" >&2; return 1; }
 }
 
+_ORCA_AUTO_MIN_VERSION="1.4.209"
+_orca_version_ge() {  # version-text min-version
+  local v a b c ma mb mc
+  v=$(printf '%s' "$1" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1); [ -n "$v" ] || return 1
+  IFS=. read -r a b c <<<"$v"; IFS=. read -r ma mb mc <<<"$2"
+  [ $((a * 1000000 * 1000000 + b * 1000000 + c)) -ge $((ma * 1000000 * 1000000 + mb * 1000000 + mc)) ]
+}
+
+_orca_harness_supported() {
+  case "${1:-}" in
+    claude|antigravity|devin|codex) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Resolve `--backend auto` into _AUTO_BACKEND (orca|claude) and _AUTO_REASON.
+# Checks kit-root/operator [mega] orca_permission_mode and roadmap harnesses BEFORE invoking
+# $ORCA_CMD or loading orca-backend.sh. Never reads any repo .kit.toml.
+_AUTO_BACKEND="" _AUTO_REASON=""
+_resolve_auto_backend() {  # [dir]
+  local dir="${1:-}" perm ver ocmd="${ORCA_CMD:-orca}" sg checked gf h
+  perm=$(_orca_permission_mode)
+  if [ "$perm" != bypass ]; then
+    _AUTO_BACKEND="claude"
+    _AUTO_REASON="mega.orca_permission_mode is not 'bypass'"
+    return 0
+  fi
+  if [ -n "$dir" ] && [ -f "$dir/ROADMAP.md" ]; then
+    while IFS=$'\t' read -r sg _ checked; do
+      [ "$checked" = 0 ] || continue
+      gf=$(_goalfile "$dir" "$sg")
+      h=""
+      [ -f "$gf" ] && h=$(grep -iE '^Harness:[[:space:]]*' "$gf" | head -1 | sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:]]+$//' | tr 'A-Z' 'a-z')
+      if [ -n "$h" ] && harness_known "$h" && ! _orca_harness_supported "$h"; then
+        _AUTO_BACKEND="claude"
+        _AUTO_REASON="sub-goal $sg uses Harness: '$h' (not supported on Orca)"
+        return 0
+      fi
+    done < <(_subgoals "$dir/ROADMAP.md")
+  fi
+  ver=$("$ocmd" --version </dev/null 2>/dev/null) || {
+    _AUTO_BACKEND="claude"
+    _AUTO_REASON="orca --version failed (orca unreachable)"
+    return 0
+  }
+  if ! _orca_version_ge "$ver" "$_ORCA_AUTO_MIN_VERSION"; then
+    _AUTO_BACKEND="claude"
+    _AUTO_REASON="orca version '$(printf '%s' "$ver" | head -1)' < $_ORCA_AUTO_MIN_VERSION"
+    return 0
+  fi
+  if ! "$ocmd" orchestration task-list --json </dev/null >/dev/null 2>&1; then
+    _AUTO_BACKEND="claude"
+    _AUTO_REASON="orca orchestration task-list --json failed"
+    return 0
+  fi
+  _AUTO_BACKEND="orca"
+  _AUTO_REASON="orca $(printf '%s' "$ver" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1) reachable, bypass attested"
+}
+
 cmd_run() {
-  local dir="" dry=0 step=0 stream=0 board_arg="" forced_pick="" backend="${MEGA_BACKEND:-claude}"
+  local dir="" dry=0 step=0 stream=0 board_arg="" forced_pick="" backend="${MEGA_BACKEND:-auto}" backend_flag=""
   local noclaim_log=""   # one line per no-claim retry spent this run (bash 3.2: no assoc arrays)
   local bare_remote=0    # set per cycle: origin carries this sub-goal's box checked with no PR #
   while [ $# -gt 0 ]; do
     case "$1" in
-      --backend)  backend="${2:-}"; [ $# -gt 0 ] && shift ;;   # the flag wins over MEGA_BACKEND
-      --backend=*) backend="${1#--backend=}" ;;
+      --backend)  backend="${2:-}"; backend_flag="$backend"; [ $# -gt 0 ] && shift ;;   # the flag wins over MEGA_BACKEND
+      --backend=*) backend="${1#--backend=}"; backend_flag="$backend" ;;
       --dry-run)  dry=1 ;;
       --step)     step=1 ;;
       --stream)   stream=1 ;;
@@ -3053,15 +3133,41 @@ cmd_run() {
     esac
     shift
   done
-  # Backend allowlist, exact tokens (no kit.toml key on purpose: a committed file must not switch
+  # Backend allowlist, exact tokens (no repo .kit.toml key on purpose: a committed file must not switch
   # a run onto another runtime).
   case "$backend" in
-    claude|orca) ;;
-    *) echo "orchestrate: backend must be claude|orca (got: '$backend')" >&2; return 64 ;;
+    claude|orca|auto) ;;
+    *) echo "orchestrate: backend must be claude|orca|auto (got: '$backend')" >&2; return 64 ;;
   esac
   [ -d "$dir" ] || { echo "no such megagoal dir: '$dir'" >&2; return 64; }
   local roadmap="$dir/ROADMAP.md"
   [ -f "$roadmap" ] || { echo "no ROADMAP.md in '$dir'" >&2; return 64; }
+  # Pin .orchestrate/backend: every later tick and resume reads it instead of re-deciding.
+  local pinfile="$dir/.orchestrate/backend" pinned=""
+  if [ -f "$pinfile" ]; then
+    pinned=$(tr -d '[:space:]' < "$pinfile" 2>/dev/null || true)
+    case "$pinned" in
+      claude|orca) ;;
+      *) echo "orchestrate: invalid pinned backend '$pinned' in $pinfile (expected claude|orca)" >&2; return 64 ;;
+    esac
+    if [ -n "$backend_flag" ] && [ "$backend_flag" != auto ] && [ "$backend_flag" != "$pinned" ]; then
+      if [ "$dry" = 1 ]; then
+        backend="$backend_flag"
+      else
+        echo "orchestrate: backend is pinned to '$pinned' in $pinfile; cannot switch to '$backend_flag' mid-run" >&2
+        return 64
+      fi
+    else
+      backend="$pinned"
+    fi
+  elif [ "$backend" = auto ]; then
+    _resolve_auto_backend "$dir"
+    backend="$_AUTO_BACKEND"
+    # Keep implicit `--dry-run` silent so golden dry-run output stays unchanged.
+    if [ "$dry" != 1 ] || [ "$backend_flag" = auto ]; then
+      _say "[orchestrate] backend: auto -> $backend ($_AUTO_REASON)"
+    fi
+  fi
   # Age-cap sweep at the start of every REAL run, not just `next`. Skipped under --dry-run
   # (dry=1): a preview must stay non-mutating, it never touches disk beyond reading.
   [ "$dry" = 1 ] || _prune_streams "$dir"
@@ -3134,8 +3240,9 @@ cmd_run() {
     local any=0
     while IFS=$'\t' read -r sg ppolicy; do
       any=1
-      local rmodel reffort plabel="$ppolicy"
-      IFS=$'\t' read -r rmodel reffort < <(_route "$(_goalfile "$dir" "$sg")")
+      local rmodel reffort plabel="$ppolicy" _r_out
+      _r_out=$(_route "$(_goalfile "$dir" "$sg")" 2>/dev/null || true)
+      rmodel="${_r_out%%$'\t'*}"; reffort="${_r_out#*$'\t'}"
       # Under MEGA_GATE_DISPATCH a gate sub-goal is RUN and only then held, so the plan must not
       # read as "skipped": name the dispatch and the hold in the same breath.
       if [ "$MEGA_GATE_DISPATCH" = 1 ]; then
@@ -3162,6 +3269,10 @@ cmd_run() {
     return 0
   fi
 
+  if [ ! -f "$pinfile" ]; then
+    mkdir -p "$dir/.orchestrate"
+    printf '%s\n' claude > "$pinfile"
+  fi
   _SERIAL_TIERED=""
   while :; do
     # A tiered run joins every due DAG level before anything dispatches (tiered verification, rule 4); a no-op unless
@@ -3336,7 +3447,7 @@ cmd_run() {
     # loop for a human instead of dispatching a session that would die mid-`claude` on a typo.
     local rmodel reffort route_flags="" route_out route_rc
     route_out=$(_route "$(_goalfile "$dir" "$id")"); route_rc=$?
-    IFS=$'\t' read -r rmodel reffort <<<"$route_out"
+    rmodel="${route_out%%$'\t'*}"; reffort="${route_out#*$'\t'}"
     if [ "$route_rc" != 0 ]; then
       # _route now has TWO pre-flight rejections -- an off-allowlist claude `Model:` tier
       # AND a `Harness:` that is unknown or not enabled. Both already printed the precise reason to
@@ -3668,7 +3779,7 @@ main() {
     # <src>` == `queue.sh run <src>`. It drives REAL interactive `/goal` sessions via terminal-mux
     # send-keys, NOT the headless `claude -p` per-sub-goal path the rest of this driver uses.
     queue) exec "$ORCH_DIR/queue.sh" run "$@" ;;
-    *) echo "usage: orchestrate.sh {next|run|flip|panes|queue|status|orca-reset} <megagoal-dir|src> [<SG-NN>] [--dry-run] [--step] [--stream] [--capture-tokens] [--board=roadmap|kanban|both] [--backend claude|orca]" >&2; exit 64 ;;
+    *) echo "usage: orchestrate.sh {next|run|flip|panes|queue|status|orca-reset} <megagoal-dir|src> [<SG-NN>] [--dry-run] [--step] [--stream] [--capture-tokens] [--board=roadmap|kanban|both] [--backend claude|orca|auto]" >&2; exit 64 ;;
   esac
 }
 

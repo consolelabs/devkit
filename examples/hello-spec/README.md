@@ -19,7 +19,7 @@ Project anchor. Read by Claude Code at session start, by `/kit:spec` for stack d
 Written once when the project is set up. Updated by `/kit:docs` when the stack drifts.
 
 ### `docs/specs/SPEC-001-version-flag.md`
-The shared contract. Written by `/kit:spec` (with optional adversarial review via `/kit:spec-validate`). Read by `/kit:execute`, which hands the whole spec to one builder subagent. Read by `/kit:review` to check spec-compliance. Mutated only by the spec phase; treated as immutable during build.
+The shared contract. Written by `/kit:spec` (with optional adversarial review via `/kit:spec-critique`). Read by `/kit:execute`, which hands the whole spec to one builder subagent. Read by `/kit:review` to check spec-compliance. Mutated only by the spec phase; treated as immutable during build.
 
 Status field cycles: `DRAFT` → `VALIDATED` → tasks marked `[x]` as they complete with verification. The `Lane:` header is required: in an adopted repo the ship-gate refuses a push for a spec without one.
 

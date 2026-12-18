@@ -91,7 +91,7 @@ We believe cherry-picking battle-tested patterns from mature tools is better tha
 
 We believe a unified kit covering Think-through-Retro is more valuable than 4 best-of-breed tools that don't talk to each other. The spec format that /spec produces is the same format that /execute reads, that /review checks against, and that /docs updates. Data flows through the cycle; nothing is re-entered.
 
-**Decision this already made:** the spec (`docs/specs/SPEC-NNN-<slug>.md`) is the shared contract between /spec, /spec-validate, /execute, /next, /review, and /docs. The spec-drift-guard hook references the same directory.
+**Decision this already made:** the spec (`docs/specs/SPEC-NNN-<slug>.md`) is the shared contract between /spec, /spec-critique, /execute, /next, /review, and /docs. The spec-drift-guard hook references the same directory.
 
 **Decision this would reject:** "Let's use GSD for planning and a separate tool for execution with its own format." Format translation between tools is where context gets lost. One format, one directory, one kit.
 
@@ -153,7 +153,7 @@ We believe the kit should detect the user's current state and suggest the right 
 
 **Decision this already made:** context-readiness hook (v1.2) reads the active spec's status, counts completed tasks, checks whether the spec carries a `## Review` section, and injects a one-line "next:" suggestion into Claude's context at session start. The /start command provides the same detection as an explicit entry point. Both detect and suggest; neither blocks.
 
-**Decision this would reject:** "Add a phase-locking system that blocks /execute unless /spec-validate has been run." Rigid *mid-flight* phase gates annoy experienced coders who know when to skip a step. Detect and suggest, never block progression mid-flight. **The exception is irreversible-cost actions, which DO block:** safety hooks (rm-rf, push-to-main, force-push) and, per ADR-0024, the ship/push boundary, which refuses when a lane's required (measure-twice) gate has no `ran`/`override` entry in the run ledger. This is the same logic as push-to-main (ship is irreversible), not a new kind of gate: the block lives only at ship, never at a mid-flight phase, and a logged override always exists, so the mechanism records what was skipped rather than forcing every gate. See ADR-0024 (the ID-036 hooks-also-enforce-at-ship layering bend).
+**Decision this would reject:** "Add a phase-locking system that blocks /execute unless /spec-critique has been run." Rigid *mid-flight* phase gates annoy experienced coders who know when to skip a step. Detect and suggest, never block progression mid-flight. **The exception is irreversible-cost actions, which DO block:** safety hooks (rm-rf, push-to-main, force-push) and, per ADR-0024, the ship/push boundary, which refuses when a lane's required (measure-twice) gate has no `ran`/`override` entry in the run ledger. This is the same logic as push-to-main (ship is irreversible), not a new kind of gate: the block lives only at ship, never at a mid-flight phase, and a logged override always exists, so the mechanism records what was skipped rather than forcing every gate. See ADR-0024 (the ID-036 hooks-also-enforce-at-ship layering bend).
 
 ### "Disclose gaps, don't hide them"
 
@@ -219,7 +219,7 @@ Not for:
 Kit touches: /retro (if not done Friday), /think for new features.
 
 **Tuesday-Wednesday**: Spec new features, hand off to contractors. Context: Notion tasks, Slack async, GitHub PRs.
-Kit touches: /spec, /spec-validate. Contractor gets spec + CLAUDE.md + kit installed on their machine.
+Kit touches: /spec, /spec-critique. Contractor gets spec + CLAUDE.md + kit installed on their machine.
 
 **Wednesday-Thursday**: Contractor builds. Han does ops work (payments, hiring, client calls). Gets desktop notifications when Claude Code needs input on the contractor's machine.
 Kit touches: /execute or /next (contractor runs these), hooks enforce during build (safety-gate, auto-format, spec-drift, anti-rationalization). Pre-compact backup protects long sessions.
@@ -359,7 +359,7 @@ Corrected citation (2026-07-31): the real source is [github.com/karpathy/autores
 
 This kit's own extension applies the same "search variants, keep the best" idea to targets that have no cheap numeric metric, so it swaps in an LLM-as-judge score, and it never runs unbounded (see "Loop boundaries" above, an unbounded outer loop is declined territory here regardless of source):
 
-- **Command prompts**: a three-file contract (program.md = kit philosophy frozen, skill.md = command prompt modifiable, eval.py = LLM-as-judge scoring). Run N bounded iterations, keep the highest-scoring prompt variant. Applies to /review, /spec-validate, /think.
+- **Command prompts**: a three-file contract (program.md = kit philosophy frozen, skill.md = command prompt modifiable, eval.py = LLM-as-judge scoring). Run N bounded iterations, keep the highest-scoring prompt variant. Applies to /review, /spec-critique, /think.
 - **Hook patterns**: run anti-rationalization patterns against a corpus of Claude outputs and measure false positive and false negative rates.
 - **Verifier accuracy**: optimize task-verifier's prompt once a corpus of verified tasks exists. Score equals the percent of real bugs caught (false negative rate) against the percent of correct code wrongly flagged (false positive rate). Target: under 5% false positive, under 20% false negative. Needs 30+ real verified tasks to build the corpus.
 

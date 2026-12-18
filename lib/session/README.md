@@ -6,7 +6,7 @@ Tools that read Claude Code session data: transcripts, usage stats, past decisio
 - `lib/session/session.sh <verb>`: the dispatcher. `bin/session` forwards to it.
 - `session audit`: LLM deep-audit of transcripts. See `lib/session/audit/README.md`.
 - `session intel`: weekly read-only digest of usage and repo health. See `lib/session/intel/README.md`.
-- `session observe`, `session report`, `session semantic`: usage and latency stats. See `lib/session/observe/README.md`.
+- `session usage` (alias `session observe`), `session report`, `session semantic`: usage and latency stats. See `lib/session/observe/README.md`.
 - `session recall`: turn-grouped search over raw transcripts. See `lib/session/recall/README.md`.
 - `lib/session/handoffs.sh list|archive`: list open handoff files, or move a finished one into `archive/`. Not routed through `session.sh`.
 - `lib/session/parse-transcript.sh <transcript.jsonl>`: print one JSON object per parsed transcript line.

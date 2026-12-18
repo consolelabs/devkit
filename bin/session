@@ -7,7 +7,7 @@
 # Consumers reference THIS stable path, never a deep `$DWARVES_KIT/lib/session/<x>`
 # path, so an internal lib reorg never breaks them again.
 #
-# Usage: session <intel|observe|recall|report|semantic|audit> <args...>
+# Usage: session <intel|usage|recall|report|semantic|audit> <args...> (alias: observe -> usage)
 set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 exec bash "$SELF_DIR/../lib/session/session.sh" "$@"

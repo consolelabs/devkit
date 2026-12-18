@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2046 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-lane-deescalate.sh -- SPEC-141, kit-run-integrity sub-goal 07 (ID-257 kit half).
 # Proves: a normal/full ship whose diff stayed under the floor FIRES the advisory nudge +
 # appends the ledger action line; a diff at/over the floor stays silent (the FALSE-POSITIVE
@@ -76,6 +77,9 @@ OUT="$(bash "$LC" deescalate normal --root "$D" --base "$BASE" 2>&1)"
 EXIT=$?
 assert_contains "T1: fire prints LANE-DEESCALATE naming the lane" "LANE-DEESCALATE: shipped as normal" "$OUT"
 assert_contains "T1: fire names the changed-line count" "changed line(s)" "$OUT"
+assert_contains "T1: fire opens with a plain sentence" "Tip: this change was only" "$OUT"
+assert_contains "T1: fire tells the reader what to do in plain words" "Try tiny next time" "$OUT"
+TOTAL=$((TOTAL+1)); if grep -qF 'consider `tiny` lane next time' <<<"$OUT"; then echo -e "  ${RED}FAIL${NC} T1: old wording is gone"; FAIL=$((FAIL+1)); else echo -e "  ${GREEN}PASS${NC} T1: old wording is gone"; PASS=$((PASS+1)); fi
 assert "T1: fire still exits 0" $([ "$EXIT" -eq 0 ] && echo 0 || echo 1)
 
 RID="lane-deesc-fire-test"

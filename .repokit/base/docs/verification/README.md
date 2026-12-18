@@ -8,7 +8,7 @@ This file is shared with sibling devkits (`devkit`) and doubles as the verificat
 
 - Write `docs/verification/<slug>.md`. The slug is the branch name without the type, for example `login-timeout`.
 - One file per PR, so two PRs never conflict on a proof. Do not edit another PR's file: proofs are dated evidence.
-- A change to any file that is not documentation needs one (VER-02). CI job `pr-shape` fails the PR without it.
+- A change to any file that is not documentation needs one (VER-02). CI job `pr-checks` fails the PR without it.
 - This README is never a proof. Editing it does not count.
 - Keep no hand-edited index or proof counts in `docs/verification/` (`INDEX.md`, `index.md`, `MATERIAL-INDEX.md`). Generate an index on demand with `bash scripts/proof-index.sh` instead; `pr-shape` refuses hand-edited proof index files unless the PR body carries `proof-index-ok: <reason, 10+ characters>`.
 - A change with no behavior effect (a comment, a rename, formatting) puts one line in the PR body: `no-proof: <reason, 10+ characters>`. CI prints the reason and skips the proof check.
@@ -61,10 +61,10 @@ A green run alone proves little: a test that cannot fail proves nothing. Show th
 
 Name the one thing you broke. If the test stays green, the test is too weak: fix the test, then repeat.
 
-`scripts/negctl.sh` runs these steps for you and prints the block. Give it the test command and a command that breaks one thing:
+`scripts/negative-control.sh` runs these steps for you and prints the block. Give it the test command and a command that breaks one thing:
 
 ```sh
-bash scripts/negctl.sh "bash scripts/test-login.sh" "sed -i.bak 's/>= 8/>= 0/' src/login.sh"
+bash scripts/negative-control.sh "bash scripts/test-login.sh" "sed -i.bak 's/>= 8/>= 0/' src/login.sh"
 ```
 
 It refuses a tree with uncommitted changes to tracked files, wants green before and red under the break, restores the files the break changed, and wants green again. It exits 0 only for green, red, green. Paste the block it prints. Pass `--timeout <seconds>` when a broken control might hang.
@@ -93,6 +93,17 @@ Do not wrap an unexplained failure in "run three times" retries or retry an asse
 ## Not proven
 
 List what the proof does not show, in plain words: a device you did not have, a job on the CI runner that you only ran locally, a path that needs a credential you do not have. A short honest list is better than a long claim.
+
+## Real-target smoke check
+
+Features or scripts that read or drive external binaries, OS UIs, or live services must not rely solely on synthetic fixtures or mocks (VER-06). This rule is opt-in: repos and PRs without external-target surfaces pass cleanly with zero noise.
+
+When a change touches an external target, opt in by adding `External target: <surface>` (for example `External target: external binary (shellcheck)`, `External target: OS UI`, or `External target: live service`) to the proof file, adding a `## Real-target smoke check` heading to the proof file, or adding `external-target: <surface>` to the PR body.
+
+Once declared, the proof file must include one of:
+
+1. A real-target smoke check naming the actual target on a `Real target: <name>` line next to a real command block (`Command:`, `Exit:`, `Output:`, `Verdict:`). Synthetic placeholders (`mock`, `fixture`, `synthetic`, `fake`, `stub`, `none`, `tbd`) do not satisfy the check.
+2. An explicit explanation under `## Not proven` (or `Not proven: <reason>`, 10+ characters) that names the real target or declared surface and states why it was unavailable in this environment (an unrelated boilerplate `Not proven` note does not satisfy `VER-06`).
 
 ## Rollback
 

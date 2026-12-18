@@ -31,7 +31,7 @@ How a public repo takes changes from maintainers and from outside contributors, 
 | Git hooks (BLD-07) | The Claude Code hook sees only Claude Code. A git hook sees every agent and every person. It is opt-in per clone, so `doctor.sh` sets it and reports when it is off. |
 | One rule set for every agent (BLD-08) | Cursor does not read `AGENTS.md` the way Claude Code does. The rules are rendered into `.cursor/rules/`, so no agent reads different rules. |
 | Lessons at session start (BLD-04) | An agent that starts cold repeats paid-for mistakes. One short index prevents that. |
-| Playbooks (BLD-05) | A step list an agent can follow beats a rule it has to interpret. |
+| Skills (BLD-05) | A checklist an agent can follow beats a rule it has to interpret. |
 | A contributing guide (BLD-09) | A stranger cannot ask the team in the hallway. The guide says how to build, test and get a PR reviewed. |
 | A license (REL-05) | Without one the code is all rights reserved, and an outside PR has no terms to land under. |
 | Local check (VER-01) | CI should confirm what the author already knows, not discover it. |
@@ -45,7 +45,7 @@ How a public repo takes changes from maintainers and from outside contributors, 
 | No owned runner for a fork PR (CI-09) | A fork PR could run its own code on a self-hosted runner. GitHub-hosted runners are free on a public repo and thrown away after each job. |
 | Owners (CI-05) | A script or workflow nobody owns is a script nobody fixes. |
 | No secrets (BLD-06) | A leaked key in a public repo is found by scrapers in minutes. A grep scanner needs nothing installed, so every PR runs it. |
-| Proof marker and evidence (VER-04, VER-05) | A `no-proof:` line with no real reason is a skipped check in disguise. Evidence on a side branch is lost when the branch is deleted, so it stays in the PR. |
+| Proof marker and evidence (VER-04, VER-05, VER-06) | A `no-proof:` line with no real reason is a skipped check in disguise. Evidence on a side branch is lost when the branch is deleted, so it stays in the PR. External-target work records a real-target smoke check (or explains why unavailable under `Not proven`). |
 | One-way doors (MRG-04) | A change that is hard to undo needs a second person. The guard reads the door paths from the base branch, so the PR cannot edit its own door, and it counts only a maintainer's approval of the head commit (with no `maintainers` list: an owner, member or collaborator). A repo with one maintainer has no second person: that maintainer's own merge is the yes. |
 | Tests for every stack (CI-03) | A stack with no test job is a stack nobody tests. The tests run under `pull_request`, where a fork PR gets no secret. |
 | Changelog and release notes (REL-01, REL-02, REL-04) | A tagged line per product change makes release notes a script, not a chore. The release channel is written down, so a release does not depend on one person's memory. |

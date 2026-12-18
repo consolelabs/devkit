@@ -39,6 +39,21 @@
 # The merge is pinned to the head that was judged, so a push after the check
 # makes GitHub refuse it.
 # Needs gh and jq. Exit 0 merged (or dry run clean), 1 refused, 2 bad usage.
+
+# Dual mode: a trusted repokit binary does this job in Go, but only when
+# DEVKIT_PR_MERGE_GO=1: devkit runs this Bash body by default so its stricter
+# MRG-06 review requirement (including defaults/kit.toml and owner-comment
+# checks) and gh stderr separation stay in force. REPOKIT_FORCE_BASH=1 forces
+# the Bash body.
+if [ "${REPOKIT_FORCE_BASH:-0}" != "1" ] && [ "${DEVKIT_PR_MERGE_GO:-0}" = "1" ] && rk="$(command -v repokit 2>/dev/null)" &&
+    case "$rk" in /*) true ;; *) false ;; esac &&
+    rk_dir="$(cd "$(dirname "$rk")" 2>/dev/null && pwd -P)" &&
+    top="$(cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" 2>/dev/null && pwd -P)" &&
+    case "$rk_dir/" in "$top"/*) false ;; *) true ;; esac &&
+    "$rk" pr-merge --help </dev/null 2>/dev/null | grep -qx 'pr-merge contract: 6'; then # pipefail-ok: pipefail is set after this probe; --help output is one short block
+    exec "$rk" pr-merge "$@"
+fi
+
 set -euo pipefail
 
 dry=0
@@ -151,14 +166,15 @@ read_settings() {
         if (l == "" || l ~ /^#/) next
         if (l ~ /^\[/) {
             if (l !~ /^(\[[A-Za-z0-9_.-]+\]|\[\[[A-Za-z0-9_.-]+\]\])[ \t]*(#.*)?$/) bad()
-            if (l ~ /^\[+(repo\.)?(door_paths|maintainers|agent_author)[].]/) bad()
+            if (l ~ /^\[+(repo\.)?(protected_paths|door_paths|maintainers|agent_author)[].]/) bad()
             name = l; gsub(/^\[+|\].*$/, "", name)
             if (name == "repo" && (l ~ /^\[\[/ || repo++)) bad()
             table++; next
         }
         if (!match(l, /^[A-Za-z0-9_-]+[ \t]*=/)) bad()
         key = substr(l, 1, RLENGTH - 1); sub(/[ \t]+$/, "", key); l = substr(l, RLENGTH + 1)
-        want = (key == "door_paths" || key == "maintainers" || key == "agent_author")
+        want = (key == "protected_paths" || key == "door_paths" || key == "maintainers" || key == "agent_author")
+        if (key == "protected_paths") key = "door_paths"
         if (want && name != home) { if (home == "" || name == "") bad(); want = 0 }
         if ((table, key) in seen) bad()
         seen[table, key] = 1
@@ -400,7 +416,7 @@ if [ -n "$harness_hits" ] || [ -n "$door_hits" ]; then
                   | (.user.login | ascii_downcase) as $who
                   | select(($listed | index($who) != null) and ($who != $author or $who == $solo))
                   | select(.created_at != null and .updated_at == .created_at)
-                  | select((.body // "") | split("\n") | map(sub("[ \t\r]+$"; "")) | index("Second yes: " + $head) != null)
+                  | select((.body // "") | split("\n") | map(sub("[ \t\r]+$"; "")) | (index("Second yes: " + $head) != null or index("Second approver: " + $head) != null))
                 ] | if length > 0 then 1 else 0 end
             ')"
         fi
@@ -431,8 +447,8 @@ elif [ -n "$door_hits" ]; then
     second=""
     while IFS= read -r line; do
         line="${line%$'\r'}"
-        if [[ "$line" =~ ^One-way\ door:\ .+\.\ Second\ yes:\ \#([A-Za-z0-9][A-Za-z0-9-]*)[[:space:]]*$ ]]; then
-            second="${BASH_REMATCH[1]}"
+        if [[ "$line" =~ ^(One-way\ door:\ .+\.\ Second\ yes:|Protected\ path:\ .+\.\ Second\ approver:)\ \#([A-Za-z0-9][A-Za-z0-9-]*)[[:space:]]*$ ]]; then
+            second="${BASH_REMATCH[2]}"
             break
         fi
     done <<EOF

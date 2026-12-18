@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: any source edit can sneak in an unjustified lint or type suppression
+# scans: *.sh *.py *.js *.ts *.tsx *.go bin/ hooks/ lib/ scripts/ tests/ install.sh
 # test-suppression-creep.sh -- pure-bash ratchet blocking new unjustified suppressions.
 #
 # Catches `# shellcheck disable=`, `eslint-disable`, `@ts-ignore`, `@ts-expect-error`,

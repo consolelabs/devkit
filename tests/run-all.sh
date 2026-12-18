@@ -21,9 +21,10 @@
 #        (exit 64) unless CI is non-empty or KIT_RUN_ALL=1.
 #        --no-cache disables the local --changed PASS cache for this run. By default,
 #        --changed skips suites that already have a PASS entry in the content-hash cache
-#        (sha256 of suite, referenced source files, picked paths, and VERSION; `# always:`
-#        lints also hash the working tree) when CI is unset and RUN_ALL_NO_CACHE is not 1.
-#        Never used with CI non-empty, --all, or --failed.
+#        (sha256 of suite, referenced source files, picked paths, and VERSION; a `# scans:`
+#        suite also hashes the files its globs match, an `# always:` lint without one the whole
+#        tree) when CI is unset and RUN_ALL_NO_CACHE is not 1. bin/test-affected writes and reads
+#        the same keys (tests/lib/test-cache.sh). Never used with CI non-empty, --all, or --failed.
 #        --failed reruns only the suites whose latest line in the suite timing history has exit != 0
 #        (a 124 timeout counts), plus the same always-on lints --changed adds. It reads the history
 #        and never runs a suite to find failures, so run it after a red run, in a fix loop. A suite
@@ -44,7 +45,8 @@
 #        tests/lib/suite-times.sh. A write failure there never changes this script's exit code.
 # Env:   KIT_RUN_ALL=1             allow --all outside CI (the nightly job sets it)
 #        RUN_ALL_JOBS=<n>         parallel suites (default: auto on macOS, 1 elsewhere)
-#        RUN_ALL_TIMINGS_FILE=<f> per-suite seconds for --shard balancing and parallel longest-first scheduling (default tests/run-all.timings)
+#        RUN_ALL_TIMINGS_FILE=<f> per-suite seconds for --shard balancing and parallel longest-first scheduling (default
+#                                  tests/run-all.timings; on macOS tests/run-all.timings.macos when it exists)
 #        RUN_ALL_NO_CACHE=1       disable the local --changed PASS cache
 #        RUN_ALL_TIMEOUT_SECS=<n>  per-suite ceiling (default: 300; bin/test-affected.timeouts lists the
 #                                  per-suite values). When set it applies to every suite.
@@ -203,6 +205,13 @@ source "$KIT_DIR/tests/lib/timeout.sh"
 _timeout() { kit_timeout "$@"; }
 # suite_list / suite_id / suite_path: what counts as a suite, shared with bin/test-affected.
 source "$KIT_DIR/tests/lib/suites.sh"
+# Per-OS suite seconds. macOS runs suites 2 to 3 times slower than Linux, and not by one factor, so
+# shards balanced on Linux seconds come out uneven there. tests/run-all.timings.macos holds the
+# macOS medians; RUN_ALL_TIMINGS_FILE still wins over both.
+DEFAULT_TIMINGS="$KIT_DIR/tests/run-all.timings"
+if [ "$(uname -s 2>/dev/null)" = Darwin ] && [ -r "$KIT_DIR/tests/run-all.timings.macos" ]; then
+  DEFAULT_TIMINGS="$KIT_DIR/tests/run-all.timings.macos"
+fi
 
 # --- worker mode -------------------------------------------------------------
 # The script re-invokes ITSELF as the xargs worker, so the parallel runner needs
@@ -295,7 +304,9 @@ if [ "$MODE" = "--changed" ]; then
          || echo HEAD)"
   fi
   listing="$OUTDIR/listing"
-  if ! bash "$KIT_DIR/bin/test-affected" --base "$base" --list >"$listing" 2>&1; then
+  # The pickers file ("<suite>\t<changed path that picked it>") feeds the cache key, the same input
+  # bin/test-affected keys on, so a test-affected PASS is a hit here.
+  if ! TEST_AFFECTED_PICKERS="$OUTDIR/pickers" bash "$KIT_DIR/bin/test-affected" --base "$base" --list >"$listing" 2>&1; then
     echo "run-all: bin/test-affected --list failed; running everything"
     sed 's/^/  /' "$listing"
   elif grep -q '^test-affected: no changes' "$listing"; then
@@ -306,7 +317,7 @@ if [ "$MODE" = "--changed" ]; then
       # nightly job keep the everything fallback.
       echo "run-all: --changed found no diff against $(git rev-parse --short "$base"); running only the always-on lints (KIT_RUN_ALL=1 for the full run)"
       PICKED="$OUTDIR/picked"
-      suite_list | xargs grep -l '^# always:' >"$PICKED" 2>/dev/null
+      suite_list | suites_tagged always >"$PICKED"
       [ -s "$PICKED" ] || exit 0
     else
       echo "run-all: --changed found no diff against $(git rev-parse --short "$base"); running everything"
@@ -318,7 +329,7 @@ if [ "$MODE" = "--changed" ]; then
     awk -v re="$suite_re" '$1 ~ re {print $1}' "$listing" | sort -u >"$PICKED"
     named=$(awk -v re="$suite_re" '$1 ~ re && $0 !~ /\(always\)/ {print $1}' "$listing" | sort -u | wc -l | tr -d ' ')
     nchanged=$(sed -n 's/^test-affected: \([0-9]*\) changed files.*/\1/p' "$listing")
-    suite_list | xargs grep -l '^# always:' >>"$PICKED" 2>/dev/null
+    suite_list | suites_tagged always >>"$PICKED"
     sort -u -o "$PICKED" "$PICKED"
     # A picked `# runner:` file only relays sibling suites; the runner itself is
     # skipped below, so a pick naming it (bin/test-affected's meta_input picks
@@ -371,7 +382,7 @@ if [ "$MODE" = "--failed" ]; then
     exit 0
   fi
   _nfailed="$(wc -l <"$PICKED" | tr -d ' ')"
-  suite_list | xargs grep -l '^# always:' >>"$PICKED" 2>/dev/null
+  suite_list | suites_tagged always >>"$PICKED"
   sort -u -o "$PICKED" "$PICKED"
   if [ "$LIST" != 1 ]; then
     echo "run-all: --failed: $_nfailed suites whose latest run did not pass${_dropped:+ (gone from disk, skipped:$_dropped)}, $(( $(wc -l <"$PICKED" | tr -d ' ') - _nfailed )) always-on added"
@@ -414,12 +425,70 @@ awk -v only="$ONLY" -v use_picked="${PICKED:+1}" '
     }
   }' "$_runners" "$_picked_f" "$OUTDIR/all-suites" >"$_cand_ids"
 
+# --- CI drops: work another job already does, or that only a full run needs ----------
+# Lint-job suites: in CI on Linux under --shard, the suites the workflow's `lint` job lists (its `checks=(`
+# block in .github/workflows/test.yml) are dropped. That job runs them on every event and the summary
+# gates it, so a Linux shard ran each one twice. macOS shards keep them: the lint job is ubuntu only,
+# and test-bash32-parse runs a real bash 3.2 only on macOS.
+# Nightly suites: under --all in CI on a pull request or a branch push, a suite with a `# nightly:`
+# header runs only when the change touches it or a path its `# scans:` globs match. A schedule, tag
+# or dispatch run keeps it. No readable change range keeps it too.
+_drops="$OUTDIR/drops"
+: >"$_drops"
+if [ -n "$SHARD_N" ] && [ -n "${CI:-}" ] && [ "$(uname -s 2>/dev/null)" = Linux ] \
+   && [ -r "$KIT_DIR/.github/workflows/test.yml" ]; then
+  awk '/^[[:space:]]*checks=\(/ { on = 1; next } on && /^[[:space:]]*\)/ { exit }
+       on && $1 ~ /^tests\/test-[^\/]*\.sh$/ { print $1 "\tthe lint job runs it" }' \
+    "$KIT_DIR/.github/workflows/test.yml" >>"$_drops"
+fi
+if [ "$MODE" = "--all" ] && [ -n "${CI:-}" ]; then
+  case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" in
+    pull_request*:*|push:refs/heads/*)
+      # The change: a PR checkout is a merge onto the base, so the merge-base with origin/master is
+      # the base tip. A branch push is its own merge-base: the change starts at the push's `before`
+      # commit (the event payload), else HEAD's parent. --no-renames keeps a moved-out path.
+      _range=""
+      if _mb="$(git merge-base HEAD origin/master 2>/dev/null)"; then
+        if [ "$_mb" = "$(git rev-parse HEAD 2>/dev/null)" ]; then
+          _mb=""
+          if [ -r "${GITHUB_EVENT_PATH:-}" ] && command -v jq >/dev/null 2>&1; then
+            _mb="$(jq -r '.before // empty' "$GITHUB_EVENT_PATH" 2>/dev/null)"
+            git rev-parse --verify --quiet "${_mb:-x}^{commit}" >/dev/null 2>&1 || _mb=""
+          fi
+          [ -n "$_mb" ] || _mb="$(git rev-parse --verify --quiet HEAD^ 2>/dev/null)"
+        fi
+        [ -n "$_mb" ] && _range="$(git -c core.quotepath=off diff --no-renames --name-only "$_mb" HEAD 2>/dev/null)" || _range=""
+      fi
+      if [ -n "$_range" ]; then
+        while IFS= read -r t; do
+          [ -n "$t" ] || continue
+          _re="^$(printf '%s' "$t" | sed 's/[.]/\\./g')\$"
+          _sre="$(suite_scan_re "$t")" && _re="$_re|$_sre"
+          NIGHTLY_RE="$_re" awk 'BEGIN { re = ENVIRON["NIGHTLY_RE"] } $0 ~ re { hit = 1 } END { exit !hit }' <<<"$_range" \
+            || printf '%s\tnightly only, the change touches none of its scans\n' "$t" >>"$_drops"
+        done <<EOF_NIGHTLY
+$(suites_tagged nightly <"$OUTDIR/all-suites")
+EOF_NIGHTLY
+      fi
+      ;;
+  esac
+fi
+if [ -s "$_drops" ]; then
+  # One skip line per dropped candidate, printed by the first shard only, as a `# requires:` skip is.
+  awk -F'\t' -v said="$OUTDIR/dropped" -v quiet="$([ "$LIST" -eq 1 ] || [ "${SHARD_K:-1}" != 1 ] && echo 1)" '
+    FILENAME == ARGV[1] { why[$1] = $2; next }
+    $3 in why { if (!quiet) printf "%-46s skip (%s)\n", $2, why[$3] > said; next }
+    { printf "%d\t%s\t%s\n", ++n, $2, $3 }' "$_drops" "$_cand_ids" >"$_cand_ids.kept"
+  mv -f "$_cand_ids.kept" "$_cand_ids"
+  [ -s "$OUTDIR/dropped" ] && cat "$OUTDIR/dropped"
+fi
+
 # Shard assignment runs BEFORE `# requires:` skips so every shard owns the same suite set
 # across OSes regardless of optional local tooling, and a skipped suite reports once instead
 # of once per shard. Longest-first greedy bin-packing over recorded seconds keeps shard wall
 # times close; suites missing from the timing file get a default weight and still land in one shard.
 if [ -n "$SHARD_N" ] && [ -s "$_cand_ids" ]; then
-  _timings="${RUN_ALL_TIMINGS_FILE:-$KIT_DIR/tests/run-all.timings}"
+  _timings="${RUN_ALL_TIMINGS_FILE:-$DEFAULT_TIMINGS}"
   [ -r "$_timings" ] || _timings="/dev/null"
   _tab="$(printf '\t')"
   _idx="$(wc -l <"$_cand_ids" | tr -d ' ')"
@@ -458,10 +527,11 @@ fi
 
 CACHE_ON=0
 CDIR=""
-TREE_FP=""
 cached=0
+# No pickers file (a bin/test-affected that predates it) means no shared key, so no cache.
 if [ "$MODE" = "--changed" ] && [ -n "$PICKED" ] && [ -z "${CI:-}" ] \
    && [ "$NO_CACHE" -eq 0 ] && [ "${RUN_ALL_NO_CACHE:-0}" != "1" ] \
+   && [ -f "$OUTDIR/pickers" ] \
    && [ -f "$KIT_DIR/tests/lib/test-cache.sh" ] \
    && [ -f "$KIT_DIR/lib/telemetry/kit-log-dir.sh" ]; then
   # shellcheck source=tests/lib/test-cache.sh
@@ -470,8 +540,6 @@ if [ "$MODE" = "--changed" ] && [ -n "$PICKED" ] && [ -z "${CI:-}" ] \
     CACHE_ON=1
     mkdir -p "$OUTDIR/cache-idx"
     test_cache_build_index "$OUTDIR/cache-idx"
-    test_cache_changed_files "${base:-HEAD}" >"$OUTDIR/cache-changed"
-    TREE_FP="$(test_cache_tree_fp)"
   else
     echo "run-all: cache unusable; running without it" >&2
   fi
@@ -495,12 +563,7 @@ while IFS= read -r t; do
   fi
   printf '%s\n' "$t" >>"$runlist"
   if [ "$CACHE_ON" -eq 1 ]; then
-    _always_fp=""
-    if grep -q '^# always:' "$t" 2>/dev/null; then
-      _always_fp="$TREE_FP"
-    fi
-    _picked_paths="$(test_cache_picked_for_suite "$t" "${listing:-/dev/null}" "$OUTDIR/cache-changed" "$_always_fp")"
-    _key="$(test_cache_key "$t" "$OUTDIR/cache-idx/pats" "$OUTDIR/cache-idx/map" "$_picked_paths" "$_always_fp")"
+    _key="$(test_cache_suite_key "$t" "$OUTDIR/cache-idx" "$OUTDIR/pickers")"
     printf '%s\n' "$_key" >"$OUTDIR/$name.key"
     if test_cache_hit "$CDIR" "$_key"; then
       echo "cached" >"$OUTDIR/$name.status"
@@ -549,7 +612,7 @@ _load_start="$(sysctl -n vm.loadavg 2>/dev/null | tr -d '{}' | awk '{print $1}')
 # so a tiny slow suite starts immediately and a missing/empty timings file falls back to wc -c.
 # Reporting still reads $runlist, so the printed order stays glob order.
 # wc -c, not stat: stat's format flag differs between BSD and GNU and this runs on both.
-_sched_timings="${RUN_ALL_TIMINGS_FILE:-$KIT_DIR/tests/run-all.timings}"
+_sched_timings="${RUN_ALL_TIMINGS_FILE:-$DEFAULT_TIMINGS}"
 [ -r "$_sched_timings" ] || _sched_timings="/dev/null"
 _tab="$(printf '\t')"
 if [ -s "$parallellist" ]; then
