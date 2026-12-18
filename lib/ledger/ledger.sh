@@ -52,6 +52,9 @@ ledger_append() {
   local file="$root/$stream"
   mkdir -p "$(dirname "$file")" || { echo "ledger append: cannot create $(dirname "$file")" >&2; return 1; }
   printf '%s\n' "$(_ledger_oneline "$@")" >> "$file"
+  # Writer trace: a test run (tests/lib/host-state-guard.sh) exports KIT_WRITE_TRACE so the guard can tell
+  # a write by the suite's process tree from a live agent's. Unset everywhere else; never fails an append.
+  [ -z "${KIT_WRITE_TRACE:-}" ] || printf '%s\n' "$file" 2>/dev/null >> "$KIT_WRITE_TRACE" || true
 }
 
 # ledger_read <stream>  -- honest-empty if the stream does not exist yet.

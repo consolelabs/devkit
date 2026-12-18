@@ -62,9 +62,9 @@
 #                                  snapshots the real <state>/{devkit,dwarves-kit} dirs (XDG_STATE_HOME and
 #                                  $HOME/.local/state) before and after, and fails, naming the suites running at
 #                                  the time, if anything there was created, removed or modified.
-#                                  A file that only grew, by bytes naming no temp path, is a live writer (a kit
-#                                  hook, another session, another run-all) and passes; KIT_HOST_STATE_GUARD_STRICT=1
-#                                  or CI set turns that off.
+#                                  A live writer passes: a hook log or run log the suite's own process tree did not
+#                                  write (the guard traces the kit's log writers), or another file that only grew by bytes
+#                                  naming no temp path. KIT_HOST_STATE_GUARD_STRICT=1 or CI set turns that off.
 #        KIT_HOST_STATE_GUARD_IGNORE=<ere>  drop guard findings whose path matches
 #        DWARVES_KIT_LOG_DIR / KIT_LEDGER_DIR  the kit log root (lib/telemetry/kit-log-dir.sh); a failed
 #                                  suite's full output is kept under <root>/run-all/<stamp>/<suite>.out
@@ -649,7 +649,7 @@ fi
 HSG=0
 if [ "$to_run" -gt 0 ] && [ "${KIT_HOST_STATE_GUARD:-on}" != "off" ] && [ -f "$KIT_DIR/tests/lib/host-state-guard.sh" ]; then
   source "$KIT_DIR/tests/lib/host-state-guard.sh"
-  hsg_snapshot "$OUTDIR/host-state.before" && HSG=1
+  hsg_trace_begin "$OUTDIR/host-state.trace" && hsg_snapshot "$OUTDIR/host-state.before" && HSG=1
 fi
 [ -s "$OUTDIR/schedule" ] && xargs -P "$JOBS" -I{} "$BASH" "$0" --run-one {} "$OUTDIR" <"$OUTDIR/schedule"
 
