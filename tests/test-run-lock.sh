@@ -2,6 +2,7 @@
 # test-run-lock.sh -- the host admission control in tests/lib/run-lock.sh: the lock, the stale takeover,
 # the opt-outs, the busy-host gate and the give-up. Uses a private lock path (KIT_SUITE_LOCK), never the real lock.
 # modules under test: tests/lib/run-lock.sh lib/host/load-warn.sh
+# shellcheck disable=SC2319  # chk takes the exit code of a test as an argument
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GREEN='\033[0;32m'; RED='\033[0;31m'; NC='\033[0m'
 PASS=0; FAIL=0; TOTAL=0
@@ -105,7 +106,7 @@ chk_has "KIT_SUITE_LOCK=off ran inline" "$out" "ran held=unset"
 chk_no "KIT_SUITE_LOCK=off skips the busy-host gate too (load 99)" "$(cat "$TMPD/err")" "calm down"
 chk "a skipped run leaves the other holder's lock alone" "$([ "$(sed -n 1p "$LOCK/info")" = "$$" ]; echo $?)"
 # CI with no explicit lock path is skipped. The default path is under HOME, so HOME is private here.
-rm -rf "$TMPD/home"; mkdir -p "$TMPD/home/.local/state/mini-suite.lock"
+rm -rf "${TMPD:?}/home"; mkdir -p "$TMPD/home/.local/state/mini-suite.lock"
 printf '%s\nci probe\n2026-01-01 00:00:00\n' "$$" >"$TMPD/home/.local/state/mini-suite.lock/info"
 out="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD CI=1 HOME="$TMPD/home" KIT_TEST_LOCK_WAIT=30 KIT_LOAD_STUB=99 bash "$TMPD/job.sh" 2>"$TMPD/err")"; rc=$?
 chk "CI skips locking" "$rc"
@@ -116,7 +117,7 @@ chk_rc "without CI the default lock under HOME is honoured (another live holder:
 chk_has "the wait line names the default-path holder" "$(cat "$TMPD/err")" "ci probe"
 out="$(env -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD CI=1 KIT_SUITE_LOCK="$LOCK" KIT_TEST_LOCK_WAIT=1 KIT_TEST_LOCK_POLL=1 KIT_LOAD_STUB=0 bash "$TMPD/job.sh" 2>"$TMPD/err")"; rc=$?
 chk_rc "CI with an explicit KIT_SUITE_LOCK path still locks (held by another: exit 75)" "$rc" 75
-rm -rf "$TMPD/home"
+rm -rf "${TMPD:?}/home"
 
 echo
 echo "=== give up with exit 75, not run anyway ==="
