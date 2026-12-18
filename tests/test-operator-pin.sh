@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: a new suite that reaches the config resolver is flagged even when the diff names no existing suite
+# scans: tests/ lib/*/tests/ bin/test-affected
 # test-operator-pin.sh -- a suite that reaches the config resolver fences off the host operator layer.
 #
 # The operator kit.toml (${XDG_CONFIG_HOME:-$HOME/.config}/dwarves-kit/kit.toml) is a per-machine

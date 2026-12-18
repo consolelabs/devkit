@@ -363,6 +363,71 @@ if [ "$RC_S2" -eq 0 ] && [ "$FIRST_S2" = "test-huge-fast" ] \
   ok "negative control: missing timings falls back to wc -c descending (huge-fast first, tiny-slow near tail)"
 else bad "wc -c fallback order: rc=$RC_S2 got='$GOT_S2' out=$OUT_S2"; fi
 
+echo "[6] header tags: # always: counts only in the header; a # scans: lint keys on its own files"
+K3="$TMP/k3"
+mk_full_kit "$K3"
+MARK3="$TMP/mark3"; : >"$MARK3"
+mkdir -p "$K3/docs" "$K3/lib/bar"
+printf 'doc-v1\n' >"$K3/docs/data.txt"
+printf 'echo bar-v1\n' >"$K3/lib/bar/bar.sh"
+printf 'echo reg-v1\n' >"$K3/lib/bar/reg.sh"
+printf '#!/usr/bin/env bash\n# always: fixture whole-tree lint\nprintf "tree\\n" >>"%s"\n' "$MARK3" >"$K3/tests/test-tree.sh"
+printf '#!/usr/bin/env bash\n# always: fixture scoped lint\n# scans: docs/\nprintf "scoped\\n" >>"%s"\n' "$MARK3" >"$K3/tests/test-scoped.sh"
+# The tag on line 4 sits below the first code line, as a heredoc fixture line does: not a header.
+printf '#!/usr/bin/env bash\n# a suite whose fixture writes a tagged file\ncat <<EOF >/dev/null\n# always: fixture text, not a tag\nEOF\nprintf "heredoc\\n" >>"%s"\n' "$MARK3" >"$K3/tests/test-heredoc.sh"
+# Diff-scoped (no # always:): bin/test-affected picks it by its # scans: globs.
+printf '#!/usr/bin/env bash\n# scans: lib/bar/reg.sh\nprintf "regguard\\n" >>"%s"\n' "$MARK3" >"$K3/tests/test-regguard.sh"
+( cd "$K3" && g init -q -b master && g add -A && g commit -qm init && g update-ref refs/remotes/origin/master HEAD )
+count3() { local c; c="$(grep -cx "$1" "$MARK3" 2>/dev/null)" || true; printf '%s\n' "${c:-0}"; }
+run_k3() ( unset CI KIT_RUN_ALL RUN_ALL_NO_CACHE; export HOME="$FAKE_HOME" DWARVES_KIT_LOG_DIR="$TMP/k3-logs"; cd "$K3" && bash tests/run-all.sh "$@" )
+
+printf 'echo bar-v2\n' >"$K3/lib/bar/bar.sh"
+L6="$(run_k3 --changed --list 2>&1)"
+if grep -qx 'tests/test-tree.sh' <<<"$L6" && grep -qx 'tests/test-scoped.sh' <<<"$L6" && ! grep -q 'test-heredoc' <<<"$L6"; then
+  ok "a header # always: is always-on; one below the first code line (a heredoc fixture) is not"
+else bad "header-only always: list=$L6"; fi
+
+run_k3 --changed >/dev/null 2>&1
+printf 'echo bar-v3\n' >"$K3/lib/bar/bar.sh"
+O6="$(run_k3 --changed 2>&1)"
+if grep -qE '^test-scoped +cached$' <<<"$O6" && grep -qE '^test-tree +ok$' <<<"$O6" \
+   && [ "$(count3 scoped)" = "1" ] && [ "$(count3 tree)" = "2" ]; then
+  ok "an edit outside a lint's # scans: keeps it cached while the whole-tree lint reruns"
+else bad "scoped key, outside edit: scoped=$(count3 scoped) tree=$(count3 tree) out=$O6"; fi
+
+printf 'doc-v2\n' >"$K3/docs/data.txt"
+O6B="$(run_k3 --changed 2>&1)"
+printf 'new\n' >"$K3/docs/added.txt"
+O6C="$(run_k3 --changed 2>&1)"
+if grep -qE '^test-scoped +ok$' <<<"$O6B" && grep -qE '^test-scoped +ok$' <<<"$O6C" && [ "$(count3 scoped)" = "3" ]; then
+  ok "negative control: editing a scanned file, or adding one, invalidates the scoped lint"
+else bad "scoped key, inside edit: scoped=$(count3 scoped) b=$O6B c=$O6C"; fi
+
+echo "[7] bin/test-affected and run-all --changed share one cache key"
+printf 'echo bar-v4\n' >"$K3/lib/bar/bar.sh"
+printf '#!/usr/bin/env bash\nbash lib/bar/bar.sh >/dev/null\nprintf "named\\n" >>"%s"\n' "$MARK3" >"$K3/tests/test-named.sh"
+( cd "$K3" && g add -A && g commit -qm named )
+T7="$(cd "$K3" && HOME="$FAKE_HOME" DWARVES_KIT_LOG_DIR="$TMP/k3-logs" bash bin/test-affected 2>&1)"
+O7="$(run_k3 --changed 2>&1)"
+if grep -q 'PASS tests/test-named.sh' <<<"$T7" && grep -qE '^test-named +cached$' <<<"$O7" && [ "$(count3 named)" = "1" ]; then
+  ok "a test-affected PASS is a run-all hit on the same tree"
+else bad "shared key: named=$(count3 named) ta=$T7 ra=$O7"; fi
+printf 'echo bar-v5\n' >"$K3/lib/bar/bar.sh"
+run_k3 --changed >/dev/null 2>&1
+T7B="$(cd "$K3" && HOME="$FAKE_HOME" DWARVES_KIT_LOG_DIR="$TMP/k3-logs" bash bin/test-affected 2>&1)"
+if grep -q 'CACHED tests/test-named.sh' <<<"$T7B" && [ "$(count3 named)" = "2" ]; then
+  ok "and a run-all PASS is a test-affected hit"
+else bad "shared key reverse: named=$(count3 named) ta=$T7B"; fi
+
+echo "[8] a diff-scoped # scans: suite is picked by a matching path only"
+L8A="$(cd "$K3" && bash bin/test-affected --list 2>&1)"
+printf 'echo reg-v2\n' >"$K3/lib/bar/reg.sh"
+L8B="$(cd "$K3" && bash bin/test-affected --list 2>&1)"
+if ! grep -q 'test-regguard' <<<"$L8A" && grep -qF 'tests/test-regguard.sh  (scans lib/bar/reg.sh)' <<<"$L8B" \
+   && ! grep -q 'test-scoped' <<<"$L8B"; then
+  ok "test-affected picks a # scans: suite by its globs, never for a path outside them, and leaves always-on lints to run-all"
+else bad "scans pick: before=$L8A after=$L8B"; fi
+
 echo ""
 if [ "$FAIL" -gt 0 ]; then
   echo "test-run-all-cache-schedule: $PASS passed, $FAIL FAILED" >&2

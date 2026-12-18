@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: adding or removing any command, skill, hook or agent can make a live count stale
+# scans: AGENTS.md CLAUDE.md WORKFLOW.md README.md docs/WORKFLOW.md docs/MANUAL.md docs/README.md docs/product/ hooks/hooks.json commands/ agents/ .agents/skills/
 # test-count-claims.sh -- a live doc that says "N commands|skills|hooks|agents" says the real N.
 #
 # A sentence that carries an ISO date on the same line is a dated record and is exempt. Dated

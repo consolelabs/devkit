@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: temp-env locale prefixes (`LC_ALL=C cmd`) crash Homebrew bash 5.3 in dispose_temporary_env
+# scans: lib/ scripts/ bin/ hooks/ tests/
 # test-locale-temp-env-lint.sh -- pure-bash/awk lint blocking temp-env locale prefixes across shell files.
 #
 # On macOS Homebrew bash 5.3, a temporary environment prefix like `LC_ALL=C sort` or

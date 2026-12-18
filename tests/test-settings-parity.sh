@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: cheap cross-file parity; a hook added to one table is easy to forget in the other
+# scans: settings.json hooks/hooks.json
 # test-settings-parity.sh -- settings.json (bash install) and hooks/hooks.json (plugin install)
 # hold the same hook table: event, matcher, command with its arguments, timeout and async.
 #

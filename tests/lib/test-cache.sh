@@ -2,16 +2,19 @@
 # test-cache.sh -- shared content-hash PASS cache helpers for tests/run-all.sh and bin/test-affected.
 #
 # No `set` options here: sourced by callers that own theirs (bin/test-affected uses set -euo pipefail;
-# tests/run-all.sh uses set -uo pipefail). Must parse cleanly under /bin/bash 3.2.
+# tests/run-all.sh uses set -uo pipefail). Must parse cleanly under /bin/bash 3.2. Needs
+# tests/lib/suites.sh sourced first (suite_tag, suite_scan_re).
 #
-# Key inputs:
+# Key inputs (test_cache_suite_key, the one key both runners use, so a bin/test-affected PASS is a
+# run-all hit on the same tree and the other way round):
 #   - the suite script itself (sha256)
 #   - repo VERSION (when present)
-#   - every changed path that picked the suite (from bin/test-affected --list / pickers)
+#   - every changed path that picked the suite (bin/test-affected's pickers file)
 #   - every tracked/untracked source file under lib/*.sh, tests/lib/*.sh, hooks/*, bin/*,
 #     commands/*.md, .agents/skills/*.md, agents/*.md whose path or >5-char basename appears in the suite
-#   - for `# always:` suites in run-all.sh --changed, an always-tree fingerprint of HEAD^{tree} plus
-#     dirty/untracked working-tree files so any repo change invalidates tree-wide lints
+#   - the scope fingerprint: for a suite with a `# scans:` header, every tracked or untracked file
+#     its globs match; for an `# always:` lint without one, every file in the tree. A tree-wide lint
+#     fails on a file you ADDED, so the fingerprint covers files the diff never names.
 
 test_cache_sha() {
   if command -v shasum >/dev/null 2>&1; then
@@ -60,125 +63,59 @@ test_cache_build_index() {
     [ "${#b}" -gt 5 ] && printf '%s\t%s\n' "$b" "$s"
   done <"$tmp/sources" >"$tmp/map" || true
   cut -f1 "$tmp/map" | env LC_ALL=C sort -u >"$tmp/pats"
+  test_cache_file_ids >"$tmp/files"
 }
 
-# test_cache_changed_files <base>: prints unique sorted repo-relative paths changed vs <base>.
-test_cache_changed_files() {
-  local base="$1"
-  {
-    git -c core.quotepath=off diff --name-only "$base...HEAD" 2>/dev/null || true
-    git -c core.quotepath=off diff --name-only HEAD 2>/dev/null || true
-    git -c core.quotepath=off ls-files --others --exclude-standard 2>/dev/null || true
-  } | awk 'NF' | env LC_ALL=C sort -u
-}
-
-# test_cache_tree_fp: prints one 64-hex hash covering HEAD^{tree} plus dirty and untracked files.
-test_cache_tree_fp() {
-  local head_tree dirty f
+# test_cache_file_ids: "<path>\t<id>" for every tracked and untracked file. The id is the index blob
+# sha, or the content sha for a file that differs from the index or is untracked; `gone` for a tracked
+# file deleted from the working tree. One git call for the clean files, one hash batch for the rest.
+test_cache_file_ids() {
+  local dirty f
   local files=()
-  if head_tree="$(git rev-parse 'HEAD^{tree}' 2>/dev/null)"; then
-    dirty="$({
-      git -c core.quotepath=off diff --name-only HEAD 2>/dev/null || true
-      git -c core.quotepath=off ls-files --others --exclude-standard 2>/dev/null || true
-    } | awk 'NF' | env LC_ALL=C sort -u)"
-  else
-    head_tree="no-head"
-    dirty="$(git -c core.quotepath=off ls-files --cached --others --exclude-standard 2>/dev/null | awk 'NF' | env LC_ALL=C sort -u || true)"
-  fi
+  dirty="$({
+    git -c core.quotepath=off diff --name-only 2>/dev/null || true
+    git -c core.quotepath=off ls-files --others --exclude-standard 2>/dev/null || true
+  } | awk 'NF' | env LC_ALL=C sort -u)"
   {
-    printf 'tree %s\n' "$head_tree"
+    git -c core.quotepath=off ls-files -s 2>/dev/null | awk -F'\t' '{ split($1, m, " "); print $2 "\t" m[2] }'
     if [ -n "$dirty" ]; then
       while IFS= read -r f; do
-        [ -n "$f" ] || continue
-        if [ -L "$f" ]; then
-          printf 'dirty-link %s %s\n' "$f" "$(readlink "$f" 2>/dev/null || true)"
-        elif [ -f "$f" ]; then
-          files+=("$f")
-        else
-          printf 'dirty-gone %s\n' "$f"
+        if [ -L "$f" ]; then printf '%s\tlink:%s\n' "$f" "$(readlink "$f" 2>/dev/null || true)"
+        elif [ -f "$f" ]; then files+=("$f")
+        else printf '%s\tgone\n' "$f"
         fi
       done <<EOF_DIRTY
 $dirty
 EOF_DIRTY
       if [ "${#files[@]}" -gt 0 ]; then
-        test_cache_hash_files "${files[@]}" | awk '{ print "dirty " $0 }'
+        test_cache_hash_files "${files[@]}" | awk '{ h = $NF; sub(/ [^ ]*$/, ""); print $0 "\t" h }'
       fi
     fi
-  } | test_cache_sha
+  } | awk -F'\t' '{ id[$1] = $2 } END { for (p in id) print p "\t" id[p] }' | env LC_ALL=C sort
 }
 
-# test_cache_picked_for_suite <suite> <listing_file> <changed_file> [<always_fp>]
-# Maps `bin/test-affected --list` reasons for <suite> back to repo-relative changed paths.
-test_cache_picked_for_suite() {
-  local suite="$1" listing="$2" changed="$3" always_fp="${4:-}"
-  awk -v s="$suite" -v cf="$changed" -v afp="$always_fp" '
-    BEGIN {
-      prefix = "  " s "  ("
-      matched = 0
-      unknown = 0
-    }
-    index($0, prefix) == 1 && substr($0, length($0), 1) == ")" {
-      matched = 1
-      r = substr($0, length(prefix) + 1, length($0) - length(prefix) - 1)
-      if (index(r, "runner ") == 1) {
-        c = index(r, ": ")
-        if (c > 0) r = substr(r, c + 2)
-      }
-      if (r == "self") {
-        print s
-      } else if (index(r, "references ") == 1) {
-        print substr(r, 12)
-      } else if (index(r, "reads ") == 1) {
-        p = substr(r, 7)
-        sub(/ \(no area attributed\)$/, "", p)
-        print p
-      } else if (index(r, "mktemp lint scope ") == 1) {
-        print substr(r, 19)
-      } else if (index(r, "module ") == 1) {
-        m = substr(r, 8)
-        sub(/ shared$/, "", m)
-        if (index(m, "lib/") != 1) m = "lib/" m
-        mods[m] = 1
-      } else {
-        unknown = 1
-      }
-    }
-    END {
-      if (!matched) {
-        if (afp == "") {
-          while ((getline line < cf) > 0) if (line != "") print line
-          close(cf)
-        }
-        exit 0
-      }
-      if (unknown) {
-        while ((getline line < cf) > 0) if (line != "") print line
-        close(cf)
-        exit 0
-      }
-      need_cf = 0
-      for (m in mods) {
-        if (m ~ /^lib\/[^\/]+$/) need_cf = 1
-        else print m
-      }
-      if (need_cf) {
-        while ((getline line < cf) > 0) {
-          if (line == "") continue
-          for (m in mods) {
-            if (m ~ /^lib\/[^\/]+$/ && index(line, m "/") == 1) {
-              print line
-              break
-            }
-          }
-        }
-        close(cf)
-      }
-    }' "$listing" 2>/dev/null | awk 'NF' | env LC_ALL=C sort -u
+# test_cache_scope_fp <suite> <files>: one hash over the <files> rows the suite's scope covers (its
+# `# scans:` globs, else the whole tree for an `# always:` lint); prints nothing for any other suite.
+test_cache_scope_fp() {
+  local re
+  if ! re="$(suite_scan_re "$1")"; then
+    suite_tag always "$1" >/dev/null || return 0
+    re='.'
+  fi
+  awk -F'\t' -v re="$re" '$1 ~ re' "$2" | test_cache_sha
 }
 
-# test_cache_key <suite> <pats_file> <map_file> [<picked_paths_nl>] [<always_fp>]
+# test_cache_suite_key <suite> <index_dir> <pickers_file>: the cache key, the same in both runners.
+# <index_dir> is where test_cache_build_index wrote; <pickers_file> holds "<suite>\t<changed path>".
+test_cache_suite_key() {
+  local picks
+  picks="$(awk -F'\t' -v t="$1" '$1 == t { print $2 }' "$3" 2>/dev/null | env LC_ALL=C sort -u)"
+  test_cache_key "$1" "$2/pats" "$2/map" "$picks" "$(test_cache_scope_fp "$1" "$2/files")"
+}
+
+# test_cache_key <suite> <pats_file> <map_file> [<picked_paths_nl>] [<scope_fp>]
 test_cache_key() {
-  local suite="$1" pats="$2" map="$3" picked="${4:-}" always_fp="${5:-}"
+  local suite="$1" pats="$2" map="$3" picked="${4:-}" scope_fp="${5:-}"
   local pk s srcs
   local pk_files=() src_files=()
   {
@@ -201,8 +138,8 @@ EOF_PICKED
         test_cache_hash_files "${pk_files[@]}" | awk '{ print "picked " $0 }'
       fi
     fi
-    if [ -n "$always_fp" ]; then
-      printf 'always-tree %s\n' "$always_fp"
+    if [ -n "$scope_fp" ]; then
+      printf 'scope %s\n' "$scope_fp"
     fi
     if [ -s "$pats" ] && [ -s "$map" ]; then
       srcs="$({ grep -oFf "$pats" "$suite" 2>/dev/null || true; } \

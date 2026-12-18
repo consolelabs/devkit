@@ -14,6 +14,18 @@
 #   suite_path <id>     the inverse; prints the path, exit 1 when no suite has that id
 #   suite_owner <path>  the module a module suite belongs to (lib/stats, lib/session for
 #                       lib/session/audit/tests/smoke.sh); empty for tests/ suites
+#   suite_tag <tag> <path>  the value of the suite's `# <tag>:` header line; exit 1 when it has none
+#   suites_tagged <tag>     the suite paths read on stdin whose header carries `# <tag>:`
+#   suite_scan_re <path>    one ERE for the paths the suite's `# scans:` line names; exit 1 without one
+#
+# Header tags count only in the header: the comment block under the shebang, up to the first line
+# that is not a comment. A `# always:` line inside a heredoc fixture further down is the suite's
+# test data, not its own tag.
+#
+# `# scans: <glob>...` names the files a suite reads by glob or scan, which no reference scan sees.
+# A glob is repo-relative; `*` matches across `/`, `?` matches one character but `/`, and a trailing
+# `/` means everything under that directory. Over-listing only costs reruns; a file the suite reads
+# and the line misses can serve a stale cache hit (CI never uses the cache).
 
 suite_list() {
   local f
@@ -57,4 +69,42 @@ suite_owner() {
   local m
   case "$1" in lib/*/tests/*) m="${1#lib/}"; printf 'lib/%s\n' "${m%%/*}" ;; esac
   return 0
+}
+
+suite_tag() {
+  awk -v t="# $1:" '
+    FNR == 1 && /^#!/ { next }
+    !/^#/ { exit }
+    index($0, t) == 1 { v = substr($0, length(t) + 1); sub(/^[ \t]+/, "", v); print v; found = 1; exit }
+    END { exit !found }' "$2" 2>/dev/null
+}
+
+suites_tagged() {
+  xargs awk -v t="# $1:" '
+    FNR == 1 { done = 0; if (/^#!/) next }
+    done { next }
+    !/^#/ { done = 1; next }
+    index($0, t) == 1 { print FILENAME; done = 1 }' 2>/dev/null
+}
+
+suite_scan_re() {
+  local globs
+  globs="$(suite_tag scans "$1")" || return 1
+  printf '%s\n' "$globs" | awk '{
+    re = ""
+    for (i = 1; i <= NF; i++) {
+      g = $i; r = ""
+      for (j = 1; j <= length(g); j++) {
+        c = substr(g, j, 1)
+        if (c == "*") r = r ".*"
+        else if (c == "?") r = r "[^/]"
+        else if (index(".+()^$|{}[]\\", c)) r = r "\\" c
+        else r = r c
+      }
+      if (substr(g, length(g), 1) == "/") r = r ".*"
+      re = re (re == "" ? "" : "|") "^" r "$"
+    }
+    if (re == "") exit 1
+    print re
+  }'
 }
