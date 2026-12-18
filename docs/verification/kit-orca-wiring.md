@@ -87,3 +87,58 @@ Output:
 Passed: 982 / 982
 All meta tests passed.
 ```
+
+## Negative controls (lib/gate/negctl.sh)
+
+Each block is the tail of `bash lib/gate/negctl.sh "$PWD" "<test>" "<mutation>"` on the committed tree: green, mutate, RED, restore, green. Pass lines are trimmed; the failing and summary lines are as printed.
+
+Row 2: the mutation deletes the `slop-stripper` manifest row and keeps `kit-slop-stripper/`.
+
+```
+Command: bash tests/test-agent-skills.sh
+Mutation: delete the slop-stripper row from integrations/agent-skills/manifest.tsv
+Exit: 1
+Output:
+  test-agent-skills.sh: 58 passed, 4 failed
+Restore: git checkout HEAD -- integrations/agent-skills/manifest.tsv (exit 0, 62 passed, 0 failed)
+Verdict: RED, as expected
+```
+
+Row 7: the mutation deletes the `Dispatch kit:slop-stripper` line from `commands/ship.md`.
+
+```
+Command: bash tests/test-docs-wiring.sh
+Mutation: delete the dispatch line from commands/ship.md
+Exit: 1
+Output:
+    FAIL AC12: /kit:ship dispatches kit:slop-stripper after the Step 7 commits and before the Step 8 PR
+  === 29/30 passed ===
+Restore: git checkout HEAD -- commands/ship.md (exit 0, 30/30 passed)
+Verdict: RED, as expected
+```
+
+Row 8: the mutation renames one path the template names (`lib/gate/battery-gate.sh`).
+
+```
+Command: bash tests/test-worker-spec-template.sh
+Mutation: rename $K/lib/gate/battery-gate.sh to battery-gate-renamed.sh in the template
+Exit: 1
+Output:
+    missing: lib/gate/battery-gate-renamed.sh
+    FAIL  every path in the template exists in the kit
+  test-worker-spec-template.sh: 3 passed, 2 failed
+Restore: git checkout HEAD -- docs/reference/worker-spec-template.md (exit 0, 5 passed, 0 failed)
+Verdict: RED, as expected
+```
+
+## CI lint fixes after the first push
+
+The first push failed `test-desc-parity` (it compared every adapter to `commands/<name>.md`, so `kit-slop-stripper` failed), `test-mktemp-template-guard` (one `mktemp` line without `|| exit 1`) and two pre-existing shellcheck warnings in `tests/test-docs-wiring.sh`. All three are fixed:
+
+```
+Command: bash tests/test-desc-parity.sh; bash tests/test-mktemp-template-guard.sh; shellcheck -S warning tests/test-docs-wiring.sh tests/test-desc-parity.sh
+Exit: 0
+Output:
+test-desc-parity.sh: 5 passed, 0 failed
+=== 11 passed, 0 failed ===
+```
