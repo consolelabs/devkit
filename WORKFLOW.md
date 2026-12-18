@@ -33,6 +33,10 @@ build commits (/kit:execute) -> kit:slop-stripper -> battery (size gate) -> push
 
 `/kit:execute` Step 3b and `/kit:ship` Step 7c run the strip. The order, with who runs each layer, is in `docs/design/kit-orca-unified-lifecycle.md` section 5.
 
+## Worker specs
+
+A bot or a person who hands a build to a worker (an Orca worker on any agent, or a headless run) pastes the kit lines from [`docs/reference/worker-spec-template.md`](docs/reference/worker-spec-template.md) instead of restating the method. It holds the shared head, the Claude and non-Claude builder steps, the review worker, and the `wrap` verb list.
+
 ## The learning boundary
 
 This kit owns the process plane; `learning-kit` fills the `understand.teach`/`wrap.after` seams and `context-kit` fills `knowledge.root` (split decision: ADR-0036; the kit-boundary one-liner is in `AGENTS.md` and the full ownership table is in `docs/reference/architecture.md`).
