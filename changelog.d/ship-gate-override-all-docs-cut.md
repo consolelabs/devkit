@@ -1,4 +1,6 @@
 - gate: `gate-ledger.sh override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases a,b]` records one audited override for every missing required gate in one call; the reason must be 10+ characters, rows carry `via=all`, and a refusal writes nothing.
-- gate: a feature-branch push no longer blocks on missing ledger gates; `hooks/ship-gate.sh` prints them as a notice and the merge stage (`KIT_SHIP_GATE_STAGE=merge`, set by the wrap verbs) blocks on them. Force pushes, default-branch pushes, proof of done and DO NOT SHIP verdicts still block at push.
+- gate: a push to a feature branch is never blocked for a missing proof of done or missing ledger steps. `hooks/ship-gate.sh` prints them as a notice and blocks on them at merge: the wrap verbs, and now `gh pr merge` in an agent's shell.
+- gate: the ship gate reads compound commands (`cd x && git push`, an env prefix, a redirect, a commit first, a wrapper) and refuses a push only when it lands, or could land, on the default branch. Push words in a commit message, an echo or a search no longer stop a command. On 2,951 past false blocks, 42 remain.
+- gate: ship-gate refusals say what is missing and give one `Fix:` command; `ship-gate.sh --json` carries the rule code.
+- gate: `[gate] inert_dirs` lists directories whose text and data files owe no proof of done, read from the default branch.
 - gate: the `docs` gate leaves the normal, full and backfill lanes (780 runs, 0 catches); `repokit doc-check` keeps doc freshness, and old `docs` ledger rows still read.
-- gate: quoted words in `orca orchestration`, `grep` and `rg` no longer engage the ship gate.

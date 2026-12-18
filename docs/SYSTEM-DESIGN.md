@@ -784,7 +784,7 @@ type: sequence
 title: A push through the gates
 level: L3
 review:
-  - The proof-ledger check fails open (no base, bad ref, missing lib) while the push-ref parse fails closed on an unparsable push. One policy for both?
+  - The proof-ledger check fails open (no base, bad ref, missing lib) while the push-ref parse refuses a push that could reach a default branch. One policy for both?
   - "`start --amend` may only raise a lane, but any writer can pass `--lower --reason`. Should a lowering need a marker only the operator can set?"
 participants:
   - {name: agent session, tone: violet}
@@ -1452,7 +1452,7 @@ transitions:
 | `STARTED(L1)` | `start --amend <rid> <L2>` | `L2` in `LANE_NAMES`; rank down needs `--lower --reason` | `STARTED(L2)` | `0` (`65` unreasoned lower) |
 | `STARTED` | `record <rid> <phase> <state>` | `state` in `ran|skipped|rejected`; `grill+skipped` needs closed `reason=` enum | `PHASE_LOGGED` | `0` (`64` bad enum) |
 | `STARTED` | `override <rid> <phase> <reason>` | Non-empty reason, not reused on another phase in the run | `PHASE_LOGGED` | `0` (`65` reuse) |
-| `PUSH_EVALUATING` | `hooks/ship-gate.sh` | `push-refs` resolves one non-default `$PHEAD`; identities clean; committed `$base..$PHEAD` proof; verdict != `DO NOT SHIP`; gate check + floor pass | `ALLOWED` / `BLOCKED_*` | `0` / `2` |
+| `PUSH_EVALUATING` | `hooks/ship-gate.sh` | `push-refs` resolves one non-default `$PHEAD`; identities clean; verdict != `DO NOT SHIP`; at the merge stage also committed `$base..$PHEAD` proof, gate check + floor | `ALLOWED` / `BLOCKED_*` | `0` / `2` |
 | `PR_OPEN` | `scripts/pr-merge.sh <N>` | Not draft, checks green, `MERGEABLE`, head-pinned MRG-06/MRG-04 approval | `MERGED` / `REFUSED` | `0` / `1` (`64` usage) |
 
 Invariants:
