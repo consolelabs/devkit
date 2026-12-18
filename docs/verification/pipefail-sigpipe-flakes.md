@@ -4,13 +4,32 @@ Test-only change. The same flake as test-anchor-module-gate (fixed in #1351): a 
 
 ## Negative controls (the failure, reproduced)
 
-NEGATIVE CONTROL 1: the match is on line 1 of a 4 MB producer, so `grep -q` exits long before the producer finishes. Old line forms exit 141, new forms exit 0. Sites 43, 55 and G2 are each shown.
+NEGATIVE CONTROL 1: the match is on line 1 of a 4 MB producer, so `grep -q` exits long before the producer finishes. Old line forms exit 141, new forms exit 0. Sites 43, 44, 55 and G2 are each shown.
+
+negctl.sh, in full (run it with `bash negctl.sh`):
+
+```bash
+set -uo pipefail
+big="$(awk 'BEGIN{print "hit\tSessionStart:a.sh"; for(i=0;i<400000;i++) print "pad\tPreToolUse:filler-" i ".sh"}')"
+want='SessionStart:a.sh'
+old43() { printf '%s\n' "$big" | awk -F'\t' '{ print $2 }' | grep -qxF "$want"; }
+new43() { local ids; ids="$(printf '%s\n' "$big" | awk -F'\t' '{ print $2 }')"; grep -qxF -- "$want" <<<"$ids"; }
+old44() { printf '%s\n' "$big" | awk -F'\t' '{ s = $2; sub(/^[A-Za-z]*:/, "", s); print s }' | grep -qxF "a.sh"; }
+new44() { local sc; sc="$(printf '%s\n' "$big" | awk -F'\t' '{ s = $2; sub(/^[A-Za-z]*:/, "", s); print s }')"; grep -qxF -- "a.sh" <<<"$sc"; }
+old55() { printf '%s\n' "$big" | grep -qxF "hit	$want"; }
+new55() { grep -qxF -- "hit	$want" <<<"$big"; }
+oldG2() { printf '%s\n' "$big" | grep -qF "hit"; }
+newG2() { grep -qF -- "hit" <<<"$big"; }
+for f in old43 new43 old44 new44 old55 new55 oldG2 newG2; do $f; echo "$f rc=$?"; done
+```
 
 Command: bash negctl.sh
 Exit: 0
 Output:
 old43 rc=141
 new43 rc=0
+old44 rc=141
+new44 rc=0
 old55 rc=141
 new55 rc=0
 oldG2 rc=141
