@@ -93,7 +93,7 @@ fails=0
 # safe_log: text from the PR (file names, shellcheck lines) can carry control
 # bytes or a line that starts "::", which the Actions runner reads as a workflow
 # command. Turn control bytes (but not newline or tab) into spaces and break "::".
-safe_log() { LC_ALL=C tr '\000-\010\013-\037\177' ' ' | LC_ALL=C sed 's/::/: :/g'; }
+safe_log() { env LC_ALL=C tr '\000-\010\013-\037\177' ' ' | env LC_ALL=C sed 's/::/: :/g'; }
 ok() { printf 'ok    %s\n' "$1" | safe_log; }
 note() { printf 'note  %s\n' "$1" | safe_log; }
 warn() { # warn <reason> <fix>

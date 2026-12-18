@@ -113,7 +113,7 @@ if [ "${#allowlist_regexes[@]}" -gt 0 ]; then
 fi
 
 is_allowlisted_path() {
-    [ -n "$ALLOWLIST_COMBINED" ] && printf '%s\n' "$1" | grep -Eq "$ALLOWLIST_COMBINED"
+    [ -n "$ALLOWLIST_COMBINED" ] && grep -Eq "$ALLOWLIST_COMBINED" <<<"$1"
 }
 
 # Collect all tracked files (respecting allowlist path exclusions) and find
