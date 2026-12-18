@@ -1,7 +1,7 @@
 # Verification: agent-hooks check, install and the live guard probe
 
 **Verdict:** the kit secrets-guard fires inside real Orca workers on antigravity and Devin; a no-op guard in the same slot allows the read, so the deny comes from the kit guard.
-**Proof:** live probe steps 1 to 4 below, `tests/test-agent-hooks.sh` (35 pass), and `bin/agent-hooks check` on this Mini (4 rows, 12/12 each, no dead path).
+**Proof:** live probe steps 1 to 4 below, `tests/test-agent-hooks.sh` (37 pass), and `bin/agent-hooks check` on this Mini (4 rows, 12/12 each, no dead path).
 **Limits:** the Codex live probe did not run (its worker could not load the model in the Codex config); Codex is covered by `check` and step 4 only. One run per runtime, one Mini.
 
 Design: `docs/design/kit-orca-unified-lifecycle.md`, section 4 and build plan row 9. Host: the Mini, kit base `d77548bc`, agy 1.5.32, Devin 3000.17.20, codex-cli 0.178.0, Orca 1.4.311.
@@ -91,10 +91,38 @@ Each deny matches the shape in `docs/reference/agent-runtimes.md` (agy: `decisio
 ```
 Command: bash tests/test-agent-hooks.sh
 Exit: 0
-Output: test-agent-hooks: 35 passed, 0 failed
+Output: test-agent-hooks: 37 passed, 0 failed
+Verdict: PASS
 ```
 
-It covers install idempotence, the backup, the kept `orca-status` and house keys, in-place replacement of stale Devin groups with key and event order kept, refusal of invalid JSON, a symlinked config and a root with no manifest, dry run, and `check` failing on a dropped guard, a dead path and an untrusted Codex hook.
+It covers install idempotence, unique backups (two writing runs in one second keep both, the first still the original), the kept `orca-status` and house keys, in-place replacement of stale Devin groups with key and event order kept, refusal of invalid JSON, a symlinked config and a root with no manifest, dry run, and `check` failing on a dropped guard, a dead path and an untrusted Codex hook.
+
+## Negative control for the suite
+
+Each run copies `bin/agent-hooks`, `hooks/` and the test into a temp kit, breaks one rule with `sed`, and runs the test there.
+
+```
+Command: bash <temp kit>/tests/test-agent-hooks.sh   (install skips its "nothing changed" check: `if false; then`)
+Exit: 1
+Output:
+  FAIL: second install says nothing written
+  FAIL: second install makes no new backup
+  FAIL: second devin install is a no-op
+test-agent-hooks: 34 passed, 3 failed
+Verdict: RED
+```
+
+```
+Command: bash <temp kit>/tests/test-agent-hooks.sh   (backup name back to the timestamp only, no mktemp suffix)
+Exit: 1
+Output:
+  FAIL: two backups kept
+  FAIL: the first backup still holds the original
+test-agent-hooks: 35 passed, 2 failed
+Verdict: RED
+```
+
+The live probe's own negative control is step 3 (the probe can print a file) plus the no-op guard rows in step 4.
 
 ## Cleanup
 
