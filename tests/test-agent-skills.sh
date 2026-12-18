@@ -20,13 +20,15 @@ check() { # <label> <command...>
 T="$(mktemp -d "${TMPDIR:-/tmp}/agent-skills-test.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 GEN="$KIT_DIR/lib/registry/agent-skills.sh"
-NAMES="debug design docs grill retro review ship think verify wrap"
+NAMES="debug design docs execute greenlight grill retro review ship slop-stripper spec spec-critique think verify wrap"
+AGENT_NAMES="slop-stripper"
+N=$(printf '%s\n' $NAMES | wc -l | tr -d ' ')
 
 echo "=== Generator ==="
 
 fresh_tree() { # a temp kit root holding only what the generator reads; sets R
   R="$T/tree"; rm -rf "$R"; mkdir -p "$R/integrations"
-  cp -R "$KIT_DIR/commands" "$R/commands"
+  cp -R "$KIT_DIR/commands" "$R/commands"; cp -R "$KIT_DIR/agents" "$R/agents"
   cp -R "$KIT_DIR/integrations/agent-skills" "$R/integrations/agent-skills"
 }
 # The tree must fail, and for the named reason: a padded or renamed adapter also drifts, so the
@@ -39,8 +41,26 @@ fails_with() { # <verb> <reason>
 }
 
 check "check passes on the committed tree" bash "$GEN" check
-check "the manifest lists the 10 core commands" \
+check "the manifest lists the $N adapters" \
   test "$(cut -f1 integrations/agent-skills/manifest.tsv | env LC_ALL=C sort | xargs)" = "$NAMES"
+
+# Step 2 of each adapter names K/<commands|agents>/<name>.md; that file must exist.
+adapter_sources_exist() { # <kit root>
+  local f src
+  for f in "$1"/integrations/agent-skills/kit-*/SKILL.md; do
+    src="$(sed -n 's/^2\. Read `K\/\(.*\.md\)` to its last line.*$/\1/p' "$f")"
+    [ -n "$src" ] && [ -f "$1/$src" ] || { printf 'no source for %s: %s\n' "$f" "$src"; return 1; }
+  done
+}
+agent_adapters_read_agents() { # every AGENT_NAMES adapter reads agents/<name>.md, not commands/
+  local n
+  for n in $AGENT_NAMES; do
+    grep -qF "2. Read \`K/agents/$n.md\`" "integrations/agent-skills/kit-$n/SKILL.md" || return 1
+    [ ! -f "commands/$n.md" ] || return 1
+  done
+}
+check "every adapter names an existing source file" adapter_sources_exist "$KIT_DIR"
+check "agent-file adapters read agents/, not commands/" agent_adapters_read_agents
 
 fresh_tree; check "control: the untouched copy passes check" bash "$GEN" check "$R"
 
@@ -49,6 +69,24 @@ sed 's/^description: "/description: "Changed. /' commands/wrap.md > "$R/commands
 check "a changed command description fails check" fails_with check "kit-wrap/SKILL.md differ"
 check "generate repairs it" bash "$GEN" generate "$R"
 check "check passes after generate" bash "$GEN" check "$R"
+
+fresh_tree
+awk -F'\t' '$1 != "slop-stripper"' "$R/integrations/agent-skills/manifest.tsv" > "$T/manifest.cut"
+cp "$T/manifest.cut" "$R/integrations/agent-skills/manifest.tsv"
+check "control: a manifest row deleted, folder kept, fails check naming it" fails_with check "kit-slop-stripper"
+
+fresh_tree
+awk -F'\t' '$1 != "execute"' "$R/integrations/agent-skills/manifest.tsv" > "$T/manifest.cut"
+cp "$T/manifest.cut" "$R/integrations/agent-skills/manifest.tsv"
+check "control: the same for a command adapter (execute)" fails_with check "kit-execute"
+
+fresh_tree
+rm "$R/agents/slop-stripper.md"
+check "an agent adapter with its agents/ file gone fails check" fails_with check "no agents/slop-stripper.md"
+
+fresh_tree
+printf 'x\tNone\tbogus\n' >> "$R/integrations/agent-skills/manifest.tsv"
+check "an unknown manifest kind fails check" fails_with check "kind 'bogus' is not command or agent"
 
 fresh_tree
 printf 'no-such-command\tNone\n' >> "$R/integrations/agent-skills/manifest.tsv"
@@ -95,7 +133,8 @@ root_step_resolves() {
   for n in $NAMES; do
     cmd="$(sed -n 's/^1\. Run `\(.*\)`\. Call the result K\.$/\1/p' "$1/.agents/skills/kit-$n/SKILL.md")"
     [ -n "$cmd" ] || return 1
-    k="$(cd / && HOME="$1" sh -c "$cmd")" && [ -f "$k/commands/$n.md" ] || return 1
+    k="$(cd / && HOME="$1" sh -c "$cmd")" || return 1
+    [ -f "$k/commands/$n.md" ] || [ -f "$k/agents/$n.md" ] || return 1
   done
 }
 
@@ -109,7 +148,7 @@ for MODE in bash plugin; do
   check "$MODE: install exits 0" run_install "$H"
   if grep -q 'COMPAT-ONLY' "$T/install.log"; then GOT=plugin; else GOT=bash; fi
   check "$MODE: the install took the $MODE path" test "$GOT" = "$MODE"
-  check "$MODE: exactly the 10 adapter links in ~/.agents/skills" test "$(links_in "$S")" = "$EXPECTED"
+  check "$MODE: exactly the $N adapter links in ~/.agents/skills" test "$(links_in "$S")" = "$EXPECTED"
   check "$MODE: no kit-* entry in ~/.claude/skills" test -z "$(find "$H/.claude/skills" -name 'kit-*' 2>/dev/null)"
   check "$MODE: every SKILL.md behind a link is a real file" all_real_files "$S"
   check "$MODE: step 1 of every adapter finds the kit root" root_step_resolves "$H"
@@ -139,9 +178,9 @@ kit-ship -> /tmp"
 
   rm -rf "$S/kit-wrap" "$S/kit-ship"
   run_install "$H"
-  check "$MODE: reinstall restores the 10 links" test "$(links_in "$S" | grep -v '^kit-elsewhere')" = "$EXPECTED"
+  check "$MODE: reinstall restores the $N links" test "$(links_in "$S" | grep -v '^kit-elsewhere')" = "$EXPECTED"
   run_install "$H" --uninstall
-  check "$MODE: uninstall removes all 10" test "$(links_in "$S")" = "kit-elsewhere -> $T/gone/kit-elsewhere"
+  check "$MODE: uninstall removes all $N" test "$(links_in "$S")" = "kit-elsewhere -> $T/gone/kit-elsewhere"
 done
 
 echo "=== Edge cases ==="

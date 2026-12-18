@@ -66,8 +66,6 @@ tests/test-lanes-data-exempt-sqli.sh	17
 tests/test-lanes-data-ship.sh	7
 tests/test-ledger-durability.sh	1
 tests/test-lint-scattered-ids.sh	2
-tests/test-mktemp-template-guard.sh	1
-tests/test-modules-table.sh	1
 tests/test-money-gate-parity.sh	1
 tests/test-no-personal-paths.sh	5
 tests/test-orchestrate-orca.sh	3

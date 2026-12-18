@@ -100,7 +100,8 @@ mkdir -p "$FX/tests"
 printf 'lib-bad.sh\ntests/test-bad.sh\n' > "$FX/list"
 PLANT="$(scan "$FX" "$FX/list")"
 for want in 'R1 lib-bad.sh:1:' 'R1 lib-bad.sh:2:' 'R1 lib-bad.sh:3:' 'R1 lib-bad.sh:4:' 'R1 lib-bad.sh:5:' 'R1 lib-bad.sh:6:' 'R2 tests/test-bad.sh:1:' 'R3 tests/test-bad.sh:2:'; do
-  if printf '%s\n' "$PLANT" | grep -qF "$want"; then pass "caught ${want% *} ${want#* }"; else fail "missed $want"; fi
+  # a here-string, not printf into grep -q: under pipefail the early grep exit SIGPIPEs the printf
+  if grep -qF -- "$want" <<<"$PLANT"; then pass "caught ${want% *} ${want#* }"; else fail "missed $want"; fi
 done
 
 echo "=== G3: the accepted forms stay clean ==="

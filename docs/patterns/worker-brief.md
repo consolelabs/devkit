@@ -26,7 +26,7 @@ dispatcher runs through and writes into the prompt in its own words.
   CONTROL` entry for a behavioral change; a `## Rollback` section (or `[UNAVAILABLE:
   <reason>]`) for a stateful one; and `## Not proven` throughout.
 - State a test budget. Checks and negative controls run on the affected suites only
-  (`bin/test-affected`, `bash tests/run-all.sh --changed`), never `--all`, never
+  (`bin/test-affected` while iterating, one `bash tests/run-all.sh --changed` before PR open), never `--all`, never
   `KIT_RUN_ALL=1`, never a loop over every suite. A negative control hands `lib/gate/negctl.sh`
   the one affected suite as its test command, never the full runner. A timing question ("how long does X take")
   is answered from the suite history (`bash tests/run-all.sh --times p95`), never by a fresh
@@ -34,7 +34,8 @@ dispatcher runs through and writes into the prompt in its own words.
   what is green, and reports. A goal file never prescribes N full-suite runs, and a brief that
   quotes one is a defect in the brief, not an instruction.
 - State the fast loop. While iterating, run only the test sections the change touches (or the
-  repo's documented subset mechanism); run the full check once, before opening the PR. Wait on
+  repo's documented subset mechanism; in devkit, `bin/test-affected`); run the full check once,
+  before opening the PR (in devkit, one `bash tests/run-all.sh --changed`). Wait on
   CI with one blocking call (`gh run watch <id> --exit-status` or `gh pr checks <pr> --watch`),
   never a `sleep` poll loop. After a merge, do not hold the sub-goal open for the main-branch CI
   run unless the repo's contract says so: hand off, let the next cycle start, and act only if

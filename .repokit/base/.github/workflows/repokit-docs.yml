@@ -47,18 +47,19 @@ jobs:
   doc-sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Default branch
+      - name: Check out the default branch
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Install pinned repokit
         env:
-          REPOKIT_VERSION: "0.7.1"
-          REPOKIT_SHA256_LINUX_AMD64: "sha256:834373d4624e395c0f60cc90d08851bb4b0ef4bffbdade558fbf188e238bccc3"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
-          REPOKIT_SHA256_LINUX_ARM64: "sha256:61603657e45bc8313a3b1619cb4d988846ded43c8b3c7004f10fcba8edec8700"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
-          REPOKIT_SHA256_DARWIN_AMD64: "sha256:c7cfb124838d644c756b620d8dff6d9cc3365a2e1b3b43f81bf247747fa54fae"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
-          REPOKIT_SHA256_DARWIN_ARM64: "sha256:60433103e62c415851cabc3641e08ea9ef4cdcffe4cd6745b010876c596afb7e"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
+          REPOKIT_VERSION: "0.10.0"
+          REPOKIT_SHA256_LINUX_AMD64: "sha256:fd7fc9b8cc89d9ceb1c0062352f01015808f10841725bd474146b62bafe55695"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
+          REPOKIT_SHA256_LINUX_ARM64: "sha256:0f4e822f5ae6b28da0d22301ea73465524d6038bd0690633965d899cf6a5110e"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
+          REPOKIT_SHA256_DARWIN_AMD64: "sha256:f2118db8b8f539964f00891b3de8e72323b83a6eb59d6d72434ac5d132866202"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
+          REPOKIT_SHA256_DARWIN_ARM64: "sha256:60063c23053a49127afdb896c37729a3a88480a3bebbe34d419e880c92476075"  # secret-guard: allow: public upstream release checksum, not a secret, owner approved
         run: |
           set -euo pipefail
           if [ ! -f kit.toml ]; then
@@ -113,11 +114,22 @@ jobs:
           rm -f "$archive"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Open sync branch
+        id: branch
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if git ls-remote --exit-code --heads origin chore/doc-sync >/dev/null 2>&1; then
+          # The checkout keeps no credential. The token reaches git through its
+          # env config, never argv or .git/config, in this step and the push only.
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL:-https://github.com}/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          heads="$(git ls-remote --heads origin chore/doc-sync)"
+          remote_sha="$(printf '%s' "$heads" | cut -f1)"
+          if [ -n "$remote_sha" ]; then
               git fetch -q origin chore/doc-sync:chore/doc-sync
           fi
-      - name: Roadmap rows follow issue state
+          echo "remote_sha=$remote_sha" >> "$GITHUB_OUTPUT"
+      - name: Sync roadmap rows with issue state
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
@@ -128,7 +140,7 @@ jobs:
           fi
           command -v repokit >/dev/null 2>&1 || { echo "repokit is not on the PATH of this runner" >&2; exit 1; }
           repokit doc sync-roadmap --write
-      - name: Doc precheck
+      - name: Run doc precheck
         id: precheck
         if: github.event_name != 'issues'
         run: |
@@ -147,11 +159,10 @@ jobs:
             1) echo "wake=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
             *) echo "doc precheck failed (exit $rc)" >&2; exit "$rc" ;;
           esac
-      - name: Doc-sync skill
+      - name: Run the doc-sync skill
         if: steps.precheck.outputs.wake == 'true'
         env:
           DOC_SYNC_RUN: ${{ vars.REPOKIT_DOC_SYNC_RUN }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$DOC_SYNC_RUN" ]; then
               echo "::warning::the doc precheck woke and REPOKIT_DOC_SYNC_RUN is not set: no agent started"
@@ -160,6 +171,8 @@ jobs:
           DOC_MANIFEST="$RUNNER_TEMP/doc-manifest.json" bash -c "$DOC_SYNC_RUN"
       - name: Commit on chore/doc-sync
         id: commit
+        env:
+          REMOTE_SHA: ${{ steps.branch.outputs.remote_sha }}
         run: |
           git config user.name "repokit-docs"
           git config user.email "repokit-docs@users.noreply.github.com"
@@ -177,14 +190,19 @@ jobs:
           push=false
           if git rev-parse -q --verify refs/heads/chore/doc-sync >/dev/null; then
               local_sha="$(git rev-parse refs/heads/chore/doc-sync)"
-              remote_sha="$(git ls-remote --heads origin chore/doc-sync | cut -f1)"
-              if [ "$local_sha" != "$remote_sha" ]; then push=true; fi
+              if [ "$local_sha" != "$REMOTE_SHA" ]; then push=true; fi
           fi
           echo "push=$push" >> "$GITHUB_OUTPUT"
       - name: Push chore/doc-sync
         if: steps.commit.outputs.push == 'true'
-        run: git push origin chore/doc-sync
-      - name: Open or update the one PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL:-https://github.com}/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git push origin chore/doc-sync
+      - name: Open or update the doc-sync PR
         if: steps.commit.outputs.push == 'true'
         env:
           GH_TOKEN: ${{ github.token }}

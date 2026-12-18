@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: any shell edit under pipefail can introduce a SIGPIPE (exit 141) flake via | grep -q
+# scans: lib/ hooks/ scripts/ bin/ tests/
 # test-pipefail-sigpipe-lint.sh -- pure-bash ratchet blocking new pipe-to-quiet-grep sites under pipefail.
 #
 # Under `set -o pipefail`, `producer | grep -q` exits 141 when `grep -q` closes stdin on its first

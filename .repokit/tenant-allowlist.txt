@@ -1,6 +1,5 @@
 # Pre-existing test fixtures, synthetic examples, and historical records in devkit
-# that legitimately contain placeholder emails (t@t.dev, dev@acme.dev, team@d.foundation)
-# or synthetic home paths (/home/dev/, /home/u/, /home/me/).
+# that legitimately contain placeholder emails or synthetic home paths.
 CHANGELOG.md
 CODE_OF_CONDUCT.md
 defaults/kit.toml

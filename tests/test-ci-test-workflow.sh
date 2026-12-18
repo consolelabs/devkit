@@ -404,7 +404,8 @@ cp "$DIR/tests/run-all.sh" "$REAL_REPO/tests/run-all.sh"
 cp "$DIR/bin/test-affected" "$REAL_REPO/bin/test-affected"
 cp "$DIR/tests/lib/job-count.sh" "$DIR/tests/lib/suites.sh" "$DIR/tests/lib/timeout.sh" "$REAL_REPO/tests/lib/"
 cat > "$REAL_REPO/tests/lib/run-lock.sh" <<'EOF'
-run_lock_exec() { return 0; }
+run_lock_acquire() { return 0; }
+run_lock_release() { return 0; }
 EOF
 cat > "$REAL_REPO/tests/run-all.timings" <<'EOF'
 test-alpha 95
@@ -1122,7 +1123,7 @@ verify_planned_os_coverage() {
   while IFS= read -r pair; do
     [ -n "$pair" ] || continue
     count=$((count + 1))
-    KIT_RUN_ALL=1 bash "$DIR/tests/run-all.sh" --all --shard "$pair" --list >> "$comb"
+    env -u CI -u GITHUB_EVENT_NAME -u GITHUB_REF KIT_RUN_ALL=1 bash "$DIR/tests/run-all.sh" --all --shard "$pair" --list >> "$comb"
   done <<<"$pairs"
   local n_comb n_uniq
   n_comb="$(wc -l < "$comb" | tr -d ' ')"
@@ -1138,7 +1139,7 @@ verify_planned_os_coverage "macos-latest" 2
 verify_planned_os_coverage "ubuntu-latest" 5
 
 # Verify macOS 2-shard weight balance is close (within 1.25x).
-w1="$(KIT_RUN_ALL=1 bash "$DIR/tests/run-all.sh" --all --shard 1/2 --list | awk '
+w1="$(env -u CI -u GITHUB_EVENT_NAME -u GITHUB_REF KIT_RUN_ALL=1 RUN_ALL_TIMINGS_FILE="$DIR/tests/run-all.timings" bash "$DIR/tests/run-all.sh" --all --shard 1/2 --list | awk '
   FILENAME == ARGV[1] { if ($0 !~ /^[[:space:]]*#/ && NF >= 2 && $2 ~ /^[0-9]+$/) rec[$1] = $2 + 0; next }
   {
     p = $0; sub(/\.sh$/, "", p)
@@ -1148,7 +1149,7 @@ w1="$(KIT_RUN_ALL=1 bash "$DIR/tests/run-all.sh" --all --shard 1/2 --list | awk 
   }
   END { print sum + 0 }
 ' "$DIR/tests/run-all.timings" -)"
-w2="$(KIT_RUN_ALL=1 bash "$DIR/tests/run-all.sh" --all --shard 2/2 --list | awk '
+w2="$(env -u CI -u GITHUB_EVENT_NAME -u GITHUB_REF KIT_RUN_ALL=1 RUN_ALL_TIMINGS_FILE="$DIR/tests/run-all.timings" bash "$DIR/tests/run-all.sh" --all --shard 2/2 --list | awk '
   FILENAME == ARGV[1] { if ($0 !~ /^[[:space:]]*#/ && NF >= 2 && $2 ~ /^[0-9]+$/) rec[$1] = $2 + 0; next }
   {
     p = $0; sub(/\.sh$/, "", p)

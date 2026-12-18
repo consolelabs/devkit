@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: deleting, renaming, or unwiring an enforcer can leave a hard-rules.tsv row dangling
+# scans: docs/reference/hard-rules.tsv hooks/ bin/ lib/ tests/ settings.json scripts/check.sh
 # test-hard-rules-enforcers.sh -- every row in docs/reference/hard-rules.tsv names a real,
 # wired enforcer (hooks/*.sh, tests/test-*.sh, lib/*) or explicitly declares `judgment-only`.
 set -uo pipefail

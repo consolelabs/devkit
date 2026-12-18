@@ -1,4 +1,4 @@
-version = "v0.9.0"
+version = "v0.11.0"
 
 [[file]]
   path = ".claude/memory/MEMORY.md"
@@ -125,6 +125,10 @@ version = "v0.9.0"
   status = "written"
 
 [[file]]
+  path = "scripts/check-no-private-data.sh"
+  status = "written"
+
+[[file]]
   path = "scripts/check-no-tenant-leak.sh"
   status = "written"
 
@@ -142,6 +146,10 @@ version = "v0.9.0"
 
 [[file]]
   path = "scripts/doctor.sh"
+  status = "written"
+
+[[file]]
+  path = "scripts/negative-control.sh"
   status = "written"
 
 [[file]]

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # always: scans lib, hooks and bin for a hand-copied board vocabulary, so any diff can break it
+# scans: lib/ hooks/ bin/
 # The board row machine is declared once, in lib/board/states.tsv, and every reader derives
 # from it (de38da2f:docs/briefs/DECISION-BRIEF-declared-state-machines.md).
 #

@@ -8,3 +8,8 @@ grill	One question per message, in chat. An unattended run records the recommend
 think	One question per message, in chat. An unattended run records the recommended answer.
 design	One question per message, in chat. An unattended run records the recommended answer.
 debug	None
+execute	You are the builder: no builder subagent, build in this session. An end verifier is a separate pass labeled "self-checked", never PASS. Stop and report a task that still fails after 2 fix rounds.
+spec	Research and reviewer agents run as separate passes labeled "self-checked, not independent". A review of a spec you wrote is not validation; cross-family critique is a second worker with another agent.
+spec-critique	Never run it on a spec you wrote. Each reviewer is a separate pass labeled "self-checked, not independent"; a recorded critique needs a different agent family.
+greenlight	Needs `gh` logged in. Fix commits follow the build rules; after each one follow `kit-verify` and report "self-checked", never PASS.
+slop-stripper	Run it after the build commits and before the push. Edit only the branch diff, keep behavior, report a suspected bug and never fix it. End with its `Verdict:` line.	agent
