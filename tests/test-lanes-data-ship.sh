@@ -507,6 +507,67 @@ TOML
   [ -z "$bad" ] && pass door-paths-repokit-fallback-and-precedence || fail door-paths-repokit-fallback-and-precedence "$bad"
 }
 
+case_protected_paths_kit_toml() {
+  local out bad=""
+  mkrepo
+  _git checkout -q main >/dev/null 2>&1
+  rm -f "$ROOT/.kit.toml"
+  cat > "$ROOT/kit.toml" <<'TOML'
+[repo]
+profile = "public-app"
+protected_paths = [
+  "hooks/",
+  "SECURITY.md",
+]
+
+[dev.gate]
+lane_gates = true
+TOML
+  _commit "chore: unified kit.toml with protected_paths"
+  _git checkout -q -B feat/x >/dev/null 2>&1
+  addfile hooks/custom-guard.sh "echo g"
+  out="$(floor_out)"
+  case "$out" in "full extra: hooks/custom-guard.sh") ;; *) bad="$bad [protected_paths dir => '$out']" ;; esac
+  mkrepo_keep_config; addfile SECURITY.md "policy"
+  out="$(floor_out)"
+  case "$out" in "full extra: SECURITY.md") ;; *) bad="$bad [protected_paths SECURITY.md => '$out']" ;; esac
+  mkrepo_keep_config; addfile src/app.go "package app"
+  out="$(floor_out)"; [ -z "$out" ] || bad="$bad [unrelated should not hit: '$out']"
+  # Both protected_paths and legacy door_paths declared: union both
+  _git checkout -q main >/dev/null 2>&1
+  cat > "$ROOT/kit.toml" <<'TOML'
+[repo]
+protected_paths = ["new/protected.sh"]
+door_paths = ["legacy/door.sh"]
+
+[dev.gate]
+lane_gates = true
+TOML
+  _commit "chore: both protected_paths and door_paths"
+  _git checkout -q -B feat/x >/dev/null 2>&1
+  addfile new/protected.sh "echo p"
+  out="$(floor_out)"
+  case "$out" in "full extra: new/protected.sh") ;; *) bad="$bad [union protected_paths => '$out']" ;; esac
+  mkrepo_keep_config; addfile legacy/door.sh "echo d"
+  out="$(floor_out)"
+  case "$out" in "full extra: legacy/door.sh") ;; *) bad="$bad [union door_paths => '$out']" ;; esac
+  # Negative control: clearing protected_paths drops floor and overrides repokit.toml
+  _git checkout -q main >/dev/null 2>&1
+  printf 'protected_paths = ["repokit/only.sh"]\n' > "$ROOT/repokit.toml"
+  cat > "$ROOT/kit.toml" <<'TOML'
+[repo]
+protected_paths = []
+
+[dev.gate]
+lane_gates = true
+TOML
+  _commit "chore: empty protected_paths overrides repokit.toml"
+  _git checkout -q -B feat/x >/dev/null 2>&1
+  addfile repokit/only.sh "echo r"
+  out="$(floor_out)"; [ -z "$out" ] || bad="$bad [empty kit.toml protected_paths should beat repokit.toml: '$out']"
+  [ -z "$bad" ] && pass protected-paths-kit-toml || fail protected-paths-kit-toml "$bad"
+}
+
 case_unified_kit_toml_exempt_and_lane() {
   local out bad=""
   mkrepo; new_log
@@ -538,7 +599,7 @@ TOML
 }
 
 
-ALL="ship-migration-blocks ship-migration-absent-quiet ship-switch-off-on-base ship-flip-gate-in-pr ship-hollow-full-override ship-data-loss ship-no-spec-blocks ship-suggest-advisory hook-timeout ship-operator-hollow-full ship-push-forms ship-base-is-origin-head ship-checks-pushed-ref ship-slug-quoted ship-merge-base-once ship-fail-closed-refs floor-diff-hardening floor-plus-line floor-where-boundary floor-timing-30k safety-push-forms ship-marker-collisions ship-continuation-and-heredoc ship-marker-at-base door-paths-kit-toml door-paths-repokit-fallback-and-precedence unified-kit-toml-exempt-and-lane"
+ALL="ship-migration-blocks ship-migration-absent-quiet ship-switch-off-on-base ship-flip-gate-in-pr ship-hollow-full-override ship-data-loss ship-no-spec-blocks ship-suggest-advisory hook-timeout ship-operator-hollow-full ship-push-forms ship-base-is-origin-head ship-checks-pushed-ref ship-slug-quoted ship-merge-base-once ship-fail-closed-refs floor-diff-hardening floor-plus-line floor-where-boundary floor-timing-30k safety-push-forms ship-marker-collisions ship-continuation-and-heredoc ship-marker-at-base door-paths-kit-toml door-paths-repokit-fallback-and-precedence protected-paths-kit-toml unified-kit-toml-exempt-and-lane"
 if [ "$#" -eq 0 ]; then set -- $ALL; fi
 for c in "$@"; do run_case "$c"; done
 [ "$FAILS" -eq 0 ]

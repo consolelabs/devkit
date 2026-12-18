@@ -99,6 +99,47 @@ check-no-private-data: PASS (2577 tracked files, 0 leaks)
 ```
 Verdict: PASS
 
+### 7. Protected paths lane-floor inheritance (`lib/gate/lane-data.sh`)
+
+RED before fix (running `protected-paths-kit-toml` before updating `_ld_door_paths_pair`):
+
+Command: `bash tests/test-lanes-data-ship.sh protected-paths-kit-toml`
+Exit: 1
+Output:
+```text
+FAIL protected-paths-kit-toml:  [protected_paths dir => ''] [protected_paths SECURITY.md => ''] [union protected_paths => '']
+```
+Verdict: RED, as expected
+
+GREEN after fix (`_ld_door_paths_pair` unions `protected_paths` and `door_paths` with `kit.toml` over `repokit.toml` precedence):
+
+Command: `bash tests/test-lanes-data-ship.sh door-paths-kit-toml door-paths-repokit-fallback-and-precedence protected-paths-kit-toml unified-kit-toml-exempt-and-lane && bash tests/test-unified-kit-toml.sh && bash tests/test-contributor-contract.sh && shellcheck -S warning lib/gate/lane-data.sh tests/test-lanes-data-ship.sh`
+Exit: 0
+Output:
+```text
+PASS door-paths-kit-toml
+PASS door-paths-repokit-fallback-and-precedence
+PASS protected-paths-kit-toml
+PASS unified-kit-toml-exempt-and-lane
+PASS=21 FAIL=0
+contributor-contract: 16 passed, 0 failed
+```
+Verdict: PASS
+
+Live devkit floor check (`lane_door_hard_paths`):
+
+Command: `bash -c 'source lib/config/kit-config.sh; source lib/gate/lane-data.sh; lane_door_hard_paths'`
+Exit: 0
+Output:
+```text
+^hooks/
+^install\.sh(/|$)
+^lib/gate/
+^LICENSE(/|$)
+^SECURITY\.md(/|$)
+```
+Verdict: PASS
+
 ## Negative control
 
 Generated with `bash scripts/negative-control.sh` by mutating `pr-checks:` to `pr-broken:` in `.github/workflows/repokit.yml` and verifying `repokit check` drops from `Level: M2 enforced` and flags `CI-01`:
