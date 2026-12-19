@@ -97,3 +97,7 @@ Failed: 2
 ## Rollback
 
 Revert the merge commit of this change, then run `install.sh` again and `bin/agent-hooks install --runtime agy` or `--runtime devin` where used. Codex hosts run `bash lib/codex/approve.sh update` against the release that carries the revert. Nothing here migrates or deletes user data.
+
+## A flaky assertion fixed on the way
+
+CI merges this branch with master, where `tests/test-board-mirror.sh` failed now and then on "the moved copy gives the same plan". Each planned card body holds a `synced:` time, and the test stripped only `seen_at`. With a 1 s gap forced between the two plans, the old filter failed and the new one passed.

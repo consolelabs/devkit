@@ -586,7 +586,8 @@ cp "$FIXR/_meta/BACKLOG.md" "$ROOTT/copy.md"
 FIXR_TOP="$(git -C "$FIXR" rev-parse --show-toplevel)"
 root_plan() {  # <registry row> -> the plan without its timestamps
   printf '%s\n' "$1" > "$ROOTT/boards.txt"
-  bash "$BOARD_MIRROR" plan --registry "$ROOTT/boards.txt" --snapshot "$ROOTT/none.jsonl" 2>/dev/null | jq -cS 'del(.. | .seen_at?)'
+  bash "$BOARD_MIRROR" plan --registry "$ROOTT/boards.txt" --snapshot "$ROOTT/none.jsonl" 2>/dev/null \
+    | jq -cS 'del(.. | .seen_at?) | walk(if type == "string" then sub("synced: [0-9TZ:-]+"; "synced:") else . end)'
 }
 IN_PLACE="$(root_plan "fixR $FIXR/_meta/BACKLOG.md on rail=personal")"
 MOVED="$(root_plan "fixR $ROOTT/copy.md on rail=personal root=$FIXR_TOP")"
