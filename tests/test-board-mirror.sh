@@ -584,13 +584,19 @@ echo "=== root=: a board copy outside the repo plans exactly like the board in t
 ROOTT="$TMPDIR_T/root-token"; mkdir -p "$ROOTT"
 cp "$FIXR/_meta/BACKLOG.md" "$ROOTT/copy.md"
 FIXR_TOP="$(git -C "$FIXR" rev-parse --show-toplevel)"
-root_plan() {  # <registry row> -> the plan without its timestamps
+# Each planned card body ends in a `synced: <now>` stamp, so two plans made on either side of a
+# second boundary differ. Every plan here runs on one pinned clock, and the compare is byte for byte.
+PINNED_NOW="2026-01-01T00:00:00Z"
+mkdir -p "$ROOTT/bin"
+printf '#!/bin/sh\necho %s\n' "$PINNED_NOW" > "$ROOTT/bin/date"; chmod +x "$ROOTT/bin/date"
+root_plan() {  # <registry row> -> the plan, made at PINNED_NOW
   printf '%s\n' "$1" > "$ROOTT/boards.txt"
-  bash "$BOARD_MIRROR" plan --registry "$ROOTT/boards.txt" --snapshot "$ROOTT/none.jsonl" 2>/dev/null | jq -cS 'del(.. | .seen_at?)'
+  PATH="$ROOTT/bin:$PATH" bash "$BOARD_MIRROR" plan --registry "$ROOTT/boards.txt" --snapshot "$ROOTT/none.jsonl" 2>/dev/null
 }
 IN_PLACE="$(root_plan "fixR $FIXR/_meta/BACKLOG.md on rail=personal")"
 MOVED="$(root_plan "fixR $ROOTT/copy.md on rail=personal root=$FIXR_TOP")"
 NO_ROOT="$(root_plan "fixR $ROOTT/copy.md on rail=personal")"
+assert "root=: the plans carry the pinned clock" "$(grep -qF "synced: $PINNED_NOW" <<<"$IN_PLACE" && echo 0 || echo 1)"
 assert "root=: the in-place plan holds the mega-goal" "$(grep -q 'megagoals:fixR/mymega' <<<"$IN_PLACE" && echo 0 || echo 1)"
 assert "root=: the moved copy gives the same plan" "$([ "$MOVED" = "$IN_PLACE" ] && echo 0 || echo 1)"
 assert "root=: (control) without it the mega-goal is lost" "$(grep -q 'megagoals:fixR/mymega' <<<"$NO_ROOT" && echo 1 || echo 0)"
