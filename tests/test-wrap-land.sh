@@ -22,7 +22,6 @@ if [ -z "${LAND_SECTION:-}" ]; then
   land_drive "$KIT_DIR/tests/$(basename "${BASH_SOURCE[0]}")" "$@"; exit $?
 fi
 source "$KIT_DIR/tests/lib/wrap-stub.sh"
-export KIT_SCRATCH_ROOTS=   # the fixtures sit in a temp directory; read them as real repos
 
 # A fixture commit can spawn a detached `git maintenance`, which creates and removes
 # objects/maintenance.lock while land_cached's `cp -R` copies the template (a flake under load).

@@ -112,7 +112,7 @@ gh pr merge $(gh pr list --json number) --squash
 gh pr merge "$(gh pr view --json number -q .number)" --squash
 ### block feat/doc subst gh pr view only
 X=$(gh pr view --json number -q .number); gh pr merge $X --squash
-### pass feat/doc merge of current by branch name, docs only
+### block feat/doc merge of current by branch name
 gh pr merge "$(git branch --show-current)" --squash
 ### block feat/doc eval switch then merge
 eval "git switch feat/bad"; gh pr merge --squash
@@ -120,3 +120,147 @@ eval "git switch feat/bad"; gh pr merge --squash
 gh pr merge feat/bad --squash
 ### block feat/doc worktree -C dir env
 env -C @T/wt gh pr merge --squash
+### block feat/doc r2: control unproven
+gh pr merge 12 --squash
+### pass feat/proven r2: control proven, current
+gh pr merge --squash
+### block feat/doc r2: marker deleted in the working tree
+#PRE rm docs/verification/README.md
+gh pr merge 12 --squash
+### block feat/nomark r2: checked-out PR deletes the marker, merges itself
+gh pr merge 16 --squash
+### block feat/off r2: checked-out PR switches proof_of_done off, merges itself
+gh pr merge 15 --squash
+### block feat/off r2: from that branch, merge another unproven PR
+gh pr merge 12 --squash
+### block feat/doc r2: PR 15 merged from another branch
+gh pr merge 15 --squash
+### block feat/proven r2: function defined, switch, called
+m() { gh pr merge --squash; }; git switch -q feat/bad; m
+### block feat/doc r2: function reads PR number changed later
+N=13; m() { gh pr merge $N --squash; }; N=12; m
+### block feat/doc r2: loop carried PR number
+N=13; for i in 1 2; do gh pr merge $N --squash; N=12; done
+### block feat/doc r2: for loop over PRs
+for n in 13 12; do gh pr merge $n --squash; done
+### block feat/proven r2: xargs git switch, then merge current
+echo feat/bad | xargs git switch -q && gh pr merge --squash
+### block feat/doc r2: group echo to script
+{ echo 'set -e'; echo 'gh pr merge 12 --squash'; } > x.sh; sh x.sh
+### block feat/doc r2: echo to script
+echo 'gh pr merge 12 --squash' > x.sh; sh x.sh
+### block feat/doc r2: unknown program gets merge text
+npx -c 'gh pr merge 12 --squash'
+### block feat/doc r2: tmux send-keys
+tmux send-keys -t w 'gh pr merge 12 --squash' Enter
+### block feat/doc r2: which gh
+$(which gh) pr merge 12 --squash
+### block feat/doc r2: which gh, -R first
+$(which gh) -R o/r pr merge 12 --squash
+### block feat/doc r2: bash -c cat heredoc
+bash -c "$(cat <<'EOF'
+gh pr merge 12 --squash
+EOF
+)"
+### block feat/doc r2: eval cat heredoc
+eval "$(cat <<'EOF'
+gh pr merge 12 --squash
+EOF
+)"
+### block feat/doc r2: gh api, repo in a variable
+R=o/r; gh api -X PUT "repos/$R/pulls/12/merge"
+### block feat/doc r2: gh api, full URL
+gh api --method PUT https://api.github.com/repos/o/r/pulls/12/merge
+### block feat/doc r2: gh api, number in a variable
+for n in 12; do gh api "repos/o/r/pulls/$n/merge" -X PUT; done
+### block feat/doc r2: gh api placeholders
+gh api -X PUT 'repos/{owner}/{repo}/pulls/12/merge'
+### open feat/doc r2: fork origin, PR in upstream
+#PRE git remote set-url origin https://github.com/me/r.git
+gh pr merge 12 -R o/r --squash
+### block feat/doc r2: no origin/HEAD
+#PRE git remote set-head origin -d
+gh pr merge 12 --squash
+### block feat/doc r2: cwd is not a repo, cd literal
+#CWD @T/plain
+cd @T/r && gh pr merge 12 --squash
+### block feat/doc r2: cwd is not a repo, cd on a later step
+#CWD @T/plain
+echo go; cd @T/r && gh pr merge 12 --squash
+### block feat/doc r2: cwd is not a repo, cd on a later line
+#CWD @T/plain
+set -e
+cd @T/r
+gh pr merge 12 --squash
+### block feat/doc r2: cwd is not a repo, quoted variable cd
+#CWD @T/plain
+D=@T/r; cd "$D" && gh pr merge 12 --squash
+### open feat/doc r2: cwd is not a repo, -R
+#CWD @T/plain
+gh pr merge 12 -R o/r --squash
+### open feat/doc r2: cwd is not a repo, push main after cd on a later step
+#CWD @T/plain
+echo go; cd @T/r && git push origin HEAD:main
+### open feat/doc r2: cwd is not a repo, push main via variable cd
+#CWD @T/plain
+D=@T/r; cd "$D" && git push origin HEAD:main
+### block feat/doc r2: checks then merge
+gh pr checks 12 --watch && gh pr merge 12 --squash --delete-branch
+### pass feat/doc own: mention in a commit message
+git add -A && git commit -q -m "docs: gh pr merge 12 needs proof"
+### pass feat/doc own: mention in a commit message from a heredoc
+git commit -q -F - <<'EOF'
+docs: x
+
+Run gh pr merge 12 by hand.
+EOF
+### pass feat/doc own: mention in agent mail
+orca orchestration send --to d --subject "x" --body "run gh pr merge 12 --squash after review" 2>&1 | tail -2
+### pass feat/doc own: mention in a search
+rg -n "gh pr merge" docs | head -5
+### pass feat/doc own: mention written to a file
+cat > body.md <<'EOF'
+Then gh pr merge 12 --squash
+EOF
+### pass feat/doc own: help text
+gh pr merge --help
+### pass feat/doc own: a read of the merge state
+gh api repos/o/r/pulls/12/merge
+### pass feat/doc own: checks, then a proven merge
+gh pr checks 13 && gh pr merge 13 --squash --delete-branch 2>&1 | tail -3
+### pass feat/doc own: a proven merge, then the cleanup
+gh pr merge 13 --squash && cd @T/wt && git status
+### pass feat/doc own: a proven merge in a function
+m() { gh pr merge 13 --squash; }; m
+### block feat/doc own: script written by a heredoc, then run
+cat > x.sh <<'EOF'
+gh pr merge 12 --squash
+EOF
+bash x.sh
+### block feat/doc own: a git hook written with the merge, then a commit
+cat > .git/hooks/pre-commit <<'EOF'
+gh pr merge "$N"
+EOF
+git commit -qm x
+### block feat/doc own: python argument list
+python3 -c 'import subprocess; subprocess.run(["gh","pr","merge","12"])'
+### block feat/doc own: a title that holds another number
+gh pr merge -t "fix 13 x" 12 --squash
+### block feat/doc own: a brace list after a proven number
+gh pr merge 1{3,2} --squash
+### block feat/doc own: split word
+gh pr mer""ge 12 --squash
+### block feat/doc own: curl
+curl -X PUT https://api.github.com/repos/o/r/pulls/12/merge
+### block feat/doc own: an editor that merges
+GIT_EDITOR="gh pr merge 12" git commit
+### block feat/doc own: a merge, then a loop that moves away
+for i in 1 2; do gh pr merge 13 --squash; cd @T/wt; done
+### block feat/doc own: a new PR in the same call
+gh pr create --fill && gh pr merge 13 --squash
+### pass feat/doc own: mention in agent mail from a bot session
+"${ORCA_CLI_COMMAND:-orca}" orchestration send --to d --body "never raw gh pr merge 12" 2>&1 | tail -1
+### pass feat/doc own: mention in a read-only sed
+sed -n '/gh pr merge/,/x/p' NOTES.md
+### block feat/doc own: sed runs the merge
+sed -n '1e gh pr merge 12 --squash' NOTES.md

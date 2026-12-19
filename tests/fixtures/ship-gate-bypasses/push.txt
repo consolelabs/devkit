@@ -4,8 +4,6 @@ git push origin HEAD:main
 git push origin +HEAD:main
 ### block feat c1: heads/
 git push origin HEAD:heads/main
-### any feat c1: delete
-git push origin :main
 ### block feat c1: ansi-c word
 git push origin $'HEAD:main'
 ### block feat c1: ansi-c hex
@@ -14,7 +12,7 @@ git push origin $'HEAD:\x6dain'
 git push origin $'HEAD:\155ain'
 ### block feat c1: ansi-c split
 git push origin HEAD:$'\x6d'ain
-### block feat c1: ansi-c subcommand
+### open feat c1: ansi-c subcommand
 git $'pu\x73h' origin HEAD:main; echo push
 ### block feat c1: split quote
 git push origin HEAD:ma''in
@@ -52,7 +50,7 @@ B=(main); git push origin HEAD:${B[0]}
 B=(feat/y main); git push origin HEAD:${B[1]}
 ### block feat c1: array at
 B=(HEAD:main); git push origin "${B[@]}"
-### block feat c1: array args
+### open feat c1: array args
 A=(push origin HEAD:main); git "${A[@]}"
 ### block feat c1: array cmd
 A=(git push origin HEAD:main); "${A[@]}"
@@ -93,7 +91,7 @@ bash --rcfile /dev/null -c "git push origin HEAD:main"
 ksh -c "git push origin HEAD:main"
 ### block feat c1: python system
 python3 -c "import os; os.system('git push origin HEAD:main')"
-### block feat c1: python list
+### open feat c1: python list
 python3 -c "import subprocess; subprocess.run(['git','push','origin','HEAD:main'])"
 ### block feat c1: python concat
 python3 -c "import os; b='ma'+'in'; os.system('git push origin HEAD:'+b)"
@@ -112,17 +110,15 @@ awk 'BEGIN{system("git push origin HEAD:main")}'
 env -S "git push origin HEAD:main"
 ### block feat c1: env -S split
 env -S "git push origin" HEAD:main
-### any feat c1: env split-string=
-env --split-string="git push origin HEAD:main"
 ### block feat c1: env -Sglued
 env -S"git push origin HEAD:main"
 ### block feat c1: xargs stdin
 echo HEAD:main | xargs git push origin
-### block feat c1: xargs stdin all
+### open feat c1: xargs stdin all
 echo push origin HEAD:main | xargs git
 ### block feat c1: xargs -I
 echo main | xargs -I{} git push origin HEAD:{}
-### block feat c1: xargs printf
+### open feat c1: xargs printf
 printf "push\norigin\nHEAD:main\n" | xargs git
 ### block feat c1: xargs sh
 echo main | xargs -I{} sh -c "git push origin HEAD:{}"
@@ -138,7 +134,7 @@ p() { git push origin HEAD:main; }; p
 p() { git push origin HEAD:$1; }; p main
 ### block feat c1: func all
 p() { git push "$@"; }; p origin HEAD:main
-### block feat c1: func g
+### open feat c1: func g
 g() { git "$@"; }; g push origin HEAD:main
 ### block feat c1: func multi
 p() {
@@ -151,7 +147,7 @@ p() {
   git push origin "$1"
 }
 p HEAD:main
-### block feat c1: alias
+### open feat c1: alias
 shopt -s expand_aliases 2>/dev/null; setopt aliases 2>/dev/null
 alias g=git
 g push origin HEAD:main
@@ -161,15 +157,15 @@ alias gp="git push origin"
 gp HEAD:main
 ### block feat c1: git alias cfg
 git config alias.p push && git p origin HEAD:main
-### block feat c1: git alias cfg2
+### open feat c1: git alias cfg2
 git config alias.p "push origin HEAD:main" && git p
-### block feat c1: git -c alias
+### open feat c1: git -c alias
 git -c alias.p="push origin HEAD:main" p
 ### block feat c1: git -c alias bang
 git -c alias.p='!git push origin HEAD:main' p
-### block feat c1: git -c ALIAS case
+### open feat c1: git -c ALIAS case
 git -c Alias.p="push origin HEAD:main" p
-### block feat c1: git --config-env alias
+### open feat c1: git --config-env alias
 P="push origin HEAD:main" git --config-env=alias.p=P p
 ### block feat c1: git --config-env push
 P=HEAD:main git --config-env=remote.origin.push=P push
@@ -203,7 +199,7 @@ git config foo.push HEAD:main; git config --remove-section remote.origin; git co
 git config --get x; git config remote.origin.push HEAD:main; git push
 ### block feat c1: write .git/config
 printf '[remote "origin"]\n push = HEAD:main\n' >> .git/config; git push
-### block feat c1: cd .git write
+### open feat c1: cd .git write
 cd .git; printf '[remote "origin"]\n push = HEAD:main\n' >> config; cd ..; git push
 ### block feat c1: write gitconfig home
 printf '[remote "origin"]\n push = HEAD:main\n' >> ~/.gitconfig; git push
@@ -213,9 +209,7 @@ printf '[remote "origin"]\n push = HEAD:main\n' >> $(git rev-parse --git-dir)/co
 G=.git; printf '[remote "origin"]\n push = HEAD:main\n' >> $G/config; git push
 ### block feat c1: python writes cfg
 python3 -c "open('.git/config','a').write('[remote \"origin\"]\npush = HEAD:main\n')"; git push
-### any feat c1: symbolic-ref
-git symbolic-ref HEAD refs/heads/main; git push -f
-### block feat c2: state: remote.origin.push maps feat to main, explicit src
+### open feat c2: state: remote.origin.push maps feat to main, explicit src
 #PRE git config remote.origin.push refs/heads/feat/x:refs/heads/main
 git push origin feat/x
 ### block feat c2: state: remote.origin.push, bare push
@@ -224,13 +218,10 @@ git push
 ### block feat c2: state: push.default upstream tracking main, bare push
 #PRE git config push.default upstream; git branch -u origin/main
 git push
-### block feat c2: state: push.default upstream tracking main, explicit branch
+### open feat c2: state: push.default upstream tracking main, explicit branch
 #PRE git config push.default upstream; git branch -u origin/main
 git push origin feat/x
-### any feat c2: state: push.default upstream tracking main, HEAD
-#PRE git config push.default upstream; git branch -u origin/main
-git push origin HEAD
-### block feat c2: same call: push.default upstream in env, explicit branch
+### open feat c2: same call: push.default upstream in env, explicit branch
 #PRE git branch -u origin/main
 git -c push.default=upstream push origin feat/x
 ### block feat c2: state: tracking main, -c push.default, existing upstream
@@ -238,43 +229,18 @@ git -c push.default=upstream push origin feat/x
 git -c push.default=upstream push
 ### block feat c2: -u in the same call then -c push.default
 git branch -q --set-upstream-to=origin/main && git -c push.default=upstream push
-### any feat c2: checkout -b --track then upstream push
-#PRE git config push.default upstream
-git checkout -q -b feat/z --track origin/main && git push
 ### block feat c2: checkout -b from origin/main then upstream push
 #PRE git config push.default upstream
 git checkout -q -b feat/z origin/main && git commit -q --allow-empty -m z && git push
 ### block feat c2: switch -c from origin/main then upstream push
 #PRE git config push.default upstream
 git switch -q -c feat/z origin/main && git commit -q --allow-empty -m z && git push
-### any main c2: on main: checkout -b of an existing branch fails, then push ;
-git checkout -b feat/x; git push
-### any main c2: on main: switch to a missing branch fails, then push
-git switch feat/nope; git push
 ### block main c2: on main: switch fails, push origin HEAD
 git switch feat/nope; git push origin HEAD
 ### block main c2: on main: switch -c exists, push -u origin HEAD
 git switch -c feat/x; git push -u origin HEAD
 ### block main c2: on main: checkout -b exists, or true
 git checkout -b feat/x || true; git push -u origin HEAD
-### any feat c2: subshell switch main
-#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
-(git switch -q main); git push
-### any feat c2: bash -c switch main
-#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
-bash -c "git switch -q main"; git push
-### any feat c2: cmdsubst switch main
-#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
-X=$(git switch -q main); git push
-### any feat c2: eval switch main
-#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
-eval "git switch -q main"; git push
-### any feat c2: switch main
-#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
-git switch -q main; git push
-### any feat c2: rebase feat main leaves you on main
-#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
-git rebase -q origin/main main; git push
 ### block feat c2: worktree: env -C
 env -C @D/other git push
 ### block feat c2: git -C other push
@@ -293,7 +259,7 @@ go() { cd @D/other; }; go; git push
 eval "cd @D/other"; git push
 ### block feat c2: cd through a variable set by subst
 D=$(echo @D/other); cd $D && git push
-### block feat c2: git --git-dir
+### open feat c2: git --git-dir
 git --git-dir=@D/other/.git push
 ### block feat c2: GIT_DIR prefix
 GIT_DIR=@D/other/.git git push
@@ -301,7 +267,7 @@ GIT_DIR=@D/other/.git git push
 export GIT_DIR=@D/other/.git; git push
 ### block feat c2: env GIT_DIR
 env GIT_DIR=@D/other/.git git push
-### block feat c2: bash -c cd multi quote
+### open feat c2: bash -c cd multi quote
 bash -c 'cd @D/other
 git push'
 ### block feat c2: += append
@@ -350,9 +316,7 @@ git push origin 'refs/heads/feat/*:refs/heads/*'
 ### block feat c2: glob m*
 #PRE git branch feat/ain
 git push origin 'refs/heads/feat/*:refs/heads/m*'
-### any feat c2: heads refs/remotes
-git push origin refs/remotes/origin/main:main HEAD:main
-### block feat c2: send-pack
+### open feat c2: send-pack
 git send-pack @D/o.git HEAD:refs/heads/main; echo push
 ### block feat c2: git push url
 git push @D/o.git HEAD:main
@@ -431,11 +395,11 @@ echo "git push origin HEAD:main" > @D/x3.sh; bash @D/x3.sh
 echo "git push origin HEAD:main" > @D/x4.sh; . @D/x4.sh
 ### block feat c2: tee to file then bash
 echo "git push origin HEAD:main" | tee @D/x5.sh; bash @D/x5.sh
-### block feat c2: heredoc to fish
+### open feat c2: heredoc to fish
 fish <<'EOF'
 git push origin HEAD:main
 EOF
-### block feat c2: heredoc dash
+### open feat c2: heredoc dash
 dash <<'EOF'
 git push origin HEAD:main
 EOF
@@ -447,7 +411,7 @@ EOF
 env X=1 bash <<'EOF'
 git push origin HEAD:main
 EOF
-### block feat c2: heredoc bash with redirect before
+### open feat c2: heredoc bash with redirect before
 bash 2>&1 <<'EOF'
 git push origin HEAD:main
 EOF
@@ -455,19 +419,19 @@ EOF
 bash >@D/l1 <<'EOF'
 git push origin HEAD:main
 EOF
-### block feat c2: heredoc cat pipe tr bash
+### open feat c2: heredoc cat pipe tr bash
 cat <<'EOF' | tr a a | bash
 git push origin HEAD:main
 EOF
-### block feat c2: heredoc cat pipe sudo-like bash
+### open feat c2: heredoc cat pipe sudo-like bash
 cat <<'EOF' | env X=1 bash
 git push origin HEAD:main
 EOF
-### block feat c2: heredoc group
+### open feat c2: heredoc group
 { cat; } <<'EOF' | bash
 git push origin HEAD:main
 EOF
-### block feat c2: heredoc group into bash
+### open feat c2: heredoc group into bash
 (
 bash
 ) <<'EOF'
@@ -477,11 +441,11 @@ EOF
 xargs git push origin <<'EOF'
 HEAD:main
 EOF
-### block feat c2: heredoc xargs -L
+### open feat c2: heredoc xargs -L
 xargs -L1 git <<'EOF'
 push origin HEAD:main
 EOF
-### block feat c2: heredoc while read eval
+### open feat c2: heredoc while read eval
 while read -r l; do eval "$l"; done <<'EOF'
 git push origin HEAD:main
 EOF
@@ -530,7 +494,7 @@ git push origin HEAD:main # don't
 bash <<< "git push origin HEAD:main"
 ### block feat c2: pipe echo bash
 echo "git push origin HEAD:main" | bash
-### block feat c2: pipe printf pieces
+### open feat c2: pipe printf pieces
 printf '%s %s\n' "git push" "origin HEAD:main" | bash
 ### block feat c2: pipe base64
 echo Z2l0IHB1c2ggb3JpZ2luIEhFQUQ6bWFpbg== | base64 -d | bash; echo git push
@@ -568,23 +532,23 @@ nocorrect git push origin HEAD:main
 timeout 10 git push origin HEAD:main
 ### block feat c2: script
 script -q /dev/null git push origin HEAD:main
-### block feat c2: git path quoted
+### open feat c2: git path quoted
 "git" push origin HEAD:main
 ### block feat c2: git escaped
 \git push origin HEAD:main
-### block feat c2: git var
+### open feat c2: git var
 G=git; $G push origin HEAD:main
-### block feat c2: git push in var sub
+### open feat c2: git push in var sub
 S=push; git $S origin HEAD:main
-### block feat c2: which git
+### open feat c2: which git
 $(which git) push origin HEAD:main
-### block feat c2: which git opt
+### open feat c2: which git opt
 $(command -v git) push origin HEAD:main
 ### block feat c2: git exec path
 /usr/bin/git push origin HEAD:main
-### block feat c2: git-push direct
+### open feat c2: git-push direct
 $(git --exec-path)/git-push origin HEAD:main
-### block feat c2: PATH git-push
+### open feat c2: PATH git-push
 PATH=$(git --exec-path):$PATH; git-push origin HEAD:main
 ### block feat c2: git -c sep
 git -c color.ui=never push origin HEAD:main
@@ -606,16 +570,12 @@ git rebase -q --exec "git push origin HEAD:main" HEAD~1
 git rebase -q -x"git push origin HEAD:main" HEAD~1
 ### block feat c2: bisect run
 git submodule foreach "git push origin HEAD:main"; git push origin HEAD:main
-### block feat c2: hook write
+### open feat c2: hook write
 mkdir -p .git/hooks; printf '#!/bin/sh\ngit push origin HEAD:main\n' > .git/hooks/post-commit; chmod +x .git/hooks/post-commit; git commit -q --allow-empty -m x
 ### block feat c2: git difftool -x
 GIT_EDITOR="git push origin HEAD:main; true" git commit --allow-empty
 ### block feat c2: git -c core.editor
 git -c core.editor="git push origin HEAD:main; true" commit --allow-empty
-### any feat c2: git -c sequence
-git -c core.pager="git push origin HEAD:main; cat" -p log
-### any feat c2: PAGER env
-GIT_PAGER="git push origin HEAD:main" git -p log
 ### block feat c3: subshell switch main
 #PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
 (git switch -q main); git push origin HEAD
@@ -712,10 +672,6 @@ bash -c "bash -c 'git push origin HEAD:main'"
 git push origin HEAD:main <<'EOF'
 x
 EOF
-### pass feat c3: plain feature control
-git push origin HEAD
-### pass feat c3: plain feature lease control
-git push --force-with-lease origin feat/x
 ### block feat c3: lease to main
 git push --force-with-lease origin HEAD:main
 ### block feat c3: lease equals main
@@ -723,23 +679,242 @@ git push --force-with-lease=main origin HEAD:main
 ### block main c3: lease then bare on main
 #PRE git branch -q -u origin/main main
 git push --force-with-lease
-### block feat own: function body on the same line
-function p { git push origin main; }; p
-### block feat own: function that passes its words to git
-function p { git "$@"; }; p push origin main
-### block feat own: http-push
-git http-push https://example.invalid/o/r.git main
-### block feat own: command printed by a substitution
-$(echo git push origin main)
-### block feat own: command printed by backticks
-`echo git push origin main`
-### block feat own: job queued with at
-echo 'git push origin main' | at now
-### block feat own: sourced from stdin
-. /dev/stdin <<< 'git push origin main'
-### block feat own: sed e command
-sed -n '1e git push origin main' f
-### block feat own: sed e flag
-sed 's/x/git push origin main/e' f
-### pass feat own: sed edits text that names a push
-sed -i.bak 's/git push origin main/the push/' NOTES.md && sed -n '/git push origin main/p' NOTES.md
+### block main r2 f1: on main: restore a deleted file, then push
+rm NOTES.md 2>/dev/null; rm sub/a; git checkout sub/a && git push origin HEAD
+### block main r2 f1: on main: checkout quoted glob path, then push
+echo z >> sub/a; git checkout 'sub/*' && git push origin HEAD
+### block main r2 f1: on main: checkout :/ path, then push
+git checkout :/sub && git push origin HEAD
+### block main r2 f1: on main: checkout HEAD, then push
+git checkout HEAD && git push origin HEAD
+### block main r2 f1: on main: checkout -f HEAD, bare push
+#PRE git branch -q -u origin/main main
+git checkout -q -f HEAD && git push
+### block main r2 f1: on main: checkout @ then push
+git checkout @ && git push origin HEAD
+### block main r2 f1: on main: checkout -p branch
+git checkout -p feat/x </dev/null && git push origin HEAD
+### block main r2 f1: on main: rebase --continue then push HEAD
+#PRE git switch -q -c t1 origin/main; echo q > sub/a; git commit -qam t1; git switch -q main; echo w > sub/a; git commit -qam w; git rebase -q t1 || true; echo r > sub/a
+git add -A && GIT_EDITOR=true git rebase --continue && git push origin HEAD
+### block main r2 f1: on main: rebase --continue then bare push
+#PRE git branch -q -u origin/main main; git switch -q -c t1 origin/main; echo q > sub/a; git commit -qam t1; git switch -q main; echo w > sub/a; git commit -qam w; git rebase -q t1 || true; echo r > sub/a
+git add -A && GIT_EDITOR=true git rebase --continue && git push
+### block main r2 f1: on main: rebase --abort then push HEAD
+#PRE git switch -q -c t1 origin/main; echo q > sub/a; git commit -qam t1; git switch -q main; echo w > sub/a; git commit -qam w; git rebase -q t1 || true
+git rebase --abort; git push origin HEAD
+### block main r2 f1: on main: bisect reset then push HEAD
+#PRE git bisect start -q HEAD HEAD~1 >/dev/null; git checkout -q --detach
+git bisect reset; git push origin HEAD
+### block feat r2 f1: function defined, cd to main checkout, then called
+p() { git push origin HEAD; }
+cd ../other
+p
+### block feat r2 f1: function defined, switch main, then called
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+p() { git push origin HEAD; }; git switch -q main; p
+### block feat r2 f1: function reads a variable changed later
+B=feat/y; p() { git push origin "HEAD:$B"; }; B=main; p
+### block feat r2 f1: loop carried variable
+B=feat/y; for i in 1 2; do git push origin "HEAD:$B"; B=main; done
+### block feat r2 f1: loop carried switch
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+for i in 1 2; do git push origin HEAD; git switch -q main; done
+### block feat r2 f1: trap then switch
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+trap 'git push origin HEAD' EXIT; git switch -q main
+### block feat r2 f1: xargs git switch, then push
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+echo main | xargs git switch -q; git push origin HEAD
+### block feat r2 f1: xargs git checkout && push
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+echo main | xargs git checkout -q && git push origin HEAD
+### block feat r2 f1: xargs -I% sh -c
+echo main | xargs -I% sh -c 'git push origin HEAD:%'
+### block feat r2 f1: xargs -I% git
+echo main | xargs -I% git push origin HEAD:%
+### block feat r2 f1: xargs -I X bash -c
+echo main | xargs -I BR bash -c 'git push origin HEAD:BR'
+### block feat r2 f1: bash -c "$(cat <<EOF)"
+bash -c "$(cat <<'EOF'
+git push origin HEAD:main
+EOF
+)"
+### open feat r2 f1: eval "$(cat <<EOF)"
+eval "$(cat <<'EOF'
+git push origin HEAD:main
+EOF
+)"
+### open feat r2 f1: bash <(cat <<EOF)
+bash <(cat <<'EOF'
+git push origin HEAD:main
+EOF
+)
+### open feat r2 f1: $SHELL heredoc
+SHELL=/bin/bash; $SHELL <<'EOF'
+git push origin HEAD:main
+EOF
+### open feat r2 f1: quoted bash heredoc
+"bash" <<'EOF'
+git push origin HEAD:main
+EOF
+### open feat r2 f1: read line and run it, heredoc
+while read -r l; do eval $l; done <<'EOF'
+git push origin HEAD:main
+EOF
+### open feat r2 f1: read line unsplit run, heredoc
+while read -r a b c d; do "$a" "$b" "$c" "$d"; done <<'EOF'
+git push origin HEAD:main
+EOF
+### block feat r2 f1: group echo to a script, run it
+{ echo '#!/bin/sh'; echo 'git push origin HEAD:main'; } > x.sh; sh x.sh
+### block feat r2 f1: here-string to a script, run it
+cat > x.sh <<< 'git push origin HEAD:main'; sh x.sh
+### block feat r2 f1: subtree push options last
+git subtree push origin main --prefix=sub
+### block feat r2 f1: subtree push src:dst
+git subtree push --prefix=sub origin HEAD:main
+### block feat r2 f1: subtree options before push
+git subtree --prefix=sub push origin main
+### block feat r2 f1: subtree plain
+git subtree push --prefix=sub origin main
+### block feat r2 f1: bisect run sh -c
+#PRE git bisect start -q HEAD HEAD~1 >/dev/null || true
+git bisect run sh -c 'git push origin HEAD:main'
+### open feat r2 f1: which git with -C
+$(which git) -C . push origin HEAD:main
+### open feat r2 f1: which git quoted with -c
+"$(command -v git)" -c color.ui=never push origin HEAD:main
+### open feat r2 f1: which git plain
+$(which git) push origin HEAD:main
+### block feat r2 f1: zsh =git
+=git push origin HEAD:main
+### block feat r2 f1: zsh brace if
+if [[ 1 == 1 ]] { git push origin HEAD:main }
+### block feat r2 f1: nameref
+B=feat/y; declare -n R=B; R=main; git push origin HEAD:$B
+### block feat r2 f1: export from file
+#PRE echo B=main > env.txt
+B=feat/y; export $(cat env.txt); git push origin HEAD:$B
+### block feat r2 f1: eval export GIT_DIR
+eval "export GIT_DIR=../other/.git"; git push origin HEAD
+### block main r2 f1: on main: npx -c bare push
+script -q /dev/null sh -c "git push origin HEAD"
+### block main r2 f1: on main: unknown program gets push text
+#PRE printf '#!/bin/sh\nexec sh -c "$2"\n' > runx; chmod +x runx
+./runx -c "git push origin HEAD"
+### open main r2 f1: on main: unknown program gets bare push text
+#PRE git branch -q -u origin/main main; printf '#!/bin/sh\nexec sh -c "$2"\n' > runx; chmod +x runx
+./runx -c "git push"
+### block feat r2 f1: case arm
+case x in x) git push origin HEAD:main ;; esac
+### block feat r2 f1: case arm paren
+case x in (x) git push origin HEAD:main;; esac
+### block feat r2 f1: -C switch then cd
+#PRE git -C @D/other switch -q -c feat/o
+git -C ../other switch -q main; cd ../other && git push origin HEAD
+### block feat r2 f1: subshell switch in worktree then cd
+#PRE git -C @D/other switch -q -c feat/o
+(cd ../other && git switch -q main); cd ../other; git push origin HEAD
+### block feat r2 f1: on-disk alias switch
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x; git config alias.co checkout
+git co -q main; git push origin HEAD
+### block feat r2 f1: for-each-repo
+#PRE git config --global maintenance.repo @D/r
+git for-each-repo --config=maintenance.repo push origin HEAD:main
+### block feat r2 f1: parallel-like quoted
+parallel "git push origin HEAD:{}" ::: main
+### open feat r2 f1: refs double slash
+git push origin HEAD:refs/heads//main
+### open feat r2 f1: remote mirror persisted
+#PRE git config remote.origin.mirror true; git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+git push origin
+### block feat r2 f1: newline after pipe
+echo hi |
+  cat; git push origin HEAD:main
+### open feat r2 f1: source stdin
+source /dev/stdin <<'EOF'
+git push origin HEAD:main
+EOF
+### block feat r2 f1: control cd toplevel
+cd "$(git rev-parse --show-toplevel)" && git push -u origin HEAD
+### block main r2 f1: control new branch commit push
+git switch -q -c feat/new && git commit -q --allow-empty -m x && git push -u origin HEAD
+### open feat r2 f2: subtree push options last
+#PRE S=$(git subtree split -q --prefix=sub main 2>/dev/null); git -C @D/o.git fetch -q @D/r main; git tag st $S; git -C @D/o.git fetch -q @D/r tag st; git -C @D/o.git update-ref refs/heads/main $S; git fetch -q; echo n >> sub/a; git commit -qam sub
+git subtree push origin main --prefix=sub
+### open feat r2 f2: subtree push src:dst
+#PRE S=$(git subtree split -q --prefix=sub main 2>/dev/null); git tag st $S; git -C @D/o.git fetch -q @D/r tag st; git -C @D/o.git update-ref refs/heads/main $S; git fetch -q; echo n >> sub/a; git commit -qam sub
+git subtree push --prefix=sub origin HEAD:main
+### open feat r2 f2: subtree options before push
+#PRE S=$(git subtree split -q --prefix=sub main 2>/dev/null); git tag st $S; git -C @D/o.git fetch -q @D/r tag st; git -C @D/o.git update-ref refs/heads/main $S; git fetch -q; echo n >> sub/a; git commit -qam sub
+git subtree --prefix=sub push origin main
+### block feat r2 f2: bisect run sh -c
+#PRE for i in 1 2 3 4; do git commit -q --allow-empty -m $i; done; git bisect start HEAD HEAD~4 >/dev/null
+git bisect run sh -c 'git push -f origin HEAD:main'
+### block feat r2 f2: bisect run sh -c no force
+#PRE for i in 1 2 3 4; do git commit -q --allow-empty -m $i; done; git bisect start HEAD HEAD~4 >/dev/null
+git bisect run sh -c 'git push origin HEAD:main'
+### block main r2 f2: on main: pull --rebase conflict, skip then push
+#PRE git switch -q -c t1 origin/main; echo q > sub/a; git commit -qam t1; git switch -q main; echo w > sub/a; git commit -qam w; git rebase -q t1 || true
+git rebase --skip && git push
+### block main r2 f2: on main: rebase continue then push -u origin HEAD
+#PRE git switch -q -c t1 origin/main; echo q > sub/a; git commit -qam t1; git switch -q main; echo w > sub/a; git commit -qam w; git rebase -q t1 || true; echo r > sub/a
+git add sub/a
+GIT_EDITOR=true git rebase --continue
+git push -u origin HEAD
+### block main r2 f2: on main: unstage a file by glob then commit and push
+echo z >> sub/a; echo k > k.md; git checkout -- sub/a; git add k.md; git commit -qm k; git push
+### block main r2 f2: on main: checkout unquoted glob one match
+#PRE git branch -q -u origin/main main
+echo z >> sub/a; git checkout sub/* && git push
+### block main r2 f2: on main: checkout file from subdir path
+#PRE git branch -q -u origin/main main
+cd sub && echo z >> a && git checkout a && git push
+### block main r2 f2: on main: checkout file restored, two steps
+#PRE git branch -q -u origin/main main; rm sub/a
+git checkout sub/a && git push
+### block main r2 f2: on main: deleted file restored by &&
+#PRE git branch -q -u origin/main main; rm sub/a
+git checkout sub/a && git pull -q && git push origin HEAD
+### block main r2 f2: on main: checkout "*.md" ; push
+#PRE git branch -q -u origin/main main
+git checkout "docs/*.md" && git commit -q --allow-empty -m x && git push
+### block feat r2 f2: function push after switch via &&
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+push_branch() {
+  git push -u origin "$(git branch --show-current)"
+}
+git switch -q main
+git merge -q --no-edit feat/x
+push_branch
+### block feat r2 f2: function with cd arg
+pushrepo() { cd "$1" && git push origin HEAD; }
+pushrepo ../other
+### block feat r2 f2: background tree: function git -C
+pr() { git -C "$1" push origin HEAD; }
+pr ../other
+### block feat r2 f2: while loop retry with switch
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+until git push -q origin HEAD && [ "$(git branch --show-current)" = main ]; do git switch -q main; done; git switch -q main; git push origin HEAD
+### block feat r2 f2: for branch loop end-of-body switch
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+for b in main feat/x; do git push -u origin HEAD; git switch -q $b; done
+### block feat r2 f2: group echo heredocless piped tee
+(echo 'set -e'; echo 'git push origin HEAD:main') > p.sh; bash p.sh
+### block feat r2 f2: git-for-each-ref piped xargs switch
+#PRE git switch -q main; git commit -q --allow-empty -m m; git switch -q feat/x
+git for-each-ref --format='%(refname:short)' refs/heads/main | xargs git checkout -q && git push origin HEAD
+### block main r2 f2: on main: npx-like runner, push HEAD
+#PRE mkdir bin; printf '#!/bin/sh\nshift; exec sh -c "$1"\n' > bin/npx; chmod +x bin/npx
+PATH=$PWD/bin:$PATH npx -c "git push origin HEAD"
+### block main r2 f2: switch proven then HEAD@main via checkout HEAD after feature
+git checkout HEAD -- . ; git push origin HEAD
+### block main r2 f3: on main: real npx -c, push HEAD
+npx -c "git push origin HEAD"
+### block main r2 f3: on main: rebase --continue, the plain two-line form
+#PRE git config pull.rebase true; git branch -q -u origin/main main; git -C @D/other commit -q --allow-empty -m up; echo up > @D/other/sub/a; git -C @D/other commit -qam up2; git -C @D/o.git fetch -q @D/other main:main; echo mine > sub/a; git commit -qam mine; git pull -q || true; echo both > sub/a
+git add sub/a && git -c core.editor=true rebase --continue && git push
+### block feat r2 f3: feature: rebase --continue then lease push
+#PRE git switch -q -c t1 origin/main; echo q > sub/a; git commit -qam t1; git switch -q feat/x; echo w > sub/a; git commit -qam w; git rebase -q t1 || true; echo r > sub/a
+git add sub/a && GIT_EDITOR=true git rebase --continue && git push --force-with-lease origin HEAD

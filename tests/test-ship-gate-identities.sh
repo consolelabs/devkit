@@ -2,7 +2,6 @@
 # test-ship-gate-identities.sh -- ship-gate refuses a push whose commits carry a fixture git
 # identity (x@x, t@t.dev) as author, committer or Co-authored-by; real, noreply and bot addresses pass.
 set -uo pipefail
-export KIT_SCRATCH_ROOTS=   # the fixtures sit in a temp directory; read them as real repos
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
 ok() { PASS=$((PASS + 1)); echo "ok - $1"; }

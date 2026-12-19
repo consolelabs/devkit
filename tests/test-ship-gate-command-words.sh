@@ -7,8 +7,8 @@
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-ship-gate-feature-push.sh)
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export KIT_SHIP_GATE_STAGE=merge   # the missing Lane header blocks at the merge stage; a push only notes it
 PASS=0; FAIL=0
 ok() { PASS=$((PASS + 1)); echo "ok - $1"; }
 no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; }
@@ -77,13 +77,13 @@ engages "command substitution in echo"      'echo "$(gh pr create)"'
 engages "backtick substitution in echo"     'echo "`gh pr new`"'
 engages "bash -c"                           "bash -c 'gh pr create'"
 engages "eval"                              'eval "gh pr new"'
-engages "unbalanced quote" "echo 'gh pr create"
+engages "unbalanced quote"                  "echo 'gh pr create"
 engages "ANSI-C quote then a real command"  "echo \$'it\\'s' ; gh pr create ; echo 'x'"
 engages "escaped quote then a real command" "echo \\' ; gh pr create ; echo '"
 engages "comment apostrophe hides nothing" "echo hi # it's
 gh pr create
 echo 'x'"
-inert "an echo inside an echo"           'echo "$(echo "gh pr create")"'
+engages "nested double quotes"             'echo "$(echo "gh pr create")"'
 
 # gh global flags may sit between gh and pr.
 engages "gh -R owner/repo pr create"        'gh -R owner/repo pr create --fill'

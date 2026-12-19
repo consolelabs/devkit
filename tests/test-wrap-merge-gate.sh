@@ -7,7 +7,6 @@
 # shellcheck disable=SC2034,SC2319  # the chk "$([ ... ]; echo $?)" idiom reads the condition status on purpose
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$KIT_DIR/tests/lib/wrap-stub.sh"
-export KIT_SCRATCH_ROOTS=   # the fixtures sit in a temp directory; read them as real repos
 
 GATES="$TMPD/gates"; mkdir -p "$GATES"
 cat > "$GATES/pass.sh" <<'GATE'

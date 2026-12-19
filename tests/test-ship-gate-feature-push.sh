@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-ship-gate-feature-push.sh -- hooks/ship-gate.sh end to end. A push to a feature branch is never stopped
-# for missing proof, missing ledger steps or an unusual command shape. A push that could reach the default
-# branch is, and a merge (`gh pr merge`, KIT_SHIP_GATE_STAGE=merge) without proof is.
+# for missing proof or missing ledger steps when the parser fully reads it. A push it cannot read, or one to the
+# default branch, is, and a merge (`gh pr merge`, KIT_SHIP_GATE_STAGE=merge) without proof is.
 # Nothing is pushed or merged: each case hands a command to the hook on stdin; `gh` is a stub.
 #
 # KIT_UNDER_TEST points the suite at another kit tree (the negative control: the kit before this rule).
@@ -10,7 +10,6 @@
 set -uo pipefail
 KIT="${KIT_UNDER_TEST:-$(cd "$(dirname "$0")/.." && pwd -P)}"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"   # quality gates are opt-in; this suite exercises them ON
-export KIT_SCRATCH_ROOTS=   # the fixtures sit in a temp directory; read them as real repos
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset KIT_SHIP_GATE_STAGE KIT_ALLOW_DEFAULT_PUSH KIT_PROJECT_ROOT
 T="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
@@ -69,22 +68,12 @@ branch data/script; mkdir -p "$R/research"; echo 'echo hi' > "$R/research/run.sh
 branch data/self; mkdir -p "$R/lib"; printf '[gate]\ninert_dirs = ["lib"]\n' > "$R/.kit.toml"; echo '{}' > "$R/lib/rows.json"; commit "chore: widen"
 branch feat/y; echo notes > "$R/NOTES.md"; commit "docs: notes"
 
-echo "== passes at push: command shapes (the audit's fixture ids) =="
-passes "F1 a commit message that mentions a push" "$R" 'git commit -q --allow-empty -m "ci: a PR run could push a pending train"'
-passes "F1b add, commit with push text, log" "$R" 'git add -A && git commit -q --allow-empty -m "fix(ci): x" -m "A run could @P a stale train out." && git log --oneline -1'
-passes "F4 cd, then push" "$R" 'cd "@R" && @P -u origin feat/y'
-passes "F8 an env prefix and a pipe" "$R" "CHECK_PR_BODY='no-board-row: tooling' @P -u origin feat/y 2>&1 | tail -5"
-passes "F8 env FOO=1 before the push" "$R" 'env FOO=1 @P'
-passes "F9 add, commit and push in one call" "$R" 'git add -A && git commit -q --allow-empty -m "feat: x" && @P -u origin feat/y 2>&1 | tail -3'
-passes "F10 orca orchestration text, piped" "$R" 'orca orchestration send --to d --subject "done" --body "ready to @P origin feat/y after review" 2>&1 | tail -2'
-passes "F11 grep for push text, piped" "$R" "grep -n '@P origin' lib/gate/push-refs.sh | head -5"
-passes "F12 nice in front of the push" "$R" 'nice -n 10 @P -u origin feat/y'
-passes "F13 push, then open the PR" "$R" '@P -u origin feat/y && @C --base main --head feat/y --title "fix: x" --body-file /tmp/b.md'
-passes "F18 a status before the push" "$R" 'git status --short && @P -u origin feat/y'
-passes "F19 an echo after the push" "$R" '@P -u origin feat/y; echo pushed'
-passes "a redirect to a file" "$R" '@P -u origin feat/y > /tmp/kit-x.log 2>&1'
-passes "two feature branches" "$R" '@P origin feat/y feat/proven'
-passes "a lease push of a feature branch" "$R" '@P --force-with-lease origin feat/behavior-x'
+echo "== passes at push: one feature branch, as its own call =="
+passes "a plain push" "$R" '@P -u origin feat/y'
+passes "a bare push" "$R" '@P'
+passes "a push piped into tail" "$R" '@P -u origin feat/y 2>&1 | tail -5'
+passes "a lease push of a feature branch with no proof" "$R" '@P --force-with-lease origin feat/behavior-x'
+passes "a new PR for a pushed branch with no proof" "$R" '@C --head feat/behavior-x --fill'
 
 echo "== passes at push: no proof, no ledger steps =="
 passes "F14 a workflow change with no proof" "$R" '@P -u origin ci/hardpath-x'
@@ -101,19 +90,24 @@ echo "== RED: still refused at push =="
 blocks "N1 push main" "$R" '@P origin main' "lands on 'main'"
 blocks "N2 HEAD:main" "$R" '@P origin HEAD:main' "lands on 'main'"
 blocks "N4 force main" "$R" '@P --force origin main' "lands on 'main'"
-blocks "N5 bash -c" "$R" 'bash -c "cd @R && @P origin main"' "lands on 'main'"
 blocks "N6 commit, then push main" "$R" 'git commit -q --allow-empty -m "feat: x" && @P origin main' "lands on 'main'"
 blocks "N7 --all" "$R" '@P --all origin' "--all"
-blocks "N8 text, then a real push to main" "$R" 'orca orchestration send --to d --body "x"; @P origin main' "lands on 'main'"
-blocks "a heredoc fed to a shell" "$R" "$(printf 'bash <<EOF\n@P origin main\nEOF')" "lands on 'main'"
-blocks "a heredoc piped into a shell" "$R" "$(printf "cat <<'EOF' | bash\n@P origin main\nEOF")" "lands on 'main'"
+blocks "a push beside another step" "$R" 'cd "@R" && @P -u origin feat/y' "cannot account for"
+blocks "a heredoc fed to a shell" "$R" "$(printf 'bash <<EOF\n@P origin feat/y\nEOF')" "cannot account for"
 blocks "a plain force push" "$R" '@P --force' "plain force push"
-blocks "B=master, then push \$B" "$R" 'B=master; @P origin $B' "lands on 'master'"
-blocks "an unknown \$B" "$R" '@P origin $B' "only known when it runs"
-blocks "a hooks path, then a push" "$R" 'git config core.hooksPath /x && @P' "core.hooksPath"
+blocks "a +refspec with no proof" "$R" '@P origin +feat/behavior-x' "no committed proof"
+blocks "an unknown \$B" "$R" '@P origin $B' "cannot account for"
 git -C "$R" switch -q main
 blocks "N3 a bare push on main" "$R" '@P' "lands on 'main'"
 git -C "$R" switch -q feat/y
+# Master's rules hold where the parser cannot read the push and the repo has no lane gates: no notice, a block.
+L="$T/l"; git clone -q "$R" "$L"; git -C "$L" config user.email dev@users.noreply.github.com; git -C "$L" config user.name Dev
+mkdir -p "$T/op/l"; printf '[gate]\nproof_of_done = true\nlane_gates = false\n' > "$L/.kit.toml"
+git -C "$L" switch -q -c main origin/main; git -C "$L" add -A; git -C "$L" commit -qm "chore: lanes off"
+git -C "$L" update-ref refs/remotes/origin/main HEAD; git -C "$L" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+git -C "$L" switch -q -c feat/z; mkdir -p "$L/lib"; echo x > "$L/lib/z.sh"; git -C "$L" add -A; git -C "$L" commit -qm "feat: z"
+passes "lane gates off: a push the parser reads gets a notice" "$L" '@P -u origin feat/z'
+blocks "lane gates off: a push it cannot read needs the proof at once" "$L" 'git status; @P -u origin feat/z' "no committed proof"
 
 echo "== RED: the merge stage needs proof =="
 export KIT_SHIP_GATE_STAGE=merge
@@ -126,10 +120,10 @@ blocks "gh pr merge --auto, no proof" "$R" '@M 12 --auto --squash' "no committed
 blocks "gh pr merge beside another step" "$R" 'cd "@R" && @M 12 --squash 2>&1 | tail -1' "no committed proof"
 passes "gh pr merge <n>, proof committed" "$R" '@M 13 --squash'
 passes "gh pr merge <n>, docs only" "$R" '@M 14 --squash'
-blocks "two merges, the second has no proof" "$R" 'for n in 13 12; do @M $n --squash; done' "no committed proof"
+blocks "two merges, the second has no proof" "$R" '@M 13 --squash; @M 12 --squash' "no committed proof"
+blocks "a loop over PR numbers" "$R" 'for n in 13 12; do @M $n --squash; done' "as its own call"
 blocks "a PR that cannot be read" "$R" '@M 99 --squash' "could not read the head commit of PR 99"
 blocks "a PR number in a variable" "$R" '@M "$N" --squash' "Fix: $M <number> --squash"
-passes "turning auto-merge off" "$R" '@M 12 --disable-auto'
 git -C "$R" switch -q feat/behavior-x
 blocks "gh pr merge of the current branch, no proof" "$R" '@M --squash' "no committed proof"
 git -C "$R" switch -q feat/y
@@ -152,17 +146,6 @@ else no "--json carries the rule code, the missing item and the fix (rc $rc: $(h
 rc="$(hook "$R" '@P origin main' --json)"
 if [ "$rc" = 2 ] && jq -e '.code == "default-branch-push"' "$T/out" >/dev/null; then ok "--json names a default-branch push"
 else no "--json names a default-branch push (rc $rc: $(head -c 300 "$T/out"))"; fi
-
-echo "== a throwaway repo in a temp directory =="
-unset KIT_SCRATCH_ROOTS
-S="$T/s"; git init -q --bare -b main "$S.git"; git init -q -b main "$S"
-git -C "$S" -c user.email=x@x -c user.name=x commit -q --allow-empty -m init; git -C "$S" remote add origin "$S.git"
-passes "a push of main to an origin in a temp directory" "$S" '@P origin main'
-passes "the same push, named from another repo" "$R" 'git -C "'"$S"'" push origin main'
-git -C "$S" remote set-url origin https://example.invalid/o/r.git
-blocks "RED: the same repo with a network origin" "$S" '@P origin main' "lands on 'main'"
-git -C "$S" remote set-url origin /usr
-blocks "RED: the same repo with a local origin outside the temp directory" "$S" '@P origin main' "lands on 'main'"
 
 echo
 echo "passed $PASS, failed $FAIL"

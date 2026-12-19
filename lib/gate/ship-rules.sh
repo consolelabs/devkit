@@ -38,8 +38,6 @@ _SR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _SR_POLICY="$_SR_DIR/gate-policy.sh"
 _SR_LCLS="$_SR_DIR/../classify/lane-classify.sh"
 _SR_SPEC_SH="$_SR_DIR/../spec/spec.sh"
-# shellcheck source=lib/gate/scratch-repo.sh
-source "$_SR_DIR/scratch-repo.sh" 2>/dev/null || scratch_push() { return 1; }   # an install too old to carry it exempts nothing
 
 _sr_log() {  # _sr_log <log-line-tail>
   # The caller that owns the audit log (the hook) sets SHIP_RULES_LOG=1 and names its log dir in
@@ -245,7 +243,6 @@ _sr_fixture_email() {  # _sr_fixture_email <email>: 0 when fixture-shaped
 ship_rule_identities() {
   local root="$1" base="$2" head="$3" out rec sha ae ce co e bad="" short
   git -C "$root" remote get-url origin >/dev/null 2>&1 || return 0   # no origin: a scratch repo, nothing to protect
-  scratch_push "$root" origin && return 0   # a temp fixture that pushes to a temp origin
   ship_rules_switch_on fixture_identities "$root" "$base" || return 0   # read at the merge base: a push cannot switch off its own check
   if [ -z "$base" ] || [ -z "$head" ]; then echo "ship-gate: fixture identity check skipped (no base to compare against)" >&2; return 0; fi
   [ "$base" != "$head" ] || return 0

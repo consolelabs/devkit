@@ -43,7 +43,7 @@ W="$M/.claude/worktrees/thing"; git -C "$M" worktree add -q -b fix/thing "$W" 2>
 mkdir -p "$W/sub"
 WS="$M/.claude/worktrees/a b"; git -C "$M" worktree add -q -b fix/space "$WS" 2>/dev/null
 F="$(newdir)"; mkrepo "$F" main; git -C "$F" switch -qc feat/elsewhere   # a session cwd on a feature branch
-N="$(newdir)"; mkrepo "$N" main; mkdir "$N/sub"                                            # a repo on main
+N="$(newdir)"; mkrepo "$N" main                                            # a repo on main
 U="$(newdir)"; git init -q -b main "$U"                                    # a repo with no commits
 NOTREPO="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 H="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1                    # the hook's HOME for tilde rows
@@ -56,12 +56,16 @@ LIVE="$(lines "S=$S" "W=$W" 'cd $W && git status --short | head; git branch --sh
   'git add $C/catalog.md && git commit -q -m "docs(x): extend the catalog" && git push -q 2>&1 | tail -2; git log --oneline -1')"
 want_cd "live sample: the cd target resolves to the worktree" "$W" "$(cddir "$M" "$LIVE")"
 expect "live sample: W=<feature worktree>, cd \$W, push from a main cwd -> allowed" 0 "$(gate "$M" "$LIVE")"
-# The incident repo is adopted (a docs/verification marker): the live shape pushes a feature branch, so the
-# steps beside the push do not stop it, and it is not misread as a default push onto main.
+# The incident repo is adopted (a docs/verification marker): the live shape's push rides beside
+# `cd`, `&&` steps and a trailing `; git log`, so under the one-command rule the gate fails it
+# closed as unaccountable -- and must still not misread it as a default push onto main.
 AM="$(newdir)"; mkrepo "$AM" main; mkdir -p "$AM/docs/verification"; echo marker > "$AM/docs/verification/README.md"
 git -C "$AM" add -A; git -C "$AM" commit -qm "chore: adopt"
 AW="$AM/.claude/worktrees/thing"; git -C "$AM" worktree add -q -b fix/thing "$AW" 2>/dev/null
-expect "adopted live sample: the compound feature push -> allowed" 0 "$(gate "$AM" "${LIVE//$W/$AW}")"
+gate "$AM" "${LIVE//$W/$AW}" >/dev/null
+if grep -qF "lands on 'main'" "$ERR"; then no "adopted live sample: misjudged as a default push ($(head -c 300 "$ERR"))"
+elif grep -qF "cannot account for" "$ERR"; then ok "adopted live sample: compound push fails closed as unaccountable, never as a default push"
+else no "adopted live sample: expected a fail-closed unaccounted verdict ($(head -c 300 "$ERR"))"; fi
 expect "reverse: W=<repo on main>, cd \$W && git push -q from a feature cwd -> blocked" 2 \
   "$(gate "$F" "$(lines "W=$N" 'cd $W && git push -q')")" "lands on 'main'"
 want_cd "cd \${W} resolves" "$W" "$(cddir "$M" "$(lines "W=$W" 'cd ${W} && git push -q')")"
@@ -84,28 +88,20 @@ fb() {
   want_cd "fallback: $name (no cd target)" "" "$(cddir "$M" "$cmd")"
   expect "fallback: $name (judged on main, blocked)" 2 "$(gate "$M" "$cmd")" "lands on 'main'"
 }
-# rd <name> <line>...: the hook's own cd reader gives no target, but the push parser reads the value, so the
-# push from M (main) is judged in the feature worktree it really leaves from.
-rd() {
-  local name="$1"; shift; local cmd; cmd="$(lines "$@")"
-  want_cd "parser reads: $name (no cd target)" "" "$(cddir "$M" "$cmd")"
-  expect "parser reads: $name -> allowed" 0 "$(gate "$M" "$cmd")"
-  case "$cmd" in *"$W"*) expect "parser reads: $name, reversed (feature cwd, repo on main) -> blocked" 2 "$(gate "$F" "${cmd//$W/$N}")" "lands on 'main'" ;; esac
-}
-rd "double-quoted value" "W=\"$W\"" 'cd $W && git push -q'
-rd "single-quoted value" "W='$W'" 'cd $W && git push -q'
+fb "double-quoted value" "W=\"$W\"" 'cd $W && git push -q'
+fb "single-quoted value" "W='$W'" 'cd $W && git push -q'
 fb "unquoted value with a space (an env prefix to a command)" "W=$WS" 'cd $W && git push -q'
-rd "double-quoted value with a space" "W=\"$WS\"" 'cd $W && git push -q'
-rd "a backslash in the value" "W=${WS// /\\ }" 'cd $W && git push -q'
+fb "double-quoted value with a space" "W=\"$WS\"" 'cd $W && git push -q'
+fb "a backslash in the value" "W=${WS// /\\ }" 'cd $W && git push -q'
 fb "a \$ in the value" 'W=$PWD' 'cd $W && git push -q'
-rd "a relative value" 'W=.claude/worktrees/thing' 'cd $W && git push -q'
+fb "a relative value" 'W=.claude/worktrees/thing' 'cd $W && git push -q'
 fb "a quoted tilde value" "W=\"~/r\"" 'cd $W && git push -q'
 fb "two assignments" "W=$N" "W=$W" 'cd $W && git push -q'
 fb "an assignment after &&" "true && W=$W" 'cd $W && git push -q'
 fb "an assignment on a line after a trailing &&" 'false &&' "W=$W" 'cd $W && git push -q'
-rd "export W=" "export W=$W" 'cd $W && git push -q'
-rd "readonly W=" "readonly W=$W" 'cd $W && git push -q'
-rd "local W=" "local W=$W" 'cd $W && git push -q'
+fb "export W=" "export W=$W" 'cd $W && git push -q'
+fb "readonly W=" "readonly W=$W" 'cd $W && git push -q'
+fb "local W=" "local W=$W" 'cd $W && git push -q'
 fb "an env prefix W=<path> true" "W=$W true" 'cd $W && git push -q'
 fb "a backgrounded assignment" "W=$W &" 'cd $W && git push -q'
 fb "an assignment inside double quotes" 'echo "' "W=$W" '"' 'cd $W && git push -q'
@@ -121,10 +117,10 @@ fb "an eval reassignment" "W=$W" "eval W=$N" 'cd $W && git push -q'
 fb "an eval that builds the name" "WT=$W" 'A=W; B=T' "eval \$A\$B=$N" 'cd $WT && git push -q'
 fb "a sourced file before the cd" "W=$W" '. ./set-w.sh' 'cd $W && git push -q'
 fb "unset before the cd" "W=$W" 'unset W' 'cd $W && git push -q'
-rd "a mid-line cd (W=..; cd \$W on one line)" "W=$W; cd \$W && git push -q"
-rd "cd \$W/sub (a suffix)" "W=$W" 'cd $W/sub && git push -q'
+fb "a mid-line cd (W=..; cd \$W on one line)" "W=$W; cd \$W && git push -q"
+fb "cd \$W/sub (a suffix)" "W=$W" 'cd $W/sub && git push -q'
 fb "cd \${W:-x} (an operator)" "W=$W" 'cd ${W:-x} && git push -q'
-rd "cd \$W 2>/dev/null (more than the target)" "W=$W" 'cd $W 2>/dev/null && git push -q'
+fb "cd \$W 2>/dev/null (more than the target)" "W=$W" 'cd $W 2>/dev/null && git push -q'
 fb "a non-repo target" "W=$NOTREPO" 'cd $W && git push -q'
 fb "a repo with no commits" "W=$U" 'cd $W && git push -q'
 fb "an assignment after the cd" 'cd $W && git push -q' "W=$W"
@@ -132,7 +128,7 @@ fb "a cd in a pipeline" "W=$W" 'cd $W | cat' 'git push -q'
 fb "a backgrounded cd" "W=$W" 'cd $W & git push -q'
 fb "a cd on a line after a trailing |" "W=$W" 'echo x |' 'cd $W && git push -q'
 fb "a second cd" "W=$W" 'cd $W' "cd $M" 'git push -q'
-fb "popd after a push from another directory" "W=$W" 'cd $W && pushd . && popd' 'git push -q'
+fb "popd after the cd" "W=$W" 'cd $W' 'popd' 'git push -q'
 fb "a push before the cd" "W=$W" 'git push -q' 'cd $W'
 fb "git -C <other> after the cd" "W=$W" "cd \$W && git -C $M push -q"
 fb "GIT_DIR=<other> after the cd" "W=$W" "cd \$W && GIT_DIR=$M/.git git push -q"

@@ -1,23 +1,20 @@
 #!/bin/bash
-# ship-gate.sh -- PreToolUse hook that refuses a push onto a default branch, or a push or PR when the spec lane has a required gate with no ran or override entry.
+# ship-gate.sh -- PreToolUse hook that refuses a push onto a default branch or one it cannot read, and a PR merge with no proof of done or with a required gate that has no ran or override entry.
 # ship-gate.sh, PreToolUse hook, matcher: Bash
-# Workflow-completeness gate at the ship/push boundary. When a feature
-# branch is pushed or a PR is opened, refuse if the active spec's lane has a
-# required (measure-twice) gate with no `ran`/`override` entry in its run ledger.
 #
-# What it refuses, and when:
-#   at a push    a push that lands, or could land, on a default branch (lib/gate/push-refs.sh reads the command),
-#                a plain force push, a fixture git identity, a DO NOT SHIP review verdict, and in the kit repo
-#                a generated file that drifted. Everything else about a feature branch is a notice: pushing it
-#                opens a PR for CI and review and is reversible.
-#   at a merge   the same, plus the proof of done, the lane's required steps, validate-by-size, the hard-path
-#                floor and the full-lane notes file. The merge stage is a `gh pr merge`, a wrap verb
-#                (wrap-common.sh _ship_gate_check sets KIT_SHIP_GATE_STAGE=merge), or lib/goal/mega-merge.sh,
-#                which runs the same rules.
-# It fails CLOSED (exit 2) when lib/gate/ship-rules.sh will not load while a kit lib exists, and in an adopted
-# repo when the parser cannot rule out a default branch. It fails OPEN when there is no repo, no resolvable
-# remote default, or no kit lib at all, so a bug here cannot block unrelated work. Refusing a force push in
-# every repo stays safety-gate.sh's job. The default-branch refusal holds in any repo, adopted or not.
+# Two stages. A push of one feature branch that the parser fully reads opens a PR for CI and review, so missing
+# proof of done and missing ledger steps are a notice there. They block at merge: `gh pr merge`, a merge through
+# `gh api`, and the wrap verbs, which run this hook with KIT_SHIP_GATE_STAGE=merge. Everything else blocks at push
+# as before.
+#
+# Its failure mode is a mix, not one rule. It fails CLOSED (exit 2) when lib/gate/ship-rules.sh will not load while
+# a kit lib exists, when the push parser cannot account for a push in an adopted repo (unparsable, several branches,
+# a heredoc to a shell), and when a merge in an adopted repo names no PR the gate can read. It fails OPEN when there
+# is no repo, no spec, no resolvable remote default, or no kit lib at all, so a bug here cannot block unrelated
+# work. Refusing a force push everywhere stays safety-gate.sh's job; here a force push skips no check. A git push
+# that lands on a default branch is refused in any repo (_default_block). A DO NOT SHIP review verdict, or a spec
+# verdict that differs from the last one the run ledger recorded, refuses the push (ship_rule_review_verdict,
+# [gate] review_verdict).
 # `ship-gate.sh --json` prints a refusal as one JSON object on stdout {schema, ok, code, message, missing, fix};
 # the plain text on stderr carries no rule codes. Exit 2 = block.
 set -uo pipefail
@@ -37,11 +34,15 @@ HOME="${HOME:-}"
 PAYLOAD=$(jq -j '(.cwd // ""), "\u001f", (.tool_input.command // "")' 2>/dev/null || true)
 CMD="${PAYLOAD#*$'\x1f'}"
 [ "$CMD" != "$PAYLOAD" ] && [ -n "$CMD" ] || exit 0
-# Fast path, no forks: a command without these words cannot push or merge. lib/gate/push-refs.sh decides about
-# every other one, so text that only mentions a push costs a parse and passes. Widen this list in the same
-# change as the parser.
-case "$CMD" in
-  *\\$'\n'*|*git*push*|*push*git*|*git*send-pack*|*gh*pr*create*|*gh*pr*new*|*gh*pr*merge*|*merge*gh*pr*|*gh*api*merge*|*gh*api*refs/heads*) ;;
+# Fast path, no forks: every engage regex below (GIT_RE, GH_RE, _LOOSE_RE) needs these literal words
+# in this order, and the views they read only delete text or put a space in. The one edit that can
+# join two halves of a word is a backslash-newline, so a command that holds one takes the full path.
+# Widen this list in the same change as any engage regex.
+# MERGE_TXT=1 when the text could hold a PR merge; lib/gate/merge-refs.sh reads it below.
+MERGE_TXT=0; _t="$CMD"; [ "${#CMD}" -gt 20000 ] || _t="${CMD//[\"\'\\]/}"   # mer""ge is merge
+case "$_t" in *pr*merge*|*merge*pr*|*pulls/*merge*|*mergePullRequest*|*nablePullRequestAutoMerge*|*nqueuePullRequest*|*mergeBranch*|*gh*api*refs/heads*|*gh*api*/merges*) MERGE_TXT=1 ;; esac
+case "$MERGE_TXT$CMD" in
+  1*|*\\$'\n'*|*git*push*|*gh*pr*create*|*gh*pr*new*) ;;
   *) exit 0 ;;
 esac
 # The tool's real cwd: the payload .cwd, else the cwd anchor-root.sh saved before it cd'd
@@ -53,8 +54,8 @@ CMD_RAW="$CMD"   # the heredoc stripper reads this one: a quoted body keeps its 
 # Join backslash-newline continuations: the shell reads them as one command line.
 CMD=$(printf '%s\n' "$CMD" | awk '{ while ($0 ~ /\\$/) { sub(/\\$/, ""); if ((getline nxt) > 0) $0 = $0 nxt; else break } print }')
 
-# Strip heredoc bodies before the parse, so "git push" appearing in generated prose (PR bodies, test
-# fixtures) is never read as a command. Same normalizer
+# Strip heredoc bodies BEFORE the engage check, so "git push" appearing in
+# generated prose (PR bodies, test fixtures) never engages the gate. Same normalizer
 # shape as safety-gate.sh. It reads the RAW command, before the continuation join, because a
 # quoted heredoc body keeps its trailing backslashes. A `<<` counts as a heredoc only in command
 # position: the awk keeps a quote stack (single, double, and a `$(` command context), so
@@ -65,7 +66,7 @@ CMD=$(printf '%s\n' "$CMD" | awk '{ while ($0 ~ /\\$/) { sub(/\\$/, ""); if ((ge
 # inside a substitution, or a heredoc whose opener line ends inside a quote, a substitution or a
 # continuation. The terminator must match bash exactly (`<<-` strips leading tabs only). The body
 # of an unquoted heredoc still runs `$(..)` and backticks, so those lines stay visible. Not
-# stripping only ever shows the parser more text. A heredoc fed to a shell is never stripped: its body is commands.
+# stripping only ever makes the gate engage.
 _strip_heredocs() {
   awk '
     function push(kind) { sp++; stk[sp] = kind; dep[sp] = 0 }
@@ -77,11 +78,7 @@ _strip_heredocs() {
       if (hasq(span) || index(span, "{") || index(span, "$") || index(span, "<") || index(span, "\\")) return 0
       i += 2 + e; return 1
     }
-    BEGIN {
-      sp = 1; stk[1] = "C"; dep[1] = 0; inhd = 0; doubt = 0
-      SHELL_IN = "(^|[^A-Za-z0-9_.-])(bash|sh|zsh|dash|ksh|fish|ssh)([ \t]([^<|;&]|>&|&>)*)?$"   # bash <<EOF: the body is run
-      SHELL_OUT = "[|][ \t]*([^|;&<]*[ \t/])?(bash|sh|zsh|dash|ksh|fish|ssh)([ \t;&|]|$)"   # cat <<EOF | bash
-    }
+    BEGIN { sp = 1; stk[1] = "C"; dep[1] = 0; inhd = 0; doubt = 0 }
     {
       line = $0
       if (inhd) {
@@ -90,12 +87,7 @@ _strip_heredocs() {
         if (t == marker) { inhd = 0; next }
         if (hsp > 1 && substr(t, 1, length(marker) + 1) == marker ")") inhd = 0
         else {
-          if (!hq && (index(line, "$(") || index(line, "`"))) {
-            # only its substitutions run: show a line whose substitutions close as one quoted argument
-            t = line; gsub(/\$\([^()]*\)|`[^`]*`/, "", t)
-            if (!index(t, "$(") && !index(t, "`")) { gsub(/[\\"]/, "", line); line = ": \"" line "\"" }
-            print line
-          }
+          if (!hq && (index(line, "$(") || index(line, "`"))) print line
           next
         }
       }
@@ -144,7 +136,6 @@ _strip_heredocs() {
         }
         i++
       }
-      if (pend && !doubt && !cont && sp == psp && stk[sp] == "C" && (substr(line, 1, ps - 1) ~ SHELL_IN || substr(line, ps + pl) ~ SHELL_OUT)) pend = 0
       if (pend && !doubt && !cont && sp == psp && stk[sp] == "C") {
         marker = pm; hdash = pdash; hq = pq; hsp = psp; inhd = 1
         # the rest of the opener line is still code: `git commit -F - <<EOF && git push` pushes
@@ -156,14 +147,152 @@ _strip_heredocs() {
 _join_continuations() {
   awk '{ while ($0 ~ /\\$/) { sub(/\\$/, ""); if ((getline nxt) > 0) $0 = $0 nxt; else break } print }'
 }
-# The capture runs in a forked child, and a child can die (see the OS_ACTIVITY_MODE note up top). A capture that
-# fails, or comes back empty from non-empty input, falls back to the raw command, which only shows the parser more.
+# A view of the command below is built in a forked child, and a child can die (see the OS_ACTIVITY_MODE
+# note up top). A capture that fails, or comes back empty from non-empty input, falls back to its
+# source and sets CAP_FAIL; the engage check then engages whenever the raw command looks like a push,
+# so a dead child can only add engagement, never skip the gate.
+CAP_FAIL=0
+_cap() {   # _cap <var> <rc> <source>
+  local _v="$1" _rc="$2" _src="$3"
+  if [ "$_rc" -ne 0 ] || { [ -z "${!_v}" ] && [ -n "$_src" ]; }; then CAP_FAIL=1; printf -v "$_v" '%s' "$_src"; fi
+}
 CMD_CODE=$(printf '%s\n' "$CMD_RAW" | _strip_heredocs | _join_continuations); _rc=$?
-if [ "$_rc" -ne 0 ] || [ -z "$CMD_CODE" ]; then CMD_CODE="$CMD_RAW"; fi
-# The parser reads `$IFS` / `${IFS..}` as the space it splits into: `git${IFS}push` is a push. Pure bash, no fork.
-CMD_PLAIN="$CMD_CODE"; _n=0; _ire='\$\{IFS[^}]*\}'
-while [ "$_n" -lt 20 ] && [[ $CMD_PLAIN =~ $_ire ]]; do _m="${BASH_REMATCH[0]}"; CMD_PLAIN="${CMD_PLAIN/"$_m"/ }"; _n=$((_n + 1)); done
-CMD_PLAIN="${CMD_PLAIN//\$IFS/ }"
+_cap CMD_CODE "$_rc" "$CMD_RAW"
+
+# Engage on anything that looks like a ship action: `git ... push` (with any options between) or
+# `gh pr create` / its alias `gh pr new`, in CODE not prose. What the command actually pushes is decided by
+# lib/gate/push-refs.sh below, which fails closed on anything it cannot account for. `push` may end
+# a substitution or a command, so a backtick, `)`, `;`, `&` or `|` after it still counts.
+GIT_RE='(^|[^[:alnum:]_-])git[[:space:]]([^;&|]*[[:space:]])?push([[:space:]]|$|[`);&|])'
+GH_RE='gh["'"'"']?([[:space:]]+[^;&|]*)?[[:space:]]+["'"'"']?pr["'"'"']?[[:space:]]+["'"'"']?(create|new)'
+ENGAGE_RE="$GIT_RE|$GH_RE"
+# The gh words are also read with the quoted text of an inert command blanked out, so `printf '...gh pr
+# create...'` or a commit message that mentions it does not engage. Inert means: the segment's command word
+# is echo, printf (not `printf -v`) or `git commit`, with no substitution before or inside the span. The
+# blanking fails toward engaging, and leaves the text whole when it meets: an unbalanced quote, an ANSI-C
+# `$'..'` quote, a comment, or any unquoted pipe or redirect (the quoted text could be written out or piped
+# to something that runs it).
+_blank_inert_quotes() {
+  awk '
+    { s = (NR == 1 ? $0 : s "\n" $0) }
+    function inert(seg,   t) {
+      if (seg ~ /\$\(|`/) return 0
+      t = seg; sub(/^[ \t]+/, "", t)
+      while (match(t, /^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/)) t = substr(t, RLENGTH + 1)
+      if (t ~ /^printf[ \t]+-v/) return 0
+      return (t ~ /^(echo|printf)([ \t]|$)/ || t ~ /^git[ \t]+commit([ \t]|$)/)
+    }
+    END {
+      n = length(s); out = ""; seg = ""; i = 1; risky = 0
+      while (i <= n) {
+        c = substr(s, i, 1)
+        if (c == "\\") { out = out substr(s, i, 2); seg = seg substr(s, i, 2); i += 2; continue }
+        if (c == "|" || c == "<" || c == ">") { risky = 1; break }
+        if (c == ";" || c == "&" || c == "\n") { out = out c; seg = ""; i++; continue }
+        if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[ \t\n]/)) { out = out substr(s, i); break }
+        if (c != "\047" && c != "\"") { out = out c; seg = seg c; i++; continue }
+        if (i > 1 && substr(s, i - 1, 1) == "$") { out = out substr(s, i); break }
+        j = i + 1
+        while (j <= n) {
+          d = substr(s, j, 1)
+          if (c == "\"" && d == "\\") { j += 2; continue }
+          if (d == c) break
+          j++
+        }
+        if (j > n) { out = out substr(s, i); break }
+        body = substr(s, i + 1, j - i - 1)
+        if (inert(seg) && !(c == "\"" && (index(body, "$(") || index(body, "`")))) { out = out c "_" c; seg = seg c "_" c }
+        else { out = out substr(s, i, j - i + 1); seg = seg substr(s, i, j - i + 1) }
+        i = j + 1
+      }
+      if (!risky && i <= n && substr(s, i) ~ /[|<>]/) risky = 1
+      printf "%s", (risky ? s : out)
+    }'
+}
+# The engage checks read `$IFS` / `${IFS..}` as the space it splits into: `git${IFS}push` is a push.
+# `env LC_ALL=C sed`, not `LC_ALL=C sed`: a temp-env prefix makes bash reset its own locale in the
+# forked child, which is where the os_log crash fires.
+CMD_IFS=$(printf '%s\n' "$CMD_CODE" | env LC_ALL=C sed -E 's/\$\{IFS[^}]*\}/ /g; s/\$IFS([^[:alnum:]_]|$)/ \1/g'); _rc=$?
+_cap CMD_IFS "$_rc" "$CMD_CODE"
+CMD_GH=$(printf '%s' "$CMD_IFS" | _blank_inert_quotes); _rc=$?
+_cap CMD_GH "$_rc" "$CMD_IFS"
+# A quoted or escaped `;`, `&` or `|` does not end a command, but GIT_RE stops at it: `git -C "a;b" push`.
+# A second engage copy blanks quoted text and escaped characters to `_`, tracking `$(..)` and backticks
+# inside double quotes as code. It is an extra match beside the plain one, so it can only add engagement.
+_blank_quoted() {
+  awk '
+    function push(kind) { sp++; stk[sp] = kind; dep[sp] = 0 }
+    { s = (NR == 1 ? $0 : s "\n" $0) }
+    END {
+      n = length(s); sp = 1; stk[1] = "C"; dep[1] = 0; out = ""; i = 1
+      while (i <= n) {
+        c = substr(s, i, 1); k = stk[sp]; nx = substr(s, i + 1, 1)
+        if (k == "S") { if (c == "\047") { sp--; out = out c } else out = out "_"; i++; continue }
+        if (k == "A" && c == "\\") { out = out "__"; i += 2; continue }
+        if (k == "A") { if (c == "\047") { sp--; out = out c } else out = out "_"; i++; continue }
+        if (c == "\\") { out = out "__"; i += 2; continue }
+        if (c == "$" && nx == "(") { push("C"); out = out "$("; i += 2; continue }
+        if (k == "D") {
+          if (c == "\"") sp--
+          else if (c == "`") push("B")
+          else c = "_"
+          out = out c; i++; continue
+        }
+        if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[ \t\n;&|()]/)) {
+          e = index(substr(s, i), "\n"); if (e == 0) e = n - i + 2
+          out = out substr(s, i, e - 1); i += e - 1; continue
+        }
+        if (c == "$" && nx == "\047") { push("A"); out = out "$\047"; i += 2; continue }
+        if (c == "\047") push("S")
+        else if (c == "\"") push("D")
+        else if (c == "`") { if (k == "B") sp--; else push("B") }
+        else if (k == "C" && sp > 1 && c == "(") dep[sp]++
+        else if (k == "C" && sp > 1 && c == ")") { if (dep[sp] > 0) dep[sp]--; else sp-- }
+        out = out c; i++
+      }
+      printf "%s", out
+    }'
+}
+# A heredoc or here-string fed to a shell hides its body from CMD_CODE. If that body pushes, the
+# gate cannot see what is pushed: it is refused below (once the repo is known).
+SHELL_HD=0
+# _hit <regex> <text>: grep -qE on a here-string. A grep that errors (rc above 1, a dead child) marks
+# a failed capture and the same regex is run by bash itself, so a dead grep never reads as "no match".
+_hit() {
+  grep -qE "$1" <<< "$2"; local _g=$?
+  if [ "$_g" -gt 1 ]; then CAP_FAIL=1; [[ $2 =~ $1 ]]; return $?; fi
+  return "$_g"
+}
+_SHELL_RE='(^|[^[:alnum:]_.-])(bash|sh|zsh)([[:space:]][^<|;&]*)?<<'
+if _hit "$_SHELL_RE" "$CMD" && _hit "$ENGAGE_RE" "$CMD"; then SHELL_HD=1; fi
+# `git [globals] stash push` saves a stash and pushes nothing, but GIT_RE reads "stash" as an option and
+# push-refs.sh (rightly) names no ref, which the gate would block as "no answer". Blank that subcommand
+# for the engage check only. The globals are git's own exact list, so `git -C stash push` (a push run in
+# ./stash) is not blanked; a quote, backslash, backtick, `$` or paren in the span leaves it whole, so it
+# engages: `git -C $(git stash push) push` must not lose its outer push.
+_GV='[^`$()[:space:];&|"'"'"'\\]'
+STASH_PUSH_RE='(^|[^[:alnum:]_-])git([[:space:]]+(-[Cc][[:space:]]+'"$_GV"'+|--(git-dir|work-tree|namespace|exec-path)='"$_GV"'*|--no-pager|-p|-P|--paginate|--bare|--no-replace-objects|--literal-pathspecs|--no-optional-locks|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs))*[[:space:]]+stash[[:space:]]+push([[:space:]]|$|[`);&|])'
+_blank_stash() { env LC_ALL=C sed -E "s/$STASH_PUSH_RE/\\1git-stash-push \\5/g"; }
+CMD_GIT=$(printf '%s\n' "$CMD_IFS" | _blank_stash); _rc=$?
+_cap CMD_GIT "$_rc" "$CMD_IFS"
+CMD_ENG=$(printf '%s\n' "$CMD_IFS" | _blank_quoted | _blank_stash); _rc=$?
+_cap CMD_ENG "$_rc" "$CMD_IFS"
+# The fallback test needs no forked child: bash's own regex on the command with `${IFS..}` and `$IFS`
+# read as a space. It is ENGAGE_RE with the `;` `&` `|` stop removed, because the view that reads a
+# quoted separator is the one that died. It over-matches; it only runs after a view died.
+_LOOSE_RE='(^|[^[:alnum:]_-])git[[:space:]].*push([[:space:]]|$|[`);&|])|gh["'"'"']?([[:space:]]+.*)?[[:space:]]+["'"'"']?pr["'"'"']?[[:space:]]+["'"'"']?(create|new)'
+_raw_engages() {
+  local _s="$CMD_CODE" _m _n=0 _ire='\$\{IFS[^}]*\}'
+  while [ "$_n" -lt 20 ] && [[ $_s =~ $_ire ]]; do _m="${BASH_REMATCH[0]}"; _s="${_s/"$_m"/ }"; _n=$((_n + 1)); done
+  _s="${_s//\$IFS/ }"
+  [[ $_s =~ $_LOOSE_RE ]]
+}
+# Here-strings, not `< <(echo ..)`: a dead process-substitution child left grep an empty input.
+PUSHING=1
+if [ "$SHELL_HD" = 1 ] || _hit "$GIT_RE" "$CMD_GIT" || _hit "$GIT_RE" "$CMD_ENG" || _hit "$GH_RE" "$CMD_GH"; then :
+elif [ "$CAP_FAIL" = 1 ] && _raw_engages; then :   # a view died and the raw command looks like a push: engage
+else PUSHING=0; fi
+[ "$PUSHING$MERGE_TXT" != 00 ] || exit 0
 
 # A command that cd's elsewhere ships THAT repo, not the session cwd (the
 # cross-repo misfire: a `cd other-repo && git push` was gated against the SESSION
@@ -173,7 +302,7 @@ CDDIR=$(printf '%s' "$CMD_CODE" | grep -oE '^[[:space:]]*(cd|pushd)[[:space:]]+[
   | sed -E 's/^[[:space:]]*(cd|pushd)[[:space:]]+//; s/[[:space:]]+$//; s/^"//; s/"$//' || true)
 CD_FROM_LINE=0; [ -n "$CDDIR" ] && CD_FROM_LINE=1
 if [ -z "$CDDIR" ]; then   # `git -C <dir> push` ships that repo
-  CDDIR=$(printf '%s' "$CMD_CODE" | grep -oE '(^|[^[:alnum:]_-])git[[:space:]]+-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $NF}' || true)
+  CDDIR=$(printf '%s' "$CMD_CODE" | grep -oE '(^|[[:space:]])-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $NF}' || true)
 fi
 # _cd_var_target <name>: a line-start `cd $NAME` (or `${NAME}`, either one double-quoted) names the
 # literal path NAME was given earlier in the same command, read only where the run is certain: one
@@ -256,10 +385,9 @@ if [ -n "$CDDIR" ] && [ -d "$CDDIR" ]; then
 else
   ROOT=$(git -C "$REAL_CWD" rev-parse --show-toplevel 2>/dev/null || true)
 fi
-[ -n "$ROOT" ] || ROOT=$(git -C "$REAL_CWD" rev-parse --show-toplevel 2>/dev/null || true)   # cd .git, or a directory made in this call
-[ -n "$ROOT" ] || exit 0
+[ -n "$ROOT" ] || [ "$MERGE_TXT" = 1 ] || exit 0
 BRANCH=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
-[ -n "$BRANCH" ] || exit 0
+[ -n "$BRANCH" ] || [ "$MERGE_TXT" = 1 ] || exit 0
 CURBRANCH="$BRANCH"
 PHEAD=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)   # the commit being shipped
 # The diff-reading rules (default-branch base, large-spec validate, hard-path floor) live in
@@ -293,10 +421,14 @@ _resolve_base() { ship_rules_resolve_base "$ROOT"; }
 # Only exit 1 from the reader means off. A missing or broken reader (any other exit) means
 # ON: switching a gate off has to be explicit. A skip logs one line.
 POLICY="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-policy.sh"
-# Which refs does this command push? lib/gate/push-refs.sh answers. It names every push it can read, whatever
-# stands beside it in the call, and reports @@BLOCK only for a push that could land on a default branch or that
-# an earlier step could re-point. A push that lands on a default branch is refused in EVERY repo, adopted or not
-# (_default_block below); @@BLOCK and a plain force push are refused in an adopted repo.
+# Which refs does this command push? lib/gate/push-refs.sh answers, and fails closed: a command it
+# cannot fully account for (--all, --mirror, --tags, an unresolvable source, a variable, a wrapper,
+# more than one directory) is BLOCKED, not guessed at. A push that only deletes plain-named
+# non-default branches (@@DELETE, no commit sent) passes. The parser names no ref for a plain force
+# push (@@FORCE), so an adopted repo refuses it and any other repo runs every check on HEAD. A PR whose
+# head is a default branch (@@DEFAULT) runs every check on HEAD too. A git push that lands on a default branch is refused in EVERY repo, adopted or
+# not (_default_block below). A native git pre-push hook, which receives the exact refs on stdin,
+# is the structural fix; this parser is best-effort.
 PREFS="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/push-refs.sh"
 [ -f "$PREFS" ] || PREFS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/gate/push-refs.sh"
 _log() { mkdir -p "$(kit_hook_log_dir)" 2>/dev/null || true; echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | $*" >> "$(kit_hook_log_dir)/ship-gate.log" 2>/dev/null || true; }
@@ -330,11 +462,11 @@ Only a human may push '$1' directly: from their own terminal, or in a session th
 MSG
 }
 _refs_block() {   # _refs_block <reason>
-  _log "BLOCKED | ship-gate | (unreadable push)"
+  _log "BLOCKED | ship-gate | (unaccounted push)"
   _stop unreadable-push <<MSG
-The gate cannot rule out that this push reaches the default branch: $1.
+This command pushes refs the gate cannot account for: $1.
 Fix: git push -u origin <branch>
-Write the branch name out, and run any git config change as its own call.
+Push one branch at a time, as its own call, with the branch name written out.
 MSG
 }
 # _adopted: the repo carries the proof marker at its default branch. The working tree is not read: a marker
@@ -358,6 +490,19 @@ _other_repo() {
   want=$(gh repo view "$want" --json nameWithOwner --jq .nameWithOwner 2>/dev/null) && have=$(gh repo view "$have" --json nameWithOwner --jq .nameWithOwner 2>/dev/null) || return 1
   [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]
 }
+# Fail-closed applies only where the gate applies: an adopted repo (proof marker) whose default
+# branch carries [gate] lane_gates = true.
+_fc_applies() {
+  local db rc=0; db=$(_resolve_base)
+  _adopted || return 1
+  [ -f "$POLICY" ] || return 0
+  if [ -n "$db" ]; then bash "$POLICY" enabled lane_gates "$ROOT" --at "$db" || rc=$?; fi
+  [ "$rc" -ne 1 ]
+}
+# Stage of this run: only the literal `push` (the default) can defer a rule; merge, a typo or an empty string is
+# the merge stage. DEFER is set below, and only for one feature branch that the parser fully read.
+STAGE="${KIT_SHIP_GATE_STAGE-push}"; [ "$STAGE" = push ] || STAGE=merge
+DEFER=0; MERGING=0   # MERGING=1 when the command merges a PR
 # _merge_target <pr|-> <repo|->: point BRANCH and PHEAD at the head of the PR that the merge names, as GitHub has
 # it; `-` is the PR of the current branch. The local branch is never read: it can hold a proof nobody pushed.
 # The commit is fetched when this clone does not hold it.
@@ -381,78 +526,116 @@ Fix: gh pr view $sel --json headRefOid
 If that fails, sign in with 'gh auth login' or check the network, then merge again.
 MSG
 }
-# Fail-closed applies only where the gate applies: an adopted repo (proof marker) whose default
-# branch carries [gate] lane_gates = true.
-_fc_applies() {
-  local db rc=0
-  _adopted || return 1
-  db=$(_resolve_base)
-  [ -f "$POLICY" ] || return 0
-  if [ -n "$db" ]; then bash "$POLICY" enabled lane_gates "$ROOT" --at "$db" || rc=$?; fi
-  [ "$rc" -ne 1 ]
+# _merge_enforced: this repo checks something at merge, as its default branch says.
+_merge_enforced() {
+  [ -n "$ROOT" ] && _adopted || return 1
+  local db; db=$(_resolve_base)
+  ship_rules_switch_on proof_of_done "$ROOT" "$db" || ship_rules_switch_on lane_gates "$ROOT" "$db"
 }
-# Stage of this run: only the literal `push` (the default) defers the merge-time rules; merge, a typo or an
-# empty string is the merge stage.
-STAGE="${KIT_SHIP_GATE_STAGE-push}"; [ "$STAGE" = push ] || STAGE=merge
-MERGING=0   # 1 when the command is a gh pr merge
-if [ -f "$PREFS" ]; then
+_merge_unsure() {   # _merge_unsure <reason>
+  _log "BLOCKED | merge target unreadable | (not certain)"
+  _stop merge-target-unreadable <<MSG
+The gate cannot tell which PR this call merges, so it cannot check its proof: $1.
+Fix: gh pr merge <number> --squash
+Run the merge as its own call, with the PR number written out. If the call only mentions a merge, put that text in a file first.
+MSG
+}
+# _merge_gate: read the merges in the raw text. Returns 0 with ROOT, BRANCH and PHEAD on the one PR to check, returns 1
+# when there is nothing to check here, and exits when the merge is refused or every PR had its own run.
+_merge_gate() {
+  local mrefs out l unsure="" dir="" here="$ROOT" c t
+  local -a m=()
+  mrefs="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/merge-refs.sh"
+  [ -f "$mrefs" ] || mrefs="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/gate/merge-refs.sh"
+  # "${ORCA_CLI_COMMAND:-orca}" is how a bot session spells orca
+  c=$(printf '%s\n' "${CMD_IFS//\"\$\{ORCA_CLI_COMMAND:-orca\}\"/orca}" | _blank_quoted) || c=""
+  [ "$CAP_FAIL" = 0 ] || c=""
+  l=$(git -C "${ROOT:-/nonexistent}" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)
+  out=$(bash "$mrefs" "$CMD_RAW" "$c" "${l#origin/}" 2>/dev/null) || out=""
+  while IFS= read -r l; do
+    case "$l" in
+      @@NONE) return 1 ;;
+      '@@MERGE '*) m+=("${l#@@MERGE }") ;;
+      '@@DIR '*) dir="${l#@@DIR }" ;;
+      '@@UNSURE '*) unsure="${l#@@UNSURE }" ;;
+    esac
+  done <<< "$out"
+  [ -n "$unsure" ] || [ "${#m[@]}" -gt 0 ] || unsure="the merge reader gave no answer"
+  case "$dir" in '?'|''|/*) ;; \~|\~/*) dir="$HOME${dir#\~}" ;; *) dir="$REAL_CWD/$dir" ;; esac
+  [ -z "$dir" ] || [ "$dir" = '?' ] || [ -d "$dir" ] || dir='?'
+  if [ "$dir" != '?' ]; then ROOT=$(git -C "${dir:-$REAL_CWD}" rev-parse --show-toplevel 2>/dev/null || true); else ROOT=""; fi
+  if [ -z "$ROOT" ]; then
+    # The directory is not certain. Refuse when any repo the call names, or the one it starts in, checks merges.
+    [ -n "$unsure" ] || unsure="the directory it runs in is not certain"
+    for c in "$REAL_CWD" $(set -f; printf '%s\n' "$CMD_RAW" | tr -d "\\\\\"'" | tr '=;&|()<>' '        ' | tr -s ' \t' '\n\n' | grep -E '^(/|~/|\.\.?/|\.\.$)' | awk '!s[$0]++' | head -12); do
+      c="${c/#\~/$HOME}"; case "$c" in /*) ;; *) c="$REAL_CWD/$c" ;; esac
+      [ -d "$c" ] && ROOT=$(git -C "$c" rev-parse --show-toplevel 2>/dev/null) && _merge_enforced || { ROOT=""; continue; }
+      [ "${#m[@]}" -gt 0 ] || _merge_unsure "$unsure"
+      for t in "${m[@]}"; do read -r l t <<< "$t"; [ "$t" != - ] && _other_repo "$l" "$t" || _merge_unsure "$unsure"; done
+    done
+    ROOT="$here"; return 1
+  fi
+  if ! _merge_enforced; then ROOT="$here"; return 1; fi
+  [ -z "$unsure" ] || _merge_unsure "$unsure"
+  [ "$PUSHING" = 0 ] || _merge_unsure "a push or a new PR stands in the same call"
+  if [ "${#m[@]}" -gt 1 ]; then   # one run of this hook per PR
+    for t in "${m[@]}"; do
+      read -r l c <<< "$t"; [ "$l" != - ] || l=""; [ "$c" != - ] || c=""
+      jq -n --arg cwd "$ROOT" --arg c "gh pr merge $l ${c:+--repo $c}" '{cwd: $cwd, tool_input: {command: $c}}' \
+        | bash "${BASH_SOURCE[0]}" ${1+"$1"} || exit 2
+    done
+    exit 0
+  fi
+  STAGE=merge; MERGING=1; read -r l c <<< "${m[0]}"
+  _merge_target "$l" "$c"
+}
+if [ "$MERGE_TXT" = 1 ] && ! _merge_gate ${1+"$1"}; then
+  { [ "$PUSHING" = 1 ] && [ -n "$ROOT" ] && [ -n "$BRANCH" ]; } || exit 0
+fi
+if [ "$SHELL_HD" = 1 ] && [ "$MERGING" = 0 ]; then
+  _fc_applies && _refs_block "a heredoc or here-string fed to a shell contains a push"
+  exit 0
+fi
+if [ -f "$PREFS" ] && [ "$MERGING" = 0 ]; then
   DEFNAME=$(git -C "$ROOT" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)
-  PUSH_OUT=$(bash "$PREFS" "$ROOT" "$CMD_PLAIN" "$CURBRANCH" "${DEFNAME#origin/}" "$REAL_CWD" 2>/dev/null || true)
+  PUSH_OUT=$(bash "$PREFS" "$ROOT" "$CMD_CODE" "$CURBRANCH" "${DEFNAME#origin/}" 2>/dev/null || true)
   # Whole lines only: the parser's markers start with @@ and a ref name appears only inside a
   # REF or BLOCK line, so `feat/DEFAULT-x` cannot pass for the DEFAULT marker.
   # The marker scan is pure bash (no forked grep): a dead grep child used to read as "no marker" and
   # let a push to the default branch through.
-  _DPUSH=""; _HAS_DEFHEAD=0; _BLOCKMSG=""; _MBLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEEN=$'\n'; _PASS=0; _UNSEEN=0; _MERGES=()
+  _DPUSH=""; _HAS_DEFHEAD=0; _HAS_BLOCK=0; _BLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEENREFS=$'\n'; _NDEL=0
   while IFS= read -r _pl; do
-    case "$_SEEN" in *$'\n'"$_pl"$'\n'*) continue ;; esac
-    _SEEN="$_SEEN$_pl"$'\n'
     case "$_pl" in
       '@@DEFAULT-PUSH '*) [ -n "$_DPUSH" ] || _DPUSH="$_pl" ;;
-      '@@FORCE') _BLOCKMSG="it is a plain force push (use --force-with-lease, which keeps someone else's commits safe)" ;;
-      '@@BLOCK '*) _BLOCKMSG="${_pl#@@BLOCK }" ;;
-      '@@BLOCK-MERGE '*) _MBLOCKMSG="${_pl#@@BLOCK-MERGE }" ;;
+      '@@FORCE') _HAS_BLOCK=1; _BLOCKMSG="a plain force push (use --force-with-lease, which the gate can read)" ;;
       '@@DEFAULT') _HAS_DEFHEAD=1 ;;
-      '@@MERGE '*) _MERGES+=("${_pl#@@MERGE }") ;;
-      '@@REF '*) _NREF=$((_NREF + 1)); [ -n "$_FIRSTREF" ] || _FIRSTREF="$_pl" ;;
-      '@@UNSEEN '*) _UNSEEN=1 ;;                # to a feature branch; the commit is made by this same call
-      '@@NONE'|'@@DELETE '*) _PASS=1 ;;         # no push, or one that only deletes: no commit is sent
+      '@@BLOCK '*) [ "$_HAS_BLOCK" = 1 ] || _BLOCKMSG="${_pl#@@BLOCK }"; _HAS_BLOCK=1 ;;
+      '@@DELETE '*) _NDEL=$((_NDEL + 1)) ;;
+      '@@REF '*)
+        case "$_SEENREFS" in
+          *$'\n'"$_pl"$'\n'*) ;;
+          *) _SEENREFS="$_SEENREFS$_pl"$'\n'; _NREF=$((_NREF + 1)); [ -n "$_FIRSTREF" ] || _FIRSTREF="$_pl" ;;
+        esac ;;
     esac
   done <<< "$PUSH_OUT"
   if [ -n "$_DPUSH" ]; then read -r _ _DBR _DREM <<< "$_DPUSH"; _default_block "$_DBR" "$_DREM"; fi
-  if [ -n "$_BLOCKMSG" ]; then _fc_applies && _refs_block "$_BLOCKMSG"; fi
-  if [ -n "$_MBLOCKMSG" ]; then
-    _adopted || exit 0
-    _log "BLOCKED | merge target unreadable | (not certain)"
-    _stop merge-target-unreadable <<MSG
-The gate cannot tell which PR head this merges, so it cannot check its proof: $_MBLOCKMSG.
-Fix: gh pr merge <number> --squash
-Run it as its own call, with the PR number written out.
-MSG
-  elif [ -n "$_BLOCKMSG" ]; then :   # not enforced in this repo: every check below reads HEAD
-  elif [ "${#_MERGES[@]}" -gt 0 ]; then
-    read -r _sel _repo _dir <<< "${_MERGES[0]}"
-    if [ "${#_MERGES[@]}" -gt 1 ] || [ "$_dir" != "$ROOT" ]; then   # one run of this hook per PR, in its own checkout
-      for _m in "${_MERGES[@]}"; do
-        read -r _sel _repo _dir <<< "$_m"; [ "$_sel" != - ] || _sel=""; [ "$_repo" != - ] || _repo=""
-        jq -n --arg cwd "$_dir" --arg c "gh pr merge $_sel ${_repo:+--repo $_repo}" '{cwd: $cwd, tool_input: {command: $c}}' \
-          | bash "${BASH_SOURCE[0]}" "$@" || exit 2
-      done
-      exit 0
-    fi
-    _adopted || exit 0
-    STAGE=merge; MERGING=1
-    _merge_target "$_sel" "$_repo"
-  elif [ "$_NREF" -gt 1 ] && [ "$STAGE" = merge ]; then
-    _fc_applies && _refs_block "it pushes more than one branch, and the merge checks read one at a time"
-  elif [ "$_NREF" -gt 0 ]; then
-    read -r _ PHEAD BRANCH <<< "$_FIRSTREF"   # several branches at a push: the first is checked, each PR is checked at merge
-  elif [ "$_HAS_DEFHEAD" = 1 ]; then :   # gh pr create from a default branch: every check below reads HEAD
-  elif [ "$_UNSEEN" = 1 ]; then
-    [ "$STAGE" != merge ] || { _fc_applies && _refs_block "the commit it pushes cannot be read yet, so the merge checks have nothing to check"; }
-    exit 0
-  elif [ "$_PASS" = 1 ]; then exit 0
-  else
+  if [ "$_HAS_BLOCK" = 1 ]; then
+    _fc_applies && _refs_block "$_BLOCKMSG"
+  elif [ -z "$PUSH_OUT" ]; then
     _fc_applies && _refs_block "the command parser gave no answer"
+  else
+    if [ "$_NREF" -gt 1 ]; then
+      _fc_applies && _refs_block "it pushes more than one branch"
+    elif [ "$_NREF" = 1 ]; then
+      read -r _ PHEAD BRANCH <<< "$_FIRSTREF"
+      # A plain feature push opens a PR and is reversible. A +refspec rewrites the branch as --force does.
+      [ "$STAGE$_HAS_DEFHEAD$CAP_FAIL" != push00 ] || [[ $CMD_CODE =~ [[:space:]][^[:space:][:alnum:]]*[+] ]] || DEFER=1
+    elif [ "$_HAS_DEFHEAD" = 1 ]; then :   # gh pr create from a default branch: every check below reads HEAD
+    elif [ "$_NDEL" -gt 0 ] && [ "$CAP_FAIL" = 0 ]; then
+      exit 0   # the push only deletes plain-named non-default branches: no commit is sent
+    else
+      _fc_applies && _refs_block "the command parser named no branch"   # an answer it does not know
+    fi
   fi
 fi
 SLUG="${BRANCH#*/}"   # strip the type/ prefix (feat/, docs/, ...)
@@ -479,7 +662,7 @@ _must() {
 # _rule <code> <cmd...>: a rule that holds at merge. At a push its refusal becomes a notice and the call returns 0.
 _rule() {
   local errf rc=0
-  if [ "$STAGE" = merge ]; then _must "$@"; return $?; fi
+  if [ "$DEFER" = 0 ]; then _must "$@"; return $?; fi
   shift; errf="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX" 2>/dev/null)" || return 0
   "$@" 2>"$errf" || rc=$?
   if [ "$rc" -ne 0 ]; then
@@ -543,13 +726,13 @@ _floor_check() {
 _proof_rule() {
   local pmsg ov
   pmsg=$(bash "$PROOF" check "$ROOT" "$MBASE" "$SLUG" "$PHEAD" 2>&1) && return 0
-  [ "$STAGE" = merge ] && _log "BLOCKED | proof-gate | $SLUG" || _log "DEFERRED | proof-gate | $SLUG"
+  [ "$DEFER" = 0 ] && _log "BLOCKED | proof-gate | $SLUG" || _log "DEFERRED | proof-gate | $SLUG"
   ov="bash \"$PROOF\" override $SLUG_Q \"<reason>\""
   {
     echo "BLOCKED: ship-gate. This branch changes behavior and has no committed proof that the change works."
     echo "  - docs/verification/$SLUG.md with a real run, its output, and a check that fails without the change"
     echo "Fix: /kit:verify"
-    [ "$STAGE" = merge ] || return 2
+    [ "$DEFER" = 0 ] || return 2
     echo "If the change needs no proof (docs or deploy files only), log the reason instead: $ov"
     echo "Details:"
     printf '%s\n' "$pmsg"
@@ -559,7 +742,11 @@ _proof_rule() {
 # OPT-IN: engage only in a repo that adopted the proof-of-done convention. A repo with
 # no docs/verification/README.md never gets gated (the gate is for kit-adopting repos,
 # not every repo the user touches).
-if [ -f "$PROOF" ] && [ -f "$ROOT/docs/verification/README.md" ] && _gate_on proof_of_done proof-gate; then
+# A merge reads the marker at the default branch and the switch at the merge base: a checkout, or the PR itself,
+# must not switch the rule off. A push keeps reading the working tree.
+_marked() { if [ "$STAGE" = merge ]; then _adopted; else [ -f "$ROOT/docs/verification/README.md" ]; fi; }
+RULE_AT=""; [ "$STAGE" != merge ] || RULE_AT="$MBASE"
+if [ -f "$PROOF" ] && _marked && _gate_on proof_of_done proof-gate "$RULE_AT"; then
   BASE="$MBASE"
   HEADSHA="$PHEAD"
   if [ -n "$BASE" ] && [ "$BASE" != "$HEADSHA" ]; then
@@ -788,9 +975,9 @@ if [ -z "$LANE" ]; then
   # Spec exists but declares no lane. In an ADOPTED repo (proof marker present) this is a gap,
   # not a pass: fail CLOSED so a spec-driven change cannot ship lane-less (the growatt-tui hole).
   # Everywhere else (no marker) stay fail-open: the gate never blocks unrelated work.
-  if [ -f "$ROOT/docs/verification/README.md" ] && _gate_on lane_gates lane-gate "$MBASE"; then
+  if _marked && _gate_on lane_gates lane-gate "$MBASE"; then
     _no_lane() {
-      [ "$STAGE" != merge ] || _log "BLOCKED | ship-gate | $SLUG (no-lane)"
+      [ "$DEFER" = 1 ] || _log "BLOCKED | ship-gate | $SLUG (no-lane)"
       {
         echo "BLOCKED: ship-gate. Spec '$SLUG' has no 'Lane:' header, so the gate cannot tell which steps it needs."
         echo "Fix: add a line such as 'Lane: normal' to $SPEC"
@@ -844,7 +1031,7 @@ if [ "$LANE" = "full" ] \
     grep -q '[^[:space:]]' < <(git -C "$ROOT" show "${PHEAD}:${NP}" 2>/dev/null | grep -v '^# ') && { NOTES_OK=1; break; }
   done
   if [ "$NOTES_OK" = 0 ]; then
-    if [ -f "$ROOT/docs/verification/README.md" ]; then
+    if _marked; then
       NOTES_GAP="MISSING-NOTES: an implementation-notes file, committed with at least one entry: $NOTES_A or $NOTES_B"
     else
       echo "[advisory] full-lane spec '$SLUG' ships no implementation-notes file ($NOTES_A); record deviations, or one line: No deviations; matches the spec verbatim" >&2
@@ -858,7 +1045,7 @@ if [ -n "$NOTES_GAP" ]; then GAPS="${GAPS:+$GAPS$'\n'}$NOTES_GAP"; GRC=1; fi
 _lane_rule() {
   [ "$GRC" -ne 0 ] || return 0
   local steps; steps=$(printf '%s\n' "$GAPS" | sed -n 's/^MISSING-GATE: \([^ ]*\).*/\1/p')
-  [ "$STAGE" != merge ] || _log "BLOCKED | ship-gate | $SLUG ($LANE)"
+  [ "$DEFER" = 1 ] || _log "BLOCKED | ship-gate | $SLUG ($LANE)"
   {
     echo "BLOCKED: ship-gate. Spec '$SLUG' is on the '$LANE' lane, and the run ledger has no record of these steps:"
     sr_plain_gaps "$GAPS"

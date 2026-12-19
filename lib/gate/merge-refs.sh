@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# kit-verb: merge-refs | finds every PR merge in the text of a shell call and names its PR number, or says it cannot, used by the ship-gate
+# merge-refs.sh -- which PRs does a shell call merge? It reads the call as text, not as shell, so a function, a loop,
+# xargs, `npx -c`, a script written in the same call or `tmux send-keys` cannot hide a merge.
+#
+# Usage: merge-refs.sh <command> <code> [<default-branch-name>]
+#   <code> is the command with heredoc bodies removed and quoted text blanked to `_` (the ship-gate builds it).
+#   Empty means it could not be built: then no merge text counts as a mere mention.
+#
+# Output (the exit code is always 0):
+#   @@NONE                      no merge text, or the call only mentions one (a commit message, a search, agent mail)
+#   @@MERGE <number> <repo|->   one merge with its PR number written out, and the owner/name it names
+#   @@MERGE - -                 a plain `gh pr merge` of the current branch, with nothing beside it that could change it
+#   @@DIR <path|?>              the directory the merge runs in: one leading `cd <path>`, or `?` when it is not certain
+#   @@UNSURE <reason>           merge text whose PR the gate cannot name
+# No output means this script died; the ship-gate refuses that.
+#
+# A call only mentions a merge when the words sit in quoted text or a heredoc body and every command in the call is on
+# a short list of programs that never run their text. Anything else counts as a merge.
+set -uo pipefail
+raw="${1:-}"; code="${2:-}"; def="${3:-}"
+unsure() { printf '@@UNSURE %s\n' "$*"; exit 0; }
+
+# One view: continuations joined, quotes and backslashes dropped, list punctuation and $IFS read as spaces.
+view="$(printf '%s\n' "$raw" | awk '{ while ($0 ~ /\\$/) { sub(/\\$/, ""); if ((getline nxt) > 0) $0 = $0 nxt; else break } print }' \
+  | env LC_ALL=C sed -E -e 's/\$\{IFS[^}]*\}|\$IFS/ /g' -e "s/[\\\\\"']//g" -e 's/[],[]/ /g')" || view=""
+[ -n "$view" ] || { [ -z "$raw" ] || unsure "its text could not be read"; echo @@NONE; exit 0; }
+
+PR_RE='(^|[^[:alnum:]_])pr([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+[{(]?merge([^[:alnum:]_-]|$)'
+VERB_RE='(^|[^[:alnum:]_])pr[[:space:]]+[$%{]'                       # `gh pr $V 12`: the verb is only known at run time
+API_RE='pulls/[^[:space:]]+/merge([^[:alnum:]_/-]|$)'
+GQL_RE='mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch'
+BRANCH_RE='repos/[^[:space:]]+/merges([^[:alnum:]_/-]|$)|git/refs/heads/(main|master|production|[$]'"${def:+|$def}"')'
+WRITE_RE='(^|[^[:alnum:]])([Pp][Uu][Tt]|[Pp][Oo][Ss][Tt]|[Pp][Aa][Tt][Cc][Hh])([^[:alnum:]]|$)|(^|[[:space:]])(-[fFd]|-X[[:space:]]*[$]|--(raw-)?field|--input|--data|--method[[:space:]=]+[$])'
+
+api=0; other=""
+if [[ $view =~ $WRITE_RE ]]; then   # without a write method or a field, the API only reads
+  [[ $view =~ $API_RE ]] && api=1
+  [[ $view =~ $BRANCH_RE ]] && other="it changes the default branch through the GitHub API, with no PR"
+fi
+[[ $view =~ $GQL_RE ]] && other="a graphql merge names no PR number"
+[[ $view =~ $VERB_RE && $view =~ (^|[^[:alnum:]_])merge([^[:alnum:]_]|$) ]] && other="the gh pr verb is only known when it runs"
+has_pr=0; [[ $view =~ $PR_RE ]] && has_pr=1
+[ "$has_pr$api$other" != 00 ] || { echo @@NONE; exit 0; }
+
+# calls <readonly 0|1>: 0 when every command in <code> is a program that never runs its text. readonly 1 asks for
+# more: nothing that changes the branch either, with a plain `gh pr merge` allowed.
+HOOK_RE='\.git/(hooks|config)|gitconfig|hooksPath|hooks/(pre|post|commit|prepare|update|push|reference)-|gh/config'
+# GNU sed runs text with its e command or the e flag of s///.
+sedok=1; [[ ! $view =~ (^|[^[:alpha:]])e[[:space:]]+[^[:space:]]*(gh|sh)[[:space:]]|/[gpIiMm0-9]*e[gpIiMm0-9]*($|[[:space:]\;}]) ]] || sedok=0
+calls() {
+  [ -n "$code" ] || return 1
+  ! [[ $raw =~ $HOOK_RE ]] || return 1
+  printf '%s\n' "$code" | env LC_ALL=C awk -v ro="$1" -v sedok="$sedok" '
+    { s = s $0 "\n" }
+    END {
+      if (s ~ /--(exec|receive-pack|upload-pack|ext-diff|pre|open-files-in-pager|extcmd|compress-program)|[ \t]-O/) exit 1
+      if (s ~ /(^|[^A-Za-z0-9_])([A-Z_]*(EDITOR|PAGER|BROWSER)|GIT_[A-Z_]*|GH_[A-Z_]*|ORCA_[A-Z_]*|PATH|BASH_ENV|ENV|VISUAL)=/) exit 1
+      gsub(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/, "$v", s)
+      n = split(s, line, "\n"); s = ""
+      for (i = 1; i <= n; i++) { sub(/(^|[ \t;&|()])#.*$/, "", line[i]); s = s line[i] "\n" }
+      gsub(/[0-9]*>&[0-9-]/, " ", s); gsub(/&>/, " >", s)
+      n = split(s, seg, /[;&|()`{}\n]/)
+      for (i = 1; i <= n; i++) {
+        t = seg[i]; sub(/^[ \t]+/, "", t); sub(/[ \t$]+$/, "", t)
+        while (match(t, /^(if|then|elif|else|while|until|do|!|time)[ \t]+/)) t = substr(t, RLENGTH + 1)
+        while (match(t, /^[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_.\/:@%+,-]*[ \t]+/)) t = substr(t, RLENGTH + 1)
+        if (t == "" || t ~ /^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*$/ || t ~ /^(then|else|do|done|fi)([ \t]|$)/ || t ~ /^for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in([ \t]|$)/) continue
+        if (t ~ /^(echo|printf|cat|grep|egrep|fgrep|rg|head|tail|wc|sort|uniq|cut|tr|jq|ls|pwd|test|\[|\[\[|true|false|:|sleep|date|diff|cmp|basename|dirname|exit|set)([ \t]|$)/) continue
+        if (t ~ /^gh[ \t]+(-R[ \t]+[^ \t]+[ \t]+)?(pr[ \t]+(create|edit|comment|review|view|list|checks|diff|ready|status|close|reopen)|issue|run|release|search|label)([ \t]|$)/) continue
+        if (ro) {
+          if (t ~ /^cd[ \t]/) continue   # the caller judges the directory
+          if (t ~ /^gh[ \t].*[ \t]merge([ \t]|$)/ && t !~ /[$]/) continue
+          if (t ~ /^git[ \t]+(status|log|diff|show|fetch|rev-parse|ls-remote|ls-files|branch[ \t]+--show-current)([ \t]|$)/) continue
+          exit 1
+        }
+        if (t ~ /^(cd|mkdir|touch|cp|mv|rm|tee)([ \t]|$)/) continue
+        if (t ~ /^orca[ \t]+orchestration([ \t]|$)/) continue
+        if (sedok && t ~ /^sed([ \t]|$)/) continue
+        if (t ~ /^git[ \t]+(-C[ \t]+[^ \t]+[ \t]+)?(add|commit|status|log|diff|show|push|fetch|pull|switch|checkout|branch|tag|rev-parse|remote|ls-files|ls-remote|grep|merge|worktree|blame|rev-list|stash|mv|rm|restore)([ \t]|$)/) continue
+        exit 1
+      }
+    }'
+}
+bare="$(printf '%s\n' "$code" | env LC_ALL=C sed -E -e 's/(^|[[:space:];&|()])#.*$/\1/' -e "s/[\\\\\"']//g" -e 's/[],[]/ /g')"
+inline=0   # 1 when the merge words stand in the code itself, outside quotes and heredoc bodies
+[[ $bare =~ $PR_RE || $bare =~ $API_RE || $bare =~ $GQL_RE || $bare =~ $BRANCH_RE || $bare =~ $VERB_RE ]] && inline=1
+if [ "$inline" = 0 ] && calls 0; then echo @@NONE; exit 0; fi
+
+[ -z "$other" ] || unsure "$other"
+[[ ! $view =~ (^|[^[:alnum:]_-])git([^[:alnum:]_-][^\;\&\|]*)?[[:space:]](push|send-pack)([^[:alnum:]_-]|$) ]] || unsure "a push stands in the same call, so the PR head can change before the merge"
+[[ ! $view =~ (GH_REPO|GH_HOST)= ]] || unsure "GH_REPO or GH_HOST picks the repo"
+
+out="$(printf '%s\n' "$view" | env LC_ALL=C awk '
+  function sep(x) { return x ~ /^[;&|()<>`]+$/ }
+  function repo(x) { return (x ~ /^([A-Za-z0-9.-]+\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/) ? x : "-" }
+  { gsub(/[;&|()<>`]+/, " & "); n0 = split($0, a, /[ \t]+/); for (i = 1; i <= n0; i++) if (a[i] != "") w[++n] = a[i]; w[++n] = ";" }
+  END {
+    for (i = 1; i <= n; i++) {
+      # a merge through the API path
+      if (match(w[i], /pulls\/.*\/merge/)) {
+        p = substr(w[i], RSTART + 6); sub(/\/merge.*/, "", p)
+        r = substr(w[i], 1, RSTART - 2); sub(/^.*repos\//, "", r)
+        if (p ~ /^[0-9]+$/) print "@@MERGE " p " " repo(r); else bad = "the PR number is only known when it runs"
+        last = i; continue
+      }
+      if (w[i] !~ /(^|[^A-Za-z0-9_])pr$/) continue
+      r = "-"
+      for (j = i + 1; j <= n && w[j] ~ /^-/; j++) {
+        if (w[j] ~ /^--repo=/) { r = substr(w[j], 8); continue }
+        if (w[j] ~ /^-R./) { r = substr(w[j], 3); continue }
+        if (w[j + 1] !~ /^-/ && !sep(w[j + 1]) && w[j + 1] !~ /^[{(]?merge/) { if (w[j] == "-R" || w[j] == "--repo") r = w[j + 1]; j++ }
+      }
+      if (w[j] !~ /^[{]?merge([^A-Za-z0-9_-]|$)/) continue
+      for (k = i - 1; k > 1 && !sep(w[k]); k--) if (w[k] == "-R" || w[k] == "--repo") r = w[k + 1]
+      last = i; num = ""; stop = 0
+      if (w[j + 1] ~ /^(-h|--help)$/ && sep(w[j + 2])) { helps++; continue }
+      if (w[j] !~ /^merge$/) bad = "the PR number is only known when it runs"
+      for (k = j + 1; k <= n && !sep(w[k]); k++) {
+        if (w[k] == "-R" || w[k] == "--repo") { r = w[++k]; continue }
+        if (w[k] ~ /^--repo=/) { r = substr(w[k], 8); continue }
+        if (w[k] ~ /^-R./) { r = substr(w[k], 3); continue }
+        if (num != "" || stop) continue
+        # flags with no value can stand before the number; any other option may hide it inside its own text
+        if (w[k] ~ /^(-[smrd]+|--squash|--merge|--rebase|--auto|--admin|--delete-branch|--disable-auto)$/) continue
+        if (w[k] ~ /^-/) { stop = 1; continue }
+        num = w[k]
+      }
+      sub(/^#/, "", num)
+      if (num ~ /^https:\/\/[^\/]+\/[^\/]+\/[^\/]+\/pull\/[0-9]+$/) { r = num; sub(/^https:\/\//, "", r); sub(/\/pull\/.*/, "", r); sub(/^.*\/pull\//, "", num) }
+      if (num ~ /^[0-9]+$/) print "@@MERGE " num " " repo(r)
+      else if (num == "" && !stop) { none++; if (r != "-") bad = "it names a repo and no PR number" }
+      else bad = (num == "") ? "the PR number does not come first" : "the PR number is only known when it runs"
+    }
+    if (bad != "") { print "@@UNSURE " bad; exit }
+    if (none) print "@@NONUM"
+    if (helps) print "@@HELP"
+    # The directory: no cd before the merge, or one that surely runs.
+    for (i = 1; i <= n; i++) if (w[i] ~ /^(for|while|until|function|xargs|parallel|eval|trap)$/ || (w[i] ~ /^\(+$/ && w[i + 1] ~ /^\)/)) last = n
+    for (i = 1; i <= last; i++) {
+      if (w[i] ~ /^(GIT_DIR|GIT_WORK_TREE)=|^--(git-dir|work-tree|chdir)/ || w[i] ~ /^(popd|-C)$/) { print "@@DIR ?"; exit }
+      if (w[i] ~ /^[{$(]*(cd|pushd)$/) {
+        if (seen++ || w[i] != "cd" || !sep(w[i + 2]) || (i > 1 && w[i - 1] != ";") || w[i + 1] !~ /^[A-Za-z0-9_.\/~@%+,=-]+$/ || w[i + 1] ~ /^-/) { print "@@DIR ?"; exit }
+        for (k = 1; k < i; k++) if (w[k] ~ /^(if|then|else|case|do|[{(].*)$/) { print "@@DIR ?"; exit }
+        dir = w[i + 1]
+      }
+    }
+    if (dir != "") print "@@DIR " dir
+  }')" || unsure "its text could not be read"
+case "$out" in
+  *'@@UNSURE '*) printf '%s\n' "$out" | grep '^@@UNSURE '; exit 0 ;;
+  @@HELP) echo @@NONE; exit 0 ;;
+  '') unsure "the PR number is only known when it runs" ;;
+  *@@NONUM*)   # the PR of the current branch: certain only when nothing beside it can switch the branch
+    [ "$inline" = 1 ] && calls 1 || unsure "it names no PR number, and other steps can change the branch"
+    out="${out/@@NONUM/@@MERGE - -}" ;;
+esac
+printf '%s\n' "$out" | awk '!s[$0]++'
