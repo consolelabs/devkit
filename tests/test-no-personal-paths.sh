@@ -44,8 +44,8 @@ fi
 # The kit is public: internal repo/system names must not ship. Strict patterns
 # are zero-tolerance in every tracked file except this script and the foldin
 # guard (both quote the patterns as data) and CHANGELOG.md, an append-only dated
-# record whose old entries cannot be rewritten. Bare `vps-mon` (the monitor's
-# product name) also stays legal inside dated records -- specs, decisions,
+# record whose old entries cannot be rewritten. The monitor's old product name, on
+# its own, also stays legal inside dated records -- specs, decisions,
 # research, verification, proof-of-done -- where it documents the system the
 # work actually integrated with at write time. Literals are ''-split so a plain
 # tree grep does not match this list itself; SELF is excluded anyway.
@@ -64,7 +64,7 @@ TENANT_STRICT=(
   'on the ''Air'
 )
 
-# Dated-record paths where bare `vps-mon` is a recorded fact, not a live leak.
+# Dated-record paths where the bare monitor name is a recorded fact, not a live leak.
 TENANT_DATED_RE='^docs/(specs|decisions|research|verification|history)/|/docs/(specs|implementation-notes)/|/proof-of-done\.md:|^CHANGELOG\.md:'
 
 # tenant_strict_scan <dir> / tenant_vps_scan <dir>: print tracked-file hits as
