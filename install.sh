@@ -140,6 +140,48 @@ kit_settings_update() {
 KIT_JQ_STRIP_STATUSLINE='def strip_kit_statusline:
   if ((.statusLine.command? // "") | tostring | test("(dwarves-kit|\\.claude/devkit)/hooks/statusline\\.sh")) then del(.statusLine) else . end;'
 
+# Hooks the kit no longer ships. An upgrade would leave their old copies in the installed hooks
+# folder, where a stale manifest still runs them. Named one by one: never a glob, never the folder.
+KIT_REMOVED_HOOKS="auto-format.sh citation-guard.sh codebase-index.sh prose-rag.sh slop-cleaner.sh statusline.sh tool-policy-guard.sh"
+kit_drop_removed_hooks() { # kit_drop_removed_hooks <installed hooks folder>
+  local name file
+  [ -d "$1" ] && [ ! -L "$1" ] || return 0
+  for name in $KIT_REMOVED_HOOKS; do
+    file="$1/$name"
+    if [ -f "$file" ] && [ ! -L "$file" ]; then
+      rm -f "$file"
+      echo "[ok] Removed retired hook: $file"
+    fi
+  done
+}
+
+# An agy or Devin config written by an earlier install still lists removed guards. Rewrite its kit
+# rows where it already runs this install's guards; a runtime with none is never wired here.
+kit_refresh_runtime_manifests() {
+  local rt cfg path real home_real kit_real
+  home_real="$(cd "$KIT_HOME" 2>/dev/null && pwd -P)" || return 0
+  kit_real="$(cd "$KIT_DIR" && pwd -P)"
+  for rt in agy devin; do
+    case "$rt" in
+      agy) cfg="${AGY_HOOKS_CONFIG:-$HOME/.gemini/config/hooks.json}" ;;
+      devin) cfg="${DEVIN_CONFIG:-$HOME/.config/devin/config.json}" ;;
+    esac
+    [ -f "$cfg" ] || continue
+    path="$(jq -r --arg rt "$rt" '[.. | .command? // empty | strings
+      | capture("\"(?<root>[^\"]+)/hooks/anchor-root\\.sh\" --runtime " + $rt + " ")? | .root]
+      | first // empty' "$cfg" 2>/dev/null || true)"
+    [ -n "$path" ] || continue
+    real="$(cd "$path" 2>/dev/null && pwd -P || true)"
+    if [ "$real" != "$home_real" ] && [ "$real" != "$kit_real" ]; then
+      echo "[keep] $cfg runs guards from $path, not this install; refresh it with: agent-hooks install --runtime $rt"
+    elif bash "$KIT_DIR/bin/agent-hooks" install --runtime "$rt" --config "$cfg" --root "$real" >/dev/null; then
+      echo "[ok] Refreshed the $rt guard rows in $cfg"
+    else
+      echo "[warn] Could not refresh $cfg; run: agent-hooks install --runtime $rt"
+    fi
+  done
+}
+
 # jq: drop the kit's own hooks, and any group or event that ends empty because of it. A hook group in
 # a shape the kit does not know stays as is.
 KIT_JQ_STRIP_HOOKS='def strip_kit_hooks:
@@ -556,6 +598,7 @@ EOF
         LINK="$HOOKS_DEST/$(basename "$AUX_FILE")"
         { [ -L "$LINK" ] || [ -f "$LINK" ]; } && rm "$LINK"
       done
+      kit_drop_removed_hooks "$HOOKS_DEST"
       rmdir "$HOOKS_DEST" 2>/dev/null && echo "[ok] Removed hooks directory: $HOOKS_DEST" || true
     fi
 
@@ -994,6 +1037,7 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
     kit_symlink_hardened "$KIT_DIR/$f" "$KIT_HOME/$f"
     echo "[ok] compat symlink ~/.claude/devkit/$f -> $KIT_DIR/$f"
   done
+  kit_refresh_runtime_manifests
   # kit.toml links to the shipped defaults. When the install dir IS this checkout, kit.toml there is
   # the repo's own project config, and the resolver already finds defaults/kit.toml beside it.
   if [ "$KIT_DIR" -ef "$KIT_HOME" ]; then
@@ -1101,7 +1145,9 @@ else
     cp "$AUX_FILE" "$LINK"
   done
   echo "[ok] Copied hook scripts into $HOOKS_DEST/ (pinned; re-run install.sh to upgrade)"
+  kit_drop_removed_hooks "$HOOKS_DEST"
 fi
+kit_refresh_runtime_manifests
 
 # 1c. Deploy lib/ so the gates (proof-ledger, gate-ledger) resolve from the stable
 # install path even when pushing a CONSUMER repo (SPEC-045). A consumer repo has no

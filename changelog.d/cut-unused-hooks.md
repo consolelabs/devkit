@@ -7,4 +7,4 @@
 - removed: the `slop-cleaner` hook. Use `kit:slop-stripper`, which `/kit:ship` runs.
 - removed: `lib/explain.sh`, with no replacement.
 - cli: Codex needs re-approval on each host after this update: `bash lib/codex/approve.sh update`. It now lists 9 hooks.
-- cli: after updating, re-run `install.sh`, and `bin/agent-hooks install --runtime agy` or `--runtime devin` where you use them. Until then a stale manifest skips the removed guards.
+- cli: after updating, re-run `install.sh`. It deletes the seven removed hook files from the installed hooks folder and rewrites the kit rows of an agy or Devin config that runs this install. For a config that runs another checkout, run `bin/agent-hooks install --runtime agy` or `--runtime devin`.

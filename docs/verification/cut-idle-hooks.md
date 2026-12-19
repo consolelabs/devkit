@@ -19,7 +19,9 @@ Changes the cut needed:
 
 | Change | Why |
 |---|---|
-| `hooks/anchor-root.sh` skips the removed guard names | the runtime entry fails closed on a missing file, so a stale agy or Devin manifest would deny every tool call |
+| `hooks/anchor-root.sh` skips a removed guard name whose file is gone | the runtime entry fails closed on a missing file |
+| `install.sh` deletes the seven removed files from the installed hooks folder, on install and uninstall | an upgrade left them there, and the old `tool-policy-guard.sh` exits 1 against the new `lib/`, which denied every agy and Devin call |
+| `install.sh` rewrites the kit rows of an agy or Devin config that runs this install | no runtime keeps a stale row |
 | `install.sh` drops a `statusLine` naming the removed script | it would point at no file |
 | `install.sh` copies `hooks/*.jq` | the agy and Devin entry reads `entry-normalize.jq`; a copy install lacked it before this change |
 
@@ -93,6 +95,32 @@ FAIL every hook file a manifest names exists (gone: hooks.json:hooks/slop-cleane
 Passed: 34 / 36
 Failed: 2
 ```
+
+## Upgrade check
+
+`dk-upgrade-check.sh` in a throwaway HOME: install `origin/master` and wire agy and Devin, then run the previous head of this branch (`d8a76a45`) as the old `install.sh`, then this tree.
+
+Command: `bash dk-upgrade-check.sh`
+Exit: 0
+Verdict: PASS
+Output:
+```
+master: install exit=0
+agy: wired exit=0
+devin: wired exit=0
+previous-head: install exit=0
+  removed hook files present: 7
+  agy [echo hi] -> {"decision":"deny","reason":"devkit: tool-policy-guard failed closed (exit 1)"}
+  devin [echo hi] -> denied: devkit: tool-policy-guard failed closed (exit 1)
+this-head: install exit=0
+  removed hook files present: 0
+  agy [echo hi] -> allow
+  devin [echo hi] -> allow
+```
+
+The `previous-head` block is the negative control: the old installer leaves the 7 files and both calls are denied. A master copy install alone also denies, because it never copied `entry-normalize.jq`.
+
+`tests/test-install-state-machine.sh` holds the same cases: 101 passed, 0 failed. With both fixes switched off, its control sees 7 files left and both calls denied.
 
 ## Rollback
 
