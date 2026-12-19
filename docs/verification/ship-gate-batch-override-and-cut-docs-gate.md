@@ -19,7 +19,7 @@ Command: bash tests/test-push-refs.sh; bash tests/test-ship-gate-bypasses.sh; ba
 Exit: 0
 Output:
 test-push-refs                passed 152, failed 0
-test-ship-gate-bypasses       passed 348, failed 0   (every command the independent review ran)
+test-ship-gate-bypasses       passed 358, failed 0   (every command the independent review ran, and 10 added after it)
 test-ship-gate-feature-push   passed 56, failed 0
 test-ship-gate-refs-block     Results: 124 passed, 0 failed
 test-ship-gate-cd-var         PASS=125 FAIL=0
@@ -187,18 +187,18 @@ Exit: 1
 Output:
 master's parser -> test-push-refs.sh: passed 40, failed 112
 master's kit -> test-ship-gate-feature-push.sh: passed 16, failed 40
-master's kit -> test-ship-gate-bypasses.sh: passed 258, failed 90
-the reviewed version of this change -> test-ship-gate-bypasses.sh: passed 228, failed 120
+master's kit -> test-ship-gate-bypasses.sh: passed 265, failed 93
+the reviewed version of this change -> test-ship-gate-bypasses.sh: passed 229, failed 129
 mutant block-scope-ignored (lib/gate/push-refs.sh) -> test-ship-gate-cd-var.sh: 9 failing | PASS=116 FAIL=9
 mutant inert-list-read-at-head (lib/gate/proof-ledger.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
-mutant merge-head-not-read (hooks/ship-gate.sh) -> test-ship-gate-bypasses.sh: 30 failing | passed 318, failed 30
+mutant merge-head-not-read (hooks/ship-gate.sh) -> test-ship-gate-bypasses.sh: 30 failing | passed 328, failed 30
 mutant merge-not-engaged (hooks/ship-gate.sh) -> test-ship-gate-feature-push.sh: 11 failing | passed 45, failed 11
-mutant old-place-forgotten (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 11 failing | passed 337, failed 11
+mutant old-place-forgotten (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 11 failing | passed 347, failed 11
 mutant proof-blocks-at-push (hooks/ship-gate.sh) -> test-ship-gate-feature-push.sh: 5 failing | passed 51, failed 5
-mutant re-point-step-ignored (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 17 failing | passed 331, failed 17
+mutant re-point-step-ignored (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 17 failing | passed 341, failed 17
 mutant scratch-ignores-remote (lib/gate/scratch-repo.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
-mutant unknown-name-passes (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 15 failing | passed 333, failed 15
-mutant unread-shell-text-passes (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 4 failing | passed 344, failed 4
+mutant unknown-name-passes (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 15 failing | passed 343, failed 15
+mutant unread-shell-text-passes (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 4 failing | passed 354, failed 4
 Result: RED as expected
 ```
 
