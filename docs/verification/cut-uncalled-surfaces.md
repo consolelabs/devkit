@@ -27,6 +27,12 @@ The same run reported one host-state write, `hooks/spec-drift-guard.log`. Its ne
 
 On a throwaway copy of the tree. No removed row had a manifest row, so the control adds one for the removed `explain` command.
 
+Command: `bash lib/registry/agent-skills.sh check <copy>`, then the same after `printf 'explain\tNone\n' >> <copy>/integrations/agent-skills/manifest.tsv`
+
+Exit: 0 (clean copy), 1 (with the added row)
+
+Output:
+
 ```
 --- control: clean copy
 agent-skills: 15 adapters fresh
@@ -34,6 +40,18 @@ rc=0
 --- negative: row for removed command
 agent-skills: explain: no commands/explain.md
 rc=1
+```
+
+## Suite that failed under load, rerun alone
+
+Command: `TMPDIR=<private dir> nice -n 10 bash tests/test-flick.sh`
+
+Exit: 0
+
+Output:
+
+```
+flick: 347 passed, 0 failed
 ```
 
 ## Test changes that follow from the cut
