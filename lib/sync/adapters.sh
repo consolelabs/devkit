@@ -224,11 +224,13 @@ adapters_verb() {
   for v in $CORE_VERBS; do [ "$v" = "$1" ] && return 1; done
   out="$(_adapters_scan)" || return 1
   [ -n "$out" ] || return 1
-  printf '%s\n' "$out" | awk -F'\t' -v v="$1" '
+  # A here-string, not a pipe: awk exits at the match, and under pipefail the SIGPIPE a late `printf` then
+  # gets would turn a found verb into "not found".
+  awk -F'\t' -v v="$1" '
     $1 == "ROW" && $2 == "verb" && $4 == v {
       printf "%s/%s", $3, $5
       for (i = 6; i <= NF; i++) printf "\t%s", $i
       printf "\n"; found = 1; exit
     }
-    END { exit found ? 0 : 1 }'
+    END { exit found ? 0 : 1 }' <<< "$out"
 }

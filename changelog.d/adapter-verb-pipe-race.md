@@ -1,0 +1,1 @@
+- fixed: Board (`lib/sync/adapters.sh`): a verb from an adapter manifest, such as `board mirror`, no longer fails at random with "--backlog-file is required". The lookup read its rows through a pipe that closed at the match, and `pipefail` turned that into "not found".
