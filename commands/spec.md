@@ -22,10 +22,10 @@ Check for an existing brief, slugged file first: `docs/briefs/DECISION-BRIEF-<sl
 
 | Level | Header line | Turns on |
 |---|---|---|
-| standard | `Depth: standard (<why nothing deeper is needed>)` | nothing extra: zero research agents, the two-lens light test-plan review |
+| standard | `Depth: standard (<why nothing deeper is needed>)` | nothing extra: zero research agents |
 | research, repo | `Depth: research (repo: <the unknown>)` | the 4 brownfield research agents (Step 2). The unknown is a fact about this codebase that reading the files or running one command cannot settle |
 | research, outside | `Depth: research (outside: <the unknown>)` | one web research pass (Step 2). The unknown is a fact outside the repo |
-| blind-spot | `Depth: blind-spot (failure: <the failure mode>)` | the full 6-lens test-plan review team with revise rounds. The failure mode is one the author expects not to see alone |
+| blind-spot | `Depth: blind-spot (failure: <the failure mode>)` | no step of its own: like any depth above `standard`, it makes a normal-lane spec count as large, so the fresh-context validator runs (Step 5). The failure mode is one the author expects not to see alone |
 
 Join levels with ` + `. A reason that only says the work matters (important, critical, risky, core, complex, sensitive, big) earns nothing deeper, and `lib/spec/spec-depth.sh check` rejects it. A `standard` spec must have an empty `## Open questions`. The helper reads only the header (before the first `## `).
 

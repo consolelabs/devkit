@@ -27,7 +27,7 @@
 #   debt     <rid> significance=<low|high> worthiness=<low|high> verdict=<tap|log|not-significant> [reason=...]
 #                                       append an understanding-debt verdict;
 #                                       additive marker, ignored by check()/override()/descent()
-#   debt-response <rid> <engage|defer|accept> [reason]  append the HUMAN's ★-tap choice;
+#   debt-response <rid> <engage|defer|accept> [reason]  append the HUMAN's response;
 #                                       additive `| DEBT |` marker, same ignore rules as debt
 #   outcome  <rid> <phase> <start|end> [caught=<true|false>] [policy=<close|escalate|continue>]
 #                                       record a gate's OUTCOME as an ADDITIVE marker:
@@ -400,14 +400,14 @@ tokens() {
 # override()/descent()/_rows() all ignore (they key on $2=="GATE"|START|ACTION), so a debt
 # line can never fake a gate or be mistaken for one. Written by `lib/classify/significance-classify.sh
 # record` (the worker side: "the worker session writes the significance/
-# worthiness marker"); the human-facing ★-tap nudge (engage/defer/accept) is a LATER, SEPARATE
-# `| DEBT |` line appended by the conductor-side nudge -- this command only ever
+# worthiness marker"); the human's response (engage/defer/accept) is a LATER, SEPARATE
+# `| DEBT |` line appended by debt-response -- this command only ever
 # writes the classifier's verdict, never a human response.
 #
 # response=<engage|defer|accept> (understanding-gate): an OPTIONAL additive key,
 # the three-way human disposition the Refinement point 3 names. First written by
 # `lib/reflect/weekend-batch.sh mark-paid` (response=engage, closing the loop so a paid item is never
-# re-collected); the future ★-tap nudge is a second, later caller of the SAME field --
+# re-collected) --
 # there is exactly one place a human response is recorded, never two.
 # Legacy words: verdict `wave` is the old name of `log`, response `wave` the old name of `accept`.
 # Both are still ACCEPTED here and written as the new word; rows already stored are never rewritten
@@ -448,9 +448,9 @@ debt() {
   append_run_line "$rid" "$(printf '%s | DEBT | %s' "$(now)" "$line")"
 }
 
-# debt-response: record the HUMAN's ★-tap choice as the SEPARATE `| DEBT |` line the debt() header
+# debt-response: record the HUMAN's choice as the SEPARATE `| DEBT |` line the debt() header
 # anticipates. Where debt() writes the CLASSIFIER's verdict (worker side), this
-# writes the conductor-side human response to a `tap`: engage (pull the quiz) / defer (weekend batch)
+# writes the human response to a `tap`: engage (pay it now) / defer (weekend batch)
 # / accept (take the debt knowingly). All three are logged , the only real failure is UNTRACKED
 # debt, so accepting is a first-class RECORDED choice, never a hard block. Same additive shape: check()/
 # override()/descent()/_rows() ignore `| DEBT |`, so a response line can never fake or mask a gate.

@@ -106,8 +106,8 @@ Every command and agent mapped to its V-model arm, grouped so the left side (BUI
 | Entry | Type | V-phase | Arm | Note |
 |---|---|---|---|---|
 | `/kit:test-plan` | command | Test design (write tests) | test | Opt-in; derives the coverage matrix from AC before /execute so the build has a planned target; the kit's single test-design step |
-| `/kit:test-write` | command | Test design (materialize) | test | Opt-in; resolves a SOLID-verdict `## Test plan critique` and dispatches `test-writer` per matrix row to turn it into real, executing test code; never dispatches against a missing/stale/non-SOLID verdict |
-| `test-writer` | agent | Test design (materialize) | test | Turns a reviewed test-plan coverage matrix into runnable test code, one case per matrix row, in the repo's existing framework; write-capable but scope-locked to test files; dispatched by `/kit:test-write` |
+| `/kit:test-write` | command | Test design (materialize) | test | Opt-in; takes the spec's `## Test plan` and dispatches `test-writer` per matrix row to turn it into real, executing test code; never dispatches without a matrix |
+| `test-writer` | agent | Test design (materialize) | test | Turns a test-plan coverage matrix into runnable test code, one case per matrix row, in the repo's existing framework; write-capable but scope-locked to test files; dispatched by `/kit:test-write` |
 | `task-verifier` | agent | Unit / task test | test | Runs each task's AC + the project suite; callers invoke it per task, and `/kit:execute` once over every task at the end of the build; read-only; primary enforcer in the verification pipeline |
 | `integration-verifier` | agent | Integration test | test | Verifies cross-task wiring at /execute Step 4 for multi-task specs; read-only |
 | `/kit:ship` | command | Acceptance test (gate) | test | Executes the acceptance check; blocks on DO-NOT-SHIP; bumps version, writes changelog, cuts PR |

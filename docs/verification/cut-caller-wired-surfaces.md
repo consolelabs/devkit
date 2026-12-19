@@ -74,6 +74,8 @@ Verdict: PASS
 
 - No kit command sets up a new repo. A repo turns the gates on by committing `docs/verification/README.md` and `[gate]` keys in `.kit.toml`.
 - `/kit:test-write` runs on any `## Test plan`; no critique verdict is required.
+- A `blind-spot` depth no longer starts a test-plan review. It still makes a normal-lane spec count as large, so the fresh-context validator runs.
+- A `standard` depth no longer gets a light test-plan review.
 - ID-824 is not finished: `lib/explain.sh`, `weekend-batch` and `/kit:absorb` remain in the engine.
 
 ## Rollback

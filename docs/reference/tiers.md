@@ -27,7 +27,7 @@ INTERPRETATION layer: "your data is free forever; our reading of it is the produ
 | Verifier chain: task, integration, acceptance, system + recheck (fresh-context re-audit) | gate/agents | shipped |
 | Review teams (security / architecture / test-coverage lenses) + advisor extra lens | agents | shipped |
 | Debug loop (root cause before any fix) | commands | shipped |
-| Test-plan matrices + adversarial test-plan review team | test-plan | shipped; default-flip dropped (ID-406) |
+| Test-plan matrices | test-plan | shipped; default-flip dropped (ID-406) |
 | Decision briefs (brief-on-file at intake) | assign/briefs | shipped, partial (ID-409) |
 | Worktree isolation per parallel writer + disjointness gate | queue/gate | shipped |
 | Mega-goal roadmaps + wavefront orchestration + overnight queue | queue | shipped (ADR-0030) |

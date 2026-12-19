@@ -6,7 +6,7 @@
 # them again. Forwards to the gate subsystem entry, which owns the verb grammar
 # (`gate ledger ...` -> gate-ledger.sh, `gate proof ...` -> proof-gate.sh, etc.).
 #
-# Usage: gate <ledger|dispatch|proof|proof-ledger|proof-table|quiz|...> <args...>
+# Usage: gate <ledger|dispatch|proof|proof-ledger|proof-table|...> <args...>
 #   e.g. gate ledger record <rid> <Phase> ran "<note>"
 set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

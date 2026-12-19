@@ -57,7 +57,7 @@ Each row below was read from the verb's source in `lib/wrap/`.
 
 | Dry run by default | Writes at once |
 |---|---|
-| `apply`, `merge`, `adopt` (add `--apply`) | `start`, `land`, `rebase`, `log`, `stage` |
+| `apply`, `merge` (add `--apply`) | `start`, `land`, `rebase`, `log`, `stage` |
 
 `session` writes no repository state at any setting; `--mark` writes only the scratch state file it is handed. `scan` writes no working-tree or branch state, but its refresh does run `git fetch --prune`; do not use it as a read-only gather.
 

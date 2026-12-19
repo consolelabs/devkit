@@ -197,7 +197,7 @@ The blocking quality gates are OPT-IN. The kit root says `false` for every key e
 A repo whose committed `.kit.toml` sets `lane_gates = true` and `proof_of_done = true` enforces both from the first push, while a raw install keeps the kit root default.
 Those three default on; a repo opts out with `<key> = false` in a committed
 `.kit.toml`, under the same committed-and-clean rule as any project `false`. Two places do that, and both apply on
-the next hook fire, no re-adopt, no restart:
+the next hook fire, no restart:
 
 ```toml
 # machine-wide, every repo: ~/.config/devkit/kit.toml (the operator overlay)
@@ -230,9 +230,7 @@ Turning a gate ON from the project file is never commit-gated. A project-level `
 operator `true` applies only once `.kit.toml` is tracked and clean; an uncommitted or edited
 copy leaves the gate on and prints a one-line hint, so an opt-out always rides inside a PR
 where a review sees it. Pulling a branch that flips a key flips it for your own pushes on that
-branch too. `adopt` seeds the block with the values that resolved at adopt time (operator, else
-the kit default), each key explained in a comment; delete a line to follow the operator setting
-again. The proof classifier treats a `.kit.toml`-only diff as inert, whatever key it touches:
+branch too. The proof classifier treats a `.kit.toml`-only diff as inert, whatever key it touches:
 harness config owes no proof-of-done. A `kit.toml` diff is not inert and still owes proof. Proof: `tests/test-gate-opt-out.sh`, `tests/test-gate-opt-in.sh`.
 
 ## The merged check
