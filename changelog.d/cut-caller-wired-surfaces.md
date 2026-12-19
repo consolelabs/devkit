@@ -9,3 +9,4 @@
 - removed: `lib/prove` and the `[prove]` config keys. Use `lib/formal`.
 - removed: the `stats ceremony` verb, with no replacement. The `ceremony_share` anomaly stays in `stats anomalies`.
 - removed: the `lib/cosmetic` docs folder. The `cosmetic` module and its hooks stay.
+- removed: the `get-api-docs` skill. A spec with `research (outside:)` depth now runs the web research pass alone.

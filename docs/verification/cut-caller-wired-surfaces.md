@@ -1,10 +1,10 @@
 # Proof: remove surfaces that kept commands still called
 
-Plan: `docs/design/kit-orca-unified-lifecycle.md` section 9, the rows whose callers had to be edited first. The two swing rows (`/kit:docs`, `kit:get-api-docs`) are untouched.
+Plan: `docs/design/kit-orca-unified-lifecycle.md` section 9, the rows whose callers had to be edited first. Of the two swing rows, `kit:get-api-docs` is cut and `/kit:docs` is untouched.
 
 ## Rows
 
-Removed: `/kit:quiz-gate`, `/kit:pitch`, `lib/pitch.sh`, `/kit:prototype`, `/kit:test-plan-review-team`, `/kit:ui-design`, `/kit:visual-team`, `/kit:onboard`, `/kit:adopt`, `lib/adopt`, `lib/adopt.sh`, the adopt pointer, `/kit:kit-health`, `lib/cosmetic`, `kit:loop-engineering`, `lib/prove`, the `stats ceremony` verb.
+Removed: `/kit:quiz-gate`, `/kit:pitch`, `lib/pitch.sh`, `/kit:prototype`, `/kit:test-plan-review-team`, `/kit:ui-design`, `/kit:visual-team`, `/kit:onboard`, `/kit:adopt`, `lib/adopt`, `lib/adopt.sh`, the adopt pointer, `/kit:kit-health`, `lib/cosmetic`, `kit:loop-engineering`, `lib/prove`, the `stats ceremony` verb, `kit:get-api-docs`.
 
 Removed with them because nothing else used them: `lib/gate/quiz-gate.sh`, `lib/wrap/wrap-adopt.sh` (`bin/wrap adopt`), the `quiz_gate` module row, the `[adopt]`, `[prove]` and `[understand]` config keys, the adopt guide and figure.
 

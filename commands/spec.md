@@ -24,7 +24,7 @@ Check for an existing brief, slugged file first: `docs/briefs/DECISION-BRIEF-<sl
 |---|---|---|
 | standard | `Depth: standard (<why nothing deeper is needed>)` | nothing extra: zero research agents, the two-lens light test-plan review |
 | research, repo | `Depth: research (repo: <the unknown>)` | the 4 brownfield research agents (Step 2). The unknown is a fact about this codebase that reading the files or running one command cannot settle |
-| research, outside | `Depth: research (outside: <the unknown>)` | `/kit:get-api-docs` per named API plus one web research pass (Step 2). The unknown is a fact outside the repo |
+| research, outside | `Depth: research (outside: <the unknown>)` | one web research pass (Step 2). The unknown is a fact outside the repo |
 | blind-spot | `Depth: blind-spot (failure: <the failure mode>)` | the full 6-lens test-plan review team with revise rounds. The failure mode is one the author expects not to see alone |
 
 Join levels with ` + `. A reason that only says the work matters (important, critical, risky, core, complex, sensitive, big) earns nothing deeper, and `lib/spec/spec-depth.sh check` rejects it. A `standard` spec must have an empty `## Open questions`. The helper reads only the header (before the first `## `).
@@ -49,7 +49,7 @@ Record the routing after this step, one line, with `<levels>` from `bash lib/spe
 
 #### Outside research (`wants ... research-outside` is 0)
 
-For each API or library the `outside:` reason names, run `/kit:get-api-docs`. Then dispatch one web research subagent (description carries `rid=<rid>`) that answers the named unknown and writes `docs/research/<date>-<slug>-outside.md`. When `/kit:get-api-docs` has no entry for an API, the web pass runs alone and the file says so. The brownfield agents do not run for an outside unknown: they read only this repo.
+Dispatch one web research subagent (description carries `rid=<rid>`) that answers the named unknown and writes `docs/research/<date>-<slug>-outside.md`. The brownfield agents do not run for an outside unknown: they read only this repo.
 
 #### Mode A: Formal agents (preferred; `wants ... research-repo` is 0)
 

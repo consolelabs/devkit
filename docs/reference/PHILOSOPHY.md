@@ -178,7 +178,7 @@ We believe every task output should be verified by a separate agent before being
 
 We believe the kit should check for external tools and warn when they're missing, but never rebuild their functionality. Context Hub, Context7, codebase-memory-mcp, and MCP servers are separate products that evolve on their own schedule. The kit's job is integration, not duplication.
 
-**Decision this already made:** context-readiness hook checks if chub is installed and if .mcp.json exists. The get-api-docs skill teaches Claude to use chub. Neither rebuilds chub's functionality.
+**Decision this already made:** `/kit:execute` names chub or Context7 references in the builder brief when they are installed. The kit rebuilds neither.
 
 **Decision this would reject:** "Let's build our own API doc fetcher instead of depending on Context Hub." If chub breaks or disappears, we remove the check. We don't maintain a replacement.
 

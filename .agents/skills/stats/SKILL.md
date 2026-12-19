@@ -91,7 +91,7 @@ This skill's canonical source is this file (`skills/stats/SKILL.md`; relocated
 from `lib/stats/skill/` -- at the old subsystem-internal
 path it never installed, because `install.sh` globs `skills/*/SKILL.md` only).
 It now installs automatically on both install paths (bash installer + plugin),
-same as `get-api-docs` and `skill-review`. No symlink step needed; edit the
+same as `skill-review`. No symlink step needed; edit the
 in-repo file.
 
 ## When NOT to use this skill

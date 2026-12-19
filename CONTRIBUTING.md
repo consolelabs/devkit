@@ -102,7 +102,7 @@ A new component never lands as a bare file drop; it registers everywhere the kit
 already tracks its kind, in the same PR:
 
 1. **Name**: kebab-case, and the plain-words rule below applies to the name
-   itself (`memory-tidy`, `skill-review`, `get-api-docs`, a non-engineer PM
+   itself (`memory-tidy`, `skill-review`, a non-engineer PM
    should parse it cold). Config keys derived from it use snake_case
    (`memory_tidy`).
 2. **Description discipline (skills)**: frontmatter `description` starts with

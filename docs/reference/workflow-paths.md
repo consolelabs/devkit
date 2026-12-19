@@ -290,7 +290,6 @@ Commands never hand off in memory; the baton passes through stores on disk.
                           (each runs the spec..ship chain) ──> ship-gate merge per tag
  [H/I] /kit:debug ────> off-cycle: Phase 0..4, iron law (no fix without recorded root cause),
                           3-fix architecture wall ──> verified fix ──> records `debug` gate (root cause only) ──> resume prior state
- Build-support skill: get-api-docs [I] auto-fires before coding against a third-party API.
  Build-time hooks: auto-format [E, conv] on every edit; spec-drift-guard [E, adv] on Write.
 ```
 
@@ -461,7 +460,6 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[I] ci-drift -> whole-estate CI audit (workflows, runners, secrets, release checks) -> fixes on a branch -> PR gate (terminal: merged PR)` |
 | `[I] repo-audit -> whole-repo decay audit -> findings with inline evidence, surfaces never deletes -> PR gate (terminal: merged PR)` |
 | `[H] repo-hygiene -> alias stub -> repo-audit` |
-| `[I] get-api-docs -> fetch curated API docs -> grounded coding (terminal: context injected)` |
 | `[I] memory-tidy -> evidence-gated memory audit -> PR-gated merges/deletions` |
 | `[I] skill-review -> review staged drafts -> promote to ~/.claude/skills/ or reject` |
 | `[I] stats -> ledger query -> reply or Artifact; anomalies --propose stages one candidate` |
