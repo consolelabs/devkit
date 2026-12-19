@@ -7,12 +7,12 @@ when the V-model phase set replaces the current frame.
 
 | File | Line | Quoted text needing reword |
 |---|---|---|
-| `docs/PHILOSOPHY.md` | 51 | "covering 8 lifecycle phases (Think, Spec, Validate, Build, Review, Docs, Ship, Reflect) at 70% depth each" |
-| `docs/PHILOSOPHY.md` | 170 | "It serves fewer than 2 of the 8 workflow phases." (feature-rejection criterion #2) |
+| docs/PHILOSOPHY.md | 51 | "covering 8 lifecycle phases (Think, Spec, Validate, Build, Review, Docs, Ship, Reflect) at 70% depth each" |
+| docs/PHILOSOPHY.md | 170 | "It serves fewer than 2 of the 8 workflow phases." (feature-rejection criterion #2) |
 | kit-health command (removed) | 152 | "Single-purpose features serving fewer than 2 of the 8 workflow phases." (Step 4 reject list item 4) |
 
 No other files contain a literal "8 phases / 8 workflow / 8 lifecycle" string.
-`WORKFLOW.md`, `docs/ORCHESTRATION.md`, and `docs/operating-layer-vision.md` list
+`WORKFLOW.md`, docs/ORCHESTRATION.md, and docs/operating-layer-vision.md list
 phases structurally (in tables/diagrams) but do NOT count them as "8"; they are
 safe to extend without a reword.
 

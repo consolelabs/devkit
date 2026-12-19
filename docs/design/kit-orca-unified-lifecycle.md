@@ -193,7 +193,7 @@ bin/agent-hooks install [--runtime agy|devin]        idempotent jq merge
         +-- codex: no file write; delegate to lib/codex/approve.sh update
 ```
 
-- One merge rule: own only the `devkit` key, never touch `orca-status`. Orca rewrites its key; the dotfiles test `tests/agy-hooks-modify.sh` already proves that rule for agy and is the model for the kit test.
+- One merge rule: own only the `devkit` key, never touch `orca-status`. Orca rewrites its key; the dotfiles test tests/agy-hooks-modify.sh already proves that rule for agy and is the model for the kit test.
 - Dotfiles keeps calling its own `modify_hooks.json` on Han's hosts, or switches to `bin/agent-hooks install`. Either way the kit owns `check`.
 - `check` prints one row per runtime: registered (yes/no), kit commit the entries point at, and the last probe result.
 
@@ -410,8 +410,8 @@ Each wave runs after PRs 2 to 8. Each cut PR deletes the file, its registry row,
 
 | Wave | Rows | Callers in kept surfaces | Rows in the wave |
 |---|---|---|---|
-| 1: no caller | 15 | none in lifecycle commands or hook manifests; WORKFLOW mentions only | `kit:data-etl-worker`, `kit:meta-agent`, `kit:agent-effectiveness`, `/kit:draft-agent`, `kit:research-features`, `/kit:feature-map`, `/kit:explain`, `lib/explain.sh`, `kit:web-drift`, `lib/webcheck`, `kit:gauntlet-proof-audit`, `kit:topology-drift`, `lib/bench`, `kit:observe`, `kit:no-prose` |
-| 2: edit the caller first | 21 | named in `ship`, `wrap`, `mega`, `spec`, `spec-validate`, `wayfind`, `verify`, `execute`, `design`, `test-plan` or `install.sh` | `/kit:quiz-gate`, `/kit:pitch`, `pitch.sh`, `/kit:prototype`, `/kit:test-plan-review-team`, `/kit:ui-design`, `/kit:visual-team`, `/kit:onboard`, `lib/onboard-detect.sh`, `/kit:adopt`, `lib/adopt`, `adopt.sh`, `adopt pointer`, `/kit:kit-health`, `lib/cosmetic`, `lib/loop`, `kit:loop-engineering`, `lib/prove`, `stats ceremony`, `/kit:docs`*, `kit:get-api-docs`* |
+| 1: no caller | 15 | none in lifecycle commands or hook manifests; WORKFLOW mentions only | `kit:data-etl-worker`, `kit:meta-agent`, `kit:agent-effectiveness`, `/kit:draft-agent`, `kit:research-features`, `/kit:feature-map`, `/kit:explain`, `lib/explain.sh`, `kit:web-drift`, lib/webcheck, `kit:gauntlet-proof-audit`, `kit:topology-drift`, lib/bench, `kit:observe`, `kit:no-prose` |
+| 2: edit the caller first | 21 | named in `ship`, `wrap`, `mega`, `spec`, `spec-validate`, `wayfind`, `verify`, `execute`, `design`, `test-plan` or `install.sh` | `/kit:quiz-gate`, `/kit:pitch`, `pitch.sh`, `/kit:prototype`, `/kit:test-plan-review-team`, `/kit:ui-design`, `/kit:visual-team`, `/kit:onboard`, `lib/onboard-detect.sh`, `/kit:adopt`, lib/adopt, `adopt.sh`, `adopt pointer`, `/kit:kit-health`, lib/cosmetic, `lib/loop`, `kit:loop-engineering`, lib/prove, `stats ceremony`, `/kit:docs`*, `kit:get-api-docs`* |
 | 3: hooks | 7 | in `hooks/hooks.json`, `settings.json`, and for 3 of them the agy, Codex and Devin manifests | `auto-format.sh`, `prose-rag.sh`, `statusline.sh`, `codebase-index.sh`, `citation-guard.sh`, `tool-policy-guard.sh`, `slop-cleaner.sh` |
 
 \* Swing rows: cut only on Han's call.
@@ -429,7 +429,7 @@ Each wave runs after PRs 2 to 8. Each cut PR deletes the file, its registry row,
 | `lib/queue/README.md`, `harness.sh`, `orca-backend.sh`, `orchestrate.sh` | section 2 evidence |
 | `hooks/agy-hooks.json`, `hooks/codex-hooks.json`, `lib/codex/README.md`, `docs/reference/agent-runtimes.md` | section 4 |
 | `commands/battery.md`, `agents/advisor.md`, `agents/slop-stripper.md`, `commands/greenlight.md`, `commands/verify.md` | section 5 |
-| `ops-toolkit/tools/independent-check/` (README, MANUAL, `docs/proof-of-done.md`), `repokit pr --help` (v0.10.0) | head binding, verb names |
+| `ops-toolkit/tools/independent-check/` (README, MANUAL, docs/proof-of-done.md), `repokit pr --help` (v0.10.0) | head binding, verb names |
 | `ops-toolkit/research/2026-12-18-deslop-unslop-survey.md` | slop-stripper eval and safety rules |
 | Kit usage audit, 2026-12-18 (Orca chat scratch, not in git) | fit table, wire list, counts |
 | Spike worker `ctx_98a3ca534c66` | section 3 |
