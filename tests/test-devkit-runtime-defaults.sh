@@ -99,13 +99,7 @@ check "DWARVES_KIT_LOG_DIR still pins the root" "$(logdir "$H" DWARVES_KIT_LOG_D
 check "DEVKIT_LOG_DIR pins the root" "$(logdir "$H" DEVKIT_LOG_DIR="$H/new")" "$H/new"
 check "DEVKIT_LOG_DIR beats DWARVES_KIT_LOG_DIR" "$(logdir "$H" DEVKIT_LOG_DIR="$H/new" DWARVES_KIT_LOG_DIR="$H/old")" "$H/new"
 check "KIT_LEDGER_DIR beats both" "$(logdir "$H" KIT_LEDGER_DIR="$H/led" DEVKIT_LOG_DIR="$H/new" DWARVES_KIT_LOG_DIR="$H/old")" "$H/led"
-PYD="$(PYTHONDONTWRITEBYTECODE=1 env -i PATH="$PATH" HOME="$H" python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import events; print(events.default_log_dir())' "$KIT_DIR/lib/bench")"
-check "bench default_log_dir: fresh -> devkit/logs" "$PYD" "$H/.local/state/devkit/logs"
 mkdir -p "$H/.local/state/dwarves-kit/logs"; echo x > "$H/.local/state/dwarves-kit/logs/x"
-PYD="$(PYTHONDONTWRITEBYTECODE=1 env -i PATH="$PATH" HOME="$H" python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import events; print(events.default_log_dir())' "$KIT_DIR/lib/bench")"
-check "bench default_log_dir: old dir with data is kept" "$PYD" "$H/.local/state/dwarves-kit/logs"
-PYD="$(PYTHONDONTWRITEBYTECODE=1 env -i PATH="$PATH" HOME="$H" DEVKIT_LOG_DIR="$H/n" DWARVES_KIT_LOG_DIR="$H/o" python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import events; print(events.default_log_dir())' "$KIT_DIR/lib/bench")"
-check "bench default_log_dir: DEVKIT_LOG_DIR beats the legacy var" "$PYD" "$H/n"
 
 }
 

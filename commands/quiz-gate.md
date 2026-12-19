@@ -72,7 +72,7 @@ gate. The correctness gates (the ship-gate and the proof-of-done gate) remain th
 - Route engage through the `understand.teach` seam; never name a skill directly, never reimplement a quiz/scoring engine in the kit.
 - All three responses are logged; accepting is a first-class, RECORDED choice, not a failure.
 - Advisory only: this never blocks a correct build. It gates attention, not the merge.
-- Do not write the explainer (`/kit:explain`), the significance heuristic, or the batch flow; those are their own commands' seams.
+- Do not write the explainer, the significance heuristic, or the batch flow; those are their own commands' seams.
 
 ## Source
 

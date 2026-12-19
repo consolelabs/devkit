@@ -54,8 +54,8 @@
 #   backlog.sh add [--notes TEXT] [--mid VALUE]... [--status STATE] [--section HEADING] [--] <title>
 #                                  -> mint the next id and write ONE new row, under the shared
 #                                    board lock (the verb that files a new row: `board capture`,
-#                                    `board promote`, /kit:assign freeform, /kit:wayfind and
-#                                    web-drift all call it). Prints the id. The row is written in
+#                                    `board promote`, /kit:assign freeform and /kit:wayfind
+#                                    all call it). Prints the id. The row is written in
 #                                    the target table's own column count, read from its header:
 #                                    --mid fills the cells between the title and the status in
 #                                    order (--notes is the first), unfilled cells stay empty.

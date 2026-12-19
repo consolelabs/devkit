@@ -295,7 +295,7 @@ cmd_render() {
     echo "> Outward buy-in doc, assembled from artifacts a gated run already produced (the"
     echo "> spec, the proof-of-done, the implementation-notes, the gate ledger's grill/DEBT"
     echo "> records). Never new analysis; a missing source is reported honestly, never"
-    echo "> invented. The inward twin is \`/kit:explain\` (operator understanding); this is"
+    echo "> invented. The inward twin is \`lib/explain.sh\` (operator understanding); this is"
     echo "> the outward lens (third-party buy-in)."
     echo
     echo "## 1. Outcome"

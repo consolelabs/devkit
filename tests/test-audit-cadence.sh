@@ -26,7 +26,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMP"' 
 export KIT_LEDGER_DIR="$TMP/ledger"
 
 echo "== census: the Cadence table is exactly the in-kit instance set =="
-EXPECTED="backlog-reconcile ci-drift doc-drift gauntlet-proof-audit memory-tidy repo-hygiene topology-drift web-drift"
+EXPECTED="backlog-reconcile ci-drift doc-drift memory-tidy repo-hygiene"
 ACTUAL="$(bash "$AUDIT" cadences | cut -f1 | sort | tr '\n' ' ' | sed 's/ $//')"
 EXPECTED_SORTED="$(printf '%s\n' $EXPECTED | sort | tr '\n' ' ' | sed 's/ $//')"
 if [ "$ACTUAL" = "$EXPECTED_SORTED" ]; then
@@ -64,7 +64,7 @@ echo "== due: recording a run clears it =="
 bash "$AUDIT" ran doc-drift "test run" >/dev/null
 out="$(bash "$AUDIT" due)"
 assert_true "doc-drift is no longer DUE" "$(echo "$out" | grep -E '^doc-drift .*0d +-$' >/dev/null; echo $?)"
-assert_true "web-drift is still DUE" "$(echo "$out" | grep -E '^web-drift .*DUE' >/dev/null; echo $?)"
+assert_true "memory-tidy is still DUE" "$(echo "$out" | grep -E '^memory-tidy .*DUE' >/dev/null; echo $?)"
 
 echo "== due: an aged marker brings the instance back =="
 # 31 days ago: past monthly (30d), so doc-drift is due again. The last matching line wins,
@@ -88,15 +88,15 @@ assert_true "ran-only log shows no running state" "$(echo "$out" | grep -E 'runn
 
 echo "== pass state: start records a started line, ran lines stay byte-identical =="
 ran_before="$(grep -v ' started$' "$KIT_LEDGER_DIR/audit-runs.log")"
-bash "$AUDIT" start web-drift >/dev/null
+bash "$AUDIT" start memory-tidy >/dev/null
 last="$(tail -n 1 "$KIT_LEDGER_DIR/audit-runs.log")"
-assert_true "start appended '<epoch> <iso> web-drift started'" "$(echo "$last" | grep -E '^[0-9]+ [0-9TZ:-]+ web-drift started$' >/dev/null; echo $?)"
+assert_true "start appended '<epoch> <iso> memory-tidy started'" "$(echo "$last" | grep -E '^[0-9]+ [0-9TZ:-]+ memory-tidy started$' >/dev/null; echo $?)"
 ran_after="$(grep -v ' started$' "$KIT_LEDGER_DIR/audit-runs.log")"
 assert_true "ran lines unchanged by start" "$([ "$ran_before" = "$ran_after" ]; echo $?)"
 
 echo "== pass state: a fresh started with no ran reads running =="
 out="$(bash "$AUDIT" due)"
-assert_true "web-drift is running" "$(echo "$out" | grep -E '^web-drift .*never .*running$' >/dev/null; echo $?)"
+assert_true "memory-tidy is running" "$(echo "$out" | grep -E '^memory-tidy .*never .*running$' >/dev/null; echo $?)"
 
 echo "== pass state: a started older than the timeout reads abandoned =="
 old=$(( $(date +%s) - 7 * 3600 ))
@@ -110,10 +110,10 @@ assert_true "backlog-reconcile is still running at 5h" "$(echo "$out" | grep -E 
 
 echo "== pass state: a ran after the started clears it =="
 sleep 1
-bash "$AUDIT" ran web-drift "finished" >/dev/null
+bash "$AUDIT" ran memory-tidy "finished" >/dev/null
 bash "$AUDIT" ran ci-drift "finished" >/dev/null
 out="$(bash "$AUDIT" due)"
-assert_true "web-drift no longer running" "$(echo "$out" | grep -E '^web-drift .*running' >/dev/null; [ $? -ne 0 ]; echo $?)"
+assert_true "memory-tidy no longer running" "$(echo "$out" | grep -E '^memory-tidy .*running' >/dev/null; [ $? -ne 0 ]; echo $?)"
 assert_true "ci-drift no longer abandoned" "$(echo "$out" | grep -E '^ci-drift .*abandoned' >/dev/null; [ $? -ne 0 ]; echo $?)"
 assert_true "ci-drift reads as a normal fresh run" "$(echo "$out" | grep -E '^ci-drift .*0d +-$' >/dev/null; echo $?)"
 

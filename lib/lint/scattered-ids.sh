@@ -34,8 +34,7 @@
 #     (LAB_LOG / CHANGELOG / retro shape, clause 2)
 #   - a tool.toml board array: board = [...]
 #   - anything under a tests/ or fixtures/ directory (test input, not scattered prose)
-#   - docs/verification/gauntlet/** (proof records, never rewritten, per the gauntlet-proof-
-#     audit instance)
+#   - docs/verification/gauntlet/** (proof records, never rewritten)
 #   - docs/reference/FEATURES.md, CHANGELOG.md (generated projection / release-note ledger)
 #   - lib/board/board-run.sh's two heredoc lines that emit the literal SG-01 sub-goal:
 #     it always scaffolds exactly one sub-goal, so SG-01 there is the real generated

@@ -41,7 +41,7 @@ trap 'rm -rf "$TMP"' EXIT
 export DWARVES_KIT_LOG_DIR="$TMP/kitlogs"
 
 # ============================ SECTION 1: route-suggest alignment (structural) ============================
-# route-suggest.sh is a decompose-time SUGGESTER (invoked by a human / agents/meta-agent.md Mode B
+# route-suggest.sh is a decompose-time SUGGESTER (invoked by a human
 # when DRAFTING a goal file's Model: line). It has NO call site in lib/queue/orchestrate.sh's dispatch
 # functions, so it cannot contradict an already-written explicit Model: field at dispatch time --
 # the two surfaces operate in disjoint phases. This is a structural grep, not a runtime mock: there

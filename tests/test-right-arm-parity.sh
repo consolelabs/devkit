@@ -6,7 +6,7 @@
 # re-execution-not-read-back semantics (recheck-verifier), and that execute.md wires the
 # fresh-context re-audit lens over a right-arm PASS.
 #
-# Like test-advisor.sh / test-agent-effectiveness.sh, we cannot dispatch a live Claude
+# Like test-advisor.sh, we cannot dispatch a live Claude
 # agent in CI, so the load-bearing checks are PROMPT COMPLETENESS + a real negative-
 # control fixture: the fixture literally carries a planted-bad PASS (a recorded verdict
 # whose own command, re-run, fails), and the recheck-verifier prompt is asserted to carry
@@ -44,10 +44,10 @@ for NAME in $AGENTS; do
     assert "AC1: $NAME declares read-only-or-scoped tools only (no Edit/Write/NotebookEdit/bare-Bash)" 0
   fi
 
-  if bash "$KIT_DIR/tests/test-agent-effectiveness.sh" "$A" >/dev/null 2>&1; then
-    assert "AC1: $NAME passes the SG-01 agent-effectiveness gate" 0
+  if bash "$KIT_DIR/tests/lib/agent-gate.sh" "$A" >/dev/null 2>&1; then
+    assert "AC1: $NAME passes the read-only agent gate" 0
   else
-    assert "AC1: $NAME passes the SG-01 agent-effectiveness gate" 1
+    assert "AC1: $NAME passes the read-only agent gate" 1
   fi
 done
 

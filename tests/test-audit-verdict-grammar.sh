@@ -19,7 +19,7 @@ pass() { printf 'PASS %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1"; FAILED=$((FAILED + 1)); }
 check() { if [ "$2" -eq 0 ]; then pass "$1"; else fail "$1"; fi; }
 
-SKILLS="backlog-audit memory-tidy gauntlet-proof-audit web-drift repo-audit doc-audit ci-drift topology-drift"
+SKILLS="backlog-audit memory-tidy repo-audit doc-audit ci-drift"
 
 # ---- 1. the rule is stated once, in the pattern doc ----
 n="$(grep -c 'Every instance emits only these five words' "$PATTERN")"
@@ -36,7 +36,6 @@ for s in $SKILLS; do
 done
 
 # ---- 2. no skill uses a private verdict word ----
-# topology-drift's `echo STALE` is the registry check's own output, not a verdict.
 for s in $SKILLS; do
   hits="$(grep -nE '\b(KEEP|MERGE|STALE|DONE|OBSOLETE|DUPLICATE|HAN|FLAG|FLAGGED|UNTESTABLE)\b' "$KIT_DIR/skills/$s/SKILL.md" \
     | grep -vE 'echo STALE|STALE means' || true)"
@@ -54,16 +53,6 @@ grep -qF 'REMOVE (duplicate of' "$BR" && grep -qF 'REMOVE (done' "$BR" && grep -
 check "backlog-reconcile sweep: duplicate, done, obsolete, han are reasons" $?
 grep -qF 'ONLY mutation' "$BR" && grep -qF 'backlog.sh set' "$BR" && grep -qF 'shipped' "$BR" && grep -qF 'dropped' "$BR"
 check "backlog-reconcile sweep keeps its one mutation: set shipped / dropped" $?
-
-GA="$KIT_DIR/skills/gauntlet-proof-audit/SKILL.md"
-grep -qF 'OK / FIX / UNSURE / DANGER' "$GA"
-check "gauntlet-proof-audit verdict list is OK / FIX / UNSURE / DANGER" $?
-grep -qF 'UNSURE (untestable' "$GA"
-check "gauntlet-proof-audit untestable axis is an UNSURE reason" $?
-
-WD="$KIT_DIR/skills/web-drift/SKILL.md"
-grep -qF 'UNSURE (untestable' "$WD"
-check "web-drift unreachable site is UNSURE (untestable)" $?
 
 # ---- 4. backlog-reconcile compares classes, not hardcoded board words ----
 for cls in active hold terminal; do

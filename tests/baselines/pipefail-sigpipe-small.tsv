@@ -51,7 +51,6 @@ tests/test-gate-ledger-plan-record.sh	12
 tests/test-gate-opt-in.sh	1
 tests/test-gate-opt-out.sh	5
 tests/test-gauntlet-consumer.sh	2
-tests/test-gauntlet-proof-audit.sh	2
 tests/test-gauntlet-remote-key.sh	1
 tests/test-goal-registry-race.sh	5
 tests/test-hook-parity-lib.sh	3

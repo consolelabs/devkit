@@ -122,7 +122,7 @@ for py in $(find lib -path '*/tests/test_*.py' -type f -not -path '*/fixtures/*'
   d="$(dirname "$py")"
   grep -lE "$(basename "$py")|${d%/tests}\b" tests/test-*.sh >/dev/null 2>&1 || ORPH="$ORPH $py"
 done
-if [ -z "$ORPH" ]; then ok "bench, sync, webcheck and session-recall each have a root entry"
+if [ -z "$ORPH" ]; then ok "sync and session-recall each have a root entry"
 else no "unreached:$ORPH"; fi
 
 if [ "$fail" -gt 0 ]; then echo "test-suites-collect: $pass passed, $fail FAILED" >&2; exit 1; fi
