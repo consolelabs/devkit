@@ -723,3 +723,23 @@ git push --force-with-lease=main origin HEAD:main
 ### block main c3: lease then bare on main
 #PRE git branch -q -u origin/main main
 git push --force-with-lease
+### block feat own: function body on the same line
+function p { git push origin main; }; p
+### block feat own: function that passes its words to git
+function p { git "$@"; }; p push origin main
+### block feat own: http-push
+git http-push https://example.invalid/o/r.git main
+### block feat own: command printed by a substitution
+$(echo git push origin main)
+### block feat own: command printed by backticks
+`echo git push origin main`
+### block feat own: job queued with at
+echo 'git push origin main' | at now
+### block feat own: sourced from stdin
+. /dev/stdin <<< 'git push origin main'
+### block feat own: sed e command
+sed -n '1e git push origin main' f
+### block feat own: sed e flag
+sed 's/x/git push origin main/e' f
+### pass feat own: sed edits text that names a push
+sed -i.bak 's/git push origin main/the push/' NOTES.md && sed -n '/git push origin main/p' NOTES.md

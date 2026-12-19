@@ -211,7 +211,7 @@ split_segments() {
 }
 
 # `git push`, `gh pr create`, `gh pr merge` or a gh api merge somewhere in a text, quoted or not.
-PUSH_TXT='(^|[^[:alnum:]_-])(git[^[:alnum:]_](.*[^[:alnum:]_-])?(push|send-pack)|gh[^[:alnum:]_-](.*[^[:alnum:]_-])?(pr[^[:alnum:]_-](.*[^[:alnum:]_-])?(create|new|merge)|api[^[:alnum:]_-].*(merge|mergePullRequest|refs/heads/.*)))([^[:alnum:]_-]|$)'
+PUSH_TXT='(^|[^[:alnum:]_-])(git[^[:alnum:]_](.*[^[:alnum:]_-])?(push|send-pack|http-push)|gh[^[:alnum:]_-](.*[^[:alnum:]_-])?(pr[^[:alnum:]_-](.*[^[:alnum:]_-])?(create|new|merge)|api[^[:alnum:]_-].*(merge|mergePullRequest|refs/heads/.*)))([^[:alnum:]_-]|$)'
 has_push() { [[ ${1//\\n/ } =~ $PUSH_TXT ]]; }
 # A step that can change the branch, the config or the directory a later push sees.
 STATE_TXT='(^|[^[:alnum:]_-])((git[^[:alnum:]_](.*[^[:alnum:]_-])?(switch|checkout|rebase|branch|config|remote|stash|symbolic-ref|commit|merge|pull|reset|cherry-pick|revert|am))|cd|pushd|gh[^[:alnum:]_-](.*[^[:alnum:]_-])?checkout)([^[:alnum:]_-]|$)'
@@ -471,6 +471,7 @@ git_command() {
   expand "$sub"; [[ ! $sub =~ $ALLARGS_RE ]] || EX="$UNK"
   case "$sub" in
     push|send-pack) ;;
+    http-push) sub=send-pack ;;
     *'$'*|*'`'*|*"$UNK"*)   # the subcommand sits in a variable: read what it holds
       while IFS= read -r w; do
         case "$w" in *"$UNK"*) pblock "the git subcommand '$(show "$sub")' is only known when it runs" ;; *) nest "git $w $(words_from $((j+1)))" ;; esac
@@ -833,7 +834,9 @@ read_at() {
       for ((k=i+1; k<n; k++)); do
         case "${tok[$k]}" in git=*) tamper="an alias stands in for git" ;; *=*) has_git "${tok[$k]#*=}" && names="$names${tok[$k]%%=*}/" ;; esac
       done ;;
-    function) [ "${tok[$((i+1))]:-}" != git ] || tamper="git is redefined as a function" ;;
+    function) [ "${tok[$((i+1))]:-}" != git ] || tamper="git is redefined as a function"
+              [ "${tok[$((i+2))]:-}" != '{' ] || read_at $((i+2)) ;;   # its body starts on the same line
+    at|batch) runs=shell ;;   # a shell runs its stdin later
     export|declare|local|readonly|typeset) for ((k=i+1; k<n; k++)); do env_step "${tok[$k]}" 0; done ;;
     read|mapfile|readarray) for ((k=i+1; k<n; k++)); do case "${tok[$k]}" in -*) ;; *) setvar "${tok[$k]}" "$UNK"; [ -z "$carry" ] || setvar "${tok[$k]}" "${carry%"$NL"}" ;; esac; done ;;
     for|select)
@@ -843,14 +846,16 @@ read_at() {
         if [ "$v" = 1 ]; then setvar "${tok[$((i+1))]}" "$UNK"
         else while IFS= read -r v; do setvar "${tok[$((i+1))]}" "$v"; done <<< "$EX"; fi
       done ;;
-    source|.) ! has_push "$bods" || pblock "'$word' runs push text the gate cannot read"; nest_lines "$written"; forget_vars ;;
+    source|.) ! has_push "$bods" || pblock "'$word' runs push text the gate cannot read"; nest_lines "$written"; forget_vars
+              case "${tok[$((i+1))]:-}" in -|/dev/stdin|/dev/fd/0) runs=shell ;; esac ;;
     trap) nest "${tok[$((i+1))]:-}" ;;
     eval)
       v="${tok[*]:$((i+1))}"
       case " ${flg[*]:$((i+1))} " in *' 2 '*|*' 3 '*) nest "$v" eval ;; *) run_string "$v" eval ;; esac   # single-quoted text expands when it runs
       forget_vars ;;
     printf) if [ "${tok[$((i+1))]:-}" = -v ]; then setvar "${tok[$((i+2))]:-}" "$UNK"; setvar "${tok[$((i+2))]:-}" "${tok[*]:$((i+3))}"; fi ;;
-    echo|cat|grep|egrep|fgrep|rg|sed|jq|head|tail|cut|sort|wc|tee|test|'['|'[['|:|true|false|return|exit|sleep|mkdir|touch|ls|rm) ;;   # runs nothing
+    sed) v="${tok[*]:$((i+1))}"; if has_push "$v" && [[ $v =~ $SED_E_RE ]]; then pblock "a sed script runs push text"; fi ;;
+    echo|cat|grep|egrep|fgrep|rg|jq|head|tail|cut|sort|wc|tee|test|'['|'[['|:|true|false|return|exit|sleep|mkdir|touch|ls|rm) ;;   # runs nothing
     orca) [ "${tok[$((i+1))]:-}" = orchestration ] || opaque "${tok[*]}" orca ;;
     ssh)   # another machine: its directory and branch are unknown
       save="$dirs"; dirs="$UNK"
@@ -953,6 +958,8 @@ read_feeder() {
   done
 }
 
+# GNU sed runs text with its e command or the e flag of s///.
+SED_E_RE='(^|[]0-9$/;{}! ])e[[:space:]]+[^[:space:]]*(git|gh|sh)[[:space:]]|/[gpIiMm0-9]*e[gpIiMm0-9]*($|[[:space:];}])'
 # read_code <index> <interpreter>: an inline program that starts a push is refused; its text cannot be followed.
 RUNS_RE='system|subprocess|popen|exec|spawn|run\(|call\(|do shell script|`'
 read_code() {
@@ -984,6 +991,7 @@ read_unnamed() {
           push|send-pack) tok[$i]=git; read_git "$i" ;;
           pr|api) tok[$i]=gh; read_gh "$i" ;;
           *) case "$w" in *git-push) pblock "git-push is run by path" ;; esac
+             ! has_push "$bods" || [ -n "$named" ] || pblock "the command is push text that another command prints"
              if [ -z "$named" ] && { has_push "${tok[*]:$((i+1))}" || has_push "$vars"; }; then pblock "the command '$(show "${tok[$i]}")' is only known when it runs"; fi ;;
         esac ;;
       *) nest "$w $(words_from $((i+1)))" ;;
