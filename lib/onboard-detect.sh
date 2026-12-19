@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# onboard-detect.sh -- detect how devkit is installed on THIS machine, for /kit:onboard.
+# onboard-detect.sh -- detect how devkit is installed on THIS machine, for install.sh.
 #
 # READ-ONLY by contract: it inspects install state under $CLAUDE_DIR and prints a mode word (and,
-# on `explain`, a one-line explanation). It never writes anything. The interactive first-run flow
-# (commands/onboard.md) is the orchestrator; this is the one deterministic seam worth testing as
-# bash rather than proving by transcript.
+# on `explain`, a one-line explanation). It never writes anything. It is the one deterministic seam
+# worth testing as bash rather than proving by transcript.
 #
 # This is the ONE detector: install.sh calls it (`onboard-detect.sh mode`) to decide whether to
-# refuse wiring hooks next to the plugin, and lib/adopt.sh calls it to skip per-project hook wiring,
-# so install, adopt and onboard agree on what "installed as a plugin" means:
+# refuse wiring hooks next to the plugin. What "installed as a plugin" means:
 #   plugin present       : $CLAUDE_DIR/plugins/installed_plugins.json names kit@devkit (or the old
 #       kit@dwarves-marketplace); with no roster file, a lib dir under $CLAUDE_DIR/plugins/cache/<marketplace>/kit/*/lib
 #       decides instead. A plugin switched off in settings.json enabledPlugins does not count.
@@ -80,8 +78,8 @@ explain_mode() {
   case "$1" in
     plugin) echo "installed as a Claude Code plugin; runtime loads from the plugin (\${CLAUDE_PLUGIN_ROOT}). No kit hooks are registered in settings.json, so nothing double-fires." ;;
     bash)   echo "installed via bash install.sh; \$CLAUDE_DIR/settings.json registers the kit hooks directly, and \$CLAUDE_DIR/devkit holds the engine copies." ;;
-    both)   echo "BOTH a plugin AND a bash install are present -- the kit hooks are DOUBLE-registered and will fire twice. Keep exactly one path (see the disclosure in /kit:onboard)." ;;
-    none)   echo "the kit is not installed on this machine yet (no plugin cache, no kit hooks in settings.json). Install it first, then re-run /kit:onboard." ;;
+    both)   echo "BOTH a plugin AND a bash install are present -- the kit hooks are DOUBLE-registered and will fire twice. Keep exactly one path (see the plugin section of docs/reference/install.md)." ;;
+    none)   echo "the kit is not installed on this machine yet (no plugin cache, no kit hooks in settings.json). Install it first." ;;
     *)      echo "unknown install mode" ;;
   esac
 }

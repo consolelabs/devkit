@@ -108,7 +108,7 @@ human-gated edge into the board, and C5 exempts it by name.
 | Where | What |
 |---|---|
 | `docs/decisions/0034-harness-loop-taxonomy.md` | The five stages, `lib/reflect/` (renamed from `lib/learn/` by ADR-0036) as the Reflect stage's one home, the three-verb grammar |
-| `docs/decisions/0036-loops-split-by-who-changes.md` | The `learn` -> `reflect` rename and the `understand.teach` seam |
+| `docs/decisions/0036-loops-split-by-who-changes.md` | The `learn` -> `reflect` rename |
 | `docs/decisions/0031-understanding-gate.md` | Understanding debt, and why waving is a first-class recorded choice |
 | `docs/specs/SPEC-195-learn-propose.md` | The cross-run distiller |
 | `docs/specs/SPEC-196-staging-drain.md` | The staging review + expiry |

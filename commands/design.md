@@ -62,9 +62,6 @@ When the system-design branch ran and the user approved a diagram delta, derive 
 
 Each row cites the diagram id and element key, and leaves proof as `TBD`. Skip this step when the branch did not run.
 
-### Step 5c: Suggest a model check only when the trigger fires
-Suggest a formal model (a `models/<id>.qnt` or a repo command, declared as `[prove.<id>]` in `.kit.toml`, run by `lib/prove/run.sh`) only when the approved design has one of these: two or more writers on one shared state; a lease, lock or TTL that can expire mid-run; retry plus dedup or an idempotency claim; an at-most-once or exactly-once promise; money or ledger conservation across steps. Name the invariants in the brief, one line each. Say nothing for CRUD, UI, docs, config or a single-writer state machine: Step 5b's transition cases cover those. When the repo models in TLA+ rather than Quint, Step 5d is the path. It is a suggestion, never a block; a declined one is one `gate-ledger.sh action` line.
-
 ### Step 5d: Formal state-machine trigger (TLA+ with negative controls)
 
 Applies when the approved design is a high-risk state machine: concurrent or distributed coordination, resource packing or quotas, money, billing or ledger invariants, or a critical lifecycle or failover. It never applies to trivial CRUD endpoints, config plumbing, static docs, or pure UI presentation: say nothing for those, and Step 5b's transition cases cover a plain state machine. When it fires, the brief's `## Solution` plans three things, and `/kit:spec` turns them into tasks:
@@ -73,7 +70,7 @@ Applies when the approved design is a high-risk state machine: concurrent or dis
 2. At least 2 BUG negative controls under `specs/tla/bugs/`: the same spec with a `Bug` constant that switches one mutation on, each config naming the one property it must refute. Each is proven RED with its counterexample trace before the clean spec is trusted.
 3. A `conform` trace check: the real implementation emits traces and `everystate conform` checks them against the model. Name the command and record it as `conform_cmd` under `[verify.tla]`.
 
-`/kit:verify` Step 6d then runs all of it (`lib/formal/tla.sh`; layout, config and exit codes in `lib/formal/README.md`). The checker is `everystate` (a TLA+ model checker with no JVM); the kit installs none. A repo that models with Quint instead uses Step 5c. A declined trigger is one `gate-ledger.sh action` line.
+`/kit:verify` Step 6d then runs all of it (`lib/formal/tla.sh`; layout, config and exit codes in `lib/formal/README.md`). The checker is `everystate` (a TLA+ model checker with no JVM); the kit installs none. A declined trigger is one `gate-ledger.sh action` line.
 
 ### Step 5e: Pre-code cross-family adversarial critique
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# explain.sh -- the grounding + ordering engine behind /kit:explain.
+# explain.sh -- the grounding + ordering engine behind the explainer.
 #
 # Turns a merged change into a LITERATE-DIFF explainer skeleton: background -> goal + intuition
 # -> a PROSE-ORDERED diff (reading order, NOT git alphabetical) -> a diagram. It is the mechanical,
-# testable half of /kit:explain; commands/explain.md composes narrate-log (prose) + svg-knowledge-diagram
-# (a richer figure) ON TOP of what this emits.
+# testable half of an explainer. Prose and richer figures are the
+# caller's to add ON TOP of what this emits.
 #
 # THE HARD CONSTRAINT (Litt's caveat, the whole reason this lib exists as a separate plane):
 # the ONLY input is a git ref. This lib never accepts a narrative / intent argument. Everything it
@@ -235,7 +235,7 @@ cmd_render() {
     echo "## Goal and intuition"
     echo
     echo "Concepts before code: what this change is FOR, read OFF THE DIFF (not the commit message)."
-    echo "commands/explain.md enriches this via narrate-log, keeping every claim traceable to a hunk below."
+    echo "Any prose added here must keep every claim traceable to a hunk below."
     echo
     echo "- Goal (derived from the diff): ${shape}"
     echo
@@ -259,8 +259,7 @@ cmd_render() {
 
     echo "## Diagram"
     echo
-    echo "The change map (mermaid, GitHub-native). commands/explain.md may replace this with a richer"
-    echo "conceptual figure via svg-knowledge-diagram."
+    echo "The change map (mermaid, GitHub-native)."
     echo
     cmd_mermaid "$ref"
     echo

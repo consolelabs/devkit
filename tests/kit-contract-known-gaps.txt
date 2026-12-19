@@ -12,7 +12,7 @@
 # Exposed 2026-07-15 when the scope was fixed a SECOND time: a module whose code is only hooks
 # (money_gate, cosmetic) had no lib/<name>/ dir, so it was invisible to C3/C4 entirely. That is
 # how money_gate went its whole lifetime with no SPEC while the lint stayed green. The module->
-# home map now resolves the modules that live INSIDE another lib (quiz_gate -> lib/gate,
+# home map now resolves the modules that live INSIDE another lib (
 # weekend_batch -> lib/learn, bridge -> lib/board) instead of inventing a phantom path for them.
 #
 # CLOSED 2026-07-15: gate + learn front doors + proofs. Both core libs now carry a module-level
@@ -50,20 +50,11 @@ lib/queue/docs/proof-of-done.md
 # piece is a proof-of-done for the adapter itself.
 lib/prose-rag/docs/proof-of-done.md
 
-# cosmetic: NOT missing tests. The module IS six hooks, so its 13 assertions live in the shared
-# hook suite (tests/test-hooks.sh, section "cosmetic module: the non-blocking contract"), which is
-# where every other hook test in the kit lives and which CI already runs. C4 only looks for
-# lib/<m>/tests/*.sh or tests/test-<m>.*, so it cannot see them. A heuristic blind spot, not debt:
-# `bash tests/test-hooks.sh` covers all six hooks. Its README/SPEC/proof gaps ARE closed (SPEC-201).
-lib/cosmetic/tests
-
 # ---------------------------------------------------------------------------------------------
 # Design-doc gaps the contract does NOT lint for (2026-07-14 doc sweep). Recorded here so they
 # are visible; C3 checks that README/SPEC/proof EXIST, it cannot check that a design is
 # documented at all. Fixing these is real work, not a file-touch:
 #
-#   cosmetic    5 of its 6 hooks have no SPEC, no proof, no implementation notes (the thinnest
-#               module in the kit; only codebase-index is specced).
 #   money_gate  no SPEC was ever written: it entered at kit-foldin and has only a joint
 #               proof-of-done shared with prose_rag.
 #

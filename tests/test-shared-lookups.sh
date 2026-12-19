@@ -115,7 +115,6 @@ PINNED="merged-ok lib/config/merge-command.sh 1
 merged-ok lib/mega/mega.sh 3
 merged-ok lib/queue/orca-backend.sh 1
 merged-ok lib/queue/orchestrate.sh 1
-merged-ok lib/wrap/wrap-adopt.sh 1
 merged-ok lib/wrap/wrap-apply.sh 9
 merged-ok lib/wrap/wrap-carry.sh 4
 merged-ok lib/wrap/wrap-land.sh 2
@@ -127,7 +126,6 @@ spec-active-ok hooks/ship-gate.sh 3
 spec-active-ok lib/gate/gate-ledger.sh 3
 spec-active-ok lib/gate/proof-ledger.sh 3
 spec-active-ok lib/goal/mega-merge.sh 1
-spec-active-ok lib/pitch.sh 2
 spec-active-ok lib/registry/feature-registry.sh 1
 spec-active-ok lib/spec/spec-next.sh 3"
 
@@ -143,7 +141,7 @@ for f in hooks/ship-gate.sh hooks/pre-compact-backup.sh hooks/post-compact-reinj
   chk "$f calls spec_active" "$(named "$f" 'spec_active|spec-active\.sh')"
 done
 chk "lib/spec/spec-index.sh lists through spec_files" "$(named lib/spec/spec-index.sh 'spec_files')"
-for f in lib/wrap/wrap-scan.sh lib/wrap/wrap-apply.sh lib/wrap/wrap-land.sh lib/wrap/wrap-adopt.sh lib/wrap/wrap-carry.sh lib/goal/wt.sh; do
+for f in lib/wrap/wrap-scan.sh lib/wrap/wrap-apply.sh lib/wrap/wrap-land.sh lib/wrap/wrap-carry.sh lib/goal/wt.sh; do
   chk "$f calls branch_merged" "$(named "$f" 'branch_merged')"
 done
 

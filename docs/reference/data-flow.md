@@ -88,8 +88,8 @@ path, and the lock order is board first, then staging.
   proposers (python)  ─┐                              capture ──────────┐
   stage hooks (bash)  ─┼─► staging-format.py ─┐       promote ──────────┤
   wrap stage          ─┘   append_blocks      │       assign freeform ──┼─► backlog.sh add ──┐
-                                              ▼       wayfind ──────────┤   (board_add.py)   │
-  reflect drain ─────────► staging-format.py  LOCK    web-drift ────────┘                    ▼
+                                              ▼       wayfind ──────────┘   (board_add.py)   │
+  reflect drain ─────────► staging-format.py  LOCK                                            ▼
   board promote ─────────►   rewrite      (tmpdir)                                    board_lock
         │                                                                     (tmpdir, md5 of the
         └─ takes board_lock, then the staging lock                             board's realpath)
@@ -105,7 +105,7 @@ path, and the lock order is board first, then staging.
 - **Board.** New rows come from `backlog.sh add` (`lib/board/board_add.py`), which mints the id
   from a fresh read inside `board_lock` and writes the row in the target table's own column
   count, read from its header. `capture` and `promote` call it; the prose commands (`/kit:assign`
-  freeform, `/kit:wayfind`, `web-drift`) run the verb instead of hand-editing. `set`, `dedupe`
+  freeform, `/kit:wayfind`) run the verb instead of hand-editing. `set`, `dedupe`
   and `dedupe-all` mutate under the same lock. `sync intake` mints in `sync_core` under that
   lock too. `board writeback` edits `BACKLOG.md` on a held `chore/board-sync` branch, not the
   working copy.
@@ -113,7 +113,7 @@ path, and the lock order is board first, then staging.
 **`board promote` is the only edge from staging to the board; it is not the only edge into
 the board.** It is a person's decision, and `reflect drain` is how they review the pile (aging
 stale blocks to `[expired]`). Propose-don't-dispose: a machine may fill the staging buffer
-forever and never move the board. `capture`, `/kit:assign` freeform, `/kit:wayfind`, `web-drift`
+forever and never move the board. `capture`, `/kit:assign` freeform, `/kit:wayfind`
 and `sync intake` file a row directly because a person or a declared source asked for that row.
 
 **Two proposers reach staging only when run.** `session intel propose` (the digest's synthesis and
@@ -210,7 +210,7 @@ every output feeds a gate, a lens, or a worker slot.
                      │                    generic              reconcile|data-tool|                │
                      │                                │          spec-feature                      │
                      ▼                                │              │                             ▼
-        ┌────────────────────────┐                    │              │                    quiz-gate ★ tap
+        ┌────────────────────────┐                    │              │                    debt marker    
         │  gate-ledger required  │       ┌────────────┴───┐          ▼                    (engage/defer/wave)
         │  <lane>                │       │                │   proof-gate contract         + reflect debt row
         │  reads the lane x      │       ▼                ▼   (docs/verification/               │

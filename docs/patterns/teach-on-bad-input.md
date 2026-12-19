@@ -47,7 +47,6 @@ Two meta-rules for authors adding a table to a command:
 ## Lineage
 
 Generalized from the gauntlet's input-validation section (first instance) and
-the kit's existing refuse-with-a-path behaviors (test-plan-review-team refusing
-a missing `## Test plan` with a pointer to `/kit:test-plan`; test-write refusing
-a non-SOLID critique). The pattern names what those already did and sets the
+the kit's existing refuse-with-a-path behaviors (test-write refusing
+a missing `## Test plan` with a pointer to `/kit:test-plan`). The pattern names what those already did and sets the
 three-beat ceiling so teaching never becomes lecturing.

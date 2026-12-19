@@ -46,8 +46,6 @@ check "gate-ledger show finds run-b" "$(show run-b)" "legacy gate b"
 echo "2026 | GATE | think | ran | manual cp | sha=x" > "$NEW/runs/other.log"   # the one manual cp -n copy on the Mini
 check "a stray run file in devkit/logs/runs still does not flip the root" "$(root)" "$OLD"
 check "...and run-a is still visible" "$(show run-a)" "legacy gate a"
-PYB="$(run env PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import events; print(events.default_log_dir())' "$KIT_DIR/lib/bench")"
-check "bench default_log_dir mirrors the resolver" "$PYB" "$OLD"
 PYS="$(run env PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import stats.config as c; print(c.kit_log_dir())' "$KIT_DIR/lib/stats/src")"
 check "stats kit_log_dir follows the resolver" "$PYS" "$OLD"
 

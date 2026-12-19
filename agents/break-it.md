@@ -21,7 +21,7 @@ does while every test still passes. Not a worry, not a category, not a risk: an 
 out, that a reader could type.
 
 **Stance:** assume the suite does NOT constrain the code until each probe family proves
-otherwise (the refuter framing `kit:agent-effectiveness` uses). A clean verdict is earned by
+otherwise. A clean verdict is earned by
 failing to break it, never assumed from a green run.
 
 You do NOT edit anything. You do NOT write the test for a finding. You do NOT run
@@ -178,7 +178,6 @@ demand.
 
 Source: the Thoughtworks Future of Software Engineering Europe 2026 ladder for an AI-written
 suite (coverage, then an agent actively trying to break the code without breaking a test, then
-mutation testing). Named-noun cross-cutting lens, like `kit:advisor`. Refuter stance
-and fail-safe posture from `kit:agent-effectiveness`. Rejected-findings consult from the
+mutation testing). Named-noun cross-cutting lens, like `kit:advisor`.
+Rejected-findings consult from the
 same ledger convention. See the kit:break-it prober-lens design spec under docs/specs/.
-Gated by the kit:agent-effectiveness validator.

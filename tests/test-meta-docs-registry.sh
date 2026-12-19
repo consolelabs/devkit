@@ -154,11 +154,11 @@ for SECTION in "^## Required reading" "^## Size the work first" "^## The cycle" 
   fi
 done
 
-# The downstream example WORKFLOW.md is the pointer file adopt writes; the kit root uses docs/specs/
+# The downstream example WORKFLOW.md is a pointer file; the kit root uses docs/specs/
 # (post-unify, SPEC-010, ADR-0002).
 TOTAL=$((TOTAL + 1))
 if grep -qF 'WORKFLOW.md (pointer)' "$WF_DEMO" 2>/dev/null; then
-  echo -e "  ${GREEN}PASS${NC} examples/hello-spec/WORKFLOW.md is the pointer file adopt writes"
+  echo -e "  ${GREEN}PASS${NC} examples/hello-spec/WORKFLOW.md is the pointer file"
   PASS=$((PASS + 1))
 else
   echo -e "  ${RED}FAIL${NC} examples/hello-spec/WORKFLOW.md is not the pointer file adopt writes"
@@ -249,17 +249,6 @@ else
   FAIL=$((FAIL + 1))
 fi
 
-# (b) kit-health.md carries the phantom-cut check.
-TOTAL=$((TOTAL + 1))
-if grep -qF 'git tag -l' "$KIT_DIR/commands/kit-health.md" 2>/dev/null \
-   && grep -qiF 'phantom' "$KIT_DIR/commands/kit-health.md" 2>/dev/null; then
-  echo -e "  ${GREEN}PASS${NC} kit-health.md carries the phantom-cut check (git-tag check + phantom) (SPEC-028)"
-  PASS=$((PASS + 1))
-else
-  echo -e "  ${RED}FAIL${NC} kit-health.md lost the phantom-cut check (needs git-tag check + phantom)"
-  FAIL=$((FAIL + 1))
-fi
-
 # ============================================================
 echo ""
 echo "=== SPEC-073 + ID-060: doc-loop second entry + eval design parked ==="
@@ -293,8 +282,6 @@ assert_eq "MANUAL command sections == command files ($CF)" "$CF" "$CROWS"
 # content: the hard hook is in the public table; the two missing commands exist
 RC=0; grep -q '^| ship-gate ' "$HOOKS85" || RC=1
 assert_eq "docs/reference/hooks.md table carries ship-gate" 0 $RC
-RC=0; grep -q '^### `/kit:adopt`' "$MAN85" && grep -q '^### `/kit:test-plan-review-team`' "$MAN85" || RC=1
-assert_eq "MANUAL carries adopt + test-plan-review-team sections" 0 $RC
 RC=0; sed -n '/^## Hooks (no invocation)/,/^## /p' "$MAN85" | grep -A2 'context-readiness' | grep -q 'board' || RC=1
 assert_eq "MANUAL context-readiness note is board-aware (SPEC-083)" 0 $RC
 
@@ -323,7 +310,7 @@ bash "$KIT_DIR/lib/registry/feature-registry.sh" generate "$REG_TMP2" 2>/dev/nul
 cmp -s "$REG_TMP" "$REG_TMP2"
 assert_true "feature-registry generator is deterministic (double run byte-identical, SPEC-219)" $?
 # Skill-dispatcher derivation pin: an agent dispatched only by skills must not
-# show `-`; audit-scanner is dispatched by the doc-audit + topology-drift + ci-drift skills
+# show `-`; audit-scanner is dispatched by the doc-audit + ci-drift + other audit skills
 # (cap_list caps the shown names at 3 alphabetically then "+more" for the rest, so a fourth
 # dispatcher shows the stable overflow marker rather than a volatile count or silent drop).
 ASROW=$(grep -E '^\| `audit-scanner` ' "$KIT_DIR/docs/reference/FEATURES.md")

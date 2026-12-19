@@ -84,9 +84,8 @@ for SECTION in "Context-to-read" "Constraints" "Operating rules" "Validation loo
   fi
 done
 
-# Low-cost regression guards: the hello-spec AGENTS.md is the pointer file adopt writes
-# (lib/adopt/AGENTS.pointer.md), and TASK-006 (spec.md template's "## After state").
-# Pin both so they cannot silently regress.
+# Low-cost regression guards: the hello-spec AGENTS.md is a pointer file, and TASK-006
+# (spec.md template's "## After state"). Pin both so they cannot silently regress.
 DEMO_AGENTS="$KIT_DIR/examples/hello-spec/AGENTS.md"
 TOTAL=$((TOTAL + 1))
 if [ -f "$DEMO_AGENTS" ] && grep -qF 'kit:agents-pointer' "$DEMO_AGENTS" 2>/dev/null; then
@@ -94,16 +93,6 @@ if [ -f "$DEMO_AGENTS" ] && grep -qF 'kit:agents-pointer' "$DEMO_AGENTS" 2>/dev/
   PASS=$((PASS + 1))
 else
   echo -e "  ${RED}FAIL${NC} examples/hello-spec/AGENTS.md missing or lost the kit:agents-pointer marker"
-  FAIL=$((FAIL + 1))
-fi
-
-# The example must stay what adopt writes today: same text as the pointer template.
-TOTAL=$((TOTAL + 1))
-if [ -f "$DEMO_AGENTS" ] && cmp -s "$DEMO_AGENTS" "$KIT_DIR/lib/adopt/AGENTS.pointer.md"; then
-  echo -e "  ${GREEN}PASS${NC} examples/hello-spec/AGENTS.md matches lib/adopt/AGENTS.pointer.md"
-  PASS=$((PASS + 1))
-else
-  echo -e "  ${RED}FAIL${NC} examples/hello-spec/AGENTS.md drifted from lib/adopt/AGENTS.pointer.md"
   FAIL=$((FAIL + 1))
 fi
 

@@ -11,7 +11,6 @@ tests/fixtures/precedent/precedent-pre-move.sh	1
 tests/gauntlet/cleanroom/watch.sh	4
 tests/lib/wrap-labeled-score.sh	3
 tests/run-all.sh	1
-tests/test-adopt.sh	46
 tests/test-anchor-module-gate.sh	1
 tests/test-board-add.sh	2
 tests/test-board-atomic-mint.sh	2
@@ -51,7 +50,6 @@ tests/test-gate-ledger-plan-record.sh	12
 tests/test-gate-opt-in.sh	1
 tests/test-gate-opt-out.sh	5
 tests/test-gauntlet-consumer.sh	2
-tests/test-gauntlet-proof-audit.sh	2
 tests/test-gauntlet-remote-key.sh	1
 tests/test-goal-registry-race.sh	5
 tests/test-hook-parity-lib.sh	3
@@ -72,7 +70,6 @@ tests/test-orchestrate-orca.sh	3
 tests/test-orchestrate-serial-join.sh	1
 tests/test-orchestrate-tiered.sh	2
 tests/test-orchestrate.sh	5
-tests/test-pitch.sh	1
 tests/test-precedent.sh	3
 tests/test-proof-asset.sh	23
 tests/test-proof-capture-route.sh	11
@@ -80,7 +77,6 @@ tests/test-proof-captured-output.sh	8
 tests/test-proof-contract-visual.sh	6
 tests/test-proof-verdict-hint.sh	10
 tests/test-prove.sh	2
-tests/test-quiz-gate.sh	4
 tests/test-registry-freshness-guard.sh	3
 tests/test-registry-verbs.sh	9
 tests/test-release.sh	2

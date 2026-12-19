@@ -234,8 +234,8 @@ else
   FAIL=$((FAIL + 1))
 fi
 
-# SPEC-016: the three opt-in critique/test lanes exist.
-for CMD in devs-team visual-team test-plan; do
+# SPEC-016: the opt-in critique/test lanes exist.
+for CMD in devs-team test-plan; do
   TOTAL=$((TOTAL + 1))
   if [ -f "$KIT_DIR/commands/$CMD.md" ]; then
     echo -e "  ${GREEN}PASS${NC} commands/$CMD.md exists (/kit:$CMD, SPEC-016)"
@@ -288,17 +288,16 @@ else
   FAIL=$((FAIL + 1))
 fi
 
-# Review issue 5: verdict vocabulary pinned so devs-team/visual-team cannot drift apart.
-for VERDICTFILE in "commands/devs-team.md" "commands/visual-team.md"; do
-  TOTAL=$((TOTAL + 1))
-  if grep -qF "SOLID / REVISE / RECONSIDER" "$KIT_DIR/$VERDICTFILE" 2>/dev/null; then
-    echo -e "  ${GREEN}PASS${NC} $VERDICTFILE carries the shared verdict vocabulary (SOLID / REVISE / RECONSIDER)"
-    PASS=$((PASS + 1))
-  else
-    echo -e "  ${RED}FAIL${NC} $VERDICTFILE missing the shared verdict vocabulary (SOLID / REVISE / RECONSIDER)"
-    FAIL=$((FAIL + 1))
-  fi
-done
+# Review issue 5: devs-team keeps the verdict vocabulary.
+VERDICTFILE="commands/devs-team.md"
+TOTAL=$((TOTAL + 1))
+if grep -qF "SOLID / REVISE / RECONSIDER" "$KIT_DIR/$VERDICTFILE" 2>/dev/null; then
+  echo -e "  ${GREEN}PASS${NC} $VERDICTFILE carries the shared verdict vocabulary (SOLID / REVISE / RECONSIDER)"
+  PASS=$((PASS + 1))
+else
+  echo -e "  ${RED}FAIL${NC} $VERDICTFILE missing the shared verdict vocabulary (SOLID / REVISE / RECONSIDER)"
+  FAIL=$((FAIL + 1))
+fi
 
 VALIDATE_CMD="$KIT_DIR/commands/spec-critique.md"
 TOTAL=$((TOTAL + 1))

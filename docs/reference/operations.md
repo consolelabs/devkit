@@ -81,8 +81,8 @@ The public release tree carries the kit, its design record, and its living docs.
 
 **What always stays in the public tree:**
 
+- `docs/verification/gauntlet/`: the gauntlet proof corpus `lib/gauntlet/stats.sh` reads
 - `docs/specs/`, `docs/decisions/`, and `CHANGELOG.md`: the design record and release history
-- `docs/verification/gauntlet/`: the corpus the `gauntlet-proof-audit` skill checks
 - Files code, tests, or commands read at runtime: `docs/verification/README.md`, `task-types.md`, `test-design-standard.md`, `rejected-findings.md`, `COUNTS.md`, `done-modes.md`, the lanes-as-data baseline, and the ceremony-lens baseline
 - Every `README.md` and `TEMPLATE.md` in the pruned folders
 

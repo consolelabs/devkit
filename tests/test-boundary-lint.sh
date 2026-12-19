@@ -49,8 +49,8 @@ echo "=== AC3: negative control -- a planted retired-skill name in a NEW command
 rm -rf "$FX"
 FX="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 mkdir -p "$FX/commands"
-# Not one of the three files the old hand list carried before this fix (wrap.md/explain.md/
-# quiz-gate.md): proves name_files now globs every commands/*.md, the finding-3 fix.
+# A command file the old hand list never named: proves name_files now globs every
+# commands/*.md, the finding-3 fix.
 echo 'Compose narrate-log to write the session summary.' > "$FX/commands/brand-new-cmd.md"
 OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
 assert "planted name violation (new commands/*.md file) exits non-zero" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)"
