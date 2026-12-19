@@ -93,7 +93,7 @@ The board keyword maps to the reachable card states `{triage, ready, blocked}`, 
 | `--mirror-snapshot <path>` | mirror | the snapshot (default `<repo-root>/_meta/.board-mirror-snapshot.jsonl`) |
 | `--expire-kinds-file <path>` | expire | turns the expiry on (needs `--mirror-hermes-home`): archives the cards the rule list's `expire` blocks name, once per tick; `--dry-run` only reports |
 
-The mirror and expire legs are observational: each prints its own `mirror rc=<n>` or `expire rc=<n>` line, records its result in the health state, and never changes the sweep's exit code. The link-check leg always runs, last. The origin copies the mirror leg writes are `.board-mirror-origin.<name>.<pid>.md`, removed on exit and on INT or TERM.
+The mirror and expire legs are observational: each prints its own `mirror rc=<n>` or `expire rc=<n>` line, records its result in the health state, and never changes the sweep's exit code. The link-check leg always runs, last. The mirror leg writes its origin copies to one private temp dir (`board-mirror.XXXXXX` under `$TMPDIR`), removed on exit and on INT or TERM, and never into a repo. Each row it hands to `board mirror` ends in `root=<repo root>`, because the planner reads the mega-goals under that root.
 
 ## Health and brief
 

@@ -580,6 +580,26 @@ assert "NC9d: default log has a per-repo count of skipped terminal rows" "$(prin
 assert "NC9d: BOARD_MIRROR_VERBOSE=1 restores the per-row lines" "$(printf '%s\n' "$VERBOSE_ERR" | grep -q 'skip MV-6' && echo 0 || echo 1)"
 
 echo ""
+echo "=== root=: a board copy outside the repo plans exactly like the board in the repo ==="
+ROOTT="$TMPDIR_T/root-token"; mkdir -p "$ROOTT"
+cp "$FIXR/_meta/BACKLOG.md" "$ROOTT/copy.md"
+FIXR_TOP="$(git -C "$FIXR" rev-parse --show-toplevel)"
+root_plan() {  # <registry row> -> the plan without its timestamps
+  printf '%s\n' "$1" > "$ROOTT/boards.txt"
+  bash "$BOARD_MIRROR" plan --registry "$ROOTT/boards.txt" --snapshot "$ROOTT/none.jsonl" 2>/dev/null | jq -cS 'del(.. | .seen_at?)'
+}
+IN_PLACE="$(root_plan "fixR $FIXR/_meta/BACKLOG.md on rail=personal")"
+MOVED="$(root_plan "fixR $ROOTT/copy.md on rail=personal root=$FIXR_TOP")"
+NO_ROOT="$(root_plan "fixR $ROOTT/copy.md on rail=personal")"
+assert "root=: the in-place plan holds the mega-goal" "$(grep -q 'megagoals:fixR/mymega' <<<"$IN_PLACE" && echo 0 || echo 1)"
+assert "root=: the moved copy gives the same plan" "$([ "$MOVED" = "$IN_PLACE" ] && echo 0 || echo 1)"
+assert "root=: (control) without it the mega-goal is lost" "$(grep -q 'megagoals:fixR/mymega' <<<"$NO_ROOT" && echo 1 || echo 0)"
+mkdir -p "$ROOTT/has space/_meta/megagoals/spaced"
+printf '# Mega-goal: Spaced\n\n- [ ] 01-thing\n' > "$ROOTT/has space/_meta/megagoals/spaced/ROADMAP.md"
+SPACED="$(root_plan "fixR $ROOTT/copy.md on root=$ROOTT/has space")"
+assert "root=: a root with a space in it resolves" "$(grep -q 'megagoals:fixR/spaced' <<<"$SPACED" && echo 0 || echo 1)"
+
+echo ""
 echo "=== Coverage delta ==="
 BEFORE_COUNT=0   # no lib/board/board-mirror.sh, no mirror/status subcommands, no tests/test-board-mirror.sh before SPEC-147
 AFTER_COUNT="$TOTAL"
