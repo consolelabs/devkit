@@ -1,0 +1,3 @@
+- gate: where git's own pre-push hook carries the line `# guard: default-branch-push v1`, plain steps may stand beside a push (`cd <dir> && git push origin feat/x`, commit and push, push and `gh pr create`). A repo without the line sees no change. Example hook: `lib/gate/README.md`.
+- gate: in a repo with that hook, `git push --no-verify` is refused.
+- gate: a redirect with no command beside a push (`> file; git push ...`) is refused; the gate did not see it before.

@@ -434,6 +434,7 @@ POLICY="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-policy.sh"
 # is the structural fix; this parser is best-effort.
 PREFS="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/push-refs.sh"
 [ -f "$PREFS" ] || PREFS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/gate/push-refs.sh"
+PGUARD="${PREFS%/*}/push-guard.sh"   # may git's own pre-push hook decide instead?
 _log() { mkdir -p "$(kit_hook_log_dir)" 2>/dev/null || true; echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | $*" >> "$(kit_hook_log_dir)/ship-gate.log" 2>/dev/null || true; }
 # _stop <code>: refuse. stdin is the message in plain words: what is missing, one "  - " line per item, and one
 # "Fix: <command>" line. The code is printed only by --json. Feed it a heredoc, never a pipe (exit must be ours).
@@ -642,12 +643,13 @@ if [ -f "$PREFS" ] && [ "$MERGING" = 0 ]; then
   # REF or BLOCK line, so `feat/DEFAULT-x` cannot pass for the DEFAULT marker.
   # The marker scan is pure bash (no forked grep): a dead grep child used to read as "no marker" and
   # let a push to the default branch through.
-  _DPUSH=""; _HAS_DEFHEAD=0; _HAS_BLOCK=0; _BLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEENREFS=$'\n'; _NDEL=0
+  _NOVERIFY=0; _DPUSH=""; _HAS_DEFHEAD=0; _HAS_BLOCK=0; _BLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEENREFS=$'\n'; _NDEL=0
   while IFS= read -r _pl; do
     case "$_pl" in
       '@@DEFAULT-PUSH '*) [ -n "$_DPUSH" ] || _DPUSH="$_pl" ;;
       '@@FORCE') _HAS_BLOCK=1; _BLOCKMSG="a plain force push (use --force-with-lease, which the gate can read)" ;;
       '@@DEFAULT') _HAS_DEFHEAD=1 ;;
+      '@@NO-VERIFY') _NOVERIFY=1 ;;
       '@@BLOCK '*) [ "$_HAS_BLOCK" = 1 ] || _BLOCKMSG="${_pl#@@BLOCK }"; _HAS_BLOCK=1 ;;
       '@@DELETE '*) _NDEL=$((_NDEL + 1)) ;;
       '@@REF '*)
@@ -658,8 +660,21 @@ if [ -f "$PREFS" ] && [ "$MERGING" = 0 ]; then
     esac
   done <<< "$PUSH_OUT"
   if [ -n "$_DPUSH" ]; then read -r _ _DBR _DREM <<< "$_DPUSH"; _default_block "$_DBR" "$_DREM"; fi
+  if [ "$_NOVERIFY" = 1 ] && bash "$PGUARD" active "$ROOT" 2>/dev/null; then
+    _log "BLOCKED | push --no-verify | $ROOT"
+    _stop push-hook-skipped <<MSG
+--no-verify skips git's pre-push hook, and in this repo that hook keeps pushes off the default branch.
+Fix: git push -u origin <branch>
+Push without --no-verify. If the hook refuses the push, its message says why.
+MSG
+  fi
   if [ "$_HAS_BLOCK" = 1 ]; then
-    _fc_applies && _refs_block "$_BLOCKMSG"
+    if _fc_applies; then
+      # Only the steps beside the push were not read. Where git's pre-push hook is guarded, it gets the exact refs and
+      # decides; the rules below then read HEAD, as a notice or a refusal, like for any feature push.
+      [ "$STAGE$CAP_FAIL" = push0 ] && bash "$PGUARD" covers "$ROOT" "$REAL_CWD" "$CMD_RAW" <<< "$PUSH_OUT" 2>/dev/null || _refs_block "$_BLOCKMSG"
+      _log "ALLOWED | left to the pre-push hook | $ROOT"; DEFER=1
+    fi
   elif [ -z "$PUSH_OUT" ]; then
     _fc_applies && _refs_block "the command parser gave no answer"
   else

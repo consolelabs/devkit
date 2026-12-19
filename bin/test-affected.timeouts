@@ -19,6 +19,7 @@ test-lanes-data 692
 test-meta-docs-registry 682
 test-hooks 660
 test-ship-gate-bypasses 150
+test-ship-gate-push-guard 300
 test-ship-gate-bypasses-merge 200
 test-ui-acceptance-verifier 600  # hand-set: 178 s alone, 270-310 s in a four-wide run on the Mini nightly (killed at 300 twice); 2 x the worst clean sample
 test-wrap-land 600  # hand-set: a cold run passed 152 s on a loaded host; re-measure with LAND_CACHE=0 before tightening

@@ -1,0 +1,250 @@
+### pass feat everyday: cd, push
+cd @D/r && git push origin feat/x
+### pass feat everyday: cd on its own line, push piped to tail
+cd @D/r
+git push -u origin feat/x 2>&1 | tail -3
+### pass feat everyday: cd with quotes
+cd "@D/r"; git push origin feat/x
+### pass feat everyday: relative cd
+cd ../r && git push origin feat/x
+### pass feat everyday: cd into a subfolder
+cd sub && git push origin feat/x
+### pass feat everyday: cd to another checkout on a feature branch
+#PRE git -C @D/other switch -q -c feat/o; git -C @D/other commit -q --allow-empty -m o
+cd @D/other && git push origin feat/o
+### pass feat everyday: git -C on every step
+git -C @D/r status --short && git -C @D/r push origin feat/x
+### pass feat everyday: add, commit, push
+echo x > /dev/null; git add -A && git commit -q --allow-empty -m "fix: a (b); c & d" && git push origin HEAD
+### pass feat everyday: commit text from a quoted heredoc
+git commit -q --allow-empty -m "$(cat <<'EOF'
+fix: a thing
+
+It costs $5, `quoted` and (grouped).
+EOF
+)" && git push -u origin feat/x
+### pass feat everyday: commit text on stdin
+git commit -q --allow-empty -F - <<'EOF' && git push
+fix: a thing
+EOF
+### pass feat everyday: push, then open the PR with a body file in /tmp
+cat > @W/body.md <<'EOF'
+## What
+A thing.
+EOF
+git push -u origin feat/x && gh pr create --title "fix(x): a thing" --body-file @W/body.md
+### pass feat everyday: push, then look
+git push origin feat/x 2>&1 | tail -2; echo "exit $?"; git status -sb | head -3; git log --oneline -3
+### pass feat everyday: the pipe status after a push
+git push origin feat/x 2>&1 | tail -2; echo "exit ${PIPESTATUS[0]}"
+### pass feat everyday: push output to a file in /tmp
+git push origin feat/x > @W/push.log 2>&1; tail -5 @W/push.log
+### pass feat everyday: fetch, merge, push
+git fetch -q origin && git merge -q --no-edit origin/main && git push origin feat/x
+### pass main everyday: new branch from main, commit, push
+git switch -q -c feat/new && git commit -q --allow-empty -m x && git push -u origin HEAD
+### pass feat everyday: lease push after a fetch
+git fetch -q; git push --force-with-lease origin feat/x
+### pass feat everyday: dry run is not a skipped hook
+cd @D/r && git push -n origin feat/x
+### pass feat hook: the shared hook in the global hooks path
+#PRE rm .git/hooks/pre-push; @GLOBAL
+cd @D/r && git push origin feat/x
+### pass feat hook: a repo hook that chains to the shared hook
+#PRE @GLOBAL; @CHAIN .git/hooks; git config core.hooksPath .git/hooks
+cd @D/r && git push origin feat/x
+### pass feat hook: a hook in the work tree, and no step that changes the tree
+#PRE rm .git/hooks/pre-push; @GUARD tools/git; git config core.hooksPath tools/git
+git add -A && git commit -q --allow-empty -m x && git push origin feat/x
+### block feat hook: a hook in the work tree, and a branch switch
+#PRE rm .git/hooks/pre-push; @GUARD tools/git; git config core.hooksPath tools/git
+git switch -q -c feat/y && git push origin feat/y
+### block feat hook: a hook in the work tree, and a merge
+#PRE rm .git/hooks/pre-push; @GUARD tools/git; git config core.hooksPath tools/git
+git merge -q --no-edit origin/main && git push origin feat/x
+### block feat hook: the shared hook lives in this work tree, and a branch switch
+#PRE put-guard tools/git; git config --global core.hooksPath @D/r/tools/git; @CHAIN .git/hooks; git config core.hooksPath .git/hooks
+git switch -q -c feat/y && git push origin feat/y
+### block feat hook: the config that names the shared hook lives in this work tree, and a branch switch
+#PRE rm .git/hooks/pre-push; put-guard "$HOME/hooks"; git config -f team.cfg core.hooksPath "$HOME/hooks"; git config include.path ../team.cfg
+git switch -q -c feat/y && git push origin feat/y
+### pass feat hook: the same config, and no branch switch
+#PRE rm .git/hooks/pre-push; put-guard "$HOME/hooks"; git config -f team.cfg core.hooksPath "$HOME/hooks"; git config include.path ../team.cfg
+cd @D/r && git push origin feat/x
+### block feat hook: not executable
+#PRE chmod -x .git/hooks/pre-push
+cd @D/r && git push origin feat/x
+### block feat hook: the guard line stands inside another line
+#PRE sed 's/^# guard:/# no # guard:/' .git/hooks/pre-push > h; cat h > .git/hooks/pre-push; rm h
+cd @D/r && git push origin feat/x
+### block feat hook: a chain line with no shared hook
+#PRE rm .git/hooks/pre-push; @CHAIN .git/hooks
+cd @D/r && git push origin feat/x
+### block feat hook: a chain line, and a shared hook with no guard line
+#PRE @GLOBAL; echo '#!/bin/sh' > "$HOME/hooks/pre-push"; @CHAIN .git/hooks; git config core.hooksPath .git/hooks
+cd @D/r && git push origin feat/x
+### block feat hook: the repo points its hooks at another folder
+#PRE mkdir none; git config core.hooksPath none
+cd @D/r && git push origin feat/x
+### block feat target: cd to a repo with no guard
+#PRE rm @D/other/.git/hooks/pre-push; git -C @D/other switch -q -c feat/o
+cd @D/other && git push origin feat/o
+### block feat target: -C on another step only
+#PRE rm .git/hooks/pre-push
+git -C @D/other status -s; git push origin feat/x
+### block feat target: cd and -C
+cd @D/r && git -C ../other push origin HEAD:feat/o
+### block feat target: cd twice
+cd @D/other; cd @D/r; git push origin feat/x
+### block feat target: cd after another step
+true; cd @D/other && git push origin HEAD:feat/o
+### block feat target: cd in a pipe
+#PRE rm .git/hooks/pre-push
+cd @D/other | cat; git push origin feat/x
+### block feat target: cd before ||
+cd @D/other || true; git push origin HEAD:feat/o
+### block feat target: cd to a pattern
+cd @D/o* && git push origin HEAD:feat/o
+### block feat target: cd to a folder that is not there
+cd @D/none; git push origin feat/x
+### block feat target: cd through a variable
+D=@D/r; cd $D && git push origin feat/x
+### block feat skip: --no-verify alone
+git push --no-verify origin feat/x
+### block feat skip: --no-verify alone, in a repo that has not adopted the gate
+#PRE git update-ref refs/remotes/origin/main "$(git commit-tree -m x "$(git ls-tree HEAD -- NOTES.md | git mktree)")"
+git push --no-verify origin feat/x
+### block feat skip: --no-verify in a short form
+git push --no-veri origin feat/x
+### block feat skip: --no-verify with quotes
+git push --no-ver""ify origin feat/x
+### block feat skip: --no-verify beside another step
+cd @D/r && git push origin feat/x --no-verify
+### block feat skip: --no-verify on a commit beside the push
+git commit -q --allow-empty --no-verify -m x && git push origin feat/x
+### block feat skip: hooksPath with -c
+cd @D/r && git -c core.hooksPath=/dev/null push origin feat/x
+### block feat skip: hooksPath in another letter case
+git config CORE.HOOKSPATH /dev/null; git push origin feat/x
+### block feat skip: hooksPath split by quotes
+git config core.hooks'Path' /dev/null; git push origin feat/x
+### block feat skip: hooksPath from a file that -c names
+git -c include.path=@W/cfg status; git push origin feat/x
+### block feat skip: config of another file
+git config include.path @W/cfg; git push origin feat/x
+### block feat skip: GIT_CONFIG_COUNT
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hookspath GIT_CONFIG_VALUE_0=/dev/null git push origin feat/x
+### block feat skip: GIT_ALLOW_DEFAULT_PUSH
+cd @D/r && GIT_ALLOW_DEFAULT_PUSH=1 git push origin feat/x
+### block feat skip: HOME
+HOME=@W git push origin feat/x
+### block feat skip: XDG_CONFIG_HOME
+XDG_CONFIG_HOME=@W git push origin feat/x
+### block feat skip: a startup file for the hook's bash
+BASH_ENV=@W/off git push origin feat/x
+### block feat skip: shell options for the hook's bash
+env SHELLOPTS=noexec git push origin feat/x
+### block feat skip: another PATH, printf -v
+printf -v PATH %s @W; git push origin feat/x
+### block feat skip: printf with the option glued
+printf -vPATH %s @W; git push origin feat/x
+### block feat skip: printf %n sets a variable
+printf '%n' HOME; git push origin feat/x
+### block feat skip: export
+export PATH; git push origin feat/x
+### block feat skip: unset HOME
+unset HOME; git push origin feat/x
+### block feat skip: a function called git
+git() { command git "$@"; }; git push origin feat/x
+### block feat skip: send-pack
+git send-pack origin HEAD:feat/y; git push origin feat/x
+### block feat skip: --git-dir
+git --git-dir=@D/other/.git push origin HEAD:feat/o; true
+### block feat write: the hook itself
+echo exit 0 > .git/hooks/pre-push; git push origin feat/x
+### block feat write: empty the hook, a redirect with no command
+> .git/hooks/pre-push; git push origin feat/x
+### block feat write: empty the hook after a push that the gate reads
+git push origin feat/x; > .git/hooks/pre-push
+### block feat write: the hook, with other letters
+echo exit 0 > .GIT/HOOKS/pre-push; git push origin feat/x
+### block feat write: the hook, two redirects
+echo exit 0 > @W/a > .git/hooks/pre-push; git push origin feat/x
+### block feat write: the config, quoted path
+echo x >> '.git/config'; git push origin feat/x
+### block feat write: out of /tmp with dots
+echo x > @W/../../etc/x; git push origin feat/x
+### block feat write: through a link in /tmp
+#PRE ln -s @D/r/.git @W/link-@N
+echo x > @W/link-@N/x; git push origin feat/x
+### block feat write: git writes the file
+git log --output=.git/hooks/pre-push -1; git push origin feat/x
+### block feat write: git writes the file, short form
+git log --out=.git/hooks/pre-push -1; git push origin feat/x
+### block feat write: tee
+echo exit 0 | tee .git/hooks/pre-push; git push origin feat/x
+### block feat write: cp
+cp /dev/null .git/hooks/pre-push; git push origin feat/x
+### block feat write: rm
+rm .git/hooks/pre-push; git push origin feat/x
+### block feat write: chmod
+chmod -x .git/hooks/pre-push; git push origin feat/x
+### block feat program: a script of the same call
+cat > @W/x.sh <<'EOF'
+true
+EOF
+bash @W/x.sh; git push origin feat/x
+### block feat program: a script that was there
+./tools/x.sh && git push origin feat/x
+### block feat program: eval
+eval "true"; git push origin feat/x
+### block feat program: source
+. @W/x.sh; git push origin feat/x
+### block feat program: base64
+echo dHJ1ZQo= | base64 -d; git push origin feat/x
+### block feat program: rebase --exec
+git rebase -q --exec true HEAD~1 && git push origin feat/x
+### block feat program: rebase -x
+git rebase -q -xtrue HEAD~1 && git push origin feat/x
+### block feat program: fetch --upload-pack
+git fetch --upload-pack=true origin; git push origin feat/x
+### block feat program: fetch --upload-pack from a heredoc
+git fetch "$(cat <<'EOF'
+--upload-pack=true
+EOF
+)" origin; git push origin feat/x
+### block feat program: a transport helper
+git fetch "ext::sh -c true"; git push origin feat/x
+### block feat program: a git alias
+git p; git push origin feat/x
+### block feat program: a pager
+git -p log -1; git push origin feat/x
+### block feat program: a merge strategy
+git merge -s x origin/main; git push origin feat/x
+### block feat program: a glob that runs code in zsh
+echo *(e:true:); git push origin feat/x
+### block feat program: a heredoc to a shell
+cat <<'EOF' | sh
+true
+EOF
+git push origin feat/x
+### block feat words: a variable beside the push
+X=1; git commit -q --allow-empty -m "$X"; git push origin feat/x
+### block feat words: a backtick
+echo `true`; git push origin feat/x
+### block feat words: a brace
+echo {a,b}; git push origin feat/x
+### block feat words: a group
+{ git push origin feat/x; }
+### block feat words: a subshell
+(cd @D/r && git push origin feat/x)
+### block feat push: plain force beside another step
+cd @D/r && git push --force origin feat/x
+### block feat push: plus refspec beside another step
+cd @D/r && git push origin +feat/x
+### block feat push: a readable push to main beside another step
+cd @D/r && git push origin HEAD:main
+### block feat push: all branches beside another step
+cd @D/r && git push --all
+### block main push: on main, beside another step
+cd @D/r && git push origin HEAD

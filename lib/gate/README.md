@@ -125,6 +125,27 @@ can never fake, satisfy, or mask a gate. Keep that property when adding a marker
 
 **What stops a push.** `push-refs.sh` names the branch a command pushes and fails closed: a push is read only when it is the whole call, with fd redirects and one pipe into `tail`, `head`, `cat` or `grep` allowed beside it. Anything else (a second step, a variable, a wrapper, `--all`, `--mirror`, a plain force push, several branches) is refused in an adopted repo with lane gates on. A push that lands on a default branch is refused in any repo.
 
+**When git's own hook decides.** Git hands a `pre-push` hook the exact refs, so a hook needs no shell parsing. When the hook that git would run in the target repo carries the line `# guard: default-branch-push v1`, `push-guard.sh` lets plain steps stand beside a push that the parser did read: `cd <dir> && git push origin feat/x`, `git commit .. && git push`, a push and then `gh pr create`. It works from a fixed list of steps (the top of the file has it) and refuses the rest, so nothing in the call can skip, swap or move the hook: no `--no-verify`, no `hooksPath`, no `GIT_*` or other `VAR=` in front, no variable, no script, no file write outside `/tmp`. A hook that is a file of the work tree counts only when the call switches no branch, merges nothing and writes no file. The default-branch check runs first, and the rules that hold at a push still read `HEAD`. A repo without the line sees no change.
+
+In every repo with a guarded hook, `git push --no-verify` is refused, because it skips that hook. `-n` means dry run and is fine.
+
+To opt in, put the line in an executable `pre-push` hook that does refuse the default branch. A minimal one:
+
+```bash pre-push
+#!/usr/bin/env bash
+# guard: default-branch-push v1
+# $1 is the remote. Git sends one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
+default="$(git symbolic-ref -q --short "refs/remotes/$1/HEAD")"; default="${default#"$1"/}"
+while read -r _ _ ref _; do
+  case "${ref#refs/heads/}" in
+    main|master|production|"$default") echo "guard: refused a push to ${ref#refs/heads/}" >&2; exit 1 ;;
+  esac
+done
+exit 0
+```
+
+Put it in `.git/hooks/`, or in the folder that the global `core.hooksPath` names to cover every repo. A repo that sets its own `core.hooksPath` skips the global hook: have its `pre-push` run the shared one first, stop when that one fails, and carry the line `# guard-chain: default-branch-push v1`. The gate then checks that the shared hook, `pre-push` in the global `core.hooksPath`, holds the guard line. The line is a promise by the author of the hook: the gate checks that it is there, not what the hook does.
+
 **Content directories.** `[gate] inert_dirs = ["research", "_meta"]` in a repo's committed kit config lists directories that hold notes or data. Text, data and image files there owe no proof of done; a script or a `.sql` file there still does. The list is read at the merge base, so a branch cannot add its own directory.
 
 **Messages.** A refusal says what is missing and gives one `Fix:` command. `ship-gate.sh --json` prints the same refusal as one object, `{schema: "devkit.ship-gate/1", ok, code, message, missing, fix}`; rule codes appear only there.
