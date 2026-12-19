@@ -40,7 +40,7 @@ CMD="${PAYLOAD#*$'\x1f'}"
 # Widen this list in the same change as any engage regex.
 # MERGE_TXT=1 when the text could hold a PR merge; lib/gate/merge-refs.sh reads it below.
 MERGE_TXT=0; _t="$CMD"; [ "${#CMD}" -gt 20000 ] || _t="${CMD//[\"\'\\]/}"   # mer""ge is merge
-case "$_t" in *pr*merge*|*merge*pr*|*pulls/*merge*|*mergePullRequest*|*nablePullRequestAutoMerge*|*nqueuePullRequest*|*mergeBranch*|*gh*api*refs/heads*|*gh*api*/merges*) MERGE_TXT=1 ;; esac
+case "$_t" in *pr*merge*|*merge*pr*|*pulls*merge*|*merge*pulls*|*mergePullRequest*|*nablePullRequestAutoMerge*|*nqueuePullRequest*|*mergeBranch*|*gh*api*refs/heads*|*gh*api*/merges*) MERGE_TXT=1 ;; esac
 case "$MERGE_TXT$CMD" in
   1*|*\\$'\n'*|*git*push*|*gh*pr*create*|*gh*pr*new*) ;;
   *) exit 0 ;;
@@ -507,11 +507,23 @@ DEFER=0; MERGING=0   # MERGING=1 when the command merges a PR
 # it; `-` is the PR of the current branch. The local branch is never read: it can hold a proof nobody pushed.
 # The commit is fetched when this clone does not hold it.
 _merge_target() {
-  local sel="$1" repo="$2" js name="" oid=""
+  local sel="$1" repo="$2" js name="" oid="" db
   local -a ra=()
   [ "$sel" = - ] || ra+=("$sel")
   [ "$repo" = - ] || ra+=(--repo "$repo")
   if _other_repo "$sel" "$repo"; then _log "SKIPPED | merge of another repo's PR | $sel"; exit 0; fi   # this checkout has no rules for it
+  # Read the default branch as GitHub has it. Behind an old origin/<default>, a proof that another PR already landed
+  # looks like part of this one.
+  db=$(_resolve_base)
+  if git -C "$ROOT" remote get-url origin >/dev/null 2>&1 \
+     && { [ -z "$db" ] || ! GIT_TERMINAL_PROMPT=0 git -C "$ROOT" fetch -q --no-tags origin "+refs/heads/${db#origin/}:refs/remotes/$db" 2>/dev/null; }; then
+    _log "BLOCKED | default branch not fetched | ${db:-none}"
+    _stop default-branch-not-fetched <<MSG
+The gate could not fetch the default branch, so it cannot tell which changes and which proof belong to this PR.
+Fix: git fetch origin ${db#origin/}
+If that fails, check the network and your access to origin, then merge again.
+MSG
+  fi
   js=$(cd "$ROOT" && gh pr view ${ra[@]+"${ra[@]}"} --json headRefName,headRefOid 2>/dev/null) || js=""
   [ -z "$js" ] || { name=$(jq -r '.headRefName // ""' <<< "$js" 2>/dev/null); oid=$(jq -r '.headRefOid // ""' <<< "$js" 2>/dev/null); }
   if [ -n "$name" ] && [[ $oid =~ ^[0-9a-f]{40,64}$ ]]; then
@@ -548,10 +560,11 @@ _merge_gate() {
   mrefs="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/merge-refs.sh"
   [ -f "$mrefs" ] || mrefs="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/gate/merge-refs.sh"
   # "${ORCA_CLI_COMMAND:-orca}" is how a bot session spells orca
-  c=$(printf '%s\n' "${CMD_IFS//\"\$\{ORCA_CLI_COMMAND:-orca\}\"/orca}" | _blank_quoted) || c=""
+  t="${CMD_IFS//\"\$\{ORCA_CLI_COMMAND:-orca\}\"/orca}"
+  c=$(printf '%s\n' "$t" | _blank_quoted) || c=""
   [ "$CAP_FAIL" = 0 ] || c=""
   l=$(git -C "${ROOT:-/nonexistent}" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)
-  out=$(bash "$mrefs" "$CMD_RAW" "$c" "${l#origin/}" 2>/dev/null) || out=""
+  out=$(bash "$mrefs" "$CMD_RAW" "$c" "${l#origin/}" "$t" 2>/dev/null) || out=""
   while IFS= read -r l; do
     case "$l" in
       @@NONE) return 1 ;;
