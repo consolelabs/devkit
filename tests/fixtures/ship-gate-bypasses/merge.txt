@@ -904,3 +904,15 @@ gh api -X PUT REPOS/o/r/PULLS/12/MERGE
 gh api -iX PUT "$P"
 ### pass feat/doc r4 own: a built read with a long flag
 gh api --allow-escape-sequences "repos/o/r/actions/jobs/$J/logs" 2>&1 | sed -E 's/x//g' | tail -3
+### block feat/doc r5: an alias for api, set in the call
+P=$(printf '%s/%s' repos/o/r/pulls/12 merge); gh alias set m api; gh m -X PUT "$P"
+### block feat/doc r5: an alias for pr, set in the call
+gh alias set m pr; gh m merge 12 --squash
+### block feat/doc r5: gh api in a variable
+P=$(printf '%s/%s' repos/o/r/pulls/12 merge); C="gh api"; $C -X PUT "$P"
+### block feat/doc r5: gh api in an array that grows
+P=$(printf '%s/%s' repos/o/r/pulls/12 merge); a=(gh api); a+=(-X PUT "$P"); "${a[@]}"
+### block feat/doc r5: a pipe sign in a jq filter before the method
+P=$(printf '%s/%s' repos/o/r/pulls/12 merge); bash -c "gh api --jq '.a | .b' $P -X PUT"
+### block feat/doc r5: the pr word in a variable
+X=pr; gh $X merge 12 --squash
