@@ -191,8 +191,6 @@ Output:
 mutant "reason minimum length removed" (gate-ledger.sh)          : 7 FAIL, passed 47 of 54
 mutant "docs back in the full lane" (defaults/kit.toml)          : 5 FAIL, passed 49 of 54
 mutant "stage default flipped to merge" (hooks/ship-gate.sh)     : 1 FAIL (the unset-env feature push now blocks), passed 53 of 54
-mutant "quoted-text blanking removed" (hooks/ship-gate.sh)       : 3 FAIL in tests/test-ship-gate-quoted-text.sh (orca orchestration x2, grep)
-mutant "no @@FORCE-LEASE marker" (lib/gate/push-refs.sh)         : 3 FAIL (quoted --force-with-lease, escaped --force-with-lease, quoted +refspec), passed 75 of 78
 mutant "stage allow-list removed" (hooks/ship-gate.sh)           : 5 FAIL (stage values bogus, PUSH, Push, merge1, "push " must fail closed as merge), passed 73 of 78
 mutant "ambient stage read" (lib/wrap/wrap-common.sh)            : 4 FAIL in tests/test-wrap-merge-gate.sh (ambient push, ambient garbage, explicit arg), passed 41 of 45
 mutant "no whitespace collapse, empty --phases = all" (gate-ledger.sh) : 11 FAIL (padded weak reasons, --phases "" "," " , " ",,"), passed 67 of 78
