@@ -4,14 +4,45 @@ Three changes to the ship gate, from the 2026-12-17 profiling (7 of 7 hard-path 
 
 ```
 gate-ledger.sh override-all <rid> "<reason>"   one audited row per missing required gate, via=all, reason 10+ chars
-hooks/ship-gate.sh  stage=push   (default, the PreToolUse hook)  ledger gaps print as a notice, the push goes through
-hooks/ship-gate.sh  stage=merge  (wrap verbs, force push)        ledger gaps block, message names override-all
-docs gate                        gone from normal, full, backfill; stays a known phase name; old rows parse
+hooks/ship-gate.sh  a feature push             missing proof and missing ledger steps print as a notice, the push goes through
+hooks/ship-gate.sh  gh pr merge, wrap verbs    the same gaps block, with one Fix: command
+lib/gate/push-refs.sh                          a push is refused only when it lands, or could land, on a default branch
+docs gate                                      gone from normal, full, backfill; stays a known phase name; old rows parse
 ```
 
-Still blocking at the push stage: a push onto a default branch, a force push, an unparsable or multi-ref push, a missing proof of done, a DO NOT SHIP review verdict. `lib/goal/mega-merge.sh` runs the same ledger rules directly and is unchanged.
+Still blocking at the push stage: a push onto a default branch, a push whose branch name cannot be read and could be the default branch, a step that can re-point a push (git config, `.git`, `GIT_DIR`, `HOME`), `--all`, `--mirror`, a plain force push, a DO NOT SHIP review verdict, a fixture identity. `lib/goal/mega-merge.sh` runs the same ledger rules directly; its refusal text changed with the shared messages.
 
-## Green run
+## Feature pushes
+
+```
+Command: bash tests/test-push-refs.sh; bash tests/test-ship-gate-feature-push.sh; bash tests/test-ship-gate-refs-block.sh; bash tests/test-ship-gate-cd-var.sh
+Exit: 0
+Output:
+test-push-refs               passed 140, failed 0
+test-ship-gate-feature-push  passed 56, failed 0   (fixtures F1, F1b, F4, F8 to F15, F18, F19 pass; N1 to N8 block)
+test-ship-gate-refs-block    Results: 124 passed, 0 failed   (every bypass past reviews found)
+test-ship-gate-cd-var        PASS=125 FAIL=0
+Verdict: PASS
+```
+
+Replay of the 30-day audit corpus: every blocked ship-gate command the audit kept (2,959 with command text), run through the hook in a fixture repo on a feature branch. The audit had labelled 2,951 of them false and 8 true.
+
+```
+Command: replay.py <kit tree> (the audit's corpus, one hook run per command)
+Exit: 0
+Output:
+master:       2491 of 2951 false blocks still block (other exits: 0)
+this branch:  42 of 2951 false blocks still block (other exits: 0)
+Verdict: PASS
+```
+
+- The fixture repo carries no proof or ledger gaps, so the policy blocks (552 in the audit) are proven by the fixtures above, not by the replay.
+- Of the 8 true blocks, 5 are pushes to a default branch. All 5 are refused when the fixture sits on the branch the command ran from. The other 3 are drift checks on generated files, which need the real diff; those checks are unchanged.
+- What still blocks from the false set: a changed `HOME` or `GIT_CONFIG_GLOBAL` beside a push, a branch or directory name held in an unreadable variable, text that names a default branch handed to an unknown program, and a `gh pr merge` of a PR the replay host could not read.
+
+## Override-all, docs cut, stage split
+
+Recorded before the feature-push change; the lease and quoted-text rows below read the older rule.
 
 ```
 Command: bash tests/test-gate-override-all.sh; bash tests/test-ship-gate-quoted-text.sh; bash tests/test-wrap-merge-gate.sh
@@ -137,6 +168,26 @@ Verdict: PASS
 
 Other suites touched by the docs cut and the stage split, run on the final tree: `test-lanes-data-core`, `test-gate-ledger-inherit`, `test-ship-gate-fail-closed`, `test-clean-room` all exit 0. The full `tests/run-all.sh --changed` run (184 suites) ended with no failing suite; the host-state guard flagged a log the live session itself wrote (`test-hooks` re-run alone does not create it).
 
+## NEGATIVE CONTROL: feature pushes
+
+The new suites on the code before this change, then one mutant per throwaway copy of the tree.
+
+```
+Command: PUSH_REFS_UNDER_TEST=<old parser> bash tests/test-push-refs.sh; KIT_UNDER_TEST=<origin/master> bash tests/test-ship-gate-feature-push.sh; mut.sh
+Exit: 1
+Output:
+old parser  -> test-push-refs.sh: passed 35, failed 104
+master's kit -> test-ship-gate-feature-push.sh: passed 16, failed 40
+mutant unknown-name-passes (lib/gate/push-refs.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
+mutant re-point-step-ignored (lib/gate/push-refs.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
+mutant proof-blocks-at-push (hooks/ship-gate.sh) -> test-ship-gate-feature-push.sh: 5 failing | passed 51, failed 5
+mutant merge-not-engaged (hooks/ship-gate.sh) -> test-ship-gate-feature-push.sh: 11 failing | passed 45, failed 11
+mutant inert-list-read-at-head (lib/gate/proof-ledger.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
+mutant scratch-ignores-remote (lib/gate/scratch-repo.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
+mutant block-scope-ignored (lib/gate/push-refs.sh) -> test-ship-gate-cd-var.sh: 9 failing | PASS=116 FAIL=9
+Result: RED as expected
+```
+
 ## NEGATIVE CONTROL
 
 ```
@@ -158,4 +209,8 @@ RED rows inside the suites, all passing on the real tree: short or empty reason 
 
 ## Rollback
 
-Revert the commits. Ledgers need no migration: `override-all` rows are ordinary override rows tagged `via=all`, and `docs` rows were never removed. To restore push-time blocking without a revert, run the hook with `KIT_SHIP_GATE_STAGE=merge`.
+Revert the commits and run `bash lib/codex/repin.sh`. Ledgers need no migration: `override-all` rows are ordinary override rows tagged `via=all`, and `docs` rows were never removed. To restore push-time blocking without a revert, run the hook with `KIT_SHIP_GATE_STAGE=merge`.
+
+Final run on the tree as shipped:
+
+Verdict: PASS
