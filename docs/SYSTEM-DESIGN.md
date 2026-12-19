@@ -56,12 +56,10 @@ cases:
   - {id: ship, name: Ship a PR, actor: agent, include: [gate], at: [1, 8]}
   - {id: gate, name: Gate a push or PR, actor: runtime, at: [1, 9]}
   - {id: promote, name: Promote staged rows, actor: operator, at: [0, 10]}
-  - {id: adopt, name: Adopt a consumer repo, actor: operator, at: [0, 11]}
   - {id: guard, name: Guard every tool call, actor: runtime, at: [1, 10]}
   - {id: audit, name: Run an audit loop, actor: agent, at: [1, 11]}
   - {id: sweep, name: Sweep and mirror boards, actor: scheduler, at: [1, 12]}
   - {id: queue, name: Drain the overnight queue, actor: scheduler, at: [1, 13]}
-  - {id: quiz, name: Answer the quiz tap, actor: operator, at: [0, 14]}
   - {id: harvest, name: Harvest learnings, actor: runtime, at: [1, 14]}
   - {id: reflect, name: Propose rows from ledgers, actor: scheduler, at: [1, 15]}
   - {id: recall, name: Recall a past session, actor: agent, at: [1, 16]}
@@ -96,7 +94,7 @@ nodes:
   - {id: cgate, name: "/kit:review, review-team", note: "code, security and domain lenses", tone: rose, lane: gates, at: [0, 3]}
   - {id: battery, name: /kit:final-review, note: "re-run, lenses, advisor", tone: rose, lane: gates, at: [0, 4]}
   - {id: brief, name: Brief, note: "/kit:think, assign, grill", tone: blue, at: [1, 0]}
-  - {id: design, name: Design, note: "/kit:design, prototype", tone: blue, at: [2, 1]}
+  - {id: design, name: Design, note: /kit:design, tone: blue, at: [2, 1]}
   - {id: spec, name: Spec, note: "/kit:spec", tone: blue, at: [3, 2]}
   - {id: execute, name: Execute, note: "/kit:execute, /kit:next", tone: blue, at: [4, 3]}
   - {id: builder, name: "builder, fix-agent", note: write-capable agents, tone: blue, at: [4, 4]}
@@ -157,7 +155,7 @@ nodes:
   - {id: runtime, name: Claude Code runtime, note: hook events, kind: ext, at: [1, 0]}
   - {id: transcripts, name: Claude Code transcripts, note: "~/.claude/projects/*.jsonl", kind: store, at: [3, 0]}
   - {id: kittoml, name: kit.toml layers, note: "project > operator > root", kind: store, at: [0, 1]}
-  - {id: hooks, name: hooks and audit loops, note: "anchor-root, module table, config, adopt, audits", tone: gray, at: [1, 1]}
+  - {id: hooks, name: hooks and audit loops, note: "anchor-root, module table, config, audits", tone: gray, at: [1, 1]}
   - {id: session, name: session and knowledge, note: "recall, reflect, harvest, precedent", at: [3, 1]}
   - {id: claude, name: claude -p, note: "haiku, sonnet passes", kind: ext, at: [4, 1]}
   - {id: ledger, name: ledger root, note: "runs/<rid>.log, sibling logs", kind: store, at: [0, 3]}
@@ -219,7 +217,7 @@ nodes:
   - {id: registry, name: goal-registry, note: planes cluster, kind: ext, lane: up, at: [2, 0]}
   - {id: start, name: /kit:start, note: read-only next-step detector, lane: plan, at: [0, 2]}
   - {id: assign, name: /kit:assign, note: "row to goal draft, START, claim", lane: plan, at: [1, 2]}
-  - {id: think, name: "think, design, prototype", note: Decision Brief, lane: plan, at: [2, 2]}
+  - {id: think, name: "think, design", note: Decision Brief, lane: plan, at: [2, 2]}
   - {id: sysdesign, name: system-design skill, note: "UML sheets, design review", lane: plan, at: [3, 2]}
   - {id: classify, name: classify libs, note: "lane, type, role, significance", lane: plan, at: [0, 3]}
   - {id: grill, name: /kit:grill, note: type-shaped interview, lane: plan, at: [1, 3]}
@@ -281,7 +279,7 @@ nodes:
   - {id: verif, name: docs/verification, note: proof files and marker, kind: store, at: [3, 1]}
   - {id: policyhooks, name: policy hooks, note: "anti-rationalization, commit, board-row, money", tone: rose, at: [0, 2]}
   - {id: substrate, name: ledger substrate, note: "ledger.sh, kit-log-dir.sh, hook-log-dir.sh", tone: rose, at: [1, 2]}
-  - {id: advisory, name: advisory gates, note: "quiz-gate, coverage-delta, mutation-smoke, redteam", tone: rose, at: [2, 2]}
+  - {id: advisory, name: advisory gates, note: "coverage-delta, mutation-smoke, redteam", tone: rose, at: [2, 2]}
   - {id: megamerge, name: mega-merge, note: planes cluster, kind: ext, at: [3, 2]}
   - {id: config, name: "gate-policy, lane-data", note: the two kit.toml readers, tone: rose, at: [0, 3]}
   - {id: ledgerroot, name: ledger root, note: "runs/, proof-overrides, completeness", kind: store, at: [1, 3]}
@@ -455,7 +453,7 @@ title: Session and knowledge
 level: L2
 review:
   - harvest and transcript.sh need `python3` for the shared parser. Check for it at install time, or keep the hooks fail-open?
-  - "`handoffs.sh`, `explain.sh` and `pitch.sh` have no `bin/` forwarder, so callers use raw lib paths. Add forwarders before the workset module depends on one of them?"
+  - "`handoffs.sh` and `explain.sh` have no `bin/` forwarder, so callers use raw lib paths. Add forwarders before the workset module depends on one of them?"
 nodes:
   - {id: transcripts, name: transcripts, note: "~/.claude/projects/*.jsonl", kind: store, at: [0, 0]}
   - {id: harvest, name: harvest hook and sweep, note: "PreCompact, 6h sweep, shared parser", at: [1, 0]}
@@ -472,7 +470,7 @@ nodes:
   - {id: wrapdistill, name: wrap distill, note: "steps 1b, 7, 8", at: [1, 4]}
   - {id: precedent, name: "precedent, prose-rag", note: done before?, at: [2, 4]}
   - {id: memory, name: ".claude/memory, handoffs", note: repo-committed, kind: store, at: [3, 4]}
-  - {id: explain, name: "explain, pitch, retro", note: grounded write-ups, at: [1, 5]}
+  - {id: explain, name: "explain, retro", note: grounded write-ups, at: [1, 5]}
   - {id: memtidy, name: memory-tidy, note: "memory-sweep, PR-gated", at: [3, 5]}
 edges:
   - {from: recallcli, to: transcripts, label: reads}
@@ -506,7 +504,7 @@ title: Hooks runtime and config
 level: L2
 review:
   - "`hooks.json` registers every hook and `anchor-root.sh` skips the ones whose module is off. Generate `hooks.json` per module, or accept one bash start per skipped hook?"
-  - Migration of old logs runs at install and adopt only, so a plugin-only machine that never runs either keeps its old logs and sees a stderr note. Is the note enough, or should `/kit:start` offer the migration?
+  - Migration of old logs runs at install only, so a plugin-only machine that never runs it keeps its old logs and sees a stderr note. Is the note enough, or should `/kit:start` offer the migration?
 nodes:
   - {id: runtime, name: Agent runtimes, note: "Claude, Codex, agy, Devin JSON on stdin", kind: ext, at: [0, 0]}
   - {id: anchor, name: anchor-root.sh, note: "one entry (--runtime, --event), cd root, exec", tone: gray, at: [1, 0]}
@@ -522,10 +520,9 @@ nodes:
   - {id: configcli, name: bin/config, note: "list, get, explain, seams", tone: gray, at: [0, 6]}
   - {id: kitconfig, name: kit-config.sh, note: the only TOML reader, tone: gray, at: [1, 6]}
   - {id: kittoml, name: kit.toml layers, kind: store, at: [0, 7]}
-  - {id: adopt, name: "adopt, onboard, install.sh", note: "consumer wiring, reads modules.tsv", tone: gray, at: [1, 7]}
+  - {id: adopt, name: install.sh, note: "consumer wiring, reads modules.tsv", tone: gray, at: [1, 7]}
   - {id: hookmodule, name: hook-module.sh, note: "off when [modules] says false", tone: gray, at: [1, 1]}
   - {id: modtable, name: modules.tsv, note: "module table: hooks, CLIs, default", kind: store, at: [1, 2]}
-  - {id: consumer, name: consumer repo, note: "AGENTS.md, .claude/settings.json", kind: store, at: [2, 7]}
   - {id: adapters, name: agent-skills adapters, note: "~/.agents/skills/kit-* links", kind: store, at: [3, 7]}
 edges:
   - {from: runtime, to: anchor, label: fires}
@@ -545,8 +542,6 @@ edges:
   - {from: hookmodule, to: modtable}
   - {from: hookmodule, to: kittoml, via: [[0.5, 1], [0.5, 7]]}
   - {from: adopt, to: kitconfig, label: module toggles}
-  - {from: adopt, to: consumer, label: writes contract}
-  - {from: adopt, to: kittoml, label: seeds .kit.toml}
   - {from: adopt, to: adapters, label: "agent-skills link, check"}
 ```
 
@@ -631,8 +626,8 @@ edges:
 
 The ledger root holds append-only text, one physical line per event. Every `runs/<rid>.log` line goes through `gate-ledger.sh` and `ledger_append`; only a GATE line with `ran` or `override` satisfies `check`, and every other line type is additive. The rid is the branch slug with its `type/` prefix stripped. Writers and readers per table:
 
-- `runs/<rid>.log`: written by gate-ledger verbs (called by the spine commands, orchestrate, wt.sh, quiz-gate, significance-classify, coverage-delta, mutation-smoke, weekend-batch, harvest sweep). Read by ship-gate, mega-merge, lane-telemetry, stats, weekend-batch, batch-debt-warn, precedent, pitch, the mega projections and reflect.
-- `proof-overrides.log`: written by `proof-ledger override` (operator, wrap-adopt, agents on docs paths). Read only by `proof-ledger is-overridden`.
+- `runs/<rid>.log`: written by gate-ledger verbs (called by the spine commands, orchestrate, wt.sh, significance-classify, coverage-delta, mutation-smoke, weekend-batch, harvest sweep). Read by ship-gate, mega-merge, lane-telemetry, stats, weekend-batch, batch-debt-warn, precedent, the mega projections and reflect.
+- `proof-overrides.log`: written by `proof-ledger override` (operator, agents on docs paths). Read only by `proof-ledger is-overridden`.
 - `completeness.log`: written by `lane-classify check` on a downgrade. Read by `lane-telemetry misfires`.
 - `queue-journal.tsv`: written by queue.sh and the watch-board reaper. Read by watch-board dedup and `queue wait`.
 - `audit-runs.log`: written by `audit ran`. Read by `audit due`.
@@ -1369,7 +1364,7 @@ transitions:
 
 Invariants:
 
-- I-W1 (single repo lock): every mutating `wrap` verb (`start`, `apply`, `sweep`, `land`, `merge`, `ship`, `adopt`, `rebase`) acquires the same per-repo `flock` (`$XDG_STATE_HOME/wrap/locks/<sha1>.gate`) before touching worktrees or refs.
+- I-W1 (single repo lock): every mutating `wrap` verb (`start`, `apply`, `sweep`, `land`, `merge`, `ship`, `rebase`) acquires the same per-repo `flock` (`$XDG_STATE_HOME/wrap/locks/<sha1>.gate`) before touching worktrees or refs.
 - I-W2 (lossless archive recovery): if the push to `refs/archive/<slug>-<date>` succeeded and local delete failed, a retry verifies remote SHA == local tip and completes the local delete instead of failing on "already exists".
 - I-W3 (canonical slug and mark key): worktree slug and gate-ledger `rid` share one function; writer mark filenames hash the canonical repo path (`sha1`), never `tr '/' '-'`.
 - I-W4 (bounded argument parsing): every flag that takes a value checks `[ $# -ge 2 ]` before `shift 2` and rejects `-*` values; unknown flags exit `64` on all verbs.
@@ -1608,7 +1603,7 @@ transitions:
 Invariants:
 
 - I-I1 (atomic settings writes): every mutation of `settings.json` writes to `mktemp` in the same directory, validates with `jq -e .`, and atomically `mv`s into place; a merge failure exits `1`, never `0`.
-- I-I2 (zero CWD side effects): `install.sh` never writes a project-level rules directory under `$PWD`; project-level rules belong to `lib/adopt.sh` only.
+- I-I2 (zero CWD side effects): `install.sh` never writes a project-level rules directory under `$PWD`; project-level rules stay the project's own.
 - I-I3 (symmetric owned uninstall): everything `install.sh` creates (`~/.local/bin` shims, `statusLine`, the `VERSION` symlink, owned links) is recorded in `INSTALL-STAMP` and removed by `--uninstall`; unowned user symlinks and files in `commands/` and `agents/` are never deleted.
 - I-I4 (refusal is nonzero): `--with` in plugin-compat mode, or unknown flags after `--uninstall`, exits `64`, never `0`.
 

@@ -29,9 +29,9 @@ MODE="$(git ls-files -s skills | awk '{print $1}')"
 MASTER_SKILLS="$(git ls-files '.agents/skills/*/SKILL.md' | awk -F/ '{print $3}' | sort -u)"
 MASTER_COUNT="$(printf '%s\n' "$MASTER_SKILLS" | grep -c .)"
 CURR_SKILLS="$(find .agents/skills -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's|^\.agents/skills/||' | sort)"
-[ "$MASTER_COUNT" -ge 13 ] && [ "$CURR_SKILLS" = "$MASTER_SKILLS" ] \
-  && ok ".agents/skills holds at least 13 tracked skills, each with SKILL.md" \
-  || bad ".agents/skills holds at least 13 tracked skills (tracked=$MASTER_COUNT)"
+[ "$MASTER_COUNT" -ge 11 ] && [ "$CURR_SKILLS" = "$MASTER_SKILLS" ] \
+  && ok ".agents/skills holds at least 11 tracked skills, each with SKILL.md" \
+  || bad ".agents/skills holds at least 11 tracked skills (tracked=$MASTER_COUNT)"
 
 # 4. No second real copy in the repo
 FOUND="$(find . -name SKILL.md -not -path './.git/*' | sort)"

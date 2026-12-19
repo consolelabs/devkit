@@ -2,7 +2,7 @@
 
 One repeatable shape for every "go through all X and make sure each one is still right" job: memory stores, doc sets, research notes, test-coverage checks, feature liveness, backlog reconciles. An audit loop enumerates a set of items, judges each against a contract with checkable evidence, fixes what fails, and ships the changes through a gate the operator approves.
 
-This doc is the template. A concrete audit is a thin instance that fills four slots. The loop-engineering skill is the driver you attach when a run must survive interruption or recur on a cadence; it is not part of the pattern itself.
+This doc is the template. A concrete audit is a thin instance that fills four slots. A loop runtime is the driver you attach when a run must survive interruption or recur on a cadence; it is not part of the pattern itself.
 
 ## The skeleton
 
@@ -60,7 +60,7 @@ Hard rules: a verdict with no checkable evidence downgrades to UNSURE. Evidence 
 
 ## The loop bridge
 
-Write the item enumeration as a discrete, reproducible list (a command or a script, not "look around"). That single discipline makes any instance adoptable by a loop runtime with zero rework: the runtime turns the list into a queue, tracks per-item state, and resumes mid-set. Drivers, smallest first: one interactive pass (default), `/loop` or a schedule for cadence, the loop-engineering runtime for large sets that need resume. See the loop-engineering skill for the driver side.
+Write the item enumeration as a discrete, reproducible list (a command or a script, not "look around"). That single discipline makes any instance adoptable by a loop runtime with zero rework: the runtime turns the list into a queue, tracks per-item state, and resumes mid-set. Drivers, smallest first: one interactive pass (default), `/loop` or a schedule for cadence, a loop runtime for large sets that need resume.
 
 ## Cadence
 
@@ -86,13 +86,13 @@ job decides what to do with that list. Running a pass records its own marker wit
 
 `memory-tidy` and `stale-sweep` (personal skills, ops-toolkit/dotfiles) are the first two instances; the 2026-07-31 memory-store run (140 notes -> 127, three DANGER items caught) is the worked example. Derivation record: ops-toolkit `research/2026-07-31-claude-md-stack-architecture.md` §4.
 
-`skills/doc-audit/SKILL.md` (in-kit, formerly `doc-drift`) is the built form of the Doc-drift row above: living docs only (dated records excluded), a two-tier evidence pass per the loop-engineering cheap-first split (mechanical grep/ls/diff on every file, model judgment only where flagged or high-traffic), PR-gated.
+`skills/doc-audit/SKILL.md` (in-kit, formerly `doc-drift`) is the built form of the Doc-drift row above: living docs only (dated records excluded), a two-tier evidence pass per the cheap-first split (mechanical grep/ls/diff on every file, model judgment only where flagged or high-traffic), PR-gated.
 
 `skills/backlog-audit/SKILL.md` (SPEC-225, formerly `backlog-reconcile`) is the Backlog-reconcile row above, realized:
 item set = a repo's `_meta/BACKLOG.md` Active queue; contract = row `Status` does not contradict the
 `Target artifact` spec's own `Status:` header, compared by class (open or closed spec against active, hold, or terminal row), or a git-log match for `(tiny, no spec)` rows;
 Tier 1 is a batched mechanical pass (never one subprocess per row), Tier 2 chunks the delta to
-`agents/audit-scanner.md`. This instance is **general-purpose**: every repo adopted via `/kit:adopt` gets the same `_meta/BACKLOG.md` schema
+`agents/audit-scanner.md`. This instance is **general-purpose**: every adopted repo carries the same `_meta/BACKLOG.md` schema
 (SPEC-005), so the instance travels with the kit to every adopter rather than staying
 kit-internal.
 

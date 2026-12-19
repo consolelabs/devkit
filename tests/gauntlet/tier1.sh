@@ -18,27 +18,14 @@ check() { # check <name> <cmd...>
 }
 
 echo "== T1.1 contributor-surface docs exist"
-for f in README.md docs/QUICKSTART.md docs/MANUAL.md docs/guides/README.md docs/guides/gauntlet.md docs/guides/adopt.md docs/guides/wrap.md commands/gauntlet.md commands/onboard.md commands/adopt.md; do
+for f in README.md docs/QUICKSTART.md docs/MANUAL.md docs/guides/README.md docs/guides/gauntlet.md docs/guides/wrap.md commands/gauntlet.md; do
   check "doc: ${f}" test -f "${f}"
 done
 
 echo "== T1.2 install-mode detection answers"
 check "onboard-detect prints a mode" test -n "$(bash lib/onboard-detect.sh)"
 
-echo "== T1.3 adoption cycle on a throwaway fixture (fresh -> adopted -> idempotent)"
-FIXTURE="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-trap 'rm -rf "${FIXTURE}"' EXIT
-git -C "${FIXTURE}" init -q
-check "fresh fixture reports NOT adopted" bash -c "! bash lib/adopt.sh --check '${FIXTURE}'"
-check "adopt writes the contract" bash lib/adopt.sh "${FIXTURE}"
-check "adopted fixture reports adopted" bash lib/adopt.sh --check "${FIXTURE}"
-check "AGENTS.md injected" test -f "${FIXTURE}/AGENTS.md"
-check "re-adopt is idempotent" bash lib/adopt.sh "${FIXTURE}"
-
-echo "== T1.4 the kit's own adopt test suite"
-check "tests/test-adopt.sh" bash tests/test-adopt.sh
-
-echo "== T1.5 gauntlet prep scripts lint"
+echo "== T1.3 gauntlet prep scripts lint"
 if command -v shellcheck >/dev/null 2>&1; then
   # Glob, not a hand-maintained list (SPEC-227 P3): every gauntlet script,
   # including the scenario-pack additions (make-card.sh, check-lib.sh, the

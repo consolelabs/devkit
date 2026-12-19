@@ -70,8 +70,6 @@ SITES="execute.md:build
 test-plan.md:test-plan
 review.md:review
 grill.md:grill
-pitch.md:pitch
-test-plan-review-team.md:test-plan
 spec-critique.md:Validate
 spec-critique.md:design-record
 review-team.md:advisor
@@ -84,8 +82,7 @@ devs-team.md:design-critique
 spec.md:Spec
 design.md:Design
 mega.md:advisor
-think.md:Think
-ui-design.md:UI design"
+think.md:Think"
 
 SITE_COUNT=0
 while IFS=: read -r file phase; do
@@ -100,7 +97,7 @@ while IFS=: read -r file phase; do
   assert "$file: 'outcome ... $phase end' present" $RC
 done <<< "$SITES"
 
-assert_eq "the inventory names exactly 20 file:phase rows (21 sites -- mega.md's advisor P5+P6 share one row, asserted once, both occurrences checked structurally by test-command-emit-sweep.sh's own AC and the mega.md prose itself)" "$SITE_COUNT" "20"
+assert_eq "the inventory names exactly 17 file:phase rows (18 sites -- mega.md's advisor P5+P6 share one row, asserted once, both occurrences checked structurally by test-command-emit-sweep.sh's own AC and the mega.md prose itself)" "$SITE_COUNT" "17"
 
 echo ""
 echo "=== AC4: NEGATIVE CONTROL -- a fixture site with no paired bracket IS flagged ==="

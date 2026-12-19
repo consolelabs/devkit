@@ -16,8 +16,7 @@
 # NAME: an explicit, small file list (the seam-adjacent surfaces this repo owns) for a
 # hardcoded consumer-skill name that should route through a config seam instead. NOT a
 # directory-wide scan: `narrate-log`/`deep-understand`/etc. have real, unrelated, legitimate
-# hits elsewhere (commands/pitch.md composes narrate-log for an unrelated feature;
-# tests/test-wrap.sh uses "learning-ledger" as generic fixture text). See
+# hits elsewhere (tests/test-wrap.sh uses "learning-ledger" as generic fixture text). See
 # the engine-learn-seam spec.
 #
 # DENY: executable code and fixtures never carry the operator's identity. The tokens in
@@ -68,12 +67,8 @@ done < <(grep -rnE "${path_excl[@]}" "$path_re" \
 name_re='narrate-log|svg-knowledge-diagram|deep-understand|dev-learner|session-closeout|session-distill|learning-ledger'
 # Every commands/*.md file, not the three that existed when this list was written: a NEW
 # command file hardcoding a retired name previously stayed green (the finding this closes).
-# pitch.md is the one documented exception: it composes `narrate-log` for an unrelated
-# feature (a real, legitimate hit, not a boundary violation), so it is excluded by name
-# rather than silently dropped by a narrower glob.
-name_files=("$ROOT/kit.toml" "$ROOT/defaults/kit.toml" "$ROOT/lib/gate/quiz-gate.sh" "$ROOT/lib/gate/README.md")
+name_files=("$ROOT/kit.toml" "$ROOT/defaults/kit.toml" "$ROOT/lib/gate/README.md")
 while IFS= read -r -d '' f; do
-  [ "$(basename "$f")" = "pitch.md" ] && continue
   name_files+=("$f")
 done < <(find "$ROOT/commands" -maxdepth 1 -name '*.md' -print0 2>/dev/null)
 while IFS= read -r -d '' f; do name_files+=("$f"); done \

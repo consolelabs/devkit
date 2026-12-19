@@ -101,4 +101,3 @@ In `codex` and `devin`, a `PreToolUse` block prints the reason on stderr and exi
 - [`../reference/agent-runtimes.md`](../reference/agent-runtimes.md): full 4-runtime contract, tool-name normalization, and decision mapping
 - [`../reference/hooks.md`](../reference/hooks.md): every hook's message prefix, knobs, and module
 - [`../reference/install.md`](../reference/install.md): install layers, modules, and plugin-vs-bash detection
-- [`adopt.md`](adopt.md): adopting a repository after your runtime is wired

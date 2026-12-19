@@ -14,7 +14,7 @@ set -uo pipefail
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Host state: install.sh, adopt.sh and the hook-log resolver write under ${XDG_STATE_HOME:-$HOME/.local/state},
+# Host state: install.sh and the hook-log resolver write under ${XDG_STATE_HOME:-$HOME/.local/state},
 # so HOME and the XDG dirs are a throwaway home that goes away on exit (tests/test-host-state-guard.sh).
 ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$ISO_HOME"' EXIT
@@ -175,7 +175,7 @@ assert_true "--prune --with board trims to exactly spine + board (drops the old 
 echo "== POST-INSTALL SMOKE: every wired hook script runs cleanly (exit 0) on a no-op event =="
 # ============================================================
 H7="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-HOME="$H7" bash "$KIT_DIR/install.sh" --with board,session,advisor,cosmetic,queue,stats,quiz_gate,weekend_batch,sync >${TMPDIR:-/tmp}/kitmod-h7.log 2>&1
+HOME="$H7" bash "$KIT_DIR/install.sh" --with board,session,advisor,cosmetic,queue,stats,weekend_batch,sync >${TMPDIR:-/tmp}/kitmod-h7.log 2>&1
 # Invoke each installed hook from a real (throwaway) git repo, not the kit checkout
 # itself, so a hook's project-root-relative reads (e.g. .claude/backups, docs/specs)
 # see a clean, self-consistent tree instead of the kit's own live dev state.
@@ -263,7 +263,6 @@ for m in $(bash -c "source '$KIT_DIR/lib/config/modules.sh'; kit_modules_known")
 done
 [ -d "$KIT_DIR/lib/queue" ] || COV_FAIL="$COV_FAIL queue:lib/queue"
 [ -d "$KIT_DIR/lib/stats" ] || COV_FAIL="$COV_FAIL stats:lib/stats"
-[ -f "$KIT_DIR/commands/quiz-gate.md" ] || COV_FAIL="$COV_FAIL quiz_gate:commands/quiz-gate.md"
 grep -rq "weekend" "$KIT_DIR/commands" 2>/dev/null || COV_FAIL="$COV_FAIL weekend_batch:commands"
 [ -d "$KIT_DIR/lib/sync" ] || COV_FAIL="$COV_FAIL sync:lib/sync"
 assert_true "every manifest module maps to a real installable unit (missing:${COV_FAIL:-none})" "$([ -z "$COV_FAIL" ]; echo $?)"

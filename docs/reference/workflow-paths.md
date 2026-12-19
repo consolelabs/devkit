@@ -47,7 +47,7 @@ Stages are metadata, not directories: each module keeps its name and install uni
 | Stage | Modules / subsystems |
 |---|---|
 | Shape (Specify) | `spec`, `classify`, `precedent`, `intake`, `goal`, `board` (input side), `sync` (spoke intake; outward mirror is its Watch side) |
-| Build (Execute) | `queue`, `mega`, `worktree`, `quiz_gate`, `proof_capture` |
+| Build (Execute) | `queue`, `mega`, `worktree`, `proof_capture` |
 | Watch (Observe) | `stats`, `session` (capture side), `telemetry`, `sync` (outward mirror side; absorbed the bridge cockpit mirror) |
 | Check (Govern) | `gate`, `money_gate`, `advisor`, `gauntlet`, `wrap` |
 | Reflect | `reflect` (was `learn`), `weekend_batch`, `session` (harvest), `board` (staging/promote), `skill-curator`, `prose_rag` (registry assignment, pending an amendment of the stage taxonomy decision) |
@@ -118,25 +118,14 @@ Every workflow, lane, loop, side-flow, and alternate path in one connected pictu
  |        v                       side-flows attach here (opt-in, advisory):
  |   [H/I] /kit:think -------+--> [H/I] /kit:design ..... solution, one decision at a time -> brief
  |   -> DECISION-BRIEF.md    +--> [H/I] /kit:devs-team .. 5 engineering lenses, report-only
- |        |                  +--> [H/I] /kit:prototype .. spike branch, decision folds back
  |        v
  |   [H/I] /kit:spec ......... [D] 4 research agents (brownfield) -> SPEC-NNN DRAFT
- |        |   +--> downstream UI offshoot: [H/I] /kit:ui-design -> frontend-design skill ->
- |        |        [H/I] /kit:visual-team (5 design lenses) -> fix-agent revise (max 2) -> SOLID
  |        v
  |   [H/I] /kit:spec-critique  7 lenses (1 blocking verdict on the design record; reviewer prose, no hook)
  |        |     NEEDS-REVISION ==> back to /kit:spec
  |        v  Status: VALIDATED
  |   [H/I] /kit:test-plan ...... coverage matrix -> ## Test plan (default on normal/full)
  |        |
- |        v
- |   +- REVISE LOOP  /kit:test-plan-review-team -------------------------------+
- |   |  6 test-design lenses -> findings -> revise ==> re-critique             |
- |   |  bounded: max 3 rounds; findings must strictly FALL, by severity        |
- |   |  not raw count, or halt honestly; exits early at 0 findings             |
- |   |  verdict: SOLID / REVISE / RECONSIDER                                   |
- |   +-------------------------------------------------------------------------+
- |        | SOLID
  |        v
  |   [H/I] /kit:test-write ..... [D] test-writer, one test per matrix row
  |        |                    (the V-model vertex: BUILD = code + test code;
@@ -186,7 +175,6 @@ Every workflow, lane, loop, side-flow, and alternate path in one connected pictu
 
   off-cycle side-flows (attach to the estate, not to one run):
     maintainer offshoot .... [H/I] /kit:absorb (Credits drift + seed rescan, proposal-only)
-                             [H/I] /kit:kit-health (self-assessment vs PHILOSOPHY, report)
     estate cadence ......... [I] doc-audit (whole-estate doc audit -> fixes on a branch -> PR gate)
                              Tier 2 ==> [D] audit-scanner (shared read-only evidence pass)
 
@@ -266,8 +254,7 @@ Commands never hand off in memory; the baton passes through stores on disk.
         |
         v                                      [D] brief-reviewer critique
  [H/I] /kit:think ──> DECISION-BRIEF.md ──┬──> [H/I] /kit:design ──> Solution in brief
-        |                                 |      +── [H/I] /kit:devs-team (5 lenses, report-only)
-        |                                 +──> [H/I] /kit:prototype ──> spike branch, folds back
+        |                                        +── [H/I] /kit:devs-team (5 lenses, report-only)
         v
  [H/I] /kit:spec ──> [D] research-architecture + research-context
         |                + research-pitfalls + research-stack (brownfield, read-only)
@@ -278,17 +265,13 @@ Commands never hand off in memory; the baton passes through stores on disk.
      Status: VALIDATED ──> Build
 ```
 
-Off-ramp entries that also land in Shape: `[H/I] /kit:onboard` (first run, orchestrates `/kit:adopt` + `/kit:start` + config), `[H/I] /kit:adopt` (injects the operate-contract into a target repo so the ship-gate engages there).
-
 ### 4.2 · BUILD: test design, execution engines, agent-making
 
 ```
  VALIDATED spec
     |
     v
- [H/I] /kit:test-plan ──> ## Test plan matrix ──> [H/I] /kit:test-plan-review-team
-    |                                              (6 lenses + bounded revise ──> SOLID)
-    |                                              ──> [H/I] /kit:test-write ──> [D] test-writer
+ [H/I] /kit:test-plan ──> ## Test plan matrix ──> [H/I] /kit:test-write ──> [D] test-writer
     v
  [H/I] /kit:execute  (or [H/I] /kit:next, human-paced, same pipeline)
     |
@@ -307,9 +290,6 @@ Off-ramp entries that also land in Shape: `[H/I] /kit:onboard` (first run, orche
                           (each runs the spec..ship chain) ──> ship-gate merge per tag
  [H/I] /kit:debug ────> off-cycle: Phase 0..4, iron law (no fix without recorded root cause),
                           3-fix architecture wall ──> verified fix ──> records `debug` gate (root cause only) ──> resume prior state
- [H/I] /kit:ui-design ──> UI brief ──> frontend-design skill ──> /kit:visual-team critique
-                          ──> [D] fix-agent revise (bounded) ──> SOLID
- Build-support skill: get-api-docs [I] auto-fires before coding against a third-party API.
  Build-time hooks: auto-format [E, conv] on every edit; spec-drift-guard [E, adv] on Write.
 ```
 
@@ -345,9 +325,8 @@ Off-ramp entries that also land in Shape: `[H/I] /kit:onboard` (first run, orche
  Escalation lens inside /kit:final-review: [D] break-it (advisory; hunts an input the green suite misses).
  Ad hoc on any load-bearing claim: [D] claim-verifier ──> HOLDS / REFUTED majority verdict.
  Lib verbs on this path: [V] classify floor / lane data / push-refs feed ship-gate; [V] recheck-sample
- decide + check-edit feed /kit:execute; [V] spec-depth feeds /kit:spec; [V] stats ceremony + board work
- are read-only views; [V] board state-check is the consumer repo's state-drift guard; [V] orchestrate --backend orca is the opt-in /kit:mega backend; [V] adopt pointer
- is /kit:adopt's writer.
+ decide + check-edit feed /kit:execute; [V] spec-depth feeds /kit:spec; [V] board work
+ is a read-only view; [V] board state-check is the consumer repo's state-drift guard; [V] orchestrate --backend orca is the opt-in /kit:mega backend.
  Ad hoc production alert: [D] devops-triage ──> bounded root-cause verdict (read-only).
  Standing Check hooks: secrets-guard [E, HARD], commit-format [E, HARD when [gate] commit_format is on],
  board-row-gate [E, HARD: no new board row without board-row-ok], batch-debt-warn [E, adv],
@@ -384,10 +363,7 @@ Off-ramp entries that also land in Shape: `[H/I] /kit:onboard` (first run, orche
     v
  [H/I] /kit:retro ──> docs/retro/v<version>.md ──> feeds the next /kit:think
     |
-    +── lib/explain.sh ──> literate-diff explainer ──> [H/I] /kit:quiz-gate
-    |         (the ★-tap nudge) ──> engage / defer / wave logged (never must-pass)
-    +── [H/I] /kit:pitch <rid> ──> buy-in doc from spec + proof + notes + ledger
-    +── [H/I] /kit:kit-health ──> self-assessment vs PHILOSOPHY (report)
+    +── lib/explain.sh ──> literate-diff explainer (hand-run)
     +── [H/I] /kit:absorb ──> Credits drift + seed rescan ──> proposal, human merges
 
  Reflect-side skills (auto-fire [I] unless noted):
@@ -398,7 +374,6 @@ Off-ramp entries that also land in Shape: `[H/I] /kit:onboard` (first run, orche
     read-only evidence, skill applies)
  memory-tidy ──> evidence-gated memory audit ──> PR-gated merges/deletions
  skill-review [I] ──> reviews staged skill drafts ──> promote or reject
- loop-engineering ──> gate + anatomy walkthrough for a proposed loop ──> design hand-off
  Staged harvest/backlog output re-enters Shape via board promote (the human gate).
 ```
 
@@ -411,20 +386,16 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | Path |
 |---|
 | `[H/I] /kit:start -> board + telemetry render -> recommendation (never executes)` |
-| `[H/I] /kit:onboard -> detect install mode -> orchestrate adopt/start/config -> confirmed writes` |
-| `[H/I] /kit:adopt -> inject operate-contract into target repo -> ship-gate engaged there` |
 | `[H/I] /kit:assign -> goal draft + lane pick -> grill / think / spec / dispatch / ship per lane` |
 | `[H/I] /kit:grill -> typed interview -> phase-0 Done= -> lane routing` |
 | `[H] /kit:wayfind (human ONLY) -> decision map + tickets -> /kit:spec or ROADMAP` |
 | `[H/I] /kit:think -> brief-reviewer critique -> DECISION-BRIEF.md -> design or spec` |
 | `[H/I] /kit:design -> one decision at a time -> Solution in brief -> /kit:spec` |
-| `[H/I] /kit:prototype -> spike on prototype/<name> branch -> decision folds into brief/spec` |
 | `[H/I] /kit:devs-team -> 5 engineering lenses -> report-only -> feeds /kit:design` |
-| `[H/I] /kit:spec -> 4 research agents -> SPEC-NNN DRAFT -> spec-critique or ui-design` |
+| `[H/I] /kit:spec -> 4 research agents -> SPEC-NNN DRAFT -> spec-critique` |
 | `[H/I] /kit:spec-critique -> 7 lenses (1 blocking verdict) -> VALIDATED or back to /kit:spec` |
 | `[H] /kit:spec-validate -> alias stub -> /kit:spec-critique` |
-| `[H/I] /kit:test-plan -> coverage matrix -> ## Test plan -> review-team or execute` |
-| `[H/I] /kit:test-plan-review-team -> 6 lenses + revise loop -> SOLID verdict -> test-write or execute` |
+| `[H/I] /kit:test-plan -> coverage matrix -> ## Test plan -> test-write or execute` |
 | `[H/I] /kit:test-write -> test-writer per matrix row -> runnable tests -> /kit:execute` |
 | `[H/I] /kit:execute -> builder -> end verifiers (task, integration, acceptance) -> fix-agent (max 2) -> review` |
 | `[H/I] /kit:next -> load next undone task -> human-paced, same verification path` |
@@ -433,20 +404,15 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[H/I] /kit:debug -> Phase 0..4 under the iron law -> verified fix -> records the debug gate (root cause only) -> resume prior state` |
 | `[H/I] /kit:review -> single-pass paranoid review -> verdict -> docs or back to execute/spec` |
 | `[H/I] /kit:review-team -> reviewer roster + advisor in parallel -> ## Review -> /kit:docs` |
-| `[H/I] /kit:visual-team -> 5 design lenses -> report-only verdict` |
-| `[H/I] /kit:ui-design -> brief -> frontend-design skill -> visual-team -> fix-agent revise -> SOLID` |
 | `[H/I] /kit:docs -> diff code vs every doc -> doc-verifier -> /kit:ship` |
 | `[H/I] /kit:verify -> 4 verifiers read-only -> verdict, no rebuild, no fix` |
 | `[H/I] /kit:final-review -> acceptance-verifier + reviewer lenses + advisor in parallel (fresh context, baseline-aware) -> merged verdict -> lead applies fixes -> gate-ledger records` |
 | `[H] /kit:battery -> alias stub -> /kit:final-review` |
-| `[H/I] /kit:quiz-gate -> 5 diff-grounded questions -> engage/defer/wave logged (advisory)` |
-| `[H/I] /kit:pitch <rid> -> assemble buy-in doc from existing sources -> doc (never fabricates)` |
 | `[H/I] /kit:ship -> gate check + version + changelog + PR -> /kit:retro (ship-gate refuses a push on DO NOT SHIP)` |
 | `[H/I] /kit:greenlight -> snapshot PR checks via gh -> real vs flaky -> fix-agent (real) / bounded retry (flaky) -> one terminal state (report-only, human merges)` |
 | `[H/I] /kit:retro -> capture learnings -> docs/retro/v<version>.md -> feeds next /kit:think` |
 | `[H/I] /kit:wrap -> flip board rows + merge green PRs + deploy check + worktree tidy -> skim-first report (distill half on by default)` |
 | `[H/I] /kit:gauntlet -> preset/slot confirm -> Tier 1 -> clean-room probe rounds (bounded) -> artifact revised on failure -> SOLID / REVISE / RECONSIDER + run record` |
-| `[H/I] /kit:kit-health -> self-assessment vs PHILOSOPHY -> report (terminal)` |
 | `[H/I] /kit:absorb -> Credits drift + seed rescan -> proposal-only, human merges` |
 
 ### Agents
@@ -466,12 +432,12 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[D] slop-stripper <- /kit:review-team -> behavior-preserving AI-slop strip on the branch diff -> surgical edits` |
 | `[D] devops-triage <- on demand, no command dispatches it -> alert + Workers Logs + git around the deploy sha -> bounded root-cause verdict (read-only)` |
 | `[D] task-verifier <- /kit:execute, /kit:verify -> AC check -> PASS / FAIL:fixable / FAIL:escalate` |
-| `[D] fix-agent <- execute, dispatch, debug, test-write, ui-design, verify -> scoped fix -> re-verify` |
+| `[D] fix-agent <- execute, dispatch, debug, test-write, verify -> scoped fix -> re-verify` |
 | `[D] integration-verifier <- /kit:execute (multi-task), /kit:verify -> wiring check -> review` |
 | `[D] recheck-verifier <- /kit:execute (sampled) -> fresh-context re-audit of a PASS -> advisory record` |
 | `[D] audit-scanner <- the four audit-loop skills: backlog-audit, ci-drift, doc-audit, repo-audit (Tier 2) -> per-item verdicts with quoted evidence -> findings return (read-only)` |
 | `[D] claim-verifier <- any command, ad hoc -> N-skeptic panel -> HOLDS / REFUTED verdict` |
-| `[D] code-reviewer <- review-team, devs-team, visual-team -> focused lens -> findings merged` |
+| `[D] code-reviewer <- review-team, devs-team -> focused lens -> findings merged` |
 | `[D] security-reviewer <- /kit:review-team -> OWASP-style audit -> findings merged` |
 | `[D] api-reviewer <- /kit:review-team (API diffs) -> contract lens -> findings merged` |
 | `[D] frontend-reviewer <- /kit:review-team (UI diffs) -> a11y lens -> findings merged` |
@@ -494,8 +460,6 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[I] ci-drift -> whole-estate CI audit (workflows, runners, secrets, release checks) -> fixes on a branch -> PR gate (terminal: merged PR)` |
 | `[I] repo-audit -> whole-repo decay audit -> findings with inline evidence, surfaces never deletes -> PR gate (terminal: merged PR)` |
 | `[H] repo-hygiene -> alias stub -> repo-audit` |
-| `[I] get-api-docs -> fetch curated API docs -> grounded coding (terminal: context injected)` |
-| `[I] loop-engineering -> gate + anatomy walkthrough -> design handed to the loop builder` |
 | `[I] memory-tidy -> evidence-gated memory audit -> PR-gated merges/deletions` |
 | `[I] skill-review -> review staged drafts -> promote to ~/.claude/skills/ or reject` |
 | `[I] stats -> ledger query -> reply or Artifact; anomalies --propose stages one candidate` |
@@ -538,7 +502,6 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 
 | Path |
 |---|
-| `[V] adopt pointer -> lib/adopt.sh injects AGENTS.md pointer + proof marker + CLAUDE.md loader -> hash-safe, idempotent (terminal: adopted repo)` |
 | `[V] board work -> lib/board/work.sh joins board rows, mega sub-goals, git, Orca terminals, ledger rung -> one table of who is on what (read-only)` |
 | `[V] board state-check -> lib/board/state_check.py reads the repo's own registry and its stored values -> report, block new drift at commit, or repair projection rows (read-only unless --fix)` |
 | `[V] check-edit -> lib/gate/check-edit.sh diffs the build against a base ref -> did the build weaken the checks the spec names (execute signal)` |
@@ -550,7 +513,6 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[V] push-refs -> lib/gate/push-refs.sh parses a shell command -> which refs it pushes (ship-gate fail-closed input)` |
 | `[V] recheck-sample decide -> lib/gate/recheck-sample.sh keys on the rid -> sampled or skipped, recorded in the run ledger (execute recheck)` |
 | `[V] spec-depth -> lib/spec/spec-depth.sh reads the spec's Depth line -> level / wants / check (spec-critique, execute)` |
-| `[V] stats ceremony -> lib/stats ceremony lens over kit_gates -> per-gate ran/override/skipped/caught (read-only via bin/stats)` |
 
 ## 6 · How to regenerate
 

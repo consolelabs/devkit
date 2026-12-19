@@ -3,6 +3,6 @@
 - removed: the `no-prose` skill. Use the `instruction-compact` skill plus the repokit agent-text cap.
 - removed: `/kit:draft-agent`, `kit:meta-agent` and `kit:agent-effectiveness`, with no replacement. The read-only structural gate for review agents now lives in `tests/lib/agent-gate.sh`.
 - removed: `/kit:feature-map` and `kit:research-features`, with no replacement.
-- removed: `/kit:explain`, with no replacement. `lib/explain.sh` stays because the quiz gate runs it.
+- removed: `/kit:explain`, with no replacement. `lib/explain.sh` stays.
 - removed: the `web-drift` skill and `lib/webcheck` (`WEB_DRIFT_SITES`), with no replacement.
 - removed: the `gauntlet-proof-audit` skill, with no replacement. `lib/gauntlet/stats.sh` still checks run markers.

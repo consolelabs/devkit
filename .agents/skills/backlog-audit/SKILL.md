@@ -14,8 +14,8 @@ Also fires on "check board rows against their specs", or when a scheduled run as
 
 Audit a repo's git-tracked `_meta/BACKLOG.md` Active queue against reality and ship the fixes
 as a PR. This is the backlog-audit instance of `docs/patterns/audit-loop.md` (the pattern
-doc's own "Backlog reconcile" SDLC-instances row): every adopter repo gets this schema via
-`/kit:adopt`, so this instance is general-purpose.
+doc's own "Backlog reconcile" SDLC-instances row): every adopter repo carries this schema,
+so this instance is general-purpose.
 
 ## The four slots (per the audit-loop pattern)
 

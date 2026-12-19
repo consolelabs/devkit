@@ -6,8 +6,8 @@
 # commands/ found 11 of 29 with a real gate-ledger call and 18 dark, with no distinction
 # between "this phase genuinely has no ledger concern" and "nobody wired it yet" -- the
 # RUN_REPORT under-counts silently either way. This sub-goal wires the
-# phase-owning ones (spec, spec-validate, verify, think, design, ui-design, docs, retro)
-# and documents the other 9 (utility commands) as an explicit exemption table in
+# phase-owning ones (spec, spec-validate, verify, think, design, docs, retro)
+# and documents the utility commands as an explicit exemption table in
 # WORKFLOW.md's "## Command emit coverage (SPEC-139)" section -- the single source of truth,
 # parsed here, no second copy.
 #
@@ -19,7 +19,7 @@
 # later when RUN_REPORT quietly under-counts it.
 #
 #   AC1  every command in commands/ (a) mentions gate-ledger, or (b) is in the exemption table
-#   AC2  the exemption table names exactly the 9 expected utility commands (no silent drift)
+#   AC2  the exemption table names exactly the expected utility commands (no silent drift)
 #   AC3  each of the 9 newly-wired commands genuinely contains a gate-ledger record call
 #        (not just present-by-coincidence in the loose AC1 check)
 #   AC4  NEGATIVE CONTROL: a fixture command with NEITHER an emit NOR an exemption entry IS
@@ -88,21 +88,17 @@ TOTAL_COMMANDS=$(find "$COMMANDS_DIR" -maxdepth 1 -name '*.md' | wc -l | tr -d '
 echo "  (info) commands/ currently has $TOTAL_COMMANDS command files -- AC1 above is the real invariant; no hardcoded pin here per the repo's no-hardcoded-counts rule (a literal roster size goes stale on the next addition)"
 
 echo ""
-echo "=== AC2: the exemption table names exactly the 11 expected utility commands ==="
+echo "=== AC2: the exemption table names exactly the expected utility commands ==="
 
 EXPECTED_EXEMPT="absorb
-adopt
 dispatch
-kit-health
 mega
 next
-onboard
-start
-visual-team"
+start"
 
 SORTED_EXPECTED="$(printf '%s\n' "$EXPECTED_EXEMPT" | sort)"
 SORTED_ACTUAL="$(printf '%s\n' "$EXEMPT" | sort)"
-assert_eq "exemption table = {absorb,adopt,dispatch,kit-health,mega,next,onboard,start,visual-team}, no more no less" "$SORTED_ACTUAL" "$SORTED_EXPECTED"
+assert_eq "exemption table = {absorb,dispatch,mega,next,start}, no more no less" "$SORTED_ACTUAL" "$SORTED_EXPECTED"
 
 echo ""
 echo "=== AC3: each of the newly-wired commands genuinely records its own phase ==="
@@ -113,7 +109,6 @@ declare -A NEW_PHASE=(
   [verify]='verify'
   [think]='Think'
   [design]='Design'
-  [ui-design]='UI design'
   [docs]='Docs'
   [retro]='Reflect'
 )

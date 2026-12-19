@@ -35,14 +35,14 @@ Pinned non-Credits extras (from the SPEC-014 survey set, repos not in the Credit
 - `doraemonkeys/claude-code-debug-mode` , tagged-log debug patterns
 - `EveryInc/compound-engineering-plugin` , parallel-persona review -> structured-JSON merge gate (apply-class gated_auto/manual/advisory; upstream deprecated safe_auto, drift caught 2026-06-11), QA-matrix auto-fix-until-green, screenshot/GIF PR evidence (surveyed 2026-06-08; review/test layer is the prize)
 - `cursor/plugins` (cursor-team-kit/skills) , `verify-this` falsifiable baseline-vs-treatment single-verdict evidence gate, `deslop`, `thermo-nuclear` <1k-line maintainability gate (surveyed 2026-06-08; runtime-needing UI pieces route to recommend-external per PHILOSOPHY)
-- `zvadaadam/az-skills` , dev-workflow skills repo; devs-roundtable/design-roundtable already absorbed into `/kit:devs-team` + `/kit:visual-team` lenses (SPEC-016); watched for new skill additions (see Watch signals below)
+- `zvadaadam/az-skills` , dev-workflow skills repo; devs-roundtable/design-roundtable already absorbed into `/kit:devs-team` lenses (SPEC-016); watched for new skill additions (see Watch signals below)
 
 **Watch signals (per-seed, short-circuits the rescan).** `mattpocock/skills` is already covered by the Credits-parse half of the union above; both it and `zvadaadam/az-skills` additionally carry a registered watch signal so a rescan diffs a marker instead of cold-reading the repo:
 
 | Repo | Watch signal | Cadence |
 |---|---|---|
 | `mattpocock/skills` | `CHANGELOG.md` MINOR version bump; also any commit subject matching `Add\|graduate\|promote\|rename .* skill\|ship.*plugin` | monthly |
-| `zvadaadam/az-skills` | closed-PR titles matching `Add * skill`, or any PR touching `scripts/install.sh` / `.githooks/` (install-mechanism changes alter how absorbing works) | quarterly |
+| `zvadaadam/az-skills` | closed-PR titles matching `Add * skill`, or any PR touching its install script or `.githooks/` (install-mechanism changes alter how absorbing works) | quarterly |
 
 Last-seen markers are maintained in the research record's watch-markers table (`history/2026-10-27:docs/research/2026-07-25-skills-repos-onboarding-absorption.md`, updated after each check), not duplicated here, so this registry never goes stale between checks. A fired signal is a REASON to read, never an auto-absorb; it still routes through the gate above.
 
@@ -50,7 +50,7 @@ Last-seen markers are maintained in the research record's watch-markers table (`
 
 **Ranking + cap.** Rank candidates by rubric total, tie-break by interest-area weight (agents/workflow > QA/UI). Surface the top <=15 prominently; every gate-passer (>=10 + all gates) still appears, capped-out ones go to the proposal's overflow appendix. The cap orders display, it never decides what passes, so a real ADOPT can never be silently dropped.
 
-When the pinned list outgrows readability here, promote it to a structured `docs/absorption/SOURCES.md` (no command-logic change). When open web-search discovery earns its keep (a real missed-source signal), add it as a third lane behind the same merge gate.
+When the pinned list outgrows readability here, promote it to a structured SOURCES file beside this one (no command-logic change). When open web-search discovery earns its keep (a real missed-source signal), add it as a third lane behind the same merge gate.
 
 ## The adoption rubric
 
@@ -71,7 +71,7 @@ A candidate is ADOPT only if ALL hold:
 1. Rubric total **>= 10**.
 2. Passes the **NO-list** (PHILOSOPHY section 3): no compiled binary, no paid dep, no LLM-in-hook, readable in 30s.
 3. Passes the **reject-list** (PHILOSOPHY "What we explicitly reject").
-4. **Serves 2+ of the lifecycle phases** (this gate applies to the absorbed *candidate*, a feature; `/kit:absorb` itself is connective tissue, exempt, like `/kit-health`).
+4. **Serves 2+ of the lifecycle phases** (this gate applies to the absorbed *candidate*, a feature; `/kit:absorb` itself is connective tissue, exempt).
 5. **Does not duplicate** an existing kit component OR a recommended external tool.
 
 Fail any -> ADAPT (reimplement in kit idiom) or REJECT (with the reason, often "recommend external").

@@ -8,6 +8,6 @@ Position of a bounded loop, derived from the record the loop already writes. No 
 
 `--section` limits the scan to one markdown section, for example `--section '## Test plan critique'`. A line that names QL-VERDICT but breaks the grammar is a loud error (exit 65). Read-only.
 
-**Callers**: `lib/gauntlet/stats.sh` (marker grammar), and the round loops in `commands/gauntlet.md`, `commands/test-plan-review-team.md`, `commands/ui-design.md`, `commands/verify.md`.
+**Callers**: `lib/gauntlet/stats.sh` (marker grammar), and the round loops in `commands/gauntlet.md`, `commands/verify.md`.
 
 **Tests**: `bash tests/test-ql-verdict.sh`. **Design**: `de38da2f:docs/briefs/DECISION-BRIEF-loop-resume.md`.

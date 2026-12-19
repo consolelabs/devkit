@@ -7,7 +7,7 @@
 set -euo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
-KIT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+KIT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
 chk() { if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 
@@ -18,7 +18,7 @@ cp -R "$KIT_DIR/lib" "$KIT/lib"
 
 # --- 1. every bin/ shim exists, is executable, and forwards ---
 for c in board classify gate; do
-  [ -x "$KIT/bin/$c" ]; chk "bin/$c is executable" $?
+  chk "bin/$c is executable" "$([ -x "$KIT/bin/$c" ] && echo 0 || echo 1)"
 done
 # The row is about FORWARDING, not about which lane a sample task earns. Pinning the verdict
 # made a legitimate classifier change look like a broken forwarder. Assert the forwarder
@@ -52,15 +52,6 @@ EOF
 chmod +x "$TMP/consumer/board"
 if bash "$TMP/consumer/board" | grep -q "ID-001"; then r=0; else r=1; fi
 chk "consumer drives the board through bin/board (stable)" "$r"
-
-# --- 2. the adopt-injected CLAUDE.md block references bin/, not deep lib paths ---
-block="$(sed -n '/claude_block()/,/^}/p' "$KIT_DIR/lib/adopt.sh")"
-{ trap '' PIPE; printf '%s' "$block" 2>/dev/null || :; } | grep -q '/bin/classify lane classify' && r=0 || r=1
-chk "adopt block references bin/classify (not lib/classify/*)" "$r"
-{ trap '' PIPE; printf '%s' "$block" 2>/dev/null || :; } | grep -q '/bin/gate ledger' && r=0 || r=1
-chk "adopt block references bin/gate (not lib/gate/*)" "$r"
-{ trap '' PIPE; printf '%s' "$block" 2>/dev/null || :; } | grep -q 'lib/classify/lane-classify.sh\|lib/gate/gate-ledger.sh' && r=1 || r=0
-chk "adopt block no longer reaches any deep lib path" "$r"
 
 # --- 3. NEGATIVE CONTROL: internal lib rename does NOT break the stable consumer call ---
 # 3a. baseline: stable consumer call is GREEN

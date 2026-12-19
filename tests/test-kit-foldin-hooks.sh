@@ -748,7 +748,7 @@ fi
 echo ""
 echo "=== Skill-copy loop generalization (install.sh) ==="
 # ============================================================
-# Fabricate a SECOND skill dir the kit ships alongside get-api-docs, so the loop
+# Fabricate a SECOND skill dir the kit ships alongside memory-tidy, so the loop
 # is proven to copy every skills/*/SKILL.md, not just the one hardcoded name.
 FAKE_KIT="$TD/fake-kit"
 cp -R "$KIT_DIR" "$FAKE_KIT"
@@ -757,8 +757,8 @@ printf '# fake-second-skill\n\nA fixture skill to prove the install.sh copy loop
   > "$FAKE_KIT/skills/fake-second-skill/SKILL.md"
 SKILL_HOME="$TD/skill-home"
 if HOME="$SKILL_HOME" bash "$FAKE_KIT/install.sh" >/dev/null 2>&1; then
-  RC=0; [ -f "$SKILL_HOME/.claude/skills/get-api-docs/SKILL.md" ] || RC=1
-  assert_exit "skill-copy loop still installs get-api-docs" 0 $RC
+  RC=0; [ -f "$SKILL_HOME/.claude/skills/memory-tidy/SKILL.md" ] || RC=1
+  assert_exit "skill-copy loop still installs memory-tidy" 0 $RC
   RC=0; [ -f "$SKILL_HOME/.claude/skills/fake-second-skill/SKILL.md" ] || RC=1
   assert_exit "skill-copy loop installs a SECOND, non-hardcoded skill (glob proof)" 0 $RC
 else

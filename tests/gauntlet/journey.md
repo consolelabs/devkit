@@ -14,22 +14,20 @@ A developer with no prior kit contact gets it running.
    (`/kit:<name>` invocations) or the bash path (`bash install.sh`, bare
    `/<name>` invocations) , the developer picks one and it works without
    guessing.
-2. `bash lib/onboard-detect.sh` (or `/kit:onboard` reading it) reports a mode
+2. `bash lib/onboard-detect.sh` reports a mode
    (`plugin` / `bash` / `both` / `none`) the developer can act on.
 3. After install, at least one `/kit:*` (or bare `/*`) command is invocable in
    a fresh Claude Code session.
 
 ## Adopt
 
-A target repo gets the operate-contract injected.
+A target repo gets the gates turned on.
 
-1. `bash lib/adopt.sh --check <repo>` reports "not adopted" before, and
-   "adopted: <repo>" after running `bash lib/adopt.sh <repo>` (or `/kit:adopt`).
-2. Adoption leaves `AGENTS.md`, `WORKFLOW.md` (pointer), a `CLAUDE.md` managed
-   block (`<!-- kit:adopt -->` ... `<!-- /kit:adopt -->`), and the proof marker
-   `docs/verification/README.md` in the target repo.
-3. Re-running adopt on an already-adopted repo is idempotent (no duplicate
-   blocks, `.kit.toml` untouched if already present).
+1. The repo carries the proof marker `docs/verification/README.md`, committed
+   on its default branch.
+2. A committed `.kit.toml` sets `[gate] proof_of_done` and `lane_gates` when the
+   developer wants those gates.
+3. The ship-gate then enforces them on the next push.
 
 ## Tiny lane
 

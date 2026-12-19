@@ -3,7 +3,7 @@
 #
 # Turns a merged change into a LITERATE-DIFF explainer skeleton: background -> goal + intuition
 # -> a PROSE-ORDERED diff (reading order, NOT git alphabetical) -> a diagram. It is the mechanical,
-# testable half of an explainer; quiz-gate.sh reuses its ordering. Prose and richer figures are the
+# testable half of an explainer. Prose and richer figures are the
 # caller's to add ON TOP of what this emits.
 #
 # THE HARD CONSTRAINT (Litt's caveat, the whole reason this lib exists as a separate plane):

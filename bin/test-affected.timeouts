@@ -23,7 +23,6 @@ test-wrap-land 600  # hand-set: a cold run passed 152 s on a loaded host; re-mea
 test-orchestrate-orca 572
 test-wrap-apply 510  # hand-set: 470 assertions of git work, 222 s here under load 12, up to 255 s in logged runs (killed at 236 in the Mini nightly); 2 x the worst clean sample
 test-config-seams 398
-test-wrap-adopt 382
 test-flick 308
 test-precedent 286
 test-orchestrate 256
@@ -51,7 +50,6 @@ lib-stats-test-render-skill 120  # hand-set: every call is a uv run; a cold env 
 lib-stats-test-review-yield 120  # hand-set: every call is a uv run; a cold env under load 50 ran ledger-cli past 60 s (4 s warm)
 lib-stats-test-schema-parity 120  # hand-set: every call is a uv run; a cold env under load 50 ran ledger-cli past 60 s (4 s warm)
 test-lane-telemetry 120
-test-adopt 118
 test-kit-foldin-hooks 118
 test-runaway-guards 104
 test-install-mods 102
@@ -157,7 +155,6 @@ test-lane-escalation 60
 test-ledger-durability 60
 test-ledger-substrate 60
 test-lint-scattered-ids 60
-test-loop-engineering-contract 60
 test-mega 60
 test-mega-merge 60
 test-mega-reconcile 60
@@ -182,7 +179,6 @@ test-onboard-detect 60
 test-orchestrate-hardening 60
 test-outcome-emit-sweep 60
 test-picture-section 60
-test-pitch 60
 test-premerge 60
 test-proof-asset 60
 test-proof-captured-output 60
@@ -198,7 +194,6 @@ test-proof-visual-evidence 60
 test-proof-visual-gate 60
 test-prose-rag-adapter 60
 test-queue 60
-test-quiz-gate 60
 test-redteam-gate 60
 test-reflect-drain 60
 test-reflect-propose 60

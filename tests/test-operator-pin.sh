@@ -7,7 +7,7 @@
 # preference layer. A suite that inherits it asserts the maintainer's taste, not the kit's default,
 # and goes red on a host whose operator file sets a knob (the adopt.single_source incident).
 #
-# Rule 1: every suite whose text reaches the resolver (config, adopt, wrap, gate-ledger, lane data,
+# Rule 1: every suite whose text reaches the resolver (config, wrap, gate-ledger, lane data,
 #         hook-module, ...) pins KIT_CONFIG_OPERATOR, XDG_CONFIG_HOME or HOME, in its own code or in
 #         a tests/lib helper it sources. A comment does not count.
 #         An exemption is one line in the suite: `# operator-layer: unpinned-ok <reason>`.
@@ -15,7 +15,7 @@
 #         start, so an indirect reach the pattern cannot see is fenced too.
 #
 # The reach pattern is a name match, not a call-graph walk, so it can over-flag (a suite that only
-# mentions adopt.sh in a string). Over-flagging costs one export line; under-flagging costs a red
+# mentions bin/wrap in a string). Over-flagging costs one export line; under-flagging costs a red
 # suite on somebody else's machine.
 #
 # Run: bash tests/test-operator-pin.sh
@@ -28,7 +28,7 @@ ok()  { PASS=$((PASS+1)); printf '  PASS  %s\n' "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  FAIL  %s\n' "$1"; }
 eq()  { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (want '$3', got '$2')"; fi; }
 
-REACH_RE='kit-config\.sh|kit_config_get|bin/config|lib/config/|adopt\.sh|bin/wrap|lib/wrap|gate-ledger\.sh|lane-data|hook-module|kit_hook_enabled|config\.sh'
+REACH_RE='kit-config\.sh|kit_config_get|bin/config|lib/config/|bin/wrap|lib/wrap|gate-ledger\.sh|lane-data|hook-module|kit_hook_enabled|config\.sh'
 PIN_RE='KIT_CONFIG_OPERATOR|XDG_CONFIG_HOME|(^|[^A-Za-z_])HOME=|export HOME'
 
 # code_of <file>: the file without comment lines.

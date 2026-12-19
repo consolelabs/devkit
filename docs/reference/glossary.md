@@ -41,7 +41,6 @@ prose, prefer the plain word.
 | scaffold | generate the starting skeleton |
 | registry | a lookup table / manifest |
 | spec-drift | the code no longer matches its spec |
-| quiz-gate | the understanding-check nudge |
 | over-suggest | the advisor's extra-suggestions mode |
 | tombstone | a removed-item marker |
 | surface | an operator-facing entry point (the sync-target sense is already "app") |
@@ -50,8 +49,6 @@ prose, prefer the plain word.
 | wayfind | plan a big chunk of work as a shared decision map before splitting it |
 | doc-drift | the docs no longer match the code (sibling of spec-drift; audit skill: `kit:doc-audit`) |
 | diff floor | the check at push that gives a diff touching a hard path (migration, auth, secrets, CI, kit config, data loss) the full lane's gates |
-| ceremony (lens) | how many gate records and subagent dispatches a run made, next to what it shipped and caught (`stats ceremony`) |
-| loop-engineering | designing a new bounded scan-fix loop |
 | audit-scanner | the shared read-only evidence gatherer (reports findings, never fixes) |
 | -team (suffix) | a command that runs a panel of review lenses in parallel |
 
@@ -81,7 +78,7 @@ one release where it was a config key or command):
 
 ## The workshop story names (onboarding narrative)
 
-The README quickstart, `/kit:onboard`, and the MANUAL opening tell the loop as one story: an
+The README quickstart and the MANUAL opening tell the loop as one story: an
 interview, a night shift, a logbook, an inspector, and a debrief. These are prose only, never
 command or file names; the code keeps calling the stages Shape/Build/Watch/Check/Reflect.
 

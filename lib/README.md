@@ -14,17 +14,15 @@ Every `lib/` directory has one row.
 | Dir | Purpose |
 |---|---|
 | [`adapters/`](adapters/README.md) | Connectors behind one interface (Apple Reminders, Notion, Hermes kanban, Multica, GitHub issues): a manifest and an entry module each. Core `board` and `sync` read the manifests and name no app. |
-| [`adopt/`](adopt/README.md) | `/kit:adopt` support: the AGENTS pointer template and known old-copy hashes. The driver is `adopt.sh` at the root. |
 | [`audit/`](audit/README.md) | `audit.sh`, the cadence trigger for the audit-loop instances (`bin/audit`). |
 | [`board/`](board/README.md) | The kanban cockpit: `board.sh` and its verbs (`work`, `mirror`, `writeback`, `promote`), `backlog.sh`, `parse-board.sh`. Entry: `bin/board`. |
 | [`classify/`](classify/README.md) | The classifiers: lane, role, significance, task type and route suggestion. Entry: `bin/classify`. |
 | [`codex/`](codex/README.md) | `repin.sh` recomputes the sha256 pins in `hooks/codex-hooks.json`; `approve.sh` pins Codex to a devkit commit and approves its hooks. Both are hand-run. |
 | [`config/`](config/README.md) | The config layer: `kit-config.sh` resolver (project > operator > kit-root), `modules.tsv` (the one module table), `module-registry.md` (module to stage map). |
-| [`cosmetic/`](cosmetic/README.md) | The `cosmetic` module's docs: six session-comfort hooks that sit outside the loop. The hook scripts live in `hooks/`. |
 | [`decide/`](decide/README.md) | `flick.sh`, the decide engine: answer a pick-one-of-N question through a decision API, shadow-only and fail-open. Entry: `bin/flick`. |
 | [`docdrift/`](docdrift/README.md) | `refcheck.sh`, Tier 1 of the `kit:doc-audit` (formerly `kit:doc-drift`) audit: dead in-repo path references in living docs. `external.sh`: diff cross-check against declared external public docs, run by `/kit:docs` and `/kit:ship`. |
 | [`formal/`](formal/README.md) | `tla.sh`, the TLA+ state-machine check (everystate): clean configs pass, BUG negative controls are refuted by their named property, an optional conform command ties the model to the real code. Run by `/kit:verify` Step 6d when a repo has `specs/tla/`; `/kit:design` Step 5d says when to write the models. |
-| [`gate/`](gate/README.md) | The Check stage's engine: gate and proof ledgers, ship rules, dispatch gate, quiz gate, coverage-delta, mutation-smoke, battery and doc-projection checks. Entry: `bin/gate`; see `gate/README.md`. |
+| [`gate/`](gate/README.md) | The Check stage's engine: gate and proof ledgers, ship rules, dispatch gate, coverage-delta, mutation-smoke, battery and doc-projection checks. Entry: `bin/gate`; see `gate/README.md`. |
 | [`gauntlet/`](gauntlet/README.md) | `stats.sh`, a read-only projection over the gauntlet run-record corpus. |
 | [`goal/`](goal/README.md) | Goal drafts and the running-goal registry, attempt state, mega-goal merge helpers, the handoff generator. Entry: `bin/goal`. |
 | [`host/`](host/README.md) | `load-warn.sh`, one warning line when the host is too loaded for a heavy run. |
@@ -53,8 +51,8 @@ Every `lib/` directory has one row.
 | [`ui-verify/`](ui-verify/README.md) | Headless Playwright scenario runner (`run.mjs`) behind `kit:ui-acceptance-verifier`: runs a lead-written scenario against a PR preview and judges each criterion. |
 | [`update-check/`](update-check/README.md) | The `update_check` core module's docs: a SessionStart notice (`hooks/kit-update-notice.sh`) when a newer release exists. |
 | [`worktree-provision/`](worktree-provision/README.md) | Provisions a fresh git worktree: links the gitignored env and runs the project install. Entry: `bin/worktree-provision`. |
-| [`wrap/`](wrap/README.md) | The landing step after ship: scan, apply, merge, land, start, rebase, log, adopt and more; verb table in `docs/reference/wrap.md`. Entry: `bin/wrap`. |
-| *(root)* | `adopt.sh` (the `/kit:adopt` driver), `explain.sh` (diff explainer engine, used by `quiz-gate.sh`), `pitch.sh` (`/kit:pitch` engine), `onboard-detect.sh` (install-mode detector for `/kit:onboard`): orphans, no cluster |
+| [`wrap/`](wrap/README.md) | The landing step after ship: scan, apply, merge, land, start, rebase, log and more; verb table in `docs/reference/wrap.md`. Entry: `bin/wrap`. |
+| *(root)* | `explain.sh` (diff explainer engine), `onboard-detect.sh` (install-mode detector for `install.sh`): orphans, no cluster |
 
 ## Resolution scheme (the `LIB_ROOT` anchor, no shims)
 
@@ -71,7 +69,7 @@ LIB_ROOT="$(cd "$SELF_DIR/.." && pwd)"   # the lib/ dir
 - **Cross-subsystem** sibling  ->  `"$LIB_ROOT/<callee-subsystem>/<callee>.sh"`
   (e.g. `queue/orchestrate.sh` calls `"$LIB_ROOT/gate/gate-ledger.sh"`).
 - **Repo-root** file (WORKFLOW.md, docs/, _meta/)  ->  `"$LIB_ROOT/.."` (two
-  levels above a `lib/<subsystem>/` script). A bare root orphan (`pitch.sh`) sets
+  levels above a `lib/<subsystem>/` script). A bare root orphan sets
   `LIB_ROOT="$SELF_DIR"` since its own dir already IS `lib/`.
 
 There are NO alias symlinks and NO dispatcher; the anchor is the whole mechanism.

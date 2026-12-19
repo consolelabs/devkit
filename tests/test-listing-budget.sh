@@ -10,7 +10,7 @@ set -uo pipefail
 # shellcheck source=lib/gardener.sh
 source "$(dirname "$0")/lib/gardener.sh"
 
-CEILING=19955
+CEILING=17197
 OVERHEAD=20
 
 lint() ( # <root>

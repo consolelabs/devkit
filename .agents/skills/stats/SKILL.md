@@ -33,7 +33,7 @@ source and breaks the whole point of the lens (the understanding-gate work alrea
 | "show me the ledger state" / "kit runs" / "kit lane telemetry" | `stats render kit_runs --surface terminal` |
 | "my waived gates" / "how many gates did we waive" | `stats anomalies` (the `waived_gates` anomaly checks `SUM(kit_runs.gates_ovr)` against `waived_gates_max`). This is waived gates only, never understanding debt: that lives in the `\| DEBT \|` ledger lines (`bin/reflect debt list`). For the raw numbers behind it, `stats query "SELECT rid, gates_ovr FROM kit_runs WHERE gates_ovr > 0" --surface terminal` |
 | "any ledger anomalies" / "should I propose anything" | `stats anomalies` (report only) or `stats anomalies --propose` (stage a candidate row per fired anomaly into the cc-backlog staging buffer; never files a board row) |
-| "is the pipeline ceremony" / "gate work vs what shipped" / "dispatches and tokens per run" | `stats ceremony` (add `--json`, `--from/--to` or `--since-sha` to compare windows); the `ceremony_share` anomaly shows in `stats anomalies` |
+| "is the pipeline ceremony" | the `ceremony_share` anomaly shows in `stats anomalies` |
 | "telemetry" (tide moves) | `stats render tide_moves --surface terminal` |
 | "token cost" / "how much am I spending on tokens" | `stats render tide_tier_b_calls --surface terminal` (per-call cost/token rows); for a spike check specifically, `stats anomalies` |
 | "ledger status" / a quick glance at everything | `stats tables` first (row counts per table), then render the table the operator actually cares about |
@@ -91,7 +91,7 @@ This skill's canonical source is this file (`skills/stats/SKILL.md`; relocated
 from `lib/stats/skill/` -- at the old subsystem-internal
 path it never installed, because `install.sh` globs `skills/*/SKILL.md` only).
 It now installs automatically on both install paths (bash installer + plugin),
-same as `get-api-docs` and `skill-review`. No symlink step needed; edit the
+same as `skill-review`. No symlink step needed; edit the
 in-repo file.
 
 ## When NOT to use this skill

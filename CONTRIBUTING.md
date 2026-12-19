@@ -102,7 +102,7 @@ A new component never lands as a bare file drop; it registers everywhere the kit
 already tracks its kind, in the same PR:
 
 1. **Name**: kebab-case, and the plain-words rule below applies to the name
-   itself (`memory-tidy`, `skill-review`, `get-api-docs`, a non-engineer PM
+   itself (`memory-tidy`, `skill-review`, a non-engineer PM
    should parse it cold). Config keys derived from it use snake_case
    (`memory_tidy`).
 2. **Description discipline (skills)**: frontmatter `description` starts with
@@ -154,6 +154,6 @@ Contributors and coding agents share one lightweight harness documented in [`doc
 
 ## Source
 
-The "rejection-first" framing of this document is adapted from [obra/superpowers v5.0.7 `AGENTS.md`](https://github.com/obra/superpowers/blob/main/AGENTS.md). Same source we adopted in v1.3 for `commands/kit-health.md` (see ADR-008). Specific rejection criteria here are the kit's own from `docs/reference/PHILOSOPHY.md`, not lifted verbatim.
+The "rejection-first" framing of this document is adapted from [obra/superpowers v5.0.7 `AGENTS.md`](https://github.com/obra/superpowers/blob/main/AGENTS.md). Same source we adopted in v1.3 (see ADR-008). Specific rejection criteria here are the kit's own from `docs/reference/PHILOSOPHY.md`, not lifted verbatim.
 
 This file is intentionally short. The full reasoning lives in `PHILOSOPHY.md`. If something here surprises you, read the source before pushing back.

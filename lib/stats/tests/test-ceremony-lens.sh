@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # requires: uv
-# Over-test for the ceremony lens: `stats ceremony` (gate counts, windows, progress, subagent
+# Over-test for the ceremony lens: `ceremony.from_lens` (gate counts, windows, progress, subagent
 # dispatch and token reader, fixture exclusion) and the `ceremony_share` anomaly.
 # Self-contained, same harness as test-anomalies-advisor.sh: every source env var points at a
 # temp dir, a generated git repo has controlled commit dates, a generated `subagents/` tree
 # stands in for ~/.claude/projects, and every case runs the REAL end-to-end path
-# (source -> lens -> `stats ceremony` / `stats anomalies`). Nothing here touches the real
+# (source -> lens -> `ceremony.from_lens` / `stats anomalies`). Nothing here touches the real
 # ledger or the real transcripts.
 #
 # Load-bearing negative controls:
@@ -66,7 +66,14 @@ printf '# Backlog\n| ID | Item | Notes & source | Status |\n|---|---|---|---|\n'
 
 R()   { uv run stats "$@" 2>&1; }
 RA()  { uv run stats "$@" 2>/dev/null; }
-RJ()  { uv run stats ceremony --json "$@" 2>/dev/null; }
+# RJ [--from <iso>] [--to <iso>]: the lens summary as JSON, the same rows the anomaly reads.
+LENS_PY='import json, sys
+from stats import anomalies, ceremony
+a = dict(zip(sys.argv[1::2], sys.argv[2::2]))
+days = int(anomalies.DEFAULTS["ceremony_window_days"])
+frm, to = (ceremony.parse_ts(a.get(k)) for k in ("--from", "--to"))
+print(json.dumps(ceremony.from_lens(days, frm, to)))'
+RJ()  { uv run python -c "$LENS_PY" "$@" 2>/dev/null; }
 reset() { rm -rf "$KITLOG/runs" "$SESS"; mkdir -p "$KITLOG/runs" "$SESS"; git_init; }
 epoch() { python3 -c "import datetime,sys;print(int(datetime.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00')).timestamp()))" "$1"; }
 
@@ -129,7 +136,7 @@ nofire "A-one-catch no ceremony_share" "$(RA anomalies --json)"
 echo "== A-unknown: same volume, no OUTCOME lines -> does NOT fire; report says ? =="
 reset; fire_fixture 0 0
 nofire "A-unknown no ceremony_share" "$(RA anomalies --json)"
-has   "A-unknown report catches ? (0 known)" "catches: ? (0 known)" "$(R ceremony)"
+eq    "A-unknown report has 0 known catches" "$(RJ | jq '.catches.known')" 0
 
 echo "== A-thin: 20 ceremony records, 12 known, 0 caught -> does NOT fire (records floor) =="
 reset
@@ -179,11 +186,9 @@ eq "C-counts ceremony records" "$(jq '.records.ceremony' <<<"$J")" 3
 eq "C-counts ceremony override column" "$(jq '.records.ceremony_override' <<<"$J")" 1
 eq "C-counts share 3/5" "$(jq '.records.share' <<<"$J")" 0.6
 
-echo "== C-unknown: a run with no dispatches and no TOKENS prints ? for tokens, not 0 =="
+echo "== C-unknown: a run with no dispatches and no TOKENS reports null tokens, not 0 =="
 eq "C-unknown tokens null in json" "$(jq '.runs[0].tokens_net' <<<"$J")" null
 eq "C-unknown catches null" "$(jq '.catches.value' <<<"$J")" null
-TXT="$(R ceremony)"
-has "C-unknown text row shows ? cells" "| c1 | 3 | 5 | 1 | 2 | 0.60 | ? | ? | ? | ? | ? | ? | ? | ? |" "$TXT"
 
 echo "== C-rejected: a rejected gate is a fail-type record, counted apart, active, and a catch =="
 reset
@@ -197,7 +202,6 @@ eq "C-rejected ran stays apart" "$(jq '.records.ran' <<<"$J")" 3
 eq "C-rejected active (ran+override+rejected)" "$(jq '.records.active' <<<"$J")" 4
 eq "C-rejected ceremony records (build is progress)" "$(jq '.records.ceremony' <<<"$J")" 3
 eq "C-rejected counts as a known catch" "$(jq '[.catches.caught, .catches.known] | join("/")' -r <<<"$J")" "1/1"
-has "C-rejected text line names rejected" "rejected=1" "$(R ceremony)"
 
 echo "== A-rejected (negative control): the fire fixture plus one rejected gate -> does NOT fire =="
 reset; fire_fixture 0 1
@@ -235,7 +239,6 @@ echo "== X-suspect: a new rid with START and no GATE is named =="
 echo "2026-09-20T10:00:00Z | START | lane=full classified=full type=feat ctype=feat repo=fixrepo" > "$KITLOG/runs/zz-leak.log"
 J="$(RJ)"
 eq "X-suspect zz-leak listed" "$(jq -c '.suspect_fixtures' <<<"$J")" '["zz-leak"]'
-has "X-suspect text line" "suspect fixtures: zz-leak" "$(R ceremony)"
 
 # =============================================================================================
 # subagent fixture: mk_sub <slug> <session> <agent-id> <agentType> <description> <first-ts> [model]
@@ -286,7 +289,7 @@ eq "S-tag r1 verifier count" "$(jq '.runs[] | select(.rid=="r1") | .by_type["kit
 eq "S-tag r1 general-purpose count" "$(jq '.runs[] | select(.rid=="r1") | .by_type["general-purpose"]' <<<"$J")" 1
 eq "S-tag join source tag=3" "$(jq '.dispatch.rid_source.tag' <<<"$J")" 3
 echo "== S-privacy: no description text and no message text reaches any output =="
-ALL="$(RJ; R ceremony; R show subagent_runs --json)"
+ALL="$(RJ; R show subagent_runs --json)"
 printf '%s' "$J" | jq -e . >/dev/null 2>&1 && ok "S-privacy output is JSON" || bad "S-privacy output is not JSON"
 has "S-privacy output holds the run r1" '"rid": "r1"' "$(jq '.runs[] | select(.rid=="r1")' <<<"$J")"
 has "S-privacy output holds dispatch a1" "a1" "$(R show subagent_runs --json)"
@@ -327,14 +330,12 @@ J="$(RJ)"
 eq "S-tokens output 290" "$(jq '.runs[] | select(.rid=="r5") | .tokens.output' <<<"$J")" 290
 eq "S-tokens net 350 (in 10 + out 290 + cache-creation 50)" "$(jq '.runs[] | select(.rid=="r5") | .tokens_net' <<<"$J")" 350
 eq "S-tokens cache-read 100 reported apart" "$(jq '.runs[] | select(.rid=="r5") | .tokens_cache_read' <<<"$J")" 100
-has "S-tokens text labels the total incl. cache-read" "total incl. cache-read=450" "$(R ceremony)"
 
-echo "== S-unknown: a run with no attributed dispatch prints ? for dispatches and tokens =="
+echo "== S-unknown: a run with no attributed dispatch reports null dispatches and tokens =="
 gl r8 2026-09-20T09:30:00Z grill ran -
 J="$(RJ)"
 eq "S-unknown dispatches null" "$(jq '.runs[] | select(.rid=="r8") | .dispatches' <<<"$J")" null
 eq "S-unknown tokens null" "$(jq '.runs[] | select(.rid=="r8") | .tokens_net' <<<"$J")" null
-has "S-unknown text ?" "| r8 | 1 | 1 | 0 | 0 | 1.00 | ? | ? | ? | ? | ? | ? | ? | ? |" "$(R ceremony)"
 
 echo "== S-per-task: tasks=4 and 8 dispatches -> 2.0 per task; no tasks= -> ? =="
 reset
@@ -357,14 +358,6 @@ reset
 for d in $(seq 1 30); do gl w1 "$(printf '2026-09-%02dT10:00:00Z' "$d")" grill ran -; done
 eq "W-range default window (last 14 days)" "$(RJ | jq '.records.ceremony')" 15
 eq "W-range explicit bounds" "$(RJ --from 2026-09-10T00:00:00Z --to 2026-09-20T23:59:59Z | jq '.records.ceremony')" 11
-
-echo "== W-sha: --since-sha starts the window at that commit's timestamp =="
-commit_lines s.txt 2 "feat: marker (#1)" "2026-09-15T12:00:00+00:00"
-SHA="$(git -C "$GITREPO" rev-parse HEAD)"
-J="$(RJ --since-sha "$SHA")"
-eq "W-sha window start" "$(jq -r '.window.start' <<<"$J")" "2026-09-15T12:00:00Z"
-eq "W-sha gates from day 16" "$(jq '.records.ceremony' <<<"$J")" 15
-R ceremony --since-sha deadbeef >/dev/null; eq "W-sha unknown sha exits 2" "$?" 2
 
 echo "== W-bounded: a commit and a transcript older than the window start are never read =="
 commit_lines old2.txt 2 "feat: ancient (#0)" "2026-09-01T00:00:00+00:00"
@@ -402,7 +395,6 @@ eq "P-pruned dispatch count null" "$(jq '.dispatch.count' <<<"$J")" null
 eq "P-pruned tokens null" "$(jq '.dispatch.tokens' <<<"$J")" null
 eq "P-pruned run dispatches null" "$(jq '.runs[] | select(.rid=="p1") | .dispatches' <<<"$J")" null
 eq "P-pruned earliest still reported" "$(jq -r '.transcripts.earliest' <<<"$J")" "2026-09-25T10:00:00Z"
-has "P-pruned text says ?" "dispatches: ? (?)" "$(R ceremony --from 2026-09-10T00:00:00Z)"
 J="$(RJ --from 2026-09-25T10:00:00Z)"
 eq "P-pruned control: window inside retention counts the dispatch" "$(jq '.dispatch.count' <<<"$J")" 1
 
@@ -465,9 +457,9 @@ eq "F-casefold no ceremony records" "$(jq '.records.ceremony' <<<"$J")" 0
 
 echo "== E-empty: a window with no GATE records is an honest empty state, exit 0 =="
 reset
-OUT="$(R ceremony)"; RC=$?
+J="$(RJ)"; RC=$?
 eq "E-empty exit 0" "$RC" 0
-has "E-empty says 0 gate records" "of 0 gate records" "$OUT"
+eq "E-empty says 0 gate records" "$(jq '.records.active' <<<"$J")" 0
 nofire "E-empty anomaly stays quiet" "$(RA anomalies --json)"
 
 echo

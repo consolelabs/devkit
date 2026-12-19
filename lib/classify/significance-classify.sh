@@ -23,8 +23,8 @@
 #   sig HIGH log (silent, recorded)      tap  (the only ★)
 #
 # `record` writes the verdict as an ADDITIVE marker via `gate-ledger.sh debt` (the worker-side
-# half of the debt-ledger split; the human-facing ★-tap nudge is a SEPARATE,
-# LATER marker written elsewhere -- this lib never asks the human anything).
+# half of the debt-ledger split; the human's response is a SEPARATE, LATER marker
+# written by `gate-ledger.sh debt-response` -- this lib never asks the human anything).
 #
 # ONE tunable knob (documented, not magic): SIGNIFICANCE_WORTHINESS_MIN (default 1) -- the
 # number of distinct worthiness triggers that must fire before worthiness is called HIGH. Raise

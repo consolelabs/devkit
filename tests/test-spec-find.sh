@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-spec-find.sh -- lib/spec/spec-find.sh (spec_files, spec_for_slug) and its five callers:
 # spec-next.sh, gate-ledger.sh validate-round open, hooks/ship-gate.sh, proof-ledger.sh
-# _negctl_required, pitch.sh _find_spec. Co-located specs (<ns>/docs/specs/SPEC-*.md) must be
+# _negctl_required. Co-located specs (<ns>/docs/specs/SPEC-*.md) must be
 # found; a root-only repo must behave as before.
 #
 # Negative control in-suite: a mutant kit copy whose spec_files is root-only. Every caller case
@@ -145,7 +145,6 @@ vr()    { ( cd "$1" && env DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/gate/gate
 gate()  { ( cd "$1" && printf '{"tool_input":{"command":"git push -u origin HEAD"}}' \
             | CLAUDE_PLUGIN_ROOT="$K" DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/hooks/ship-gate.sh" >/dev/null ) 2>&1; }
 negctl(){ ( cd "$1" && env KIT_CONFIG_OPERATOR="$NCO" DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/gate/proof-ledger.sh" check "$1" "$(git -C "$1" rev-parse HEAD~1)" nc >/dev/null 2>&1 ); }
-pitch() { ( cd "$1" && env DWARVES_KIT_LOG_DIR="$(fresh)" bash "$K/lib/pitch.sh" ask "$2" 2>/dev/null ); }
 
 K="$KIT_DIR"
 echo "== callers (real kit) =="
@@ -201,13 +200,9 @@ case "$OUT" in *FATAL*) bad "row11 stale install: no FATAL in the gaps" ;; *) ok
 gate "$CS" >/dev/null; eq "row11 stale install: fallback is the root glob (co-located only, exit 0)" "$?" 0
 K="$KIT_DIR"
 
-# Row 12: _negctl_required and pitch _find_spec
+# Row 12: _negctl_required
 negctl "$NC_CO";   eq "row12 _negctl_required yes for a co-located Lane: full spec (check exits 1)" "$?" 1
 negctl "$NC_NONE"; eq "row12 control: no spec, negative control waived (check exits 0)" "$?" 0
-eq "row12 pitch finds the co-located spec, no './'" "$(pitch "$CS" cs)" \
-  "Review \`tools/x/docs/specs/SPEC-147-cs.md\` and confirm ship-readiness for \`cs\` (no PR reference recorded yet)."
-eq "row14 pitch root path prints as docs/specs/..." "$(pitch "$RS" rs)" \
-  "Review \`docs/specs/SPEC-001-rs.md\` and confirm ship-readiness for \`rs\` (no PR reference recorded yet)."
 
 # ----- mutant: spec_files root-only -------------------------------------------------------
 echo "== mutant: root-only spec_files =="
@@ -222,7 +217,6 @@ eq "mutant control: spec-next still reads root specs" "$(sn "$RS" next)" 002
 vr "$RS" rs "$RS/docs/specs/SPEC-001-rs.md" >/dev/null; eq "mutant control: validate-round opens a root spec" "$?" 0
 gate "$RS" >/dev/null; eq "mutant control: ship-gate blocks a root full-lane spec" "$?" 2
 negctl "$NC_ROOT"; eq "mutant control: _negctl_required yes for a root full-lane spec" "$?" 1
-has "mutant control: pitch finds a root spec" "$(pitch "$RS" rs)" "docs/specs/SPEC-001-rs.md"
 # The flips: each co-located caller case must go red.
 eq "mutant flip: spec-next next prints 006" "$(sn "$CS" next)" 006
 OUT="$(vr "$CS" cs "$CSPEC")"; RC=$?
@@ -230,7 +224,6 @@ eq "mutant flip: validate-round open exits 1" "$RC" 1
 has "mutant flip: validate-round finds no spec" "$OUT" "no SPEC-*-cs.md under"
 gate "$CS" >/dev/null; eq "mutant flip: ship-gate exits 0 (no spec)" "$?" 0
 negctl "$NC_CO"; eq "mutant flip: _negctl_required not yes (check exits 0)" "$?" 0
-eq "mutant flip: pitch finds no spec" "$(pitch "$CS" cs)" "Confirm ship-readiness for \`cs\` (no spec or PR reference found)."
 K="$KIT_DIR"
 
 echo "---"

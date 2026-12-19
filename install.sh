@@ -12,10 +12,10 @@
 # `kit.toml [modules]` manifest. A re-run is additive (never un-wires a previously
 # wired hook); `--prune --with <modules>` is the explicit trim path.
 #
-# v1.3: one module table (lib/config/modules.tsv) feeds this script and lib/adopt.sh. A FRESH
+# v1.3: one module table (lib/config/modules.tsv) feeds this script. A FRESH
 # install wires the spine plus the table's `core` modules; an existing install keeps its set.
 # When the Claude Code plugin is installed the script refuses to also wire hooks (`--force-both`
-# overrides), using the same detector as /kit:onboard (lib/onboard-detect.sh).
+# overrides), using lib/onboard-detect.sh.
 
 set -euo pipefail
 
@@ -682,7 +682,7 @@ echo ""
 # and future discovery) -- it is a shell-install RECORD, never a runtime feature-registry: no
 # hook reads it (see tests/test-no-runtime-manifest-read.sh).
 # The module table (names, hooks with their events, CLIs, core or opt-in) is ONE data file,
-# lib/config/modules.tsv, read through lib/config/modules.sh. lib/adopt.sh reads the same file.
+# lib/config/modules.tsv, read through lib/config/modules.sh.
 if [ ! -f "$KIT_DIR/lib/config/modules.sh" ] || [ ! -f "$KIT_DIR/lib/config/modules.tsv" ]; then
   echo "[error] module table missing: $KIT_DIR/lib/config/modules.{sh,tsv}" >&2
   exit 1
@@ -855,7 +855,7 @@ kit_settings_preflight
 # symlinks track this checkout (KIT_DIR), which is also the marketplace source,
 # so a `git pull` updates them. `--force-both` wires the hooks anyway (they then fire twice).
 #
-# "Plugin installed" is lib/onboard-detect.sh's answer, the same one /kit:onboard shows:
+# "Plugin installed" is lib/onboard-detect.sh's answer:
 # mode `plugin` (cache or roster, no bash hooks) or `both` (a plugin AND bash hooks).
 if ! KIT_INSTALL_MODE="$(CLAUDE_DIR="$CLAUDE_DIR" bash "$KIT_DIR/lib/onboard-detect.sh" mode 2>/dev/null)"; then
   echo "[warn] plugin detector ($KIT_DIR/lib/onboard-detect.sh) failed; assuming no kit plugin is installed"
@@ -1122,8 +1122,8 @@ else
   echo "[ok] Copied lib into $LIB_DEST (pinned, SPEC-066; build output and module tests skipped)"
 fi
 
-# 1c-bis. Deploy bin/ -- the STABLE consumer entrypoint dir (SPEC-184). Consumers (an
-# adopted repo's board shims, the adopt-injected CLAUDE.md block) reference
+# 1c-bis. Deploy bin/ -- the STABLE consumer entrypoint dir (SPEC-184). Consumers (a
+# repo's board shims and its CLAUDE.md contract block) reference
 # $DWARVES_KIT/bin/<name>, never a deep lib path, so an internal lib reorg never breaks
 # them. Copied next to lib/ so each wrapper's `../lib/...` resolution holds in the install.
 if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
@@ -1137,10 +1137,10 @@ else
   echo "[ok] Copied bin into $BIN_DEST (stable entrypoint, SPEC-184)"
 fi
 
-# 1d. Deploy the operate-contract files so they resolve from the stable install path. adopt.sh
-# needs a source AGENTS.md at $KIT_ROOT; gate-ledger reads the lane x phase matrix from
+# 1d. Deploy the operate-contract files so they resolve from the stable install path.
+# Consumers read AGENTS.md at $KIT_ROOT; gate-ledger reads the lane x phase matrix from
 # $KIT_ROOT/docs/WORKFLOW.md (the bulk moved out of the root stub, SPEC-185). Without these,
-# adopt + the lane gate are broken from the install (SPEC-049). Copied and version-pinned,
+# the lane gate is broken from the install (SPEC-049). Copied and version-pinned,
 # mirroring hooks + lib (SPEC-066). docs/WORKFLOW.md is the CRITICAL one here: root WORKFLOW.md
 # is now just a thin pointer stub, so skipping the docs/ copy would leave every installed
 # consumer's gate machinery reading an empty/pointer-only file (404 in effect).
@@ -1199,21 +1199,8 @@ else
   echo "[ok] Copied referenced docs/impl-playbook files into $PLAYBOOK_DEST (pinned, SPEC-066)"
 fi
 
-# 1d-ter. Deploy root settings.json so lib/adopt.sh run from the installed path can wire
-# enabled module hooks into a project's .claude/settings.json. Copied rather than symlinked;
-# any prior compat symlink is dropped first so we never write through into the checkout.
-if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
-  echo "[ok] Kit is installed in place; settings.json already at \$HOME/.claude/devkit/settings.json"
-elif [ -f "$KIT_DIR/settings.json" ]; then
-  SETTINGS_TEMPLATE_DEST="$KIT_HOME/settings.json"
-  mkdir -p "$KIT_HOME"
-  [ -L "$SETTINGS_TEMPLATE_DEST" ] && rm "$SETTINGS_TEMPLATE_DEST"
-  cp "$KIT_DIR/settings.json" "$SETTINGS_TEMPLATE_DEST"
-  echo "[ok] Copied settings.json into $SETTINGS_TEMPLATE_DEST (pinned)"
-fi
-
-# 1e. Version stamp (SPEC-066): records WHAT is installed so kit-health can flag a stale
-# install (the upgrade path is: pull the repo, re-run install.sh). Skipped for in-place
+# 1e. Version stamp (SPEC-066): records WHAT is installed, so a stale
+# install can be spotted (the upgrade path is: pull the repo, re-run install.sh). Skipped for in-place
 # installs (the clone IS the install).
 if [ -z "$DEST_REAL" ] || [ "$KIT_REAL" != "$DEST_REAL" ]; then
   {
@@ -1399,7 +1386,7 @@ echo "[ok] Enabled modules: ${KIT_ENABLED_MODULES:-<spine-only>}"
 # another entry. A mod whose plugin name is already loaded from another entry is skipped, so
 # one plugin never loads twice. `--no-mods` skips the whole step.
 # A pure marketplace install has no checkout to run this from, so it cannot register a second
-# plugin dir; the plugin-compat branch registers the checkout paths instead. /kit:onboard discloses it.
+# plugin dir; the plugin-compat branch registers the checkout paths instead.
 if [ "$KIT_NO_MODS" -eq 1 ]; then
   echo "[skip] Claude Code mods not installed (--no-mods)"
 elif [ ! -d "$KIT_DIR/$KIT_MOD_BASE" ]; then
@@ -1483,8 +1470,7 @@ kit_link_agent_skills
 # 4a. Output styles (SPEC-252): symlink every output-styles/<name>.md into
 # ~/.claude/output-styles/ so `/output-style <name>` works user-wide. A real file
 # already there (an operator's own copy) is never replaced; only our own stale
-# symlinks are refreshed. Which style a project USES is adopt's job (kit.toml
-# [output] style), not install's.
+# symlinks are refreshed. Which style a project USES is that project's own setting.
 if [ -d "$KIT_DIR/output-styles" ]; then
   mkdir -p "$CLAUDE_DIR/output-styles"
   for STYLE_FILE in "$KIT_DIR/output-styles/"*.md; do
@@ -1576,11 +1562,11 @@ case " $KIT_ENABLED_HOOK_NAMES " in
     ;;
 esac
 
-# 6b. Output style, operator-level (closes the SPEC-252 gap: adopt.sh step 6b writes a
-# per-PROJECT outputStyle, but nothing wrote an OPERATOR's own default). `[output] style`
+# 6b. Output style, operator-level (the SPEC-252 gap: nothing wrote an OPERATOR's own
+# default). `[output] style`
 # resolves operator > kit-root here -- KIT_PROJECT_ROOT points at an empty scratch dir so a
 # nearby repo's .kit.toml can never leak into a person's own global setting (install has no
-# "project", unlike adopt's per-repo write). A set value becomes this operator's default
+# "project"). A set value becomes this operator's default
 # outputStyle in $CLAUDE_DIR/settings.json; empty never touches the file. Not run on
 # --uninstall (handled above, before this point): we do not strip a person's chosen style
 # back out on uninstall, it is their own setting, not ours to revoke.
@@ -1667,15 +1653,11 @@ echo ""
 echo "Tip: Copy CLAUDE.md template to your project root:"
 echo "  cp $KIT_DIR/CLAUDE.md ./CLAUDE.md"
 echo ""
-echo "Tip: Adopt a repo into the kit (injects AGENTS.md + a CLAUDE.md pointer + the proof"
-echo "marker, idempotently, and wires the classifiers so the ship-gate engages):"
-echo "  bash $KIT_DIR/lib/adopt.sh <repo-dir>      # or run /kit:adopt from inside the repo"
-echo ""
 echo "Tip: the quality gates (proof_of_done, lane_gates, understanding_gate, commit_format) are"
-echo "OFF by default. Turn one on per repo in <repo>/.kit.toml [gate] (adopt seeds the block with"
+echo "OFF by default. Turn one on per repo in <repo>/.kit.toml [gate]"
 # The operator file in use: ~/.config/devkit/kit.toml, or the old dwarves-kit one while only it exists.
 KIT_OPERATOR_TOML="$(bash -c '. "$1/lib/config/kit-config.sh" && kit_config_operator' _ "$KIT_DIR" 2>/dev/null || true)"
-echo "each key explained), or machine-wide in ${KIT_OPERATOR_TOML:-~/.config/devkit/kit.toml}. Safety gates are"
+echo "or machine-wide in ${KIT_OPERATOR_TOML:-~/.config/devkit/kit.toml}. Safety gates are"
 echo "always on. Detail: $KIT_DIR/lib/gate/README.md 'Turning a gate on'."
 echo ""
 echo "Tip: opt into a module ($(echo "$KIT_KNOWN_MODULES" | sed 's/ /, /g')):"

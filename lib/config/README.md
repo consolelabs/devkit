@@ -14,7 +14,7 @@ The kit's configuration layer. One resolver reads layered `kit.toml` values, one
 - `lib/config/safe-path.sh`: source it for `kit_refuse_symlink_path <root> <path>...`, which refuses a symlinked or escaping path.
 
 **Layout**
-- `lib/config/modules.tsv`: the one module table (module, default, hooks, clis). `install.sh` and `lib/adopt.sh` read it.
+- `lib/config/modules.tsv`: the one module table (module, default, hooks, clis). `install.sh` reads it.
 - `lib/config/module-registry.md`: the module-to-stage table and the env-to-key rows that `bin/config` enumerates.
 
 **Tests**: `tests/test-data-root.sh`, `tests/test-config.sh`, `tests/test-config-registry.sh`, `tests/test-config-seams.sh`, `tests/test-config-find-row.sh`, `tests/test-modules-table.sh`, `tests/test-anchor-module-gate.sh`, `tests/test-reserved-config-guard.sh` and `tests/test-symlink-guard.sh`. Run one with `bash tests/run-all.sh --only config`.

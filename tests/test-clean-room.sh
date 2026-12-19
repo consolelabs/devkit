@@ -5,7 +5,7 @@
 # of system tools plus bash, jq and git (no op, no direnv, no gh login), and a fresh git repo as
 # the project. Every kit command runs under `env -i`, so nothing leaks in from the host shell.
 #
-# Sequence: install.sh (bash path) -> onboard-detect -> adopt (check, dry-run, real, re-run) ->
+# Sequence: install.sh (bash path) -> onboard-detect -> gates turned on in the repo ->
 # a normal-lane run through gate-ledger and the ship-gate hook -> `config seams`.
 #
 # Asserts: every command exits as documented; writes land only in the allowed dirs
@@ -13,8 +13,8 @@
 # host (assert_no_host_leak).
 #
 # Not covered: the plugin install path. It needs a running Claude Code to load .claude-plugin/,
-# so no shell test can reach it. /kit:onboard and /kit:adopt are model-driven; this drives the
-# scripts they call (lib/onboard-detect.sh, lib/adopt.sh).
+# so no shell test can reach it. this drives the
+# scripts (lib/onboard-detect.sh, the gate ledger, the ship-gate).
 #
 # Run: bash tests/test-clean-room.sh
 # SC2319 is off for this file: `chk "name" "$([ cond ]; echo $?)"` passes the status of the condition on purpose.
@@ -237,26 +237,14 @@ run bash "$KIT/lib/onboard-detect.sh" explain
 eq "onboard-detect exits 0" "$RC" "0"
 has "onboard-detect reports the bash install" "$OUT" "bash"
 
-# --- adopt -------------------------------------------------------------------------------------
-echo "== adopt (the scriptable half of /kit:onboard and /kit:adopt) =="
-run bash "$KIT/lib/adopt.sh" --check "$REPO"
-eq "adopt --check on a fresh repo exits 1 (not adopted)" "$RC" "1"
-run bash "$KIT/lib/adopt.sh" --dry-run "$REPO"
-eq "adopt --dry-run exits 0" "$RC" "0"
-eq "adopt --dry-run writes nothing" "$(cr git -C "$REPO" status --porcelain | grep -vc '^?? .claude/$')" "0"
-run bash "$KIT/lib/adopt.sh" --with board "$REPO"
-eq "adopt exits 0" "$RC" "0"
-for f in AGENTS.md CLAUDE.md WORKFLOW.md kit.toml docs/verification/README.md; do
-  chk "adopt wrote $f" "$([ -f "$REPO/$f" ]; echo $?)"
-done
-run bash "$KIT/lib/adopt.sh" --check "$REPO"
-eq "adopt --check after adopting exits 0" "$RC" "0"
-cr git -C "$REPO" add -A && cr git -C "$REPO" commit -qm "chore: adopt the kit"
-run bash "$KIT/lib/adopt.sh" --with board "$REPO"
-eq "a second adopt exits 0" "$RC" "0"
-eq "a second adopt changes nothing (idempotent)" "$(cr git -C "$REPO" status --porcelain)" ""
+# --- gates on -------------------------------------------------------------------------------
+echo "== gates on: the proof marker and a committed kit.toml =="
+mkdir -p "$REPO/docs/verification"
+printf '# Verification\n' > "$REPO/docs/verification/README.md"
+printf '[dev.gate]\nlane_gates = true\nproof_of_done = true\n' > "$REPO/kit.toml"
+cr git -C "$REPO" add docs/verification/README.md kit.toml && cr git -C "$REPO" commit -qm "chore: turn the gates on"
 
-# The ship-gate reads [gate] at the merge base with origin's default branch, so the adoption has
+# The ship-gate reads [gate] at the merge base with origin's default branch, so the marker and config have
 # to be on it. A local remote-tracking ref stands in for a push; nothing is pushed anywhere.
 cr git init -q --bare -b trunk "$REMOTE"
 cr git -C "$REPO" remote add origin "$REMOTE"

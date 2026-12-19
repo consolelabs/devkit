@@ -40,7 +40,6 @@ verb grammar and adds no logic. Call any script directly by path too; both work.
 | `gate policy` | `gate-policy.sh` | The `[gate]` on/off reader (opt-in: on only when the key resolves to `true`). `enabled <key> [root]` exits 0 when a gate is on for that project. Hooks call it instead of reading config. | no |
 | `gate proof` | `proof-gate.sh` | Classifier, not a gate. `class`, `requirement`, `classes`: task description to proof class + the artifact that work-type owes. `contract "<task>"`: what that work-type owes (with `[proof] visual` on it adds a `visual:` line and, for a ui page or a tui task when the proof-capture module is present, a `capture:` line naming the command that makes the artifact). `skeleton <slug>`: a fillable `docs/verification/<slug>.md` on stdout. `coverage <spec> [proof.md ...]`: which spec criteria a proof covers. | no |
 | `gate redteam` | `redteam-gate.sh` | Records one rung-4 redteam round (GATE, TOKENS and OUTCOME lines in one call) so the rung-4 cost is measurable. Missing `cost=` is rejected. | no (rc 64 on bad arguments) |
-| `gate quiz` | `quiz-gate.sh` | The star-tap NUDGE. Builds 5 diff-grounded questions, routes through the `understand.teach` seam. | no (nudge only) |
 | `gate coverage-delta` | `coverage-delta.sh` | Advisory. Source lines moved but test lines did not? Warn. | no (always exit 0) |
 | `gate mutation-smoke` | `mutation-smoke.sh` | Advisory. Mutates a changed line, re-runs the suite. A surviving mutation means the suite does not bite. | no (always exit 0) |
 | `gate front-door` | `front-door-advisory.sh` | Advisory. `check <root> [base]`: a push changed a path a skill lists in `metadata.front_door` without touching that skill's folder? Runs `skill-manifest check --base` and prints a `[front-door]` line per drifted path. `ship-gate.sh` calls it from `_floor_check`, so only on a push every blocking check allowed and only when the pushed commit is HEAD; the lines ride the exit-0 `systemMessage` beside the hard-path notices, framed as data and cut at 300 chars. The binary is killed after `FRONT_DOOR_TIMEOUT_S` (default 5). Silent when no `skills/*/SKILL.md` declares `front_door`, or `skill-manifest` is missing (`SKILL_MANIFEST_BIN`, else PATH). Only the front-door diff class is shown. | no (always exit 0) |
@@ -195,10 +194,10 @@ or asset files under `docs/` classes `inert`. Source, build files and secret-sha
 
 The blocking quality gates are OPT-IN. The kit root says `false` for every key except
 `board_row_gate`, `fixture_identities` and `review_verdict`, so a fresh install blocks nothing else until someone turns a gate on.
-`/kit:adopt` is the exception for the repo it adopts: it seeds `lane_gates = true` and `proof_of_done = true` in that repo's `.kit.toml`, so an adopted repo enforces both from the first push, while a raw install keeps the kit root defaults (off).
+A repo whose committed `.kit.toml` sets `lane_gates = true` and `proof_of_done = true` enforces both from the first push, while a raw install keeps the kit root default.
 Those three default on; a repo opts out with `<key> = false` in a committed
 `.kit.toml`, under the same committed-and-clean rule as any project `false`. Two places do that, and both apply on
-the next hook fire, no re-adopt, no restart:
+the next hook fire, no restart:
 
 ```toml
 # machine-wide, every repo: ~/.config/devkit/kit.toml (the operator overlay)
@@ -231,9 +230,7 @@ Turning a gate ON from the project file is never commit-gated. A project-level `
 operator `true` applies only once `.kit.toml` is tracked and clean; an uncommitted or edited
 copy leaves the gate on and prints a one-line hint, so an opt-out always rides inside a PR
 where a review sees it. Pulling a branch that flips a key flips it for your own pushes on that
-branch too. `adopt` seeds the block with the values that resolved at adopt time (operator, else
-the kit default), each key explained in a comment; delete a line to follow the operator setting
-again. The proof classifier treats a `.kit.toml`-only diff as inert, whatever key it touches:
+branch too. The proof classifier treats a `.kit.toml`-only diff as inert, whatever key it touches:
 harness config owes no proof-of-done. A `kit.toml` diff is not inert and still owes proof. Proof: `tests/test-gate-opt-out.sh`, `tests/test-gate-opt-in.sh`.
 
 ## The merged check
@@ -247,9 +244,9 @@ harness config owes no proof-of-done. A `kit.toml` diff is not inert and still o
 | `docs/decisions/0024-gate-ledger-and-ship-enforcement.md` | The lane gate + why mid-flight never blocks |
 | `docs/decisions/0025-proof-of-done-ship-gate.md` | The proof gate |
 | `docs/decisions/0026-colocated-table-first-proof.md` | Where a proof lives, and its shape |
-| `docs/decisions/0031-understanding-gate.md` | The star-tap nudge (quiz-gate) |
+| `docs/decisions/0031-understanding-gate.md` | The understanding-debt gate |
 | `docs/decisions/0035-durable-ledger-root.md` | Where the ledger is written |
-| `docs/specs/` | `SPEC-032` dispatch, `SPEC-042/044` proof-of-done, `SPEC-048` ship-gate fail-closed, `SPEC-071/077` ledger fixes, `SPEC-076` V-model descent, `SPEC-097` ledger durability, `SPEC-125` quiz-gate, `SPEC-129` outcome-emit, `SPEC-130` coverage-delta, `SPEC-131` mutation-smoke, `SPEC-132/133` proof-table |
+| `docs/specs/` | `SPEC-032` dispatch, `SPEC-042/044` proof-of-done, `SPEC-048` ship-gate fail-closed, `SPEC-071/077` ledger fixes, `SPEC-076` V-model descent, `SPEC-097` ledger durability, `SPEC-129` outcome-emit, `SPEC-130` coverage-delta, `SPEC-131` mutation-smoke, `SPEC-132/133` proof-table |
 
 This module has no module-local `SPEC.md`; its specs are the numbered ones at the repo root.
 That is why `lib/gate/SPEC` is still an open IOU in `tests/kit-contract-known-gaps.txt`.
@@ -261,7 +258,6 @@ bash tests/test-gate-outcome.sh          # SPEC-129 outcome markers + the additi
 bash tests/test-gate-vocab-recording.sh  # every required gate name has a command that records it
 bash tests/test-ledger-durability.sh     # SPEC-097 durable root, override guard, forgery
 bash tests/test-ledger-substrate.sh      # the one append substrate
-bash tests/test-quiz-gate.sh             # SPEC-125 grounded questions + anti-fatigue
 bash tests/test-front-door-advisory.sh   # front-door drift warns, clean diff / missing binary / no front_door skill stay silent, hook relays it in the systemMessage, a hanging binary is cut, a blocking gate still wins
 bash tests/test-ship-gate-fail-closed.sh # SPEC-048
 bash tests/test-ship-gate-refs-block.sh  # a push the gate cannot account for is refused in an adopted repo

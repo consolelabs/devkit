@@ -21,37 +21,28 @@ consolelabs/devkit plugin            writes ~/.claude/devkit            the runt
 |---|---|---|
 | 1. Install | Copies the kit into `~/.claude/devkit/` (with backward-compatible `~/.claude/dwarves-kit` symlink, or plugin dir), writes `settings.json` entries atomically | `install.sh`, `hooks/hooks.json` |
 | 2. Adapters | `lib/registry/agent-skills.sh` renders the 15 `kit-*` skill links into `~/.agents/skills/` | `integrations/agent-skills/` |
-| 3. First session | SessionStart hook fires: anchor-root checks modules, context hooks inject board state and lane hints | `hooks/anchor-root.sh`, `hooks/session/` |
+| 3. First session | SessionStart hook fires: anchor-root checks modules, context hooks inject board state and lane hints | `hooks/anchor-root.sh`, `hooks/context-readiness.sh` |
 | 4. Verify | `bash tests/test-hooks.sh` in the kit repo; non-Claude runtimes run `lib/codex/approve.sh check` (Codex) or confirm the manifest registration | `tests/` |
 | 5. Uninstall (opt out) | `bash install.sh --uninstall` removes the owned entries and leaves a note on any file it did not write | `install.sh` |
 
 Pain points addressed: idempotent re-install (safe to run twice), no silent overwrite of existing `settings.json`, and a symmetric uninstall so the tool earns trust on day one.
 
-## Journey 2: Adopting a new repository
+## Journey 2: Turning the gates on in a repository
 
-Goal: a repo gets the operate contract and the hard-guard wiring without copying files by hand.
+Goal: a repo gets the hard-guard wiring the operator chose.
 
 ```text
-/kit:adopt (or bash lib/adopt.sh) in the target repo
+commit docs/verification/README.md (proof marker)
+commit .kit.toml [gate] proof_of_done / lane_gates = true
         |
         v
-writes AGENTS.md pointer + CLAUDE.md loader   (skipped by adopt.agents_only)
-writes WORKFLOW.md pointer + docs/verification/README.md proof marker
-writes .kit.toml / kit.toml  ->  [repo] repokit settings + [dev.*] kit settings
-        |
-        v
-repokit check passes natively  +  ship-gate sees the repo as adopted
-        |
-        v
-operator flips opt-in modules in kit.toml as needed
+ship-gate reads both at the merge base and enforces them on the next push
 ```
 
 | Decision | Default | Knob |
 |---|---|---|
-| Config layout | `kit.toml` at repo root; `[repo]` for repokit, `[dev.*]` for kit keys | `lib/config/kit-config.sh` reads layered: project > operator > root |
-| AGENTS.md | Written as a pointer unless the repo already has one it wants to keep | `[adopt] agents_only = true` writes only the marker block |
-| Re-apply | `adopt --refresh` rewrites the managed blocks after a kit update | `--with <module>` enables opt-ins at adopt time |
-| Guard level | Safety-gate + ship-gate read `[gate]` and `[lane.*]` keys at merge base | `enabled <key> --at base` in `lib/config/gate-policy.sh` |
+| Guard level | Quality gates off; safety gates always on | `[gate]` and `[lane.*]` keys, read at merge base (`lib/gate/gate-policy.sh`) |
+| Opt-in modules | Off | `[modules]` in the operator `kit.toml`, or `install.sh --with <module>` |
 
 ## Journey 3: Daily feature cycle
 

@@ -1,16 +1,14 @@
-# kit-verb: stats ceremony | ceremony lens: gate work and subagent dispatches versus progress and catches, per gate, from the run ledger
 """Ceremony lens: gate work and subagent dispatches versus progress and catches.
 
 A pure projection over rows the lens already holds: `kit_gates` (with its GATE timestamp),
 `git_lines`, `subagent_runs`, `subagent_scan` and `ledger_lines`. `summarize()` takes plain
 dicts and returns one summary dict; nothing here opens a file, a database or git. `from_lens()`
 is the one entry that fetches rows, through `materialize` (the single data path), and calls
-`summarize()`. `render_text()` turns a summary into markdown tables for the CLI.
+`summarize()`.
 
 Two rules run through every number:
 
-- Unknown stays unknown. A value nobody recorded is `None` in the summary and `?` in the text,
-  never 0. Catches count only rows that carry an OUTCOME bracket.
+- Unknown stays unknown. A value nobody recorded is `None` in the summary, never 0. Catches count only rows that carry an OUTCOME bracket.
 - The ceremony share is a share of gate RECORDS, never of tokens or time.
 """
 
@@ -72,21 +70,6 @@ def resolve_window(gates, days=DEFAULT_WINDOW_DAYS, frm=None, to=None, exclude=(
     end = to or latest
     start = frm or (end - _dt.timedelta(days=days) if end else None)
     return start, end
-
-
-def commit_ts(sha: str) -> _dt.datetime | None:
-    """Committer date of `sha` in the lens's git repo (`--since-sha`); None when unresolvable."""
-    import subprocess
-
-    from . import config
-
-    try:
-        out = subprocess.run(
-            ["git", "-C", str(config.git_repo_dir()), "show", "-s", "--format=%cI", f"{sha}^{{commit}}"],
-            capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return parse_ts(out.stdout.strip()) if out.returncode == 0 else None
 
 
 def rows_to_dicts(cols, rows):
@@ -269,67 +252,3 @@ def from_lens(days=DEFAULT_WINDOW_DAYS, frm=None, to=None, *, context=True):
                      progress_phases=config.ceremony_progress_phases(),
                      repo=str(config.git_repo_dir()))
 
-
-# ---- text rendering ------------------------------------------------------------------
-
-def _q(v, fmt="{}"):
-    return "?" if v is None else fmt.format(v)
-
-
-def _table(head, rows):
-    out = ["| " + " | ".join(head) + " |", "|" + "|".join("---" for _ in head) + "|"]
-    out += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
-    return out
-
-
-def _types(by_type):
-    return "?" if not by_type else ", ".join(f"{k}={v}" for k, v in by_type.items())
-
-
-def render_text(s) -> str:
-    rec, cat, w = s["records"], s["catches"], s["window"]
-    prog, dsp, tr = s["progress"], s["dispatch"], s["transcripts"]
-    out = [f"ceremony lens: window {_q(w['start'])} .. {_q(w['end'])}", ""]
-    out.append(f"records: ran={rec['ran']} override={rec['override']} skipped={rec['skipped']} "
-               f"rejected={rec['rejected']} (skipped never enters the share; "
-               "rejected is a gate that ran and caught, so it is active and a catch)")
-    out.append(f"ceremony records (ran+override+rejected): {rec['ceremony']} of {rec['active']} gate records, "
-               f"ran={rec['ceremony_ran']} override={rec['ceremony_override']}; "
-               f"share={_q(rec['share'], '{:.2f}')} (a share of gate records, never of tokens or time)")
-    out.append("gates (ran+override+rejected): " + (", ".join(f"{k}={v}" for k, v in rec["by_gate"].items()) or "none"))
-    out.append("catches: " + (f"{cat['caught']} ({cat['known']} known)" if cat["known"]
-                              else "? (0 known)"))
-    out.append(f"no-ts: {rec['no_ts']} gate rows without a parseable timestamp")
-    out.append("progress: " + (f"lines={prog['lines']} prs={prog['prs']} binary-files={prog['binary_files']}"
-                               f" (git repo {prog['repo']})" if prog else "lines=? prs=? (no git commits read)"))
-    out.append("transcripts: " + (f"earliest {_q(tr['earliest'])}, files seen={tr['files_seen']} "
-                                  f"read={tr['files_read']} skipped-files={tr['skipped_files']}"
-                                  if tr else "?"))
-    out.append(f"dispatches: {_q(dsp['count'])} ({_types(dsp['by_type'])}), "
-               f"attributed={_q(dsp['attributed'])}, no-ts={_q(dsp['no_ts'])}"
-               + (" (window starts before the earliest transcript)" if dsp["pruned"] else ""))
-    out.append("join sources: " + " ".join(f"{k}={_q(v)}" for k, v in dsp["rid_source"].items()))
-    tok = dsp["tokens"]
-    out.append("tokens (attributed dispatches only): " + (
-        f"net={dsp['tokens_net']} (in+out+cache-creation) cache-read={tok['cache_read']} "
-        f"(total incl. cache-read={dsp['tokens_net'] + tok['cache_read']}) "
-        f"in={tok['input']} out={tok['output']} cache-creation={tok['cache_creation']} "
-        f"({dsp['attributed']} dispatches)" if tok else "?"))
-    out.append("excluded rids: " + ("none" if not s["excluded"] else "; ".join(
-        f"{e['rid']} (START {e['starts']}, TOKENS {e['tokens']})" for e in s["excluded"])))
-    out.append("suspect fixtures: " + (", ".join(s["suspect_fixtures"]) or "none"))
-    out += ["", "share by week", ""]
-    out += _table(["week", "ceremony", "gate records", "share"],
-                  [[x["week"], x["ceremony"], x["total"], _q(x["share"], "{:.2f}")]
-                   for x in s["weekly"]])
-    out += ["", "per run", ""]
-    out += _table(
-        ["rid", "ceremony", "records", "override", "skipped", "share", "catches", "lines", "prs",
-         "dispatches", "by type", "net tokens", "dispatches/task", "net tokens/task"],
-        [[r["rid"], r["ceremony"], r["records"], r["override"], r["skipped"],
-          _q(r["share"], "{:.2f}"),
-          f"{r['catches']}/{r['known']}" if r["known"] else "?", _q(r["lines"]), _q(r["prs"]),
-          _q(r["dispatches"]), _types(r["by_type"]),
-          _q(r["tokens_net"]), _q(r["dispatches_per_task"], "{:.1f}"),
-          _q(r["tokens_per_task"], "{:.0f}")] for r in s["runs"]])
-    return "\n".join(out)

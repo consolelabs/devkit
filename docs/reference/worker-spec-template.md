@@ -78,5 +78,4 @@ After the PR is green and reviewed, the bot lands it with `bin/wrap` (`wrap.sh -
 | `deploy-wait` | wait for a push deploy on a sha |
 | `stage` | stage a candidate for distill |
 | `rebase` | rebase a worktree onto origin/<default>, safe conflicts only |
-| `adopt` | adopt a repo into the kit contract and land |
 | `flick-7b` | step 7b's flick shadow call |

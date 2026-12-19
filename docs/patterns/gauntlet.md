@@ -200,9 +200,8 @@ applies everywhere else.
 
 ## Lineage
 
-Engine shape: the kit's bounded-revise pattern (worked sibling
-`commands/test-plan-review-team.md`; Evaluator-Optimizer lineage per
-`skills/loop-engineering`). Synthetic-user documentation testing is established
+Engine shape: the kit's bounded-revise pattern (Evaluator-Optimizer
+lineage). Synthetic-user documentation testing is established
 practice; the kit's deltas here are the two-tier cost routing, the
 severity-aware convergence, the frozen-seed + persisted-run-record contract, and
 the floor-then-loop run design. First worked instance (the onboarding preset):

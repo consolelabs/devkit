@@ -12,7 +12,7 @@ Each principle resolves a real tradeoff. If it can't be violated, it's not a rea
 
 ### "Toolbox, not appliance"
 
-We believe the kit is a set of independently useful modules a consumer installs a-la-carte, not a single feature-flagged product they switch on wholesale. "Bash over binaries" and "shallow and wide beats deep and narrow" are not just craft preferences here, they are STATED CHOICES in service of this composability: a small, legible surface that installs piece by piece is only possible if each piece stays simple (bash, readable in 30 seconds) and no piece tries to do everything (breadth over depth per phase). The essential SPINE, safety-gate, ship-gate, spec-drift-guard, secrets-guard, commit-format, anti-rationalization, is always wired, because it guards irreversible boundaries (push, merge, secrets, commit hygiene) no consumer should be able to accidentally skip. Everything else is opt-in: board/session/advisor/cosmetic (hook-bearing modules) and queue/stats/quiz_gate/weekend_batch/bridge (hookless modules, commands/skills/lib entries with no hook to gate) install only when named via `install.sh --with <a,b,c>`, recorded in the consumer's own `kit.toml [modules]`, a per-consumer install RECORD, never a runtime feature-registry a hook reads back (a standing CI lint keeps it that way). Git is the only shared medium: a module writes to the append-only ledger, the spec store, or the backlog file on disk, never to private in-memory or database state another module depends on.
+We believe the kit is a set of independently useful modules a consumer installs a-la-carte, not a single feature-flagged product they switch on wholesale. "Bash over binaries" and "shallow and wide beats deep and narrow" are not just craft preferences here, they are STATED CHOICES in service of this composability: a small, legible surface that installs piece by piece is only possible if each piece stays simple (bash, readable in 30 seconds) and no piece tries to do everything (breadth over depth per phase). The essential SPINE, safety-gate, ship-gate, spec-drift-guard, secrets-guard, commit-format, anti-rationalization, is always wired, because it guards irreversible boundaries (push, merge, secrets, commit hygiene) no consumer should be able to accidentally skip. Everything else is opt-in: board/session/advisor/cosmetic (hook-bearing modules) and queue/stats/weekend_batch/bridge (hookless modules, commands/skills/lib entries with no hook to gate) install only when named via `install.sh --with <a,b,c>`, recorded in the consumer's own `kit.toml [modules]`, a per-consumer install RECORD, never a runtime feature-registry a hook reads back (a standing CI lint keeps it that way). Git is the only shared medium: a module writes to the append-only ledger, the spec store, or the backlog file on disk, never to private in-memory or database state another module depends on.
 
 **Decision this already made:** the spine/optional split (Decision B, kit-modularity SG-04); the `kit.toml`-is-not-a-registry CI lint; the standalone `<subsystem> <verb>` entries (`board`, `stats`, `gate`, `classify`, `spec`, `goal`, `session`, kit-modularity SG-03) each self-documenting via their own `--help`, with the `kit` uber-dispatcher evaluated and SKIPPED for the same reason, a central binary or registry is exactly the coupling seam the toolbox model exists to avoid.
 
@@ -76,7 +76,6 @@ We believe cherry-picking battle-tested patterns from mature tools is better tha
 **Components with indirect lineage (originated in-kit but grounded in existing patterns):**
 - context-readiness.sh: analogous to CI pre-flight checks (GitHub Actions `if:` conditions, Buildkite pre-command hooks). Novel integration, proven pattern.
 - spec-drift-guard.sh: analogous to linting rules that flag undeclared variables. The "check against a manifest" pattern exists in package managers (lockfile drift checks), dependency auditing, and Terraform plan drift detection.
-- /kit-health: analogous to `npm audit`, `cargo clippy`, self-diagnostic commands in mature CLIs.
 - the SPEC format (`docs/specs/SPEC-NNN-<slug>.md`): derived from architecture decision records (ADR), user story templates, and GSD's task breakdown convention. The format is a composition, not an invention.
 
 **v1.2 additions with direct lineage:**
@@ -159,7 +158,7 @@ We believe the kit should detect the user's current state and suggest the right 
 
 We believe a doc describing an alternate or degraded path should state exactly what it cannot do, in short bullets, right where that path is offered. A silent gap surfaces later as a confused bug report; a disclosed gap lets the user route around it up front.
 
-**Decision this already made:** `/kit:onboard` section E states the plugin-path gaps (no statusLine HUD, a frozen SHA vs `git pull`, project hook wiring that points at the bash path, the `--force-both` escape (`KIT_FORCE_FULL=1` is the older spelling), the board pane mod, which loads only through `install.sh` run from a checkout) as short bullets, at the exact moment the plugin path is offered, not buried in a troubleshooting doc.
+**Decision this already made:** `docs/reference/install.md` states the plugin-path gaps next to the plugin install path, not buried in a troubleshooting doc.
 
 **Decision this would reject:** "Just skip mentioning the gap; most people will not hit it." Every doc offering a path with a known limit generalizes this convention, README included.
 
@@ -179,7 +178,7 @@ We believe every task output should be verified by a separate agent before being
 
 We believe the kit should check for external tools and warn when they're missing, but never rebuild their functionality. Context Hub, Context7, codebase-memory-mcp, and MCP servers are separate products that evolve on their own schedule. The kit's job is integration, not duplication.
 
-**Decision this already made:** context-readiness hook checks if chub is installed and if .mcp.json exists. The get-api-docs skill teaches Claude to use chub. Neither rebuilds chub's functionality.
+**Decision this already made:** `/kit:execute` names chub or Context7 references in the builder brief when they are installed. The kit rebuilds neither.
 
 **Decision this would reject:** "Let's build our own API doc fetcher instead of depending on Context Hub." If chub breaks or disappears, we remove the check. We don't maintain a replacement.
 
@@ -284,9 +283,9 @@ The kit ships bounded in-session loops and declines unbounded outer ones. This r
 
 The distinction: bounded loops continue *within* a session under a verifiable stop; unbounded loops spawn *new* sessions without one. The kit does the first, declines the second. Source: SPEC-006 (this note), SPEC-003 DEC-005 (prior framing), Anthropic `ralph-loop`.
 
-### Downstream-facing lanes (a recorded exception to "serves 2+ phases")
+### Downstream-facing lanes (the bar for an exception to "serves 2+ phases")
 
-Most kit features must serve 2+ of the kit's own workflow phases. `/kit:visual-team` and `/kit:ui-design` are recorded exceptions: the kit is bash/CLI with no UI, so a visual-design critique and a UI-design loop serve no phase of the kit's *own* work. They are shipped because the kit is also a template for downstream projects that *do* have a UI. The kit dogfoods `/kit:devs-team` and `/kit:test-plan` but not the two visual lanes. These exceptions are named here, and in `commands/kit-health.md`, so the self-assessment does not flag the lanes as speculative features. New downstream-only lanes must clear this same explicit bar: a named consumer outside the kit, not "might be useful someday." Two such lanes now exist; a third should prompt reconsidering a downstream `ui` plugin namespace rather than a third individual carve-out. `kit:ui-acceptance-verifier` is not a third lane: it adds no command and no workflow phase, only an agent and one row in the battery's "Lens escalation" table, the same shape as `kit:frontend-reviewer`. Its consumer is a class of repos (the Dwarves app repos that ship a preview per pull request), not a named repo, and none has run it yet; its spec, `docs/specs/SPEC-292-ui-acceptance-verifier.md`, says so and holds its follow-up slices until one consumer run is recorded.
+Most kit features must serve 2+ of the kit's own workflow phases. A downstream-only lane needs a named consumer outside the kit, not "might be useful someday". `kit:ui-acceptance-verifier` is not such a lane: it adds no command and no workflow phase, only an agent and one row in the battery's "Lens escalation" table, the same shape as `kit:frontend-reviewer`. Its consumer is a class of repos (the Dwarves app repos that ship a preview per pull request), not a named repo, and none has run it yet; its spec, `docs/specs/SPEC-292-ui-acceptance-verifier.md`, says so and holds its follow-up slices until one consumer run is recorded.
 
 ---
 
@@ -454,7 +453,7 @@ quality-check execution lands as an immutable recorded run the proof gate can se
 test design tracks the weight of the task, not a one-size template.
 
 **What exists today:** the deepest-built criterion: `docs/verification/test-design-standard.md` (the
-spine), `/kit:test-plan` + `/kit:test-plan-review-team` (authoring + adversarial critique), the
+spine), `/kit:test-plan` (authoring), the
 verification framework (test-design + immutable `runs/`), and the proof-of-done ship-gate.
 
 **The gap:** test-plan is opt-in, so most work skips design-first; and the standard speaks one
@@ -519,7 +518,7 @@ mid-term goal: the framework gets better because it ran, not because someone rem
 it.
 
 **What exists today:** gate-ledger + lane-telemetry + stats projections; `reflect propose` -> staging
--> `board promote`; `caught=bool` + override-rate per gate; delivery-ratio; kit-health;
+-> `board promote`; `caught=bool` + override-rate per gate; delivery-ratio;
 reflect-propose precision tracking.
 
 **The gap:** the learning loop's one measured precision gap (ID-305, promote-precision on a

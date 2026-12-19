@@ -18,7 +18,6 @@ test-orchestrate-orca 83
 test-attempt-state-race 80
 test-wave-rolling 76
 lib-proof-capture-test-proof-capture 73
-test-wrap-adopt 73
 test-wrap-ci 73
 test-orchestrate 72
 test-lanes-data-ship 69
@@ -51,7 +50,6 @@ test-mega-tick 34
 test-runaway-guards 34
 test-ship-gate-hardening 34
 test-ship-gate-impl-notes 34
-test-adopt 32
 test-lanes-data-core 32
 test-wrap-sweep-lock 32
 lib-stats-test-anomalies-advisor 31
@@ -85,7 +83,6 @@ test-wrap-session 21
 test-formal-tla 20
 test-goal-lock 20
 test-merge-command 20
-test-wrap-adopt-codes 20
 lib-adapters-test-adapters 18
 test-gate-ledger-plan-record 18
 test-job-count 18
@@ -107,7 +104,6 @@ test-ship-gate-fail-closed 16
 test-unified-kit-toml 16
 test-worktree-removers-ignored 16
 test-wrap-pull 16
-test-prove 15
 test-config-registry 14
 test-lane-effective 14
 test-money-gate-parity 14
@@ -254,14 +250,12 @@ test-orchestrate-hardening 3
 test-outcome-emit-sweep 3
 test-proof-board-only-inert 3
 test-proof-verdict-hint 3
-test-quiz-gate 3
 test-redteam-gate 3
 test-run-all-unknown-flag 3
 test-sync 3
 test-wrap-cli 3
 lib-skill-curator-test-reentrancy 2
 lib-skill-curator-test-signal-gate 2
-test-adopt-heading 2
 test-battery-gate 2
 test-bin-forwarders 2
 test-board-mirror-cleanup 2
@@ -352,7 +346,6 @@ test-no-scattered-ids 1
 test-onboard-detect 1
 test-orchestrate-redact-inode 1
 test-picture-section 1
-test-pitch 1
 test-premerge 1
 test-proof-dir-layout 1
 test-proof-experiment-verification-path 1
@@ -404,7 +397,6 @@ test-harness-dispatch 0
 test-hook-anchor 0
 test-install-self-symlink 0
 test-kri-wiring 0
-test-loop-engineering-contract 0
 test-memory-tidy-contract 0
 test-meta-goal-ledger 0
 test-meta-spec-depth 0
