@@ -23,3 +23,13 @@ grep -qx 'expired 1 cards' <<<"$OUT"                # new form
 ```
 bytes=1288910 runs=50 old_form_failures=50 new_form_failures=0
 ```
+
+The old form on its own, where the line is present and the check must pass:
+
+```
+Command: bash -c 'set -uo pipefail; OUT="$(echo "expired 1 cards"; seq 1 200000)"; printf "%s\n" "$OUT" | grep -qx "expired 1 cards"'
+Exit: 141
+Output:
+(none: grep -q prints nothing; the non-zero exit is the false failure)
+Verdict: RED
+```
