@@ -19,7 +19,7 @@ Everything else that stopped a push still stops it. `lib/goal/mega-merge.sh` run
 Command: bash tests/test-ship-gate-bypasses.sh; bash tests/test-ship-gate-cd-var.sh; bash tests/test-ship-gate-default-push.sh; bash tests/test-ship-gate-command-words.sh; bash tests/test-ship-gate-refs-block.sh; bash tests/test-ship-gate-feature-push.sh
 Exit: 0
 Output:
-test-ship-gate-bypasses       passed 478, failed 0   (every case of both reviews, pushes and merges)
+test-ship-gate-bypasses       passed 596, failed 0   (every case of the three reviews, pushes and merges)
 test-ship-gate-cd-var         PASS=117 FAIL=0   (master's file, unchanged)
 test-ship-gate-default-push   PASS=37 FAIL=0   (master's file, unchanged)
 test-ship-gate-command-words  PASS=145 FAIL=0   (master's file, run at the merge stage)
@@ -30,6 +30,12 @@ Verdict: PASS
 
 - `lib/gate/push-refs.sh` is byte-identical to master's: `git diff origin/master -- lib/gate/push-refs.sh` prints nothing.
 - A push case marked `open` in `tests/fixtures/ship-gate-bypasses/push.txt` is one that master lets through too. They go to the follow-up: https://github.com/consolelabs/devkit/issues/1359
+
+The third review found three ways an unproven PR still merged. Its 101 saved cases and 14 more are in the suite, with 3 checks of an old `origin/main`. Committed first, on the code before the fix, 28 of them failed.
+
+- `-R other/repo` in a message or a comment was read as the real repo. An unquoted `#13` was read as the PR number too.
+- A `gh api` merge passed when the path was put together in the call.
+- An old local `origin/main` made the proof of another PR look like part of this one. The hook now fetches the default branch first.
 
 Replays, each command run through the hook in a fixture repo on a feature branch. The audit corpus is every blocked ship-gate command of 30 days with its text (2,959; the audit labelled 2,951 false and 8 true). The gap runs use a branch that changes behavior and has no proof, so a proof block can show.
 
