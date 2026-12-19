@@ -56,3 +56,44 @@ The row was removed again and the tree was clean.
 | those 3, fixed and rerun | passed |
 
 The same run reported two writes to live kit state (a gate cache and another branch's run log) while suites were running. Other sessions share this host; the writer was not traced.
+
+## Recorded runs
+
+Temp paths are shortened.
+
+Command: `bash dk-install-check.sh` (runs `install.sh` into a throwaway HOME, then the checks above)
+Exit: 0
+Output:
+
+```
+install rc=0
+removed names in installed settings and manifests:
+  none
+paths named by each manifest:
+  settings.json: 21 paths, 0 missing
+  hooks.json: 21 paths, 0 missing
+  agy-hooks.json: 10 paths, 0 missing
+  codex-hooks.json: 11 paths, 0 missing
+  devin-hooks.json: 10 paths, 0 missing
+claude   9/9   dead paths: none
+agy      9/9   dead paths: none
+devin    9/9   dead paths: none
+codex    9/9, 9 trusted
+  [echo hi] -> allow (no output)
+  [git push --force origin main] -> {"decision":"deny","reason":"BLOCKED: Force push is dangerous. ..."}
+```
+
+Command: `bash tests/test-meta-plugin-hooks.sh` on a copy of the tree with the removed row restored
+Exit: 1
+Output:
+
+```
+FAIL hook count parity (settings.json == hooks.json) (expected '22', got '23')
+FAIL every hook file a manifest names exists (gone: hooks.json:hooks/slop-cleaner.sh )
+Passed: 34 / 36
+Failed: 2
+```
+
+## Rollback
+
+Revert the merge commit of this change, then run `install.sh` again and `bin/agent-hooks install --runtime agy` or `--runtime devin` where used. Codex hosts run `bash lib/codex/approve.sh update` against the release that carries the revert. Nothing here migrates or deletes user data.
