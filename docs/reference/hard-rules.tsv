@@ -26,6 +26,5 @@ secrets-guard.secret-read-command	hooks/secrets-guard.sh	log_block "Bash" "secre
 anti-rationalization.excuse-phrases	hooks/anti-rationalization.sh	Rationalization detected	-	off:understanding_gate	tests/test-hooks.sh	assert_exit "blocks 'follow-up PR'" 2	anti-rationalization
 anti-rationalization.guess-fix	hooks/anti-rationalization.sh	BLOCKED-GUESSFIX	-	off:understanding_gate	tests/test-hooks.sh	assert_exit "blocks guess-fix when ledger root cause empty" 2	anti-rationalization,guess-fix
 anti-rationalization.phantom-impl	hooks/anti-rationalization.sh	BLOCKED-PHANTOM	-	off:understanding_gate	tests/test-hooks.sh	assert_exit "blocks completion claim with NotImplementedError in diff" 2	anti-rationalization
-tool-policy-guard.deny	hooks/tool-policy-guard.sh	is DENIED by policy	-	opt-in:tool-policy file	tests/test-tool-policy-guard.sh	assert "row 1: v1 deny exits 2"	tool-policy-guard,tool-policy
 mega-merge.held-pr-exclusion	lib/goal/mega-merge.sh	_merge_exclusion()	-	always	tests/test-mega-merge.sh	ok "AC2: exit nonzero"	mega-merge
 mega-merge.gate-not-satisfied	lib/goal/mega-merge.sh	BLOCKED: ship-gate not satisfied	-	always	tests/test-mega-merge.sh	ok "AC7: clear PR + failing gate still blocked by the gate"	mega-merge

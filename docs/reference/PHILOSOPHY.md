@@ -132,11 +132,11 @@ We believe every task output should be verified by a dedicated agent before the 
 
 We believe every hook should be a readable shell script, not a compiled binary or a Node.js project. A contractor should be able to open any .sh file, read it in 30 seconds, and understand what it does. When a hook misbehaves, `bash -x hooks/safety-gate.sh` is the entire debugging workflow.
 
-**Decision this already made:** Every hook (gates, safety, lifecycle) is a bash script using jq for JSON parsing. No Python, no Node, no compiled code in a hook. Auto-format detects formatters with `command -v` and runs them directly. The two display surfaces, the statusline and the board pane mod, follow the scoped rule below.
+**Decision this already made:** Every hook (gates, safety, lifecycle) is a bash script using jq for JSON parsing. No Python, no Node, no compiled code in a hook. Auto-format detects formatters with `command -v` and runs them directly. Display surfaces, such as the board pane mod, follow the scoped rule below.
 
 **Decision this would reject:** "Let's rewrite hooks in Python for better JSON handling." Adds a runtime dependency, slows startup, and makes debugging harder. The only exception is upgrading anti-rationalization to a prompt-type hook (which delegates to the LLM, not Python).
 
-**Display surfaces (scoped rule):** The statusline and Claude Code mods under `integrations/claude-code/` may use the runtime the host gives them: Node for the statusline, the mod runtime's TypeScript for mods. A statusline runs per turn and needs fast JSON parsing that bash and jq struggle with at scale. A mod can only draw through the host's plugin API. Three conditions hold, or the surface is rejected:
+**Display surfaces (scoped rule):** A statusline and the Claude Code mods under `integrations/claude-code/` may use the runtime the host gives them: Node for the statusline, the mod runtime's TypeScript for mods. A statusline runs per turn and needs fast JSON parsing that bash and jq struggle with at scale. A mod can only draw through the host's plugin API. Three conditions hold, or the surface is rejected:
 
 1. It shows data and takes input. It never gates, blocks, or writes kit state.
 2. Kit data (backlogs, ledgers, gate state) is read only through a kit bash CLI (`bin/board` and its siblings); the surface never parses a ledger or backlog file itself. Any other read is read-only and outside the kit: `git`, `gh`, a directory listing, or the consumer's own config such as its board registry.
@@ -221,7 +221,7 @@ Kit touches: /retro (if not done Friday), /think for new features.
 Kit touches: /spec, /spec-critique. Contractor gets spec + CLAUDE.md + kit installed on their machine.
 
 **Wednesday-Thursday**: Contractor builds. Han does ops work (payments, hiring, client calls). Gets desktop notifications when Claude Code needs input on the contractor's machine.
-Kit touches: /execute or /next (contractor runs these), hooks enforce during build (safety-gate, auto-format, spec-drift, anti-rationalization). Pre-compact backup protects long sessions.
+Kit touches: /execute or /next (contractor runs these), hooks enforce during build (safety-gate, spec-drift, anti-rationalization). Pre-compact backup protects long sessions.
 
 **Friday**: Review, ship, reflect. Han reviews the contractor's work, updates docs, ships, captures learnings.
 Kit touches: /review, /docs, /ship, /retro.

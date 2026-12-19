@@ -228,7 +228,7 @@ The opt-in phases (Design, Design critique, UI design, Test plan) hang off the
 same chain at the point the table gives them; every one is advisory.
 
 Throughout: safety-gate blocks destructive Bash; anti-rationalization blocks
-premature "done" (while `understanding_gate` is on); auto-format runs on edit; post-compact-reinject
+premature "done" (while `understanding_gate` is on); post-compact-reinject
 protects long sessions. The Debug row is an off-cycle
 entry point (a bug-lane loop), not a linear phase between Reflect and the next cycle.
 
@@ -708,9 +708,7 @@ loop?" Advisory by construction -- nothing below ever blocks a correct build.
   "Design record" row in the lane x phase depth matrix above.
 - **AFTER: the debt marker (ADR-0031 §2).** On a `gate`/gated-final PR, `/kit:ship`'s Step 8
   runs `lib/classify/significance-classify.sh record` (SPEC-136, below), persisting the
-  `significance=`/`worthiness=`/`verdict=` marker to the debt ledger. `lib/explain.sh` still turns a
-  shipped change into a literate-diff explainer grounded in the diff and recorded tests; it is
-  hand-run and no command calls it.
+  `significance=`/`worthiness=`/`verdict=` marker to the debt ledger.
 - **The conscious debt-budget model (ADR-0031 Refinement).** The goal is CONSCIOUS debt, not zero
   debt: two signals (significance x worthiness) resolve to a verdict (`tap` / `log` /
   `not-significant`); a debt response is one of
@@ -1461,7 +1459,7 @@ The edges that fire when the happy path does not hold.
 
 These four refuse to proceed, because the cost of the mistake is irreversible. Three are
 hooks that exit 2 (anti-rationalization only while `[gate] understanding_gate` is on). The fourth is run by the command text. Other hooks block as well
-(secrets-guard, commit-format, board-row-gate, tool-policy-guard, more ship-gate rules);
+(secrets-guard, commit-format, board-row-gate, more ship-gate rules);
 `docs/reference/hard-rules.tsv` lists the rules code blocks on, each with the test that proves it,
 and `tests/test-meta-hard-claims.sh` fails a doc that labels something a hard block without one.
 

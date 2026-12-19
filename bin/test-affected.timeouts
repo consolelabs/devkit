@@ -14,6 +14,8 @@
 # One hand-set exception: test-wrap-land caches passed sections, so its three samples (76, 1, 1) are one
 # cold and two warm runs. A later cold run on a loaded host ran past 152 s and was killed, so it
 # holds 600 instead of 2 x 76. Re-measure it cold (LAND_CACHE=0) before tightening.
+test-ship-gate-bypasses 1100  # hand-set: 744 cases, 546 s alone on a 14-core host under load 21; killed at 300 on macOS CI; 2 x that sample
+test-install-state-machine 400  # hand-set: 123 s alone on a 14-core host under load, since the upgrade cases add ten installs
 test-gauntlet-stats 60
 test-lanes-data 692
 test-meta-docs-registry 682
@@ -111,7 +113,6 @@ test-board-writeback 60
 test-boundary-lint 60
 test-break-it 60
 test-cheap-guards 60
-test-citation-guard-parity 60
 test-classify-md-inert 60
 test-codex-hooks 60
 test-command-emit-sweep 60
@@ -126,7 +127,6 @@ test-design-record 60
 test-docs-wiring 60
 test-e2e 60
 test-every-step-review 60
-test-explain 60
 test-front-door-advisory 60
 test-gate-ledger-history 60
 test-gate-ledger-report 60
@@ -238,7 +238,6 @@ test-sync-dispatch 60
 test-test-affected 60
 test-test-writer-contract 60
 test-token-capture 60
-test-tool-policy-guard 60
 test-understanding-wiring 60
 test-verbatim-rows 60
 test-watchdog-token-capture 60

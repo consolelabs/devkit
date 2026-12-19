@@ -90,9 +90,8 @@ assert "the understanding-axis section names ADR-0031" $RC
 RC=0
 SECTION="$AXIS"
 grep -qiE 'design record'   <<<"$SECTION" || RC=1
-grep -qiE 'explain'         <<<"$SECTION" || RC=1
 grep -qiE 'weekend.?batch'  <<<"$SECTION" || RC=1
-assert "section covers design-record + explain + weekend-batch (BEFORE + AFTER + debt-budget model)" $RC
+assert "section covers design-record + weekend-batch (BEFORE + AFTER + debt-budget model)" $RC
 
 RC=0; grep -qiE 'ADR-0031' "$AGENTS" && grep -qiE 'advisory' "$AGENTS" || RC=1
 assert "AGENTS.md notes the axis as advisory (ADR-0031)" $RC
@@ -118,10 +117,6 @@ claim_wired "$WORKFLOW" \
   "$KIT_DIR/commands" "$KIT_DIR/hooks"
 RC=$?
 assert "significance-classify: 'record' verb is WIRED via commands/ship.md (SPEC-136)" $RC 0
-
-# 3. explainer engine: lib/explain.sh is hand-run.
-RC=0; [ -x "$KIT_DIR/lib/explain.sh" ] || RC=1
-assert "explainer engine: lib/explain.sh exists and is executable" $RC
 
 # 4. weekend-batch: Han-invoked only (no scheduled job) via the ops-toolkit weekend-debt-paydown
 #    skill; in THIS repo the collect/mark-paid verbs must actually exist as a live surface for

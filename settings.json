@@ -25,15 +25,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/codebase-index.sh",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
             "command": "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/backlog-stage.sh --surface",
             "timeout": 30
           }
@@ -125,29 +116,9 @@
             "timeout": 5
           }
         ]
-      },
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/tool-policy-guard.sh",
-            "timeout": 5
-          }
-        ]
       }
     ],
     "PostToolUse": [
-      {
-        "matcher": "Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/auto-format.sh",
-            "timeout": 15
-          }
-        ]
-      },
       {
         "matcher": "Read|Grep|Glob|WebFetch|mcp__.*",
         "hooks": [
@@ -182,16 +153,6 @@
             "type": "command",
             "command": "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/anti-rationalization.sh",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/slop-cleaner.sh",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/citation-guard.sh",
-            "timeout": 5
           }
         ]
       }
@@ -219,15 +180,6 @@
             "type": "command",
             "command": "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/context-hints.sh",
             "timeout": 5
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/prose-rag.sh",
-            "timeout": 10
           }
         ]
       },
@@ -284,8 +236,5 @@
       "Read(**/*.p12)",
       "Read(**/*.pfx)"
     ]
-  },
-  "statusLine": {
-    "command": "bash $HOME/.claude/devkit/hooks/statusline.sh"
   }
 }

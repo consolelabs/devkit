@@ -97,9 +97,6 @@ _kit_data_lookup() {
     cache:context-budget)
       _KD_LEGACY="$h/.cache/claude-context-budget"
       _KD_NOTE="context budget: last threshold fired per session" ;;
-    config:tool-policy.json)
-      _KD_LEGACY="$h/.claude/dwarves-kit/tool-policy.json"; _KD_ENV=KIT_TOOL_POLICY
-      _KD_NOTE="tool policy: which tool to prefer, ask or allow" ;;
     config:board.json)
       _KD_LEGACY="$h/.config/dwarves-kit/board.json"; _KD_ENV=DWARVES_BOARD_CONFIG
       _KD_NOTE="board: flags the sweep and health commands read first" ;;
@@ -118,7 +115,7 @@ kit_data_entries() {
     "state harvest" "state intake-sweep" "state backlog-sync" "state intel" "state hermes-links.json" \
     "state skill-proposals" "state skill-curator" "state money-gate.log" \
     "cache backlog-stage" "cache context-hints" "cache update-notice" "cache context-budget" "cache ui-verify" \
-    "config tool-policy.json" "config board.json" "config harvest-sweep"
+    "config board.json" "config harvest-sweep"
 }
 
 kit_data_legacy() { _kit_data_lookup "$1" "$2" || return 1; printf '%s' "$_KD_LEGACY"; }

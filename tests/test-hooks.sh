@@ -1103,96 +1103,6 @@ assert_output_contains "debug line names stage-f for an unlisted flag" "stage-f"
 
 # ============================================================
 echo ""
-echo "=== auto-format.sh ==="
-# ============================================================
-
-RC=$(run_hook auto-format.sh '{"tool_input":{"file_path":""}}')
-assert_exit "handles empty file path" 0 $RC
-
-RC=$(run_hook auto-format.sh '{"tool_input":{"file_path":"/tmp/nonexistent-abc123.ts"}}')
-assert_exit "handles nonexistent file" 0 $RC
-
-# --- .rs formatter selection (ID-297): rustup-stable first, plain-rustfmt fallback.
-# Every branch of the hook's *.rs case is exercised by mocking rustup/rustfmt on a
-# controlled PATH and logging which formatter the hook invoked. bash absolute path
-# is captured up front because the controlled PATH excludes bash's own dir.
-BASH_BIN="$(command -v bash)"
-CAT_BIN="$(command -v cat)"; JQ_BIN="$(command -v jq)"
-# af_run <tmpbin> <rs-file> <log> [toolchain]: run auto-format.sh with PATH restricted
-# to <tmpbin> (which holds the mocked tools + symlinked cat/jq), capture exit code.
-# [toolchain], when set, is passed as RUSTFMT_TOOLCHAIN to exercise the override.
-af_run() {
-  local bin="$1" rs="$2" log="$3" tc="${4:-}" rc=0
-  printf '{"tool_input":{"file_path":"%s"}}' "$rs" \
-    | PATH="$bin" LOG="$log" RUSTFMT_TOOLCHAIN="$tc" "$BASH_BIN" "$KIT_DIR/hooks/auto-format.sh" >/dev/null 2>&1 || rc=$?
-  echo "$rc"
-}
-# af_bin <dir> [want_rustup] [rustup_rc] [want_rustfmt]: build a mock PATH dir.
-af_bin() {
-  local dir="$1" want_rustup="$2" rustup_rc="${3:-0}" want_rustfmt="$4"
-  mkdir -p "$dir"
-  ln -sf "$CAT_BIN" "$dir/cat"; ln -sf "$JQ_BIN" "$dir/jq"
-  if [ "$want_rustup" = "yes" ]; then
-    printf '#!/bin/sh\nprintf "rustup %%s\\n" "$*" >> "$LOG"\nexit %s\n' "$rustup_rc" > "$dir/rustup"
-    chmod +x "$dir/rustup"
-  fi
-  if [ "$want_rustfmt" = "yes" ]; then
-    printf '#!/bin/sh\nprintf "rustfmt %%s\\n" "$*" >> "$LOG"\nexit 0\n' > "$dir/rustfmt"
-    chmod +x "$dir/rustfmt"
-  fi
-}
-
-AF_TMP=$(mktemp -d "${TMPDIR:-/tmp}/dk-autofmt.XXXXXX") || exit 1
-RS="$AF_TMP/lib.rs"; printf 'fn main(){}\n' > "$RS"
-
-# B1a: rustup present and its stable rustfmt succeeds -> hook uses rustup, not plain rustfmt.
-af_bin "$AF_TMP/b1a" yes 0 yes
-LOG="$AF_TMP/b1a.log"; : > "$LOG"
-RC=$(af_run "$AF_TMP/b1a" "$RS" "$LOG")
-assert_exit ".rs: rustup-stable path exits 0" 0 $RC
-assert_output_contains ".rs: rustup present -> 'rustup run stable rustfmt <file>'" "rustup run stable rustfmt $RS" "$(cat "$LOG")"
-assert_output_not_contains ".rs: rustup success does NOT also call plain rustfmt" "^rustfmt " "$(cat "$LOG")"
-
-# B1b: rustup present but the stable invocation FAILS -> SKIP formatting; must NOT
-# silently fall through to a PATH rustfmt (that would re-introduce the divergence
-# this fix closes). rustup is attempted, plain rustfmt is never called, exit 0.
-af_bin "$AF_TMP/b1b" yes 1 yes
-LOG="$AF_TMP/b1b.log"; : > "$LOG"
-RC=$(af_run "$AF_TMP/b1b" "$RS" "$LOG")
-assert_exit ".rs: rustup-fail path exits 0" 0 $RC
-assert_output_contains ".rs: rustup-stable attempted" "rustup run stable rustfmt $RS" "$(cat "$LOG")"
-assert_output_not_contains ".rs: rustup failure does NOT fall through to PATH rustfmt" "^rustfmt " "$(cat "$LOG")"
-
-# B1c: RUSTFMT_TOOLCHAIN override -> a consumer repo's pinned channel is honored,
-# not the hardcoded stable (so the hook respects per-project toolchain pins).
-af_bin "$AF_TMP/b1c" yes 0 yes
-LOG="$AF_TMP/b1c.log"; : > "$LOG"
-RC=$(af_run "$AF_TMP/b1c" "$RS" "$LOG" nightly)
-assert_exit ".rs: toolchain-override path exits 0" 0 $RC
-assert_output_contains ".rs: RUSTFMT_TOOLCHAIN honored -> 'rustup run nightly rustfmt'" "rustup run nightly rustfmt $RS" "$(cat "$LOG")"
-assert_output_not_contains ".rs: override does not fall back to stable" "run stable" "$(cat "$LOG")"
-
-# B2: rustup ABSENT, rustfmt present -> plain rustfmt, never rustup.
-af_bin "$AF_TMP/b2" no 0 yes
-LOG="$AF_TMP/b2.log"; : > "$LOG"
-RC=$(af_run "$AF_TMP/b2" "$RS" "$LOG")
-assert_exit ".rs: rustup-absent path exits 0" 0 $RC
-assert_output_contains ".rs: rustup absent -> plain rustfmt" "rustfmt $RS" "$(cat "$LOG")"
-assert_output_not_contains ".rs: rustup absent -> no rustup call" "rustup" "$(cat "$LOG")"
-
-# B3 (no-op / never-block control): neither rustup nor rustfmt -> no formatter runs,
-# still exit 0 (B1b is the change's load-bearing negative control; this guards the
-# empty-tooling path and the never-block contract).
-af_bin "$AF_TMP/b3" no 0 no
-LOG="$AF_TMP/b3.log"; : > "$LOG"
-RC=$(af_run "$AF_TMP/b3" "$RS" "$LOG")
-assert_exit ".rs: neither tool present exits 0 (negative control)" 0 $RC
-assert_output_not_contains ".rs: negative control invokes no formatter" "." "$(cat "$LOG")"
-
-rm -rf "$AF_TMP"
-
-# ============================================================
-echo ""
 echo "=== context-readiness.sh ==="
 # ============================================================
 
@@ -1332,70 +1242,6 @@ assert_output_not_contains "0 queued: no board-pull suggestion" "assign --next" 
 
 # ============================================================
 echo ""
-echo "=== slop-cleaner.sh ==="
-# ============================================================
-
-RC=$(run_hook slop-cleaner.sh '{"stop_hook_active":false,"assistant_response":"done"}')
-assert_exit "never blocks (exit 0)" 0 $RC
-
-RC=$(run_hook slop-cleaner.sh '{"stop_hook_active":true,"assistant_response":"done"}')
-assert_exit "respects stop_hook_active" 0 $RC
-
-# --- SPEC-086: prune-during-traversal + git-work-tree guard, locked against drift.
-# A throwaway git repo, a marker set in the past, source files created "now".
-# Hooks honor DWARVES_KIT_SESSION_MARKER so the suite never touches the real
-# /tmp marker. The build/ canary is the falsifiable signal: the OLD grep-after
-# code filtered only node_modules|vendor|dist, so build/canary.py WOULD surface;
-# pruned, it must not. (CPU-descent perf is benched in the proof-of-done.)
-SCAN_MARKER=$(mktemp "${TMPDIR:-/tmp}/dk-mark.XXXXXX") || exit 1
-touch -t 202001010000 "$SCAN_MARKER"
-SCAN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/dk-scan.XXXXXX") || exit 1
-( cd "$SCAN_DIR" && git init -q )
-printf 'v%s = 1\n' $(seq 350) > "$SCAN_DIR/touched.py"        # >300 lines -> bloat, at root
-mkdir -p "$SCAN_DIR/build"
-printf 'v%s = 1\n' $(seq 350) > "$SCAN_DIR/build/canary.py"   # bloated, but under a pruned dir
-SLOP_OUT=$( cd "$SCAN_DIR" && echo '{"stop_hook_active":false,"assistant_response":"done"}' \
-  | DWARVES_KIT_SESSION_MARKER="$SCAN_MARKER" bash "$KIT_DIR/hooks/slop-cleaner.sh" 2>/dev/null )
-assert_output_contains "slop: reports a bloated root source file (scan works)" "touched.py" "$SLOP_OUT"
-assert_output_not_contains "slop: prunes build/ (SPEC-086 canary, falsifiable)" "canary.py" "$SLOP_OUT"
-
-# guard: same bloated file in a NON-git dir -> hook skips the scan, no nudge
-NOGIT=$(mktemp -d "${TMPDIR:-/tmp}/dk-nogit.XXXXXX") || exit 1
-printf 'v%s = 1\n' $(seq 350) > "$NOGIT/orphan.py"
-SLOP_NG=$( cd "$NOGIT" && echo '{"stop_hook_active":false,"assistant_response":"done"}' \
-  | DWARVES_KIT_SESSION_MARKER="$SCAN_MARKER" bash "$KIT_DIR/hooks/slop-cleaner.sh" 2>/dev/null )
-assert_output_not_contains "slop: no scan outside a git work tree (guard)" "orphan.py" "$SLOP_NG"
-
-# --- cc-hyg-04: resolution memory. A flagged file nudges once per session, then
-# stays silent until its content changes (kills the "same 7 files re-flagged 19x" tax).
-MEM_MARK=$(mktemp "${TMPDIR:-/tmp}/dk-memmark.XXXXXX") || exit 1; touch -t 202001010000 "$MEM_MARK"
-MEM_DIR=$(mktemp -d "${TMPDIR:-/tmp}/dk-mem.XXXXXX") || exit 1; ( cd "$MEM_DIR" && git init -q )
-printf 'v%s = 1\n' $(seq 350) > "$MEM_DIR/big.py"      # >300 lines -> bloat
-_slop_mem() { ( cd "$MEM_DIR" && echo '{"stop_hook_active":false,"session_id":"memtest"}' \
-  | DWARVES_KIT_SESSION_MARKER="$MEM_MARK" bash "$KIT_DIR/hooks/slop-cleaner.sh" 2>/dev/null ); }
-MEM1=$(_slop_mem); assert_output_contains "slop-mem: first Stop reports the file" "big.py" "$MEM1"
-MEM2=$(_slop_mem); assert_output_not_contains "slop-mem: second Stop (unchanged) is silent" "big.py" "$MEM2"
-printf 'x%s = 2\n' $(seq 360) > "$MEM_DIR/big.py"      # content changes, still bloated
-MEM3=$(_slop_mem); assert_output_contains "slop-mem: content change re-flags" "big.py" "$MEM3"
-rm -rf "$MEM_DIR" "$MEM_MARK"
-rm -rf "$SCAN_DIR" "$NOGIT" "$SCAN_MARKER"
-
-# ============================================================
-echo ""
-echo "=== statusline.sh ==="
-# ============================================================
-
-OUTPUT=$(echo '{"model":"claude-sonnet-4-20250514","context_used":80000,"context_max":200000,"session_cost":"1.23","thinking_enabled":true}' | bash "$KIT_DIR/hooks/statusline.sh" 2>/dev/null)
-assert_output_contains "shows model short name" "sonnet" "$OUTPUT"
-assert_output_contains "shows context percent" "40%" "$OUTPUT"
-assert_output_contains "shows cost" "1.23" "$OUTPUT"
-assert_output_contains "shows thinking on" "think:on" "$OUTPUT"
-
-OUTPUT=$(echo '{}' | bash "$KIT_DIR/hooks/statusline.sh" 2>/dev/null)
-assert_output_contains "handles empty input" "unknown" "$OUTPUT"
-
-# ============================================================
-echo ""
 echo "=== settings.json ==="
 # ============================================================
 
@@ -1412,16 +1258,6 @@ if [ "$HOOK_COUNT" -eq "$EXPECT_HOOK_COUNT" ]; then
   PASS=$((PASS + 1))
 else
   echo -e "  ${RED}FAIL${NC} settings.json has $HOOK_COUNT event hooks (expected $EXPECT_HOOK_COUNT per hooks.json)"
-  FAIL=$((FAIL + 1))
-fi
-
-HAS_STATUSLINE=$(jq '.statusLine.command' "$KIT_DIR/settings.json" 2>/dev/null)
-TOTAL=$((TOTAL + 1))
-if [ "$HAS_STATUSLINE" != "null" ] && [ -n "$HAS_STATUSLINE" ]; then
-  echo -e "  ${GREEN}PASS${NC} statusLine registered"
-  PASS=$((PASS + 1))
-else
-  echo -e "  ${RED}FAIL${NC} statusLine not registered"
   FAIL=$((FAIL + 1))
 fi
 
@@ -2681,7 +2517,7 @@ echo "=== cosmetic module: the non-blocking contract (SPEC-201) ==="
 # The cosmetic module is the ONE module ADR-0034 assigns no loop stage: "orthogonal to the
 # loop" (lib/config/module-registry.md). Its whole contract is a NEGATIVE one, so it is the
 # one that rots silently. Nothing asserted it until now, and the audit that wrote SPEC-201
-# found two hooks already in breach (slop-cleaner + permission-auto-approve exited 5 on a
+# found permission-auto-approve (and a since-removed hook) in breach: both exited 5 on a
 # payload jq could not parse: set -euo pipefail + an unguarded $(... | jq ...) killed each
 # hook at its FIRST line).
 #
@@ -2691,11 +2527,11 @@ echo "=== cosmetic module: the non-blocking contract (SPEC-201) ==="
 #      nonzero exit means the hook DIED before doing its job and prints stderr at the user.
 #   2. a block/deny decision on stdout. Cosmetic must never emit one.
 
-COSMETIC_HOOKS="auto-format notification slop-cleaner statusline permission-auto-approve codebase-index"
+COSMETIC_HOOKS="notification permission-auto-approve"
 
 # NEGATIVE CONTROL: feed every cosmetic hook input that is NOT valid JSON, and prove each
 # one still exits 0. This is the control that would have caught the exit-5 defect: before the
-# fix, slop-cleaner and permission-auto-approve failed 4 of these 10 shapes.
+# fix, permission-auto-approve failed 4 of these 10 shapes.
 COSMETIC_GARBAGE=(
   'not json at all {{{'
   ''
@@ -2763,10 +2599,6 @@ assert_output_not_contains "permission-auto-approve does NOT approve a piped com
 # the jq guard degrades TOOL/CMD to empty, which matches no branch, so the normal dialog shows).
 PAA_BAD=$(printf 'not json {{{' | "$PAA_BASH" "$KIT_DIR/hooks/permission-auto-approve.sh" 2>/dev/null)
 assert_output_not_contains "NEGATIVE CONTROL: garbage input never auto-approves (fail-closed)" "allow" "$PAA_BAD"
-
-STATUS_OUT=$(printf '{"model":"claude-opus-4-8","context_used":50000,"context_max":200000,"session_cost":"1.23","thinking_enabled":true}' | bash "$KIT_DIR/hooks/statusline.sh" 2>/dev/null)
-assert_output_contains "statusline still renders the model" "opus" "$STATUS_OUT"
-assert_output_contains "statusline still renders the context percentage" "ctx:25%" "$STATUS_OUT"
 
 # ============================================================
 echo ""

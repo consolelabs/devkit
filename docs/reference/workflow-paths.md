@@ -51,7 +51,7 @@ Stages are metadata, not directories: each module keeps its name and install uni
 | Watch (Observe) | `stats`, `session` (capture side), `telemetry`, `sync` (outward mirror side; absorbed the bridge cockpit mirror) |
 | Check (Govern) | `gate`, `money_gate`, `advisor`, `gauntlet`, `wrap` |
 | Reflect | `reflect` (was `learn`), `weekend_batch`, `session` (harvest), `board` (staging/promote), `skill-curator`, `prose_rag` (registry assignment, pending an amendment of the stage taxonomy decision) |
-| (no stage) | `cosmetic` (statusline; orthogonal to the loop), `update_check` (newer-release notice; orthogonal to the loop) |
+| (no stage) | `cosmetic` (desktop notice and read-only auto-approve; orthogonal to the loop), `update_check` (newer-release notice; orthogonal to the loop) |
 
 Two modules span stages: **board** (Shape intake and Reflect staging/promote) and **session** (Watch capture and Reflect harvest). Every automated stage ends at a staging file or a rendered surface, never a direct write to a board or ledger: propose, never dispose.
 
@@ -236,8 +236,8 @@ Commands never hand off in memory; the baton passes through stores on disk.
 ### 4.1 · SHAPE: intake and contract-making
 
 ```
- [E] SessionStart ── context-readiness (spec/board state) + codebase-index (opt-in)
- [E] UserPromptSubmit ── context-hints + prose-rag (opt-in) inject before every turn
+ [E] SessionStart ── context-readiness (spec/board state)
+ [E] UserPromptSubmit ── context-hints inject before every turn
         |
         v
  [H/I] /kit:start ──> board + telemetry render ──> recommends next command (never executes)
@@ -290,7 +290,7 @@ Commands never hand off in memory; the baton passes through stores on disk.
                           (each runs the spec..ship chain) ──> ship-gate merge per tag
  [H/I] /kit:debug ────> off-cycle: Phase 0..4, iron law (no fix without recorded root cause),
                           3-fix architecture wall ──> verified fix ──> records `debug` gate (root cause only) ──> resume prior state
- Build-time hooks: auto-format [E, conv] on every edit; spec-drift-guard [E, adv] on Write.
+ Build-time hooks: spec-drift-guard [E, adv] on Write.
 ```
 
 ### 4.3 · CHECK: review, verification, gates
@@ -330,9 +330,8 @@ Commands never hand off in memory; the baton passes through stores on disk.
  Ad hoc production alert: [D] devops-triage ──> bounded root-cause verdict (read-only).
  Standing Check hooks: secrets-guard [E, HARD], commit-format [E, HARD when [gate] commit_format is on],
  board-row-gate [E, HARD: no new board row without board-row-ok], batch-debt-warn [E, adv],
- anti-rationalization [E, HARD on Stop while [gate] understanding_gate is on], citation-guard [E, adv; strict mode blocks],
- money-gate [E, inert until MONEY_GATE_REPOS], tool-policy-guard [E, wired PreToolUse *
- but inert until tool-policy.json exists].
+ anti-rationalization [E, HARD on Stop while [gate] understanding_gate is on],
+ money-gate [E, inert until MONEY_GATE_REPOS].
 ```
 
 ### 4.4 · WATCH: recording what happened
@@ -348,7 +347,6 @@ Commands never hand off in memory; the baton passes through stores on disk.
  [E] SessionStart ────> intake-sweep (via backlog-stage --surface; config-gated no-op) [conv]
  [E] Notification ────> notification (desktop notify, async)        [conv]
  [E] PermissionRequest > permission-auto-approve (read-only ops)    [conv]
- [E] StatusLine ──────> statusline (HUD render)                     [conv]
  [E] UserPromptSubmit > context-budget (warn once per context threshold) [adv]
  [E] every wired event > anchor-root (cd to repo root, then run the hook; --runtime codex|agy|devin normalizes via entry-normalize.jq) [conv]
  [I] stats skill ─────> ledger queries (kit/tide/learned/debt)      read-only + one staging write
@@ -363,7 +361,6 @@ Commands never hand off in memory; the baton passes through stores on disk.
     v
  [H/I] /kit:retro ──> docs/retro/v<version>.md ──> feeds the next /kit:think
     |
-    +── lib/explain.sh ──> literate-diff explainer (hand-run)
     +── [H/I] /kit:absorb ──> Credits drift + seed rescan ──> proposal, human merges
 
  Reflect-side skills (auto-fire [I] unless noted):
@@ -470,10 +467,8 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | Path |
 |---|
 | `[E] SessionStart -> context-readiness -> inject spec/board state + next step (adv, terminal)` |
-| `[E] SessionStart -> codebase-index -> background indexing, opt-in (conv, terminal)` |
 | `[E] SessionStart / backlog-stage --surface -> intake-sweep -> staging file (conv, config-gated)` |
 | `[E] UserPromptSubmit -> context-hints -> temporal + keyword skill hints (conv, terminal)` |
-| `[E] UserPromptSubmit -> prose-rag -> prior-note injection, opt-in PROSE_RAG_INJECT=1 (conv)` |
 | `[E] UserPromptSubmit -> context-budget -> warn once per threshold as live context passes an absolute token budget (adv, terminal)` |
 | `[E] PreToolUse Bash -> safety-gate -> HARD block destructive Bash / push-to-main / force-push` |
 | `[E] PreToolUse Bash -> ship-gate -> HARD block a push onto a default branch; with proof_of_done / lane_gates on, ship without recorded proof/gates` |
@@ -483,19 +478,14 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[E] PreToolUse Read/Edit/Bash -> secrets-guard -> HARD block secret-file reads` |
 | `[E] PreToolUse Write -> spec-drift-guard -> warn on files the active spec never mentions (adv)` |
 | `[E] PreToolUse Edit/Write/MultiEdit -> money-gate -> log money-file edits; ask to confirm only with MONEY_GATE_STRICT (inert by default)` |
-| `[E] PreToolUse * -> tool-policy-guard -> allow/ask/deny per domain (inert until tool-policy.json)` |
-| `[E] PostToolUse Write/Edit -> auto-format -> idempotent formatting (conv, terminal)` |
 | `[E] PostToolUse * -> output-offload -> oversized output to file + nudge (adv, terminal)` |
 | `[E] SessionStart compact -> post-compact-reinject -> restore stripped rules (conv, terminal)` |
 | `[E] PreCompact -> pre-compact-backup -> session snapshot (conv, terminal)` |
 | `[E] PreCompact + SessionEnd --lab-log -> harvest -> staged learnings / LAB_LOG draft (conv)` |
 | `[E] Stop -> anti-rationalization -> HARD block premature "done" / guess-fix (while [gate] understanding_gate is on)` |
-| `[E] Stop -> slop-cleaner -> suggest long-session code trims (adv, terminal)` |
-| `[E] Stop -> citation-guard -> flag hallucinated file:line (adv; CITATION_GUARD_STRICT=1 blocks)` |
 | `[E] SessionEnd -> backlog-stage -> stage work-items to staging file, never the board (conv)` |
 | `[E] Notification -> notification -> desktop notify, async (conv, terminal)` |
 | `[E] PermissionRequest -> permission-auto-approve -> auto-approve read-only ops (conv, terminal)` |
-| `[E] StatusLine -> statusline -> HUD render (conv, terminal)` |
 | `[E] every wired event, wrapper -> anchor-root -> cd to repo or worktree root, then run the named hook; --runtime codex\|agy\|devin normalizes input via entry-normalize.jq and invokes the 12 shared guards (conv, terminal)` |
 
 ### Verbs
@@ -519,7 +509,7 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 
 1. Re-derive the backbone from the live tree: enumerate `commands/`, `agents/`, `skills/*/SKILL.md`, `hooks/*.sh` by `ls`, never trust a doc's count).
 2. Take stage grouping from `## The five stages` above (derived from `lib/config/module-registry.md`); take flow shapes from `docs/WORKFLOW.md` "Flow and loop reference"; take rules and precedence from `docs/WORKFLOW.md` (canonical; it wins on any disagreement).
-3. Take hook events from `hooks/hooks.json` and root `settings.json` (same wiring, two install paths; `statusline` rides the `statusLine` key, not a hook event). Live wiring wins over any doc claim: this pass found `tool-policy-guard` wired at PreToolUse `*` in both files although the trigger map called it unwired; it stays inert until a `tool-policy.json` exists.
+3. Take hook events from `hooks/hooks.json` and root `settings.json` (same wiring, two install paths). Live wiring wins over any doc claim.
 4. Every live feature gets exactly one line in section 5; verify with `ls commands/*.md agents/*.md skills/*/SKILL.md hooks/*.sh | wc -l` against the index line count (derive the number, never hardcode it here).
 5. Re-derive the System topology (section 3) from the finished path index: the `[H]`/`[I]`/`[E]`/`[D]` marks give the actor and dispatch edges; the store hand-offs come from each path's write target and the command that reads it next. Invent no edge the index does not show.
 6. Re-derive the Flow topology (section 2) from `docs/WORKFLOW.md`'s "Flow and loop reference" census (the backbone, the 5 lanes, the 3 bounded loops + amend micro-loop, the side-flows, the 7 alternate flows, the 4 hard stops) laid onto one connected picture, with `docs/WORKFLOW.md` winning on any disagreement. Where the picture must simplify, point at the section carrying the detail instead of distorting.

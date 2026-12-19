@@ -17,7 +17,7 @@ mkdir -p "$T/kit/hooks" "$T/kit/lib/config" "$T/proj" "$T/op" "$T/root"
 cp "$KIT/hooks/anchor-root.sh" "$T/kit/hooks/"
 cp "$KIT/lib/config/modules.tsv" "$KIT/lib/config/hook-module.sh" "$KIT/lib/config/hook-module-cache.sh" "$T/kit/lib/config/"
 # stub hooks print a marker and exit 7, so "ran" is distinguishable from "skipped" (exit 0)
-for h in slop-cleaner board-row-gate ship-gate safety-gate unlisted-hook money-gate; do
+for h in notification board-row-gate ship-gate safety-gate unlisted-hook money-gate; do
   printf '#!/bin/bash\necho RAN-%s\nexit 7\n' "$h" > "$T/kit/hooks/$h.sh"
 done
 
@@ -38,27 +38,27 @@ want() { # $1=label $2=hook $3=ran|skipped
 }
 
 reset
-want "opt-in module, no config: skipped (cosmetic default is off)" slop-cleaner skipped
+want "opt-in module, no config: skipped (cosmetic default is off)" notification skipped
 want "core module, no config: runs (board default is on)" board-row-gate ran
 want "spine hook runs (ship-gate)" ship-gate ran
 want "spine hook runs (safety-gate)" safety-gate ran
 want "a hook the table does not list runs" unlisted-hook ran
 
 printf '[modules]\ncosmetic = true   # on\n' > "$T/root/kit.toml"
-want "kit-root kit.toml turns an opt-in module on" slop-cleaner ran
+want "kit-root kit.toml turns an opt-in module on" notification ran
 printf '[modules]\nboard = false\n' > "$T/root/kit.toml"
 want "kit-root kit.toml turns a core module off" board-row-gate skipped
 
 reset
 printf '[modules]\ncosmetic = true\n' > "$T/root/kit.toml"
 printf '[modules]\ncosmetic = false\n' > "$T/op/kit.toml"
-want "operator overrides kit-root" slop-cleaner skipped
+want "operator overrides kit-root" notification skipped
 printf '[modules]\ncosmetic = true\n' > "$T/proj/.kit.toml"
-want "project overrides operator" slop-cleaner ran
+want "project overrides operator" notification ran
 
 reset
 printf '[ledger]\ncosmetic = true\n[modules]\nboard = "false"\n' > "$T/proj/.kit.toml"
-want "a key outside [modules] is ignored" slop-cleaner skipped
+want "a key outside [modules] is ignored" notification skipped
 want "a quoted false in [modules] counts" board-row-gate skipped
 
 reset
@@ -70,14 +70,14 @@ want "spine cannot be turned off" safety-gate ran
 reset
 printf '[dev.modules]\ncosmetic = true\n' > "$T/proj/kit.toml"
 printf '[modules]\ncosmetic = false\n' > "$T/proj/.kit.toml"
-want "unified kit.toml [dev.modules] beats .kit.toml [modules]" slop-cleaner ran
+want "unified kit.toml [dev.modules] beats .kit.toml [modules]" notification ran
 reset
 printf '[modules]\ncosmetic = true\n' > "$T/proj/kit.toml"
-want "unprefixed [modules] in project kit.toml is ignored (kit-root isolation)" slop-cleaner skipped
+want "unprefixed [modules] in project kit.toml is ignored (kit-root isolation)" notification skipped
 
 reset
 rm -f "$T/kit/lib/config/modules.tsv"
-want "missing table: the hook runs" slop-cleaner ran
+want "missing table: the hook runs" notification ran
 
 # every spine hook runs even with every module off, and never pays for the lookup
 printf '[modules]\nboard = false\nsession = false\n' > "$T/proj/.kit.toml"
@@ -100,25 +100,25 @@ parity() { # $1=label $2=module $3=hook $4=project $5=operator $6=root (toml bod
   if KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$KIT/lib/config/hook-module.sh" off "$3"; then got=false; else got=true; fi
   [ "$got" = "$want" ] && ok "parity with kit_config_get: $1" || no "parity with kit_config_get: $1 (reader says $want, hook-module says $got)"
 }
-parity "no files, opt-in" cosmetic slop-cleaner.sh "" "" ""
+parity "no files, opt-in" cosmetic notification.sh "" "" ""
 parity "no files, core" board board-row-gate.sh "" "" ""
-parity "root only" cosmetic slop-cleaner.sh "" "" $'[modules]\ncosmetic = true'
-parity "operator beats root" cosmetic slop-cleaner.sh "" $'[modules]\ncosmetic = false' $'[modules]\ncosmetic = true'
+parity "root only" cosmetic notification.sh "" "" $'[modules]\ncosmetic = true'
+parity "operator beats root" cosmetic notification.sh "" $'[modules]\ncosmetic = false' $'[modules]\ncosmetic = true'
 parity "project beats operator" board board-row-gate.sh $'[modules]\nboard = false' $'[modules]\nboard = true' ""
 parity "inline comment and section comment" session context-readiness.sh "" "" $'[modules]   # x\nsession = true   # on'
 
 # layer-edge cases: prefix keys, CRLF, an empty file, a path with a space, a quoted value
 parity "prefix key: money does not match money_gate" money_gate money-gate.sh $'[modules]\nmoney = true' "" ""
 parity "prefix key: money_gate exact" money_gate money-gate.sh $'[modules]\nmoney_gate = true' "" ""
-parity "wrong section is ignored" cosmetic slop-cleaner.sh $'[other]\ncosmetic = true' "" ""
+parity "wrong section is ignored" cosmetic notification.sh $'[other]\ncosmetic = true' "" ""
 parity "quoted false" board board-row-gate.sh $'[modules]\nboard = "false"' "" ""
 reset; printf '[modules]\r\ncosmetic = true\r\n' > "$T/proj/.kit.toml"
-want "CRLF config file" slop-cleaner ran
+want "CRLF config file" notification ran
 reset; : > "$T/proj/.kit.toml"; printf '[modules]\ncosmetic = true\n' > "$T/op/kit.toml"
-want "an empty project file does not shift the layers" slop-cleaner ran
+want "an empty project file does not shift the layers" notification ran
 mkdir -p "$T/with space"; reset; printf '[modules]\ncosmetic = true\n' > "$T/with space/.kit.toml"
-got="$(cd "$T/proj" && KIT_PROJECT_ROOT="$T/with space" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/slop-cleaner.sh" </dev/null)"
-[ "$got" = RAN-slop-cleaner ] && ok "a project path with a space resolves" || no "a project path with a space resolves (got [$got])"
+got="$(cd "$T/proj" && KIT_PROJECT_ROOT="$T/with space" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/notification.sh" </dev/null)"
+[ "$got" = RAN-notification ] && ok "a project path with a space resolves" || no "a project path with a space resolves (got [$got])"
 reset
 # the hook still gets its stdin when it runs
 cat > "$T/kit/hooks/echo-stdin.sh" <<'STUB'
@@ -142,7 +142,7 @@ reset
 # negative control: with the gate block removed the opt-in hook runs when it should be skipped
 cp "$KIT/lib/config/modules.tsv" "$KIT/lib/config/hook-module.sh" "$KIT/lib/config/hook-module-cache.sh" "$T/kit/lib/config/"
 awk '/^# Module gate/ { skip = 1 } /^# A \.sh hook runs under/ { skip = 0 } !skip' "$KIT/hooks/anchor-root.sh" > "$T/kit/hooks/anchor-root.sh"
-got="$(run slop-cleaner)"
+got="$(run notification)"
 case "$got" in 7:RAN-*) ok "negative control: without the gate an off module's hook runs" ;; *) no "negative control (got [$got])" ;; esac
 
 # --- the answer is cached, keyed on the mtimes of every config file the lookup reads ---
@@ -157,40 +157,40 @@ cp "$KIT/hooks/anchor-root.sh" "$T/kit/hooks/anchor-root.sh"
 
 reset; rm -rf "$T/cache"
 printf '[modules]\ncosmetic = false\n' > "$T/proj/.kit.toml"; backdate
-want "cache: first call (miss) skips an off module" slop-cleaner skipped
+want "cache: first call (miss) skips an off module" notification skipped
 tripwire_on
-want "cache: second call (hit) answers off without forking hook-module.sh" slop-cleaner skipped
+want "cache: second call (hit) answers off without forking hook-module.sh" notification skipped
 [ ! -s "$T/forks" ] && ok "cache: the hit path forked nothing" || no "cache: the hit path forked hook-module.sh"
 tripwire_off
 # flip the module between two calls: the second call sees it
 printf '[modules]\ncosmetic = true\n' > "$T/proj/.kit.toml"
-want "cache: flip off -> on is seen by the very next call" slop-cleaner ran
-backdate; want "cache: (re-prime) on after the flip" slop-cleaner ran
+want "cache: flip off -> on is seen by the very next call" notification ran
+backdate; want "cache: (re-prime) on after the flip" notification ran
 tripwire_on
-want "cache: on answer is a hit too" slop-cleaner ran
+want "cache: on answer is a hit too" notification ran
 [ ! -s "$T/forks" ] && ok "cache: the on answer forked nothing" || no "cache: on answer forked hook-module.sh"
 tripwire_off
 printf '[modules]\ncosmetic = false\n' > "$T/proj/.kit.toml"
-want "cache: flip on -> off is seen by the very next call" slop-cleaner skipped
+want "cache: flip on -> off is seen by the very next call" notification skipped
 # a config file that did not exist when cached must invalidate once it appears
 reset; rm -rf "$T/cache"; backdate
-want "cache: no config, opt-in module skipped" slop-cleaner skipped
+want "cache: no config, opt-in module skipped" notification skipped
 printf '[modules]\ncosmetic = true\n' > "$T/op/kit.toml"
-want "cache: a config file created after caching is seen" slop-cleaner ran
+want "cache: a config file created after caching is seen" notification ran
 # removing a config file must invalidate too
-backdate; want "cache: (re-prime with operator file)" slop-cleaner ran
+backdate; want "cache: (re-prime with operator file)" notification ran
 rm -f "$T/op/kit.toml"
-want "cache: a removed config file is seen" slop-cleaner skipped
+want "cache: a removed config file is seen" notification skipped
 # a different project dir gets its own answer
 reset; rm -rf "$T/cache"; mkdir -p "$T/proj2"
 printf '[modules]\ncosmetic = true\n' > "$T/proj/.kit.toml"; backdate
-want "cache: project A has the module on" slop-cleaner ran
-got="$(cd "$T/proj2" && KIT_PROJECT_ROOT="$T/proj2" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/slop-cleaner.sh" </dev/null)"
+want "cache: project A has the module on" notification ran
+got="$(cd "$T/proj2" && KIT_PROJECT_ROOT="$T/proj2" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/notification.sh" </dev/null)"
 [ -z "$got" ] && ok "cache: project B (no config) is not served project A's answer" || no "cache: project B served A's answer (got [$got])"
 
 # legacy operator config: with only ~/.config/dwarves-kit/kit.toml present, a devkit/kit.toml created
 # later must invalidate the cached answer (both candidate paths are in the cache key, present or not)
-runx() { (cd "$T/proj" && unset KIT_CONFIG_OPERATOR && XDG_CONFIG_HOME="$T/xdg" KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/slop-cleaner.sh" </dev/null; echo "rc=$?"); }
+runx() { (cd "$T/proj" && unset KIT_CONFIG_OPERATOR && XDG_CONFIG_HOME="$T/xdg" KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/notification.sh" </dev/null; echo "rc=$?"); }
 legacy_seq() { # $1=kit copy to run -> prints the answer after devkit/kit.toml appears
   reset; rm -rf "$T/cache" "$T/xdg"; mkdir -p "$T/xdg/dwarves-kit" "$T/xdg/devkit"
   printf '[modules]\ncosmetic = false\n' > "$T/xdg/dwarves-kit/kit.toml"; touch -t 202001010000 "$T/xdg/dwarves-kit/kit.toml"; backdate
@@ -214,7 +214,7 @@ mkdir -p "$T/nokey/hooks" "$T/nokey/lib/config"
 cp "$T/kit/hooks/"*.sh "$T/nokey/hooks/"; cp "$T/kit/lib/config/modules.tsv" "$T/kit/lib/config/hook-module.sh" "$T/nokey/lib/config/"
 sed 's|\[ -e "\$f" \] && \[ "\$_hm_cache_file" -nt "\$f" \] \|\| return 1|:|' "$KIT/lib/config/hook-module-cache.sh" > "$T/nokey/lib/config/hook-module-cache.sh"
 grep -q -- ' -nt ' "$T/nokey/lib/config/hook-module-cache.sh" && no "negative control did not compile: the mtime check is still there" || ok "negative control compiles: mtime check removed from the cache copy"
-nk() { (cd "$T/proj" && KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$T/nokey/hooks/anchor-root.sh" "$T/nokey/hooks/slop-cleaner.sh" </dev/null; echo "rc=$?"); }
+nk() { (cd "$T/proj" && KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$T/nokey/hooks/anchor-root.sh" "$T/nokey/hooks/notification.sh" </dev/null; echo "rc=$?"); }
 reset; rm -rf "$T/cache"; printf '[modules]\ncosmetic = false\n' > "$T/proj/.kit.toml"; backdate
 nk >/dev/null; nk >/dev/null
 printf '[modules]\ncosmetic = true\n' > "$T/proj/.kit.toml"
@@ -226,7 +226,7 @@ cp "$T/kit/hooks/anchor-root.sh" "$T/kit/hooks/anchor-root.sh.bak"
 time1() { # $1=anchor dir -> T1 = microseconds for one run of an off-module hook (no capture fork)
   local s e
   s=$EPOCHREALTIME
-  (cd "$T/proj" && KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/slop-cleaner.sh" </dev/null >/dev/null 2>&1)
+  (cd "$T/proj" && KIT_PROJECT_ROOT="$T/proj" KIT_CONFIG_OPERATOR="$T/op" KIT_CONFIG_ROOT="$T/root" bash "$1/hooks/anchor-root.sh" "$1/hooks/notification.sh" </dev/null >/dev/null 2>&1)
   e=$EPOCHREALTIME; T1=$(( ${e/./} - ${s/./} ))
 }
 p50() { printf '%s\n' "$@" | sort -n | sed -n 13p; }

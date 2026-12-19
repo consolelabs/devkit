@@ -551,8 +551,6 @@ Every hook logs to stderr what it matched and what it decided. Run the failing s
 | Bash command blocked unexpectedly | `<ledger root>/hooks/safety-gate.log` |
 | Stop event keeps firing complaints | `<ledger root>/hooks/anti-rationalization.log` |
 | New file warned about unfairly | `<ledger root>/hooks/spec-drift-guard.log` |
-| Slop-cleaner nagging on something fine | `<ledger root>/hooks/slop-cleaner.log` |
-| Statusline showing defaults | run `bash hooks/statusline.sh < /dev/null` and inspect |
 | Hook silently does nothing | `DWARVES_KIT_DEBUG=1` and re-trigger; check stderr |
 
 Log paths (line format `timestamp | EVENT | detail | project_dir`). The **run corpus**
@@ -560,7 +558,7 @@ that feeds `/kit:retro` and the effectiveness eval (`runs/<rid>.log`, `completen
 `proof-overrides.log`) defaults to `${XDG_STATE_HOME:-~/.local/state}/devkit/logs/`
 (falling back to `dwarves-kit/logs/` if present; outside the plugin-reinstall blast zone so it survives a reinstall; an existing
 `~/.claude/devkit/logs` or legacy `~/.claude/dwarves-kit/logs` corpus is migrated in additively at install time by `lib/telemetry/kit-migrate.sh`). The **hook
-diagnostic logs** above (`safety-gate.log`, `slop-cleaner.log`, etc.) live in a `hooks/`
+diagnostic logs** above (`safety-gate.log`, `spec-drift-guard.log`, etc.) live in a `hooks/`
 subdirectory of that same ledger root (`lib/telemetry/hook-log-dir.sh`), so a plugin reinstall
 no longer erases the BLOCKED trail; the same install-time step copies any old
 `~/.claude/devkit/logs/*.log` hook logs in. Set `DWARVES_KIT_LOG_DIR` (or `KIT_LEDGER_DIR`)
@@ -603,12 +601,6 @@ The warning is a nudge, not a block. The file still gets written. The intent is 
 - The new file is genuinely needed. Update the active spec (`docs/specs/SPEC-NNN-<slug>.md`) to list it; the warning stops on subsequent edits.
 - The file is genuinely off-spec. Delete it; tighten the spec or cycle through `/think` again.
 
-#### `auto-format` adds 5+ seconds to every edit
-
-The hook was downloading the formatter via `npx --yes` per edit (v1.0 bug). Fixed in v1.1: detection order is project-local > global > npx cache only (`npx --no`). If you still see slowness:
-- Confirm the formatter is installed globally: `which prettier`, `which ruff`, etc.
-- Confirm the hook is the v1.1+ version: `grep -- '--yes' hooks/auto-format.sh` should return nothing.
-
 #### A rule was lost across compaction
 
 Compaction sequence:
@@ -619,19 +611,6 @@ Compaction sequence:
 If the rules are missing after a compaction, check:
 - Bash install only: confirm both PreCompact and SessionStart(compact) hooks are registered in `settings.json`.
 - Plugin install: same checks against `hooks/hooks.json`.
-
-#### Statusline shows blank or default values
-
-The script reads model, branch, context %, cost, and thinking mode from Claude Code's StatusLine JSON contract. If Anthropic changes the schema, the script shows defaults.
-
-Diagnose:
-```
-bash hooks/statusline.sh < /dev/null
-```
-
-This runs the hook with no input. Compare what it prints to what a real StatusLine event would give. If a real event's JSON has unexpected fields, propose a hook update with the schema diff.
-
-Plugin install path: statusline is NOT configured (v1 plugin schema gap). Either switch to bash install or wait for the schema to gain `statusLine` (sunset trigger in ADR-0009).
 
 #### `task-verifier` blocks on something the spec actually allows
 
@@ -670,7 +649,7 @@ If `tests/test-hooks.sh` or `tests/test-meta.sh` start failing after a revert, t
 
 ### Where is my data
 
-`bin/config data` prints every place the kit writes at run time (harvest state, intake cursor, board sync state, weekly digests, skill drafts, hook throttles, the money-gate log, the tool-policy and board config) and how each one resolved: `new` (the default or your root), `legacy` (an old path kept because it holds data and the new one does not) or `pinned` (the feature's own env var). `bin/config data path <kind> <name>` prints one path for a script.
+`bin/config data` prints every place the kit writes at run time (harvest state, intake cursor, board sync state, weekly digests, skill drafts, hook throttles, the money-gate log, the board config) and how each one resolved: `new` (the default or your root), `legacy` (an old path kept because it holds data and the new one does not) or `pinned` (the feature's own env var). `bin/config data path <kind> <name>` prints one path for a script.
 
 Nothing moves on its own. A host that already has data at the old paths keeps using them, so no poller cursor resets. To move to the new layout, stop the jobs that write there (the harvest sweep LaunchAgent, a running board sync), then run `bin/config data move` (a dry run) and `bin/config data move --apply`. To put state and cache under one root of your choosing, set `KIT_DATA_ROOT` or `[data] root` in your operator `kit.toml`; the key never hides old data (move it when you are ready), while the `KIT_DATA_ROOT` env var does (it is for a single run or a test).
 
@@ -695,7 +674,7 @@ The lifecycle story, install layers, skills roster, directory layout and test no
 | Install layers, the module table, plugin, Codex and bash install | [`reference/install.md`](reference/install.md) |
 | The skills roster | [`reference/skills.md`](reference/skills.md) |
 | The directory layout | [`reference/project-structure.md`](reference/project-structure.md) |
-| Testing, CI, the weekly scheduler, external tools, the codebase index | [`reference/operations.md`](reference/operations.md) |
+| Testing, CI, the weekly scheduler, external tools | [`reference/operations.md`](reference/operations.md) |
 | Debug mode, hook logs and the hook inventory | [`reference/hooks.md`](reference/hooks.md) |
 | The verification pipeline | [`reference/architecture.md`](reference/architecture.md) |
 | Who the kit is and is not for | [`reference/PHILOSOPHY.md`](reference/PHILOSOPHY.md) "Fit check in plain terms" |

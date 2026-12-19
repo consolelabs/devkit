@@ -56,10 +56,10 @@ assert_true "two backups kept" "$([ "$(nbak b.json)" = 2 ] && echo 0 || echo 1)"
 hit=1; for f in "$T"/b.json.bak.*; do [ "$(sha "$f")" = "$orig" ] && hit=0; done
 assert_true "the first backup still holds the original" "$hit"
 
-echo "== check agy: 12 of 12 wired, no dead path, exit 0 =="
+echo "== check agy: 9 of 9 wired, no dead path, exit 0 =="
 out="$("$AH" check --runtime agy 2>&1)"; rc=$?
 assert_true "check exits 0 on a full config" "$rc"
-assert_true "check row shows 12/12" "$(grep -qE '^agy +12/12 ' <<<"$out" && echo 0 || echo 1)"
+assert_true "check row shows 9/9" "$(grep -qE '^agy +9/9 ' <<<"$out" && echo 0 || echo 1)"
 assert_true "check row names the source key" "$(has "$out" '[devkit]')"
 assert_true "check row shows no dead path" "$(grep -qE ' none$' <<<"$out" && echo 0 || echo 1)"
 
@@ -67,7 +67,7 @@ echo "== check NC: a dropped guard and a dead path both fail =="
 jq '.devkit.PreToolUse |= map(select(.hooks[0].command | test("money-gate") | not))' "$AGY_HOOKS_CONFIG" > "$T/agy-short.json"
 out="$(AGY_HOOKS_CONFIG="$T/agy-short.json" "$AH" check --runtime agy 2>&1)"; rc=$?
 assert_true "a dropped guard exits 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
-assert_true "a dropped guard is named" "$(has "$out" '11/12 missing PreToolUse:money-gate.sh')"
+assert_true "a dropped guard is named" "$(has "$out" '8/9 missing PreToolUse:money-gate.sh')"
 sed "s#$KIT_DIR/hooks/safety-gate.sh#/nonexistent/hooks/safety-gate.sh#" "$AGY_HOOKS_CONFIG" > "$T/agy-dead.json"
 out="$(AGY_HOOKS_CONFIG="$T/agy-dead.json" "$AH" check --runtime agy 2>&1)"; rc=$?
 assert_true "a dead path exits 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
@@ -91,10 +91,10 @@ assert_true "devin install exits 0" "$rc"
 assert_true "devin install writes a backup" "$([ "$(nbak devin.json)" = 1 ] && echo 0 || echo 1)"
 assert_true "top-level keys and their order kept" "$(jq -e 'keys_unsorted == ["agent","hooks","theme_mode"]' "$DEVIN_CONFIG" >/dev/null && echo 0 || echo 1)"
 assert_true "event order kept" "$(jq -e '.hooks | keys_unsorted == ["SessionStart","PreToolUse","Stop"]' "$DEVIN_CONFIG" >/dev/null && echo 0 || echo 1)"
-assert_true "non-kit groups kept, kit groups in the old slot" "$(jq -e '[.hooks.PreToolUse[] | .hooks[0].command | if test("anchor-root") then "kit" else . end] | . == ["devin-hooks.sh PreToolUse","kit","kit","kit","kit","kit","orca-devin-hook.sh pre"]' "$DEVIN_CONFIG" >/dev/null && echo 0 || echo 1)"
+assert_true "non-kit groups kept, kit groups in the old slot" "$(jq -e '[.hooks.PreToolUse[] | .hooks[0].command | if test("anchor-root") then "kit" else . end] | . == ["devin-hooks.sh PreToolUse","kit","kit","kit","kit","orca-devin-hook.sh pre"]' "$DEVIN_CONFIG" >/dev/null && echo 0 || echo 1)"
 assert_true "no stale root left" "$(! grep -q '/old/kit/' "$DEVIN_CONFIG" && echo 0 || echo 1)"
 out="$("$AH" check --runtime devin 2>&1)"; rc=$?
-assert_true "check passes after install" "$([ "$rc" = 0 ] && grep -qE '^devin +12/12 ' <<<"$out" && echo 0 || echo 1)"
+assert_true "check passes after install" "$([ "$rc" = 0 ] && grep -qE '^devin +9/9 ' <<<"$out" && echo 0 || echo 1)"
 before="$(sha "$DEVIN_CONFIG")"
 out="$("$AH" install --runtime devin --root "$KIT_DIR" 2>&1)"
 assert_true "second devin install is a no-op" "$([ "$(sha "$DEVIN_CONFIG")" = "$before" ] && grep -qF 'nothing written' <<<"$out" && echo 0 || echo 1)"
@@ -119,10 +119,10 @@ jq -r '.hooks | to_entries[] | .key as $e | .value | to_entries[] | .key as $g |
   | "[hooks.state.\"kit@devkit:hooks/codex-hooks.json:\($e):\($g):\(.key)\"]\ntrusted_hash = \"sha256:x\""' \
   "$KIT_DIR/hooks/codex-hooks.json" > "$CODEX_HOME/config.toml"
 out="$("$AH" check --runtime codex 2>&1)"; rc=$?
-assert_true "codex: 12/12 wired and 12 trusted" "$([ "$rc" = 0 ] && grep -qF '12/12, 12 trusted' <<<"$out" && echo 0 || echo 1)"
+assert_true "codex: 9/9 wired and 9 trusted" "$([ "$rc" = 0 ] && grep -qF '9/9, 9 trusted' <<<"$out" && echo 0 || echo 1)"
 sed -i.orig '$d' "$CODEX_HOME/config.toml"
 out="$("$AH" check --runtime codex 2>&1)"; rc=$?
-assert_true "codex NC: one untrusted hook fails" "$([ "$rc" = 1 ] && grep -qF '11 trusted' <<<"$out" && echo 0 || echo 1)"
+assert_true "codex NC: one untrusted hook fails" "$([ "$rc" = 1 ] && grep -qF '8 trusted' <<<"$out" && echo 0 || echo 1)"
 out="$("$AH" check --runtime claude 2>&1)"; rc=$?
 assert_true "claude: no settings file reads absent and fails" "$([ "$rc" = 1 ] && grep -qE '^claude +absent' <<<"$out" && echo 0 || echo 1)"
 "$AH" check --runtime nope >/dev/null 2>&1; rc=$?
@@ -134,12 +134,12 @@ echo "== claude: check fails closed on every config it cannot vouch for =="
 mkdir -p "$CLAUDE_CONFIG_DIR/plugins"
 printf '{}\n' > "$CLAUDE_CONFIG_DIR/settings.json"
 out="$("$AH" check --runtime claude 2>&1)"; rc=$?
-assert_true "empty settings.json: 0/12 and exit 1" "$([ "$rc" = 1 ] && grep -qE '^claude +0/12 missing ' <<<"$out" && echo 0 || echo 1)"
+assert_true "empty settings.json: 0/9 and exit 1" "$([ "$rc" = 1 ] && grep -qE '^claude +0/9 missing ' <<<"$out" && echo 0 || echo 1)"
 assert_true "empty settings.json: no jq error" "$(! grep -q 'jq: error' <<<"$out" && echo 0 || echo 1)"
 ln -s "$KIT_DIR" "$HOME/.claude/devkit"
 cp "$KIT_DIR/settings.json" "$CLAUDE_CONFIG_DIR/settings.json"
 out="$("$AH" check --runtime claude 2>&1)"; rc=$?
-assert_true "installer settings.json (\$HOME paths): 12/12, no dead path, exit 0" "$([ "$rc" = 0 ] && grep -qE '^claude +12/12 .* none$' <<<"$out" && echo 0 || echo 1)"
+assert_true "installer settings.json (\$HOME paths): 9/9, no dead path, exit 0" "$([ "$rc" = 0 ] && grep -qE '^claude +9/9 .* none$' <<<"$out" && echo 0 || echo 1)"
 rm "$HOME/.claude/devkit"
 out="$("$AH" check --runtime claude 2>&1)"; rc=$?
 assert_true "installer settings.json with the kit gone: dead paths, exit 1" "$([ "$rc" = 1 ] && grep -qF '/.claude/devkit/hooks/secrets-guard.sh' <<<"$out" && echo 0 || echo 1)"
@@ -150,11 +150,11 @@ out="$("$AH" check --runtime claude 2>&1)"; rc=$?
 assert_true "plugin with no hook scripts: dead paths named, exit 1" "$([ "$rc" = 1 ] && grep -qF "$P/hooks/secrets-guard.sh" <<<"$out" && echo 0 || echo 1)"
 for f in "$KIT_DIR"/hooks/*.sh; do ln -s "$f" "$P/hooks/"; done
 out="$("$AH" check --runtime claude 2>&1)"; rc=$?
-assert_true "plugin with its scripts: 12/12, exit 0" "$([ "$rc" = 0 ] && grep -qE '^claude +12/12 .* none$' <<<"$out" && echo 0 || echo 1)"
+assert_true "plugin with its scripts: 9/9, exit 0" "$([ "$rc" = 0 ] && grep -qE '^claude +9/9 .* none$' <<<"$out" && echo 0 || echo 1)"
 printf '{ not json' > "$CLAUDE_CONFIG_DIR/settings.json"
 out="$("$AH" check 2>&1)"; rc=$?
 assert_true "invalid settings.json: claude row says unreadable, exit 1" "$([ "$rc" = 1 ] && grep -qE '^claude +unreadable' <<<"$out" && echo 0 || echo 1)"
-assert_true "invalid settings.json: the other rows still print" "$(grep -qE '^agy +12/12' <<<"$out" && echo 0 || echo 1)"
+assert_true "invalid settings.json: the other rows still print" "$(grep -qE '^agy +9/9' <<<"$out" && echo 0 || echo 1)"
 
 echo "== install codex: every flag it cannot honor is refused; no live call =="
 STUB="$T/approve-stub.sh"; LOG="$T/approve.log"

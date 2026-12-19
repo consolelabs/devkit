@@ -48,7 +48,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== anchor lint: the checker itself ==="
 cat > "$TMP/bypass.json" <<'EOF'
 {"hooks":{"Stop":[{"hooks":[
-  {"type":"command","command":"bash ${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh ${CLAUDE_PLUGIN_ROOT}/hooks/slop-cleaner.sh"},
+  {"type":"command","command":"bash ${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh ${CLAUDE_PLUGIN_ROOT}/hooks/anti-rationalization.sh"},
   {"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/session-state-save.sh"},
   {"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/secrets-guard.sh"}
 ]}]}}
@@ -73,7 +73,7 @@ esac
 
 cat > "$TMP/exempt-substring.json" <<'EOF2'
 {"hooks":{"Stop":[{"hooks":[
-  {"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/slop-cleaner.sh /hooks/secrets-guard.sh"}
+  {"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/anti-rationalization.sh /hooks/secrets-guard.sh"}
 ]}]}}
 EOF2
 OUT="$(anchor_violations "$TMP/exempt-substring.json")"
@@ -84,7 +84,7 @@ esac
 
 cat > "$TMP/no-bash.json" <<'EOF3'
 {"hooks":{"Stop":[{"hooks":[
-  {"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh ${CLAUDE_PLUGIN_ROOT}/hooks/slop-cleaner.sh"}
+  {"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh ${CLAUDE_PLUGIN_ROOT}/hooks/anti-rationalization.sh"}
 ]}]}}
 EOF3
 OUT="$(anchor_violations "$TMP/no-bash.json")"
@@ -95,7 +95,7 @@ esac
 
 cat > "$TMP/quoted.json" <<'EOF4'
 {"hooks":{"Stop":[{"hooks":[
-  {"type":"command","command":"bash \"${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/slop-cleaner.sh\""},
+  {"type":"command","command":"bash \"${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/anti-rationalization.sh\""},
   {"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}/hooks/session-state-save.sh\""},
   {"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}/hooks/secrets-guard.sh\""},
   {"type":"command","command":"bash \"${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/secrets-guard.sh\""}
@@ -123,6 +123,20 @@ for f in "$KIT_DIR/hooks/hooks.json" "$KIT_DIR/settings.json"; do
     printf '        %s\n' "$OUT"
   fi
 done
+
+echo "=== a manifest that still names a removed guard ==="
+RETIRED_OK=1
+for g in tool-policy-guard slop-cleaner citation-guard; do
+  out="$(bash "$KIT_DIR/hooks/anchor-root.sh" --runtime agy --event PreToolUse "$KIT_DIR/hooks/$g.sh" </dev/null 2>&1)"; rc=$?
+  [ "$rc" = 0 ] && [ -z "$out" ] || RETIRED_OK=0
+  bash "$KIT_DIR/hooks/anchor-root.sh" "$KIT_DIR/hooks/$g.sh" </dev/null >/dev/null 2>&1 || RETIRED_OK=0
+done
+if [ "$RETIRED_OK" = 1 ]; then ok "a removed guard is skipped, on both entry forms"; else bad "a removed guard is skipped, on both entry forms"; fi
+out="$(bash "$KIT_DIR/hooks/anchor-root.sh" --runtime agy --event PreToolUse "$KIT_DIR/hooks/no-such-guard.sh" </dev/null 2>&1)"
+case "$out" in
+  *'"decision":"deny"'*) ok "any other missing guard still fails closed" ;;
+  *) bad "any other missing guard still fails closed (got: ${out:-nothing})" ;;
+esac
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
