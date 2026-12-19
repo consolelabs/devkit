@@ -17,6 +17,8 @@ The lane rules also lived in prose. The gate ledger parsed the markdown table in
 3. The normal lane requires `validate` and `review`. They catch the triggers no diff path shows: authz, API contract, external provider, weakened validation.
 4. The ship-gate applies the full lane's gates to any diff that touches a hard path: migrations, auth, secrets, CI workflows, kit config, added data-loss lines, and the add-only `extra_hard_paths` list. The floor ignores project lane overrides. It reads `[gate] lane_gates` as of the merge base, so a PR cannot switch off its own floor.
 
+Amended 2026-12-19: point 4 now asks for a recorded build and review, beside the proof of done, instead of every full-lane gate. The full lane lists think, design, design-critique, design-record and reflect as light. They were overridden by hand 58% to 81% of the time over 90 days, with 0 to 16 catches. Spec, validate, test-plan, build, review and ship stay required on the full lane.
+
 ## Consequences
 
 This reverses the old "size up when unsure" posture and the earlier call that `validate` on the normal lane stays light. The safety moves from words in a task title to files in the diff, where the risk is.

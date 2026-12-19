@@ -81,8 +81,8 @@ case_ship_floor_owes_build_review() {
 2|review
 2|think design design-critique spec validate design-record test-plan ship reflect
 CASES
-  printf '%s' "$HOOK_ERR" | grep -qx '  - build' && printf '%s' "$HOOK_ERR" | grep -qx '  - review' || bad="$bad [names: $HOOK_ERR]"
-  ! printf '%s' "$HOOK_ERR" | grep -qE '^  - (think|design|spec|ship)' || bad="$bad [asks for a light step]"
+  grep -qx '  - build' <<< "$HOOK_ERR" && grep -qx '  - review' <<< "$HOOK_ERR" || bad="$bad [names: $HOOK_ERR]"
+  ! grep -qE '^  - (think|design|spec|ship)' <<< "$HOOK_ERR" || bad="$bad [asks for a light step]"
   # the command it prints clears it
   local fix; fix="$(printf '%s\n' "$HOOK_ERR" | sed -n 's/^To skip them .*: bash "[^"]*" override-all x "<reason>" //p')"
   # shellcheck disable=SC2086  # flags from the message
@@ -96,13 +96,13 @@ case_ship_hard_path_no_proof_no_review() {
   local op bad=""; op="$KIT_DIR/tests/fixtures/gates-on"
   ship_fixture migration none
   HOOK_OPERATOR="$op" run_hook
-  { [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -q 'no committed proof'; } || bad="$bad [no review, no proof: rc=$HOOK_RC $HOOK_ERR]"
+  { [ "$HOOK_RC" = 2 ] && grep -q 'no committed proof' <<< "$HOOK_ERR"; } || bad="$bad [no review, no proof: rc=$HOOK_RC $HOOK_ERR]"
   record_gates build review; HOOK_OPERATOR="$op" run_hook
-  { [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -q 'no committed proof'; } || bad="$bad [review, no proof: rc=$HOOK_RC]"
+  { [ "$HOOK_RC" = 2 ] && grep -q 'no committed proof' <<< "$HOOK_ERR"; } || bad="$bad [review, no proof: rc=$HOOK_RC]"
   ship_fixture migration none
   printf 'Command: bash t.sh\nExit: 0\nOutput:\nok\nVerdict: PASS\n\n## NEGATIVE CONTROL\nResult: RED as expected\nRollback: revert the commit\n' > "$ROOT/docs/verification/x.md"; _commit "docs: proof"
   HOOK_OPERATOR="$op" run_hook
-  { [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qx '  - review'; } || bad="$bad [proof, no review: rc=$HOOK_RC $HOOK_ERR]"
+  { [ "$HOOK_RC" = 2 ] && grep -qx '  - review' <<< "$HOOK_ERR"; } || bad="$bad [proof, no review: rc=$HOOK_RC $HOOK_ERR]"
   record_gates build review; HOOK_OPERATOR="$op" run_hook
   [ "$HOOK_RC" = 0 ] || bad="$bad [proof and review: rc=$HOOK_RC $HOOK_ERR]"
   [ -z "$bad" ] && pass ship-hard-path-no-proof-no-review || fail ship-hard-path-no-proof-no-review "$bad"

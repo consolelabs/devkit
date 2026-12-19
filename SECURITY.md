@@ -18,7 +18,7 @@ The ship-gate is a quality gate, not a security boundary. It runs as a hook insi
 
 ## Security-relevant configuration
 
-The hard-path floor forces the full lane's gates on a diff that touches migrations, auth, secrets, CI workflows, infra, kit config or data loss, whatever the spec's lane says.
+The hard-path floor forces a recorded build and review on a diff that touches migrations, auth, secrets, CI workflows, infra, kit config or data loss, whatever the spec's lane says. With `proof_of_done` on, the same merge also needs its committed proof.
 
 - **Auth test-path default.** A path with a directory `tests`, `__tests__`, `fixtures` or `cases`, or a basename containing `.test.` or `.spec.`, does not count as `auth`. The list is fixed, case-sensitive and not configurable. A PR can steer it by naming a directory `fixtures/`, and real auth code under such a directory skips `auth` (for example `src/auth/fixtures/keys.ts`). Every skip prints an `[advisory] hard-path skip auth` line on the push and logs an `EXEMPT` line. Every other kind still matches test paths, so `secret` still catches key-, credential- and `.env`-shaped names there.
 - **Keep strict `auth` on a test directory.** Add it to `[lanes] extra_hard_paths` in `.kit.toml`. That key only adds hard paths and never removes one.
