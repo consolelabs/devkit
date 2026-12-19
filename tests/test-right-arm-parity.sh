@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-right-arm-parity.sh -- SPEC-092, kit-hardening SG-04.
 # Validates the 4 new right-arm-parity agents (brief-reviewer, acceptance-verifier,
 # system-verifier, recheck-verifier): they exist, conform to ADR-0029, pass the SG-01

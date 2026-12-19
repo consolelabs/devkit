@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-audit-cadence.sh -- the audit-loop cadence trigger (bin/audit -> lib/audit/audit.sh).
 #
 #   1. CENSUS: the `## Cadence` table of docs/patterns/audit-loop.md declares exactly the

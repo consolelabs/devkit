@@ -216,6 +216,7 @@ _mk_tmp() {
   _BOARD_TMP=""
   trap '[ -z "${_BOARD_TMP:-}" ] || rm -f "$_BOARD_TMP"' EXIT
   for s in TERM INT HUP; do
+    # shellcheck disable=SC2064 # reason: $s must expand when the trap is set, one trap per signal
     trap "[ -z \"\${_BOARD_TMP:-}\" ] || rm -f \"\$_BOARD_TMP\"; trap - $s; kill -$s \$\$" "$s"
   done
   _BOARD_TMP="$(mktemp "$1.tmp.XXXXXX")"

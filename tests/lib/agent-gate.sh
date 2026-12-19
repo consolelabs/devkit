@@ -16,7 +16,8 @@ A="${1:-}"
 [ -f "$A" ] || { echo "usage: agent-gate.sh <agent-path>" >&2; exit 64; }
 N=$(basename "$A" .md)
 echo "=== agent gate: $A ==="
-[ -z "$(tools_violation "$A")" ]; assert "gate: $N declares read-only tools only" $?
+VIOL="$(tools_violation "$A")"
+rc=0; [ -z "$VIOL" ] || rc=1; assert "gate: $N declares read-only tools only" "$rc"
 MODEL=$(awk -F': *' '/^---$/{c++; if(c==2)exit} c==1 && /^model:/{print $2; exit}' "$A" | tr -d '[:space:]')
 { trap '' PIPE; echo "$MODEL" 2>/dev/null || :; } | grep -qE '^(sonnet|haiku|opus)$'; assert "gate: $N model tier valid ($MODEL)" $?
 if { trap '' PIPE; echo "$N" 2>/dev/null || :; } | grep -qE -- '-checker$|-auditor$|^reviewer$|-validate$'; then

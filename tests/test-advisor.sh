@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-advisor.sh -- SPEC-091, kit-hardening SG-03.
 # Validates the generic advisor: two modes, additive (specialists still run),
 # kit-default, tier knob, and that it passes the SG-01 effectiveness gate.
