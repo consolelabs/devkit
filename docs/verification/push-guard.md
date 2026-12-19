@@ -136,6 +136,18 @@ test-affected: 87 selected, 75 pass, 0 cached, 2 fail, 10 timeout, 1 uncovered
 
 The host was at load 170 on 14 cores. The ten timeouts pass when run again with no 60 second limit. One failure was real: the new verb was not in `docs/reference/workflow-paths.md`; it is now, and `test-registry-verbs` passes 11 of 11. `test-gate-ledger-check-cache` failed a different check on each of three runs under load, and no file it reads is changed here; on the base commit it passed 48 of 48 at a lower load. CI has the final word.
 
+The pre-PR check, once, at load 50 to 130:
+
+```
+Command: bash tests/run-all.sh --changed 3acfe6e7 --time
+Exit: 1
+Output:
+run-all: FAILED -> test-front-door-advisory test-locale-temp-env-lint
+run-all: 104 suites (51 run, 53 cached), 0 skipped for missing tooling
+```
+
+The lint failure was real, two `LC_ALL=C tr` prefixes in the new file, and is fixed. `test-front-door-advisory` missed a time limit in one case (B3b, 7 s) and passed in the run before that.
+
 ## Accepted limits
 
 - The gate checks that the line is in the hook. It does not check what the hook does.

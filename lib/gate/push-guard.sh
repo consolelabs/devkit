@@ -29,7 +29,7 @@ GUARD='# guard: default-branch-push v1'
 CHAIN='# guard-chain: default-branch-push v1'
 
 no() { [ -z "${DWARVES_KIT_DEBUG:-}" ] || echo "push-guard: $*" >&2; exit 1; }
-lower() { LC_ALL=C tr 'A-Z' 'a-z'; }
+lower() { env LC_ALL=C tr 'A-Z' 'a-z'; }
 folder() { (cd "$1" 2>/dev/null && pwd -P); }
 
 # hook_file <root>: the pre-push hook git runs there. Git reads a relative core.hooksPath from the top of the tree.
@@ -135,7 +135,7 @@ covers() {
   local root="$1" cwd="$2" raw="$3" n=0 line text mask words files sep top common f d dirs=""
   local -a tok more
   active "$root" || no "the pre-push hook is not guarded"
-  [ -z "$(printf '%s' "$raw" | LC_ALL=C tr -d '\n\t\040-\176\200-\377' | od -An -c)" ] || no "a control character"
+  f="$(printf '%s' "$raw" | env LC_ALL=C tr -d '\n\t\040-\176\200-\377' | od -An -c)" && [ -z "$f" ] || no "a control character"
   ! off_switch "$raw" || no "the text names a way to switch the hook off"
   while IFS= read -r line; do
     case "$line" in '@@SEG'$'\037'*) ;; *) continue ;; esac
@@ -176,7 +176,8 @@ covers() {
   for f in ${FILES[@]+"${FILES[@]}"}; do
     f="${f#[<>]}"
     [[ $f =~ ^(/private)?/tmp/[A-Za-z0-9._/@+-]+$ ]] || no "a redirect to $f"
-    case "$(lower <<< "$f")" in *..*|*.git*|*hooks*|*config*) no "a redirect to $f" ;; esac
+    d="$(lower <<< "$f")" && [ -n "$d" ] || no "a redirect to $f"
+    case "$d" in *..*|*.git*|*hooks*|*config*) no "a redirect to $f" ;; esac
     [ ! -L "$f" ] && d="$(folder "${f%/*}")" || no "a redirect to $f"
     case $'\n'"$dirs" in *$'\n'"$d/"$'\n'*) no "a redirect beside the hook" ;; esac
     case "$d/" in "$top"/*|"$common"/*) no "a redirect into the repo" ;; /tmp/*|/private/tmp/*) ;; *) no "a redirect to $f" ;; esac
