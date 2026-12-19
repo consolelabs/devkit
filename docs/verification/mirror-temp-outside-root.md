@@ -39,9 +39,13 @@ Output: TOTAL: 31   PASS: 31   FAIL: 0
 Command: bash tests/test-sync-characterize.sh
 Exit: 0
 Output: === 13 passed, 0 failed ===
+
+Command: bash lib/adapters/tests/test-adapters.sh
+Exit: 0
+Output: === 218 passed, 0 failed ===
 ```
 
-The golden of `test-sync-characterize.sh` moved by three lines: the temp registry's path is now `board-mirror.<RAND>/registry`.
+The golden of `test-sync-characterize.sh` moved by three lines: the temp registry's path is now `board-mirror.<RAND>/registry`. The adapter suite masks that same name.
 
 ## Negative control (negctl)
 

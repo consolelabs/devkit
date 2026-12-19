@@ -448,7 +448,7 @@ git -C "$W/fxrepo" add -A >/dev/null 2>&1; git -C "$W/fxrepo" -c user.email=t@t 
 base_env() { env -i HOME="$W/home" TMPDIR="$W" KIT_DATA_ROOT="$W/shdata" KIT_CONFIG_OPERATOR="$W/opcfg" HERMES_BIN="$W/stubs/hermes" HERMES_HOME="$W/hh" "$@"; }
 mkdir -p "$W/home"
 # norm: the parts of an output that differ between two runs of the same case (a clock, a scratch name, the kit root's spelling)
-norm() { sed -e 's/synced: [0-9T:.Z-]*/synced: <T>/g' -e 's#board-mirror-registry\.[A-Za-z0-9]*#board-mirror-registry.<R>#g' -e "s#$W/kitroot#$KIT#g"; }
+norm() { sed -e 's/synced: [0-9T:.Z-]*/synced: <T>/g' -e 's#board-mirror\.[A-Za-z0-9]*#board-mirror.<R>#g' -e "s#$W/kitroot#$KIT#g"; }
 # run_case <PATH> <label...> -> prints the stdout and stderr of the case, normalized
 shim_cases() {  # shim_cases <kit-root> <path-prefix>: board sync over the fixture adapter, a stub python3 and a secret row
   local root="$1" pfx="$2" P out
@@ -489,7 +489,7 @@ sweep_case() {  # sweep_case <path-prefix>
   mkdir -p "$W/sweep-home/.local/bin"; command cp -f "$W/stubs/hermes" "$W/sweep-home/.local/bin/hermes"
   printf '[]\n' > "$W/kinds.json"
   env -i HOME="$W/sweep-home" TMPDIR="$W" KIT_CONFIG_OPERATOR="$W/none.toml" PATH="$P" bash "$KIT/bin/board" sweep --registry "$W/sweep-boards.txt" --board-cmd "$W/sweepboard" --repo-root "$W/sweep-home" --dry-run \
-    --mirror-hermes-home "$W/hh" --mirror-snapshot "$W/sweep-snap.jsonl" --expire-kinds-file "$W/kinds.json" 2>&1 | sed "s#$W#<W>#g; s#[0-9]\{4\}-[0-9][0-9]-[0-9][0-9][T ][0-9:]*Z\{0,1\}#<T>#g; s#pid [0-9]*#pid <N>#g; s#board-mirror-registry\.[A-Za-z0-9]*#board-mirror-registry.<R>#g"
+    --mirror-hermes-home "$W/hh" --mirror-snapshot "$W/sweep-snap.jsonl" --expire-kinds-file "$W/kinds.json" 2>&1 | sed "s#$W#<W>#g; s#[0-9]\{4\}-[0-9][0-9]-[0-9][0-9][T ][0-9:]*Z\{0,1\}#<T>#g; s#pid [0-9]*#pid <N>#g; s#board-mirror\.[A-Za-z0-9]*#board-mirror.<R>#g"
   echo "rc=${PIPESTATUS[0]}"
 }
 s_bash="$(sweep_case "")"
