@@ -398,8 +398,9 @@ _move_for() {
 # ---------------------------------------------------------------------------
 cmd_plan() {
   # NOTE: no --repo-root flag here (unlike board.sh's cmd_mirror/cmd_status): every registry row
-  # resolves its OWN repo-root via `_repo_root_for "$path"` below, so there is no overall
-  # repo-root this function itself needs. The caller (board.sh) still accepts --repo-root, for
+  # resolves its OWN repo-root below, from a last `root=<path>` column when the row has one (the
+  # sweep's mirror leg, whose board copy sits outside the repo) or else `_repo_root_for "$path"`,
+  # so there is no overall repo-root this function itself needs. The caller (board.sh) still accepts --repo-root, for
   # resolving default --registry/--snapshot paths BEFORE calling into this file.
   local registry="" snapshot="" mega_board="megagoals" board_prefix=""
   while [ $# -gt 0 ]; do
@@ -434,7 +435,10 @@ cmd_plan() {
       echo "mirror: skip repo '$name': BACKLOG.md missing at $path" >&2
       continue
     fi
-    rroot="$(_repo_root_for "$path")"
+    case " $_rest" in
+      *" root="*) rroot=" $_rest"; rroot="${rroot#* root=}" ;;  # to the end of the line: it may hold spaces
+      *) rroot="$(_repo_root_for "$path")" ;;
+    esac
     extract_rows "$path" "$name" "$rroot" >> "$cur_tsv"
     extract_megas "$rroot" "$name" >> "$cur_tsv"
   done < "$registry"

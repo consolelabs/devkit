@@ -12,13 +12,16 @@
 #        (a partial registry would make the planner archive that repo's live cards)
 #   AC6  origin reachable -> `board mirror` runs against the origin-snapshot registry
 #   AC7  build_origin_mirror_registry reads origin/<default>, never the dirty working tree
-#   AC8  a killed run still moves every temp artifact out of the repo root
+#   AC8  a killed run removes its private temp dir
 #   AC9  --dry-run reaches `board mirror`
 #   AC10 --dry-run with a mirror leg leaves a real health-state.json byte identical
-#   AC11 INT or TERM during `board mirror`: exit 130 or 143, no origin copy left at the repo root,
-#        no health record of a run that never finished
+#   AC11 INT or TERM during `board mirror`: exit 130 or 143, no temp file left, no health record of a
+#        run that never finished
 #   AC12 the leg script is gone: the sweep fails (rc 1) after the syncs, the mirror is recorded failed,
 #        `board mirror` is never called, and the other legs still run
+#   AC13 nothing is ever created in a mirrored repo's root: not during a run, not after it, not after
+#        a SIGKILL. Control: a leg that writes its copy there is caught by the same check
+#   AC14 the origin copy lives outside the repo, yet the real planner still finds the repo's mega-goals
 #
 # A scratch $HOME gives the sweep its own $HOME/.local/bin (hermes, gh). The
 # board command is a stub: no real hermes, board, or kanban is ever touched.
@@ -34,8 +37,10 @@ bad() { FAIL=$((FAIL+1)); printf "  FAIL %s\n" "$1"; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'command rm -rf "$WORK"' EXIT
-# 0 when the fixture repo root holds an origin copy (a glob, so odd names and dotfiles need no ls | grep).
-has_origin_copy() { local f; for f in "$FIXTURE_ROOT"/*board-mirror-origin* "$FIXTURE_ROOT"/.*board-mirror-origin*; do [ -e "$f" ] && return 0; done; return 1; }
+# Every entry of the fixture repo root, so a stray file is caught whatever its name is.
+root_entries() { ls -A "$FIXTURE_ROOT"; }
+# The leg's leftovers in a temp dir that only one run uses.
+leg_temps() { find "$1" -maxdepth 1 -name 'board-mirror*' 2>/dev/null; }
 # The per-call HOME decides the state dir; an exported XDG_STATE_HOME would override it and reach the host (tests/test-host-state-guard.sh).
 unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME
 mkdir -p "$WORK/_meta" "$WORK/.local/bin"
@@ -46,6 +51,8 @@ cat > "$WORK/board" <<'EOF'
 echo "board called: $*" >> "${FAKE_CALL_LOG:-/dev/null}"
 echo "board env HERMES_HOME=${HERMES_HOME:-UNSET}" >> "${FAKE_CALL_LOG:-/dev/null}"
 if [ "${1:-}" = "mirror" ]; then
+  [ -n "${FAKE_ROOT_SEEN:-}" ] && ls -A "$FAKE_ROOT" > "$FAKE_ROOT_SEEN"
+  [ -n "${FAKE_REAL_BOARD:-}" ] && exec bash "$FAKE_REAL_BOARD" "$@"
   [ -n "${FAKE_MIRROR_UP:-}" ] && : > "$FAKE_MIRROR_UP"
   if [ -n "${FAKE_MIRROR_RELEASE:-}" ]; then
     i=0; while [ ! -f "$FAKE_MIRROR_RELEASE" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
@@ -122,6 +129,7 @@ git -C "$FIXTURE_ROOT" -c user.email=t@example.com -c user.name=t commit --quiet
 # branch-guard: allow: pushes to a throwaway bare fixture repo under $WORK, never a real remote
 git -C "$FIXTURE_ROOT" push --quiet origin HEAD:main
 printf 'fixture   %s/_meta/BACKLOG.md   on rail=crew\n' "$FIXTURE_ROOT" > "$WORK/boards.txt"
+ROOT_BEFORE="$(root_entries)"
 
 echo "case mirror-gated-unreachable (one repo's origin unfetchable -> mirror skipped, board never called):"
 git -C "$FIXTURE_ROOT" remote set-url origin "$WORK/nonexistent-origin.git"
@@ -136,12 +144,28 @@ grep -q "board called: mirror" "$FAKE_CALL_LOG" 2>/dev/null && bad "board mirror
 echo "case mirror-gated-clean (origin reachable -> mirror invoked with the snapshot registry):"
 git -C "$FIXTURE_ROOT" remote set-url origin "$FIXTURE_ORIGIN"
 FAKE_CALL_LOG="$WORK/call-clean.log"; : > "$FAKE_CALL_LOG"
-out="$(FAKE_MIRROR_RC=0 run_sweep 2>&1)"; rc=$?
+mkdir -p "$WORK/tmp-clean"
+out="$(FAKE_ROOT="$FIXTURE_ROOT" FAKE_ROOT_SEEN="$WORK/root-seen" TMPDIR="$WORK/tmp-clean" FAKE_MIRROR_RC=0 run_sweep 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && ok "sweep exits 0" || bad "sweep exited $rc"
 grep -q "mirror rc=0" <<<"$out" && ok "mirror leg ran and logged rc=0" || bad "mirror did not run: $out"
 grep -qE "^board called: mirror --repo-root ${WORK} --registry .+ --snapshot " "$FAKE_CALL_LOG" \
   && ok "board mirror invoked with the origin-snapshot registry" || bad "argv mismatch: $(cat "$FAKE_CALL_LOG")"
-if has_origin_copy; then bad "a stray origin copy was left in the repo"; else ok "no origin copy left at the repo root after the tick"; fi
+[ "$(cat "$WORK/root-seen" 2>/dev/null)" = "$ROOT_BEFORE" ] && ok "nothing is created in the repo root while board mirror runs" || bad "the repo root gained a file during the run: $(cat "$WORK/root-seen" 2>/dev/null)"
+[ "$(root_entries)" = "$ROOT_BEFORE" ] && ok "nothing is left in the repo root after the tick" || bad "the repo root gained a file: $(root_entries)"
+[ -z "$(leg_temps "$WORK/tmp-clean")" ] && ok "the leg removed its temp dir" || bad "temp files left: $(leg_temps "$WORK/tmp-clean")"
+
+echo "case spaced-tmpdir (a TMPDIR with a space cannot break the space-separated registry):"
+mkdir -p "$WORK/tmp dir"
+out="$(FAKE_REAL_BOARD="$HERE/../lib/board/board.sh" TMPDIR="$WORK/tmp dir" run_sweep --dry-run --mirror-snapshot "$WORK/spaced.jsonl" 2>&1)"
+grep -q '"origin":"fixture:ID-1"' <<<"$out" && ok "the row is still planned" || bad "row lost: $out"
+
+echo "case mega-goals (the real planner, dry run: the repo root reaches it without the copy sitting there):"
+mkdir -p "$FIXTURE_ROOT/_meta/megagoals/demo"
+printf '# Mega-goal: Demo\n\n- [ ] 01-thing pending\n' > "$FIXTURE_ROOT/_meta/megagoals/demo/ROADMAP.md"
+out="$(FAKE_REAL_BOARD="$HERE/../lib/board/board.sh" run_sweep --dry-run --mirror-snapshot "$WORK/mega.jsonl" 2>&1)"
+grep -q '"origin":"fixture:ID-1"' <<<"$out" && ok "the board row is planned from origin" || bad "no row: $out"
+grep -q '"origin":"megagoals:fixture/demo"' <<<"$out" && ok "the mega-goal under the real repo root is planned" || bad "no mega-goal: $out"
+command rm -rf "$FIXTURE_ROOT/_meta/megagoals"
 
 echo "case dry-run (--dry-run reaches board mirror):"
 FAKE_CALL_LOG="$WORK/call-dry.log"; : > "$FAKE_CALL_LOG"
@@ -158,30 +182,44 @@ grep -q "expire rc=0" <<<"$out" && ok "and the expiry leg ran (all three flags g
 grep -qE "^board called: mirror .* --snapshot $WORK/dry-snap\.jsonl --dry-run\$" "$FAKE_CALL_LOG" && ok "the snapshot flag reached the mirror" || bad "snapshot: $(grep 'called: mirror' "$FAKE_CALL_LOG")"
 [ "$(cksum < "$HSR")" = "$before" ] && ok "the real health state is byte identical (the leg recorded into the scratch copy)" || bad "a dry run wrote the real health state: $(cat "$HSR")"
 
-echo "case leg-signal (INT or TERM during board mirror: the sweep ends 130 or 143, nothing is left at the repo root):"
-mirror_sig_case() {  # <INT|TERM> <expected rc>
-  local sig="$1" want="$2" i=0 pid rc hs="$WORK/sig-health.json"
+echo "case leg-signal (INT, TERM or KILL during board mirror: nothing is created or left in the repo root):"
+mirror_sig_case() {  # <INT|TERM|KILL> <expected rc>
+  local sig="$1" want="$2" i=0 pid rc hs="$WORK/sig-health.json" tmp="$WORK/tmp-$1"
+  mkdir -p "$tmp"
   rm -f "$hs" "$WORK/mirror.up" "$WORK/mirror.release"; FAKE_CALL_LOG="$WORK/call-sig.log"; : > "$FAKE_CALL_LOG"
   set -m
-  FAKE_MIRROR_RELEASE="$WORK/mirror.release" FAKE_MIRROR_UP="$WORK/mirror.up" HOME="$WORK" PATH="/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin" \
+  TMPDIR="$tmp" FAKE_MIRROR_RELEASE="$WORK/mirror.release" FAKE_MIRROR_UP="$WORK/mirror.up" HOME="$WORK" PATH="/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin" \
     "$SWEEP" --registry "$WORK/boards.txt" --board-cmd "$WORK/board" --repo-root "$WORK" --mirror-hermes-home "$WORK/hermes-home" \
     --health-state-file "$hs" --on-clean "$WORK/hook-clean" > "$WORK/sig.out" 2>&1 < /dev/null &
   pid=$!
   set +m
   while [ ! -f "$WORK/mirror.up" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
   if [ ! -f "$WORK/mirror.up" ]; then bad "$sig: board mirror never started"; kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return; fi
-  if has_origin_copy; then ok "$sig: (control) the origin copy exists while board mirror runs"; else bad "$sig: no origin copy during the run"; fi
-  kill -"$sig" "$pid"
+  [ -n "$(leg_temps "$tmp")" ] && ok "$sig: (control) the leg's temp files exist while board mirror runs" || bad "$sig: no temp files during the run"
+  [ "$(root_entries)" = "$ROOT_BEFORE" ] && ok "$sig: the repo root is untouched during the run" || bad "$sig: the repo root gained a file during the run: $(root_entries)"
+  # KILL goes to the whole process group (set -m gave the sweep its own): no trap runs anywhere.
+  if [ "$sig" = KILL ]; then kill -KILL -- "-$pid"; else kill -"$sig" "$pid"; fi
   : > "$WORK/mirror.release"   # only now may the stub return, so the signal always lands during board mirror
   wait "$pid"; rc=$?
   [ "$rc" -eq "$want" ] && ok "$sig: the sweep exits $want" || bad "$sig: exit $rc (want $want): $(cat "$WORK/sig.out")"
-  if has_origin_copy; then bad "$sig: a stray origin copy: $(ls -A "$FIXTURE_ROOT")"; else ok "$sig: no origin copy left at the repo root"; fi
+  [ "$(root_entries)" = "$ROOT_BEFORE" ] && ok "$sig: nothing is left in the repo root" || bad "$sig: the repo root gained a file: $(root_entries)"
+  [ "$sig" = KILL ] || { [ -z "$(leg_temps "$tmp")" ] && ok "$sig: the leg removed its temp dir" || bad "$sig: temp files left: $(leg_temps "$tmp")"; }
   [ "$(jq -r '.mirror // "none"' "$hs" 2>/dev/null)" = "none" ] && ok "$sig: no mirror record for a run that never finished" || bad "$sig: health state: $(cat "$hs")"
   grep -q "board-sweep: end" "$WORK/sig.out" && bad "$sig: the end line was printed" || ok "$sig: no end line"
   grep -q "on-clean ran" "$FAKE_CALL_LOG" && bad "$sig: on-clean ran" || ok "$sig: no on-clean hook"
 }
 mirror_sig_case TERM 143
 mirror_sig_case INT 130
+mirror_sig_case KILL 137
+
+echo "case root-write-control (a leg that writes its copy into the repo root is caught by the same check):"
+RDIR="$WORK/root-writer"; mkdir -p "$RDIR"
+command cp -R "$HERE/../lib/adapters/hermes" "$RDIR/hermes"
+sed 's|snap="$snap_dir/|snap="$root/.|' "$MIRROR_LEG" > "$RDIR/hermes/legs/mirror.sh"
+cmp -s "$MIRROR_LEG" "$RDIR/hermes/legs/mirror.sh" && bad "the control did not change the leg" || ok "the control leg writes into the repo root"
+KIT_ADAPTERS_DIR="$RDIR" FAKE_ROOT="$FIXTURE_ROOT" FAKE_ROOT_SEEN="$WORK/root-seen-control" FAKE_MIRROR_RC=0 run_sweep >/dev/null 2>&1
+[ -s "$WORK/root-seen-control" ] && [ "$(cat "$WORK/root-seen-control")" != "$ROOT_BEFORE" ] && ok "the check sees the stray file" || bad "the check missed the stray file: $(cat "$WORK/root-seen-control" 2>/dev/null)"
+command rm -f "$FIXTURE_ROOT"/.board-mirror-origin*
 
 echo "case leg-missing (the mirror leg script is gone: the syncs ran, the sweep fails, board mirror is never called):"
 XDIR="$WORK/ext-adapters"; mkdir -p "$XDIR/hermes/legs"
@@ -234,16 +272,17 @@ git -C "$ROOT" branch --quiet -M main 2>/dev/null || true
 printf '| ID | Item | Notes | Status |\n|---|---|---|---|\n| ID-1 | STALE row still on disk | | queued |\n' > "$ROOT/_meta/BACKLOG.md"
 
 REGISTRY="$TMP/boards.txt"
-printf '# comment line\nfixture   %s/_meta/BACKLOG.md   on rail=crew\nother     %s/_meta/BACKLOG.md   off\n' "$ROOT" "$ROOT" > "$REGISTRY"
-OUT_REGISTRY="$TMP/out-registry.txt"; SNAP_LIST="$TMP/snap-list.txt"; FAILED_LIST="$TMP/failed-list.txt"
-: > "$SNAP_LIST"; : > "$FAILED_LIST"
+printf '# comment line\nfixture   %s/_meta/BACKLOG.md   on rail=crew\nother     %s/_meta/BACKLOG.md   off\nfixture   %s/_meta/BACKLOG.md   on\n' "$ROOT" "$ROOT" "$ROOT" > "$REGISTRY"
+OUT_REGISTRY="$TMP/out-registry.txt"; SNAP_DIR="$TMP/snaps"; FAILED_LIST="$TMP/failed-list.txt"
+mkdir -p "$SNAP_DIR"; : > "$FAILED_LIST"
 bash -c '
   set -u
   '"$(cat "$TMP/fn.sh")"'
-  build_origin_mirror_registry "'"$REGISTRY"'" "'"$OUT_REGISTRY"'" "'"$SNAP_LIST"'" "'"$FAILED_LIST"'"
+  build_origin_mirror_registry "'"$REGISTRY"'" "'"$OUT_REGISTRY"'" "'"$SNAP_DIR"'" "'"$FAILED_LIST"'"
 ' >/dev/null 2>&1
 
-rewritten_line=$(grep '^fixture ' "$OUT_REGISTRY" || true)
+rewritten_line=$(grep -m1 '^fixture ' "$OUT_REGISTRY" || true)
+[ "$(awk '$1 == "fixture" {print $2}' "$OUT_REGISTRY" | sort -u | grep -c .)" = 2 ] && ok "two rows with one name get two copies" || bad "copies collide: $(cat "$OUT_REGISTRY")"
 assert_not "bridge=on row no longer points at the live checkout" "$ROOT/_meta/BACKLOG.md" "$rewritten_line"
 assert "bridge=off row passes through unchanged" "$ROOT/_meta/BACKLOG.md" "$(grep '^other ' "$OUT_REGISTRY" || true)"
 assert "comment line preserved" "# comment line" "$(head -1 "$OUT_REGISTRY")"
@@ -256,7 +295,8 @@ if [ -n "$snap_path" ] && [ -f "$snap_path" ]; then
 else
   bad "snapshot file missing at '$snap_path'"
 fi
-assert "snapshot path recorded for cleanup" "$snap_path" "$(cat "$SNAP_LIST")"
+assert "the copy sits in the directory the caller owns" "$SNAP_DIR/" "$snap_path"
+assert "the repo root is passed on the row" " root=$(git -C "$ROOT" rev-parse --show-toplevel)" "$rewritten_line"
 [ -s "$FAILED_LIST" ] && bad "a clean run should not populate failed_list: $(cat "$FAILED_LIST")" || ok "a clean run leaves failed_list empty"
 
 echo "case origin-fetch-fails (drop the repo, log once, no fallback to the dirty on-disk row):"
@@ -268,13 +308,13 @@ printf '| ID | Item | Notes | Status |\n|---|---|---|---|\n| ID-2 | STALE row, o
 git -C "$BROKEN" -c user.email=t@example.com -c user.name=t add _meta/BACKLOG.md
 git -C "$BROKEN" -c user.email=t@example.com -c user.name=t commit --quiet -m "seed"
 git -C "$BROKEN" remote add origin "$TMP/nonexistent-origin.git"
-REGISTRY2="$TMP/boards2.txt"; OUT_REGISTRY2="$TMP/out-registry2.txt"; SNAP_LIST2="$TMP/snap-list2.txt"; FAILED_LIST2="$TMP/failed-list2.txt"
+REGISTRY2="$TMP/boards2.txt"; OUT_REGISTRY2="$TMP/out-registry2.txt"; SNAP_DIR2="$TMP/snaps2"; FAILED_LIST2="$TMP/failed-list2.txt"
 printf 'broken    %s/_meta/BACKLOG.md   on rail=crew\n' "$BROKEN" > "$REGISTRY2"
-: > "$SNAP_LIST2"; : > "$FAILED_LIST2"
+mkdir -p "$SNAP_DIR2"; : > "$FAILED_LIST2"
 out2=$(bash -c '
   set -u
   '"$(cat "$TMP/fn.sh")"'
-  build_origin_mirror_registry "'"$REGISTRY2"'" "'"$OUT_REGISTRY2"'" "'"$SNAP_LIST2"'" "'"$FAILED_LIST2"'"
+  build_origin_mirror_registry "'"$REGISTRY2"'" "'"$OUT_REGISTRY2"'" "'"$SNAP_DIR2"'" "'"$FAILED_LIST2"'"
 ' 2>&1)
 assert "fetch failure logs a drop line" "drop broken" "$out2"
 assert "fetch failure names the cause" "fetch origin failed" "$out2"
@@ -282,34 +322,22 @@ assert "fetch failure records the repo name in failed_list" "broken" "$(cat "$FA
 [ -z "$(grep '^broken ' "$OUT_REGISTRY2" || true)" ] && ok "fetch failure drops the row entirely" || bad "fetch failure kept a row"
 assert_not "fetch failure never falls back to the live checkout path" "$BROKEN/_meta/BACKLOG.md" "$(cat "$OUT_REGISTRY2")"
 
-echo "case trap (a killed run still moves every temp artifact out of the repo root):"
+echo "case trap (a killed run removes the whole temp dir):"
 sed -n '/^    # BEGIN mirror-cleanup-trap/,/^    # END mirror-cleanup-trap/p' "$MIRROR_LEG" > "$TMP/trap.sh"
 assert "trap block extracted" "trap 'mirror_cleanup; exit 143' TERM" "$(cat "$TMP/trap.sh")"
-TRAP_ROOT="$TMP/trap-fixture"; mkdir -p "$TRAP_ROOT"
+TRAP_TMP="$TMP/trap-fixture"; mkdir -p "$TRAP_TMP"
+echo "fake snapshot" > "$TRAP_TMP/copy.md"
 bash -c '
   set -u
-  MIRROR_REGISTRY="'"$TRAP_ROOT"'/registry.txt"
-  MIRROR_SNAP_LIST="'"$TRAP_ROOT"'/snap-list.txt"
-  MIRROR_FAILED="'"$TRAP_ROOT"'/failed.txt"
-  MIRROR_DISCARD="'"$TRAP_ROOT"'/discard"
-  mkdir -p "$MIRROR_DISCARD"
-  : > "$MIRROR_REGISTRY"
-  : > "$MIRROR_FAILED"
-  FAKE_SNAP="'"$TRAP_ROOT"'/repo-root/.board-mirror-origin.fixture.md"
-  mkdir -p "$(dirname "$FAKE_SNAP")"
-  echo "fake snapshot" > "$FAKE_SNAP"
-  printf "%s\n" "$FAKE_SNAP" > "$MIRROR_SNAP_LIST"
+  MIRROR_TMP=""
   '"$(cat "$TMP/trap.sh")"'
+  MIRROR_TMP="'"$TRAP_TMP"'"
   kill -TERM "$$"
   sleep 5
 ' >/dev/null 2>&1
 trap_rc=$?
 assert "SIGTERM handler exits 143 (killed, not swallowed)" "143" "$trap_rc"
-assert "trap moved the per-repo snapshot into the discard dir" "fake snapshot" "$(cat "$TRAP_ROOT/discard/.board-mirror-origin.fixture.md" 2>/dev/null)"
-[ -f "$TRAP_ROOT/repo-root/.board-mirror-origin.fixture.md" ] && bad "trap left the snapshot at the repo root" || ok "trap left nothing behind at the repo root"
-[ -f "$TRAP_ROOT/failed.txt" ] && bad "trap left the failed-list temp file in place" || ok "trap moved the failed-list temp file out"
-[ -f "$TRAP_ROOT/registry.txt" ] && bad "trap left the registry temp file in place" || ok "trap moved the registry temp file out"
-[ -f "$TRAP_ROOT/snap-list.txt" ] && bad "trap left the snap-list temp file in place" || ok "trap moved the snap-list temp file out"
+[ -e "$TRAP_TMP" ] && bad "trap left the temp dir" || ok "trap removed the temp dir"
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"

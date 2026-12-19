@@ -1,0 +1,1 @@
+- fixed: Board sweep (`lib/adapters/hermes/legs/mirror.sh`): the Hermes mirror leg no longer writes `.board-mirror-origin.<name>.<pid>.md` into the root of each mirrored repo. The copy goes to a private temp dir that a trap removes, so a killed run leaves nothing in a repo.
