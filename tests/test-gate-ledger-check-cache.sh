@@ -89,16 +89,16 @@ done
 # the expected answers themselves, so parity is not two copies of the same wrong value
 chk full p-full-all-ran; { [ "$RC" -eq 0 ] && [ -z "$OUT" ]; }; ok "P2 all gates ran: exit 0, silent" $?
 chk full p-full-all-override; { [ "$RC" -eq 0 ] && [ -z "$OUT" ]; }; ok "P2 all gates overridden: exit 0, silent" $?
-chk full p-full-all-skipped; { [ "$RC" -eq 1 ] && [ "$(printf '%s\n' "$OUT" | grep -c '^MISSING-GATE: ')" -eq "$(req full | grep -c .)" ]; }; ok "P2 skipped gates still fail: one MISSING-GATE per required phase" $?
+chk full p-full-all-skipped; { [ "$RC" -eq 1 ] && [ "$(grep -c '^MISSING-GATE: ' <<<"$OUT")" -eq "$(req full | grep -c .)" ]; }; ok "P2 skipped gates still fail: one MISSING-GATE per required phase" $?
 chk full p-full-missing-last; { [ "$RC" -eq 1 ] && [ "$OUT" = "MISSING-GATE: ship (required for lane 'full'; no ran/override entry in the ledger)" ]; }; ok "P2 one missing gate: exact message, exit 1" $?
 chk tiny p-tiny-none; { [ "$RC" -eq 0 ] && [ -z "$OUT" ]; }; ok "P2 tiny lane has no required gate: exit 0" $?
-chk full no-such-ledger; { [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -q '^MISSING-GATE: spec'; }; ok "P2 absent ledger fails every gate" $?
+chk full no-such-ledger; { [ "$RC" -eq 1 ] && grep -q '^MISSING-GATE: spec' <<<"$OUT"; }; ok "P2 absent ledger fails every gate" $?
 n_before="$(cache_lines)"; chk full no-such-ledger; chk full no-such-ledger
 [ "$(cache_lines)" -eq "$n_before" ]; ok "P2 an absent ledger is never cached" $?
 chk mega p-full-all-ran; M1="$RC|$OUT"; chk mega p-full-all-ran
-{ [ "$RC|$OUT" = "$M1" ] && [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q "unknown lane 'mega'"; }; ok "P2 an unknown lane stays fail-closed, repeatedly" $?
+{ [ "$RC|$OUT" = "$M1" ] && [ "$RC" -eq 1 ] && grep -q "unknown lane 'mega'" <<<"$OUT"; }; ok "P2 an unknown lane stays fail-closed, repeatedly" $?
 ! grep -q "^mega	" "$CACHE"; ok "P2 an unknown lane is never cached" $?
-chk full; { [ "$RC" -eq 64 ] && printf '%s' "$OUT" | grep -q '^usage: check'; }; ok "P2 missing rid keeps the usage error (64)" $?
+chk full; { [ "$RC" -eq 64 ] && grep -q '^usage: check' <<<"$OUT"; }; ok "P2 missing rid keeps the usage error (64)" $?
 
 # ---------------------------------------------------------------------------
 # N: negative controls. Each warms a verdict, changes ONE key input, and the result must flip.
@@ -126,7 +126,7 @@ command cp -f "$GLS" "$TD/gate-ledger.saved"
 sed -E "s/MISSING-GATE: \\\$phase \\(required for lane '\\\$lane'; no ran/GATE-GAP: \$phase (required for lane '\$lane'; no ran/" "$GLS" > "$GLS.new" && command mv -f "$GLS.new" "$GLS"
 chmod +x "$GLS"
 chk full n3
-{ [ "$RC" -eq 1 ] && [ "$OUT" != "$B_OUT" ] && printf '%s' "$OUT" | grep -q '^GATE-GAP: ship'; }; ok "N3 editing gate-ledger.sh changes the result (cached message not replayed)" $?
+{ [ "$RC" -eq 1 ] && [ "$OUT" != "$B_OUT" ] && grep -q '^GATE-GAP: ship' <<<"$OUT"; }; ok "N3 editing gate-ledger.sh changes the result (cached message not replayed)" $?
 command cp -f "$TD/gate-ledger.saved" "$GLS"
 chk full n3; [ "$OUT" = "$B_OUT" ]; ok "N3 restoring gate-ledger.sh restores the original result" $?
 
@@ -192,7 +192,7 @@ else
   settle
   n_before="$(cache_lines)"
   chk full n8; U_RC="$RC"
-  { [ "$B" -eq 0 ] && [ "$U_RC" -eq 1 ] && printf '%s' "$OUT" | grep -q '^MISSING-GATE: spec'; }; ok "N8 an unreadable ledger fails every gate, as master does" $?
+  { [ "$B" -eq 0 ] && [ "$U_RC" -eq 1 ] && grep -q '^MISSING-GATE: spec' <<<"$OUT"; }; ok "N8 an unreadable ledger fails every gate, as master does" $?
   [ "$(cache_lines)" -eq "$n_before" ]; ok "N8 an unreadable ledger is not cached, even once its ctime is old" $?
   chmod 644 "$LOGD/runs/n8.log"
   chk full n8; R1="$RC"; settle; chk full n8; R2="$RC"
@@ -245,7 +245,7 @@ chk full l1; [ "$RC" -eq 1 ]; ok "L1 the cached fail replays the same verdict" $
 mk l2 full all-ran
 printf '2026-01-01T00:00:09Z | GATE | validate | rejected | NEEDS-REVISION: 1 critical\n' >> "$LOGD/runs/l2.log"; ageit "$LOGD/runs/l2.log"
 chk full l2
-{ [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q '^MISSING-GATE: validate '; }; ok "L2 ran then rejected: validate is missing" $?
+{ [ "$RC" -eq 1 ] && grep -q '^MISSING-GATE: validate ' <<<"$OUT"; }; ok "L2 ran then rejected: validate is missing" $?
 
 # L3: a re-validate after the rejection satisfies the gate again
 printf '2026-01-01T00:00:10Z | GATE | validate | ran | APPROVED critical=0\n' >> "$LOGD/runs/l2.log"; ageit "$LOGD/runs/l2.log"
@@ -259,7 +259,7 @@ mk l5 full all-ran
 printf '2026-01-01T00:00:09Z | GATE | review | override | operator call\n' >> "$LOGD/runs/l5.log"; ageit "$LOGD/runs/l5.log"
 chk full l5; [ "$RC" -eq 0 ]; ok "L5 ran then override passes" $?
 printf '2026-01-01T00:00:10Z | GATE | review | skipped | changed my mind\n' >> "$LOGD/runs/l5.log"; ageit "$LOGD/runs/l5.log"
-chk full l5; { [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q '^MISSING-GATE: review '; }; ok "L5 override then skipped fails" $?
+chk full l5; { [ "$RC" -eq 1 ] && grep -q '^MISSING-GATE: review ' <<<"$OUT"; }; ok "L5 override then skipped fails" $?
 
 echo ""
 echo "Passed: $PASS / $((PASS+FAIL))"

@@ -125,14 +125,14 @@ case_suggest_records() {
   led="$(cat "$LOGD/runs/sr-1.log" 2>/dev/null)"
   lcx classify "add a users table migration" >/dev/null 2>&1
   extra="$(find "$LOGD/runs" -mindepth 1 -maxdepth 1 ! -name '.*' ! -name sr-1.log 2>/dev/null | wc -l | tr -d ' ')"
-  if [ "$out" = normal ] && printf '%s' "$err" | grep -qF 'LANE-SUGGEST: full (data-model)' \
-     && printf '%s' "$led" | grep -qF '| ACTION | lane-suggest full flags=data-model' && [ "$extra" = 0 ]; then pass suggest-records
+  if [ "$out" = normal ] && grep -qF 'LANE-SUGGEST: full (data-model)' <<<"$err" \
+     && grep -qF '| ACTION | lane-suggest full flags=data-model' <<<"$led" && [ "$extra" = 0 ]; then pass suggest-records
   else fail suggest-records "out=$out err=$err ledger=$led extra-ledgers=$extra"; fi
 }
 
 case_explain_suggest_line() {
   local out; out="$(lcx explain "add webhook signature check" 2>/dev/null)"
-  printf '%s' "$out" | grep -qF 'suggest: full (external-provider)' && pass explain-suggest-line || fail explain-suggest-line "$out"
+  grep -qF 'suggest: full (external-provider)' <<<"$out" && pass explain-suggest-line || fail explain-suggest-line "$out"
 }
 
 case_classify_files_full() {
@@ -144,7 +144,7 @@ case_escalate_suggest() {
   local d f out err; d="$(_mk)"; f="$d/spec.md"
   printf '# spec\nAdd jwt authentication for the api.\n' > "$f"
   out="$(lcx escalate normal "$f" 2>/dev/null)"; err="$(lcx escalate normal "$f" 2>&1 >/dev/null)"
-  if [ "$out" = "HOLD normal" ] && printf '%s' "$err" | grep -q 'LANE-SUGGEST'; then pass escalate-suggest
+  if [ "$out" = "HOLD normal" ] && grep -q 'LANE-SUGGEST' <<<"$err"; then pass escalate-suggest
   else fail escalate-suggest "out=$out err=$err"; fi
 }
 
@@ -226,7 +226,7 @@ case_floor_invalid_extra_ere() {
   _git branch -q cfgbase >/dev/null 2>&1
   addfile src/app.py "x"
   local out err; out="$(lcx floor "$ROOT" cfgbase 2>/dev/null)"; err="$(lcx floor "$ROOT" cfgbase 2>&1 >/dev/null)"
-  if [ -z "$out" ] && printf '%s' "$err" | grep -q 'not a valid ERE'; then pass floor-invalid-extra-ere; else fail floor-invalid-extra-ere "out='$out' err='$err'"; fi
+  if [ -z "$out" ] && grep -q 'not a valid ERE' <<<"$err"; then pass floor-invalid-extra-ere; else fail floor-invalid-extra-ere "out='$out' err='$err'"; fi
 }
 
 case_override_drop_review() {
@@ -237,7 +237,7 @@ light  = ["think", "design-record", "test-plan", "docs"]'
   local plan; plan="$(plan_phases normal)"
   KIT_PROJECT_ROOT="$ROOT" gl start ov-1 normal normal feature >/dev/null 2>&1
   local led; led="$(gl show ov-1 2>/dev/null)"
-  if ! printf '%s' "$plan" | grep -qw review && printf '%s' "$led" | grep -qF '| GATE | review | skipped | repo lane override (.kit.toml)'; then pass override-drop-review
+  if ! grep -qw review <<<"$plan" && grep -qF '| GATE | review | skipped | repo lane override (.kit.toml)' <<<"$led"; then pass override-drop-review
   else fail override-drop-review "plan='$plan' ledger='$led'"; fi
 }
 
@@ -248,8 +248,8 @@ case_override_uncommitted() {
   plan="$(plan_phases normal)"; err="$(KIT_PROJECT_ROOT="$ROOT" gl plan normal 2>&1 >/dev/null)"
   cls="$(KIT_PROJECT_ROOT="$ROOT" lcx classify "add a users page" 2>/dev/null)"
   cerr="$(KIT_PROJECT_ROOT="$ROOT" lcx classify "add a users page" 2>&1 >/dev/null)"
-  if printf '%s' "$plan" | grep -qw review && [ "$cls" = normal ] \
-     && printf '%s' "$err" | grep -q 'not committed and clean' && printf '%s' "$cerr" | grep -qF '[lanes] default'; then pass override-uncommitted
+  if grep -qw review <<<"$plan" && [ "$cls" = normal ] \
+     && grep -q 'not committed and clean' <<<"$err" && grep -qF '[lanes] default' <<<"$cerr"; then pass override-uncommitted
   else fail override-uncommitted "plan='$plan' classify='$cls' err='$err' cerr='$cerr'"; fi
 }
 
@@ -260,7 +260,7 @@ phases = ["spec", "reveiw", "build", "ship"]'
   local kit got err
   kit="$(KIT_PROJECT_ROOT=/nonexistent gl plan normal 2>/dev/null)"; got="$(KIT_PROJECT_ROOT="$ROOT" gl plan normal 2>/dev/null)"
   err="$(KIT_PROJECT_ROOT="$ROOT" gl plan normal 2>&1 >/dev/null)"
-  if [ "$kit" = "$got" ] && printf '%s' "$err" | grep -q "reveiw"; then pass override-typo
+  if [ "$kit" = "$got" ] && grep -q "reveiw" <<<"$err"; then pass override-typo
   else fail override-typo "plans differ or stderr misses the phase: '$err'"; fi
 }
 
@@ -286,7 +286,7 @@ case_malformed_array_fails_closed() {
 phases = ["spec",'
   local err rc=0
   err="$(KIT_PROJECT_ROOT="$ROOT" gl check normal mf-1 2>&1)" || rc=$?
-  if [ "$rc" = 1 ] && printf '%s' "$err" | grep -q 'unknown lane'; then pass malformed-array-fails-closed
+  if [ "$rc" = 1 ] && grep -q 'unknown lane' <<<"$err"; then pass malformed-array-fails-closed
   else fail malformed-array-fails-closed "rc=$rc err=$err"; fi
 }
 
@@ -359,7 +359,7 @@ phases = []'
   local got err
   got="$(KIT_PROJECT_ROOT="$ROOT" gl required full 2>/dev/null | tr '\n' ' ')"; err="$(KIT_PROJECT_ROOT="$ROOT" gl required full 2>&1 >/dev/null)"
   if [ "$got" = "spec validate test-plan build review ship " ] \
-     && printf '%s' "$err" | grep -q 'sets no phases'; then pass override-empty-phases
+     && grep -q 'sets no phases' <<<"$err"; then pass override-empty-phases
   else fail override-empty-phases "required full = '$got' err='$err'"; fi
 }
 
@@ -385,7 +385,7 @@ CASES
 # Significance keys its "full lane" leg on risk, so a keyword-only task keeps the leg it had.
 case_significance_uses_risk() {
   local out; out="$(env KIT_PROJECT_ROOT=/nonexistent bash "$KIT_DIR/lib/classify/significance-classify.sh" explain "add a login rate limiter" 2>/dev/null)"
-  printf '%s' "$out" | grep -qF 'significance: high (full lane)' && pass significance-uses-risk || fail significance-uses-risk "$out"
+  grep -qF 'significance: high (full lane)' <<<"$out" && pass significance-uses-risk || fail significance-uses-risk "$out"
 }
 
 # The floor must not leave a RETURN trap behind in a sourcing shell, and a glob character in a
@@ -404,7 +404,7 @@ case_override_unknown_lane_name() {
 phases = ["ship"]'
   local rc=0 err
   err="$(KIT_PROJECT_ROOT="$ROOT" gl check mega um-1 2>&1)" || rc=$?
-  if [ "$rc" = 1 ] && printf '%s' "$err" | grep -q 'unknown lane'; then pass override-unknown-lane-name
+  if [ "$rc" = 1 ] && grep -q 'unknown lane' <<<"$err"; then pass override-unknown-lane-name
   else fail override-unknown-lane-name "check mega rc=$rc err=$err"; fi
 }
 
@@ -478,7 +478,7 @@ case_default_rejects_tiny() {
 default = "tiny"'
   local got err
   got="$(KIT_PROJECT_ROOT="$ROOT" lcx classify "add a users page" 2>/dev/null)"; err="$(KIT_PROJECT_ROOT="$ROOT" lcx classify "add a users page" 2>&1 >/dev/null)"
-  if [ "$got" = normal ] && printf '%s' "$err" | grep -q 'tiny is not allowed'; then pass default-rejects-tiny
+  if [ "$got" = normal ] && grep -q 'tiny is not allowed' <<<"$err"; then pass default-rejects-tiny
   else fail default-rejects-tiny "classify => '$got' err='$err'"; fi
 }
 

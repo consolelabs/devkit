@@ -212,7 +212,7 @@ OUT="$(bash "$LIB" proof-files "$D" "$(git -C "$D" rev-parse HEAD~1)")"
 echo "=== producers emit the Output: slot ==="
 SK="$(bash "$KIT/lib/gate/proof-gate.sh" skeleton vf "add a retry to the fetch client")"
 case "$SK" in *$'\nOutput:'*) pass "skeleton carries an Output: slot" ;; *) fail "skeleton has no Output: slot" ;; esac
-printf '%s\n' "$SK" | grep -qiE 'screenshot|GIF' && pass "skeleton names the screenshot or GIF alternative" || fail "skeleton does not name the image alternative"
+grep -qiE 'screenshot|GIF' <<<"$SK" && pass "skeleton names the screenshot or GIF alternative" || fail "skeleton does not name the image alternative"
 D="$(new_repo skel)"; echo "changed" >> "$D/lib/thing.sh"
 { printf '%s\n' "$SK"; echo "NEGATIVE CONTROL"; echo "Exit: 0"; echo "Verdict: PASS"; } > "$D/docs/verification/vf.md"
 blocks "an unfilled skeleton does not pass the gate" "$D"
@@ -222,7 +222,7 @@ printf 'echo "greeting: hello"\n' > "$D/lib/thing.sh"
 printf 'bash lib/thing.sh | grep hello && echo "test-thing: all 1 passed"\n' > "$D/test.sh"
 git -C "$D" add -A; git -C "$D" commit -qm "feat: greet"
 NOUT="$(bash "$KIT/lib/gate/negctl.sh" "$D" "bash test.sh" "sed -i.bak s/hello/bye/ lib/thing.sh && rm -f lib/thing.sh.bak" 2>&1)"; NRC=$?
-if [ "$NRC" -eq 0 ] && printf '%s\n' "$NOUT" | grep -q '^Output:$' && printf '%s\n' "$NOUT" | grep -q 'test-thing: all 1 passed'; then
+if [ "$NRC" -eq 0 ] && grep -q '^Output:$' <<<"$NOUT" && grep -q 'test-thing: all 1 passed' <<<"$NOUT"; then
   pass "negctl prints an Output: slot holding the run's own output"
 else fail "negctl rc=$NRC out=$NOUT"; fi
 echo "more behavior" >> "$D/lib/thing.sh"
@@ -257,11 +257,11 @@ git -C "$D" add -A; git -C "$D" commit -qm "feat: the change"
 SHA="$(git -C "$D" rev-parse HEAD)"
 BODY="$(_land_proof_body "$D" "$BASE" "feat: the change" "$SHA" "git@github.com:acme/widget.git")"
 [ "$(printf '%s\n' "$BODY" | sed -n 1p)" = "feat: the change" ] && pass "body opens with the one-line summary" || fail "body first line: $(printf '%s\n' "$BODY" | sed -n 1p)"
-printf '%s\n' "$BODY" | grep -qx '## Proof of done' && pass "body carries the '## Proof of done' section" || fail "body has no proof section"
-printf '%s\n' "$BODY" | grep -qx 'test-thing: all 12 passed' && pass "body carries the captured output" || fail "body lost the captured output"
-printf '%s\n' "$BODY" | grep -qF "![after](https://github.com/acme/widget/blob/$SHA/docs/verification/shot.png?raw=true)" \
+grep -qx '## Proof of done' <<<"$BODY" && pass "body carries the '## Proof of done' section" || fail "body has no proof section"
+grep -qx 'test-thing: all 12 passed' <<<"$BODY" && pass "body carries the captured output" || fail "body lost the captured output"
+grep -qF "![after](https://github.com/acme/widget/blob/$SHA/docs/verification/shot.png?raw=true)" <<<"$BODY" \
   && pass "a relative image link is pinned to the head sha" || fail "image link not rewritten: $(printf '%s\n' "$BODY" | grep after)"
-printf '%s\n' "$BODY" | grep -qF '![gone](missing.png)' && pass "a dangling image link is left as written" || fail "dangling link was rewritten"
+grep -qF '![gone](missing.png)' <<<"$BODY" && pass "a dangling image link is left as written" || fail "dangling link was rewritten"
 BLOCK="$(_land_proof_block "$D" "$BASE" "https://github.com/acme/widget/pull/7")"
 case "$BLOCK" in "PROOF OF DONE"*"docs/verification/vf.md"*"https://github.com/acme/widget/pull/7"*"test-thing: all 12 passed"*) pass "the PROOF OF DONE block names the file, the PR and the output" ;;
   *) fail "PROOF OF DONE block: $BLOCK" ;; esac
@@ -273,7 +273,7 @@ BODY="$(_land_proof_body "$D" "$BASE" "feat: the change" "$SHA" "https://github.
 if [ "${#BODY}" -lt 50000 ] && printf '%s\n' "$BODY" | tail -1 | grep -qF "https://github.com/acme/widget/blob/$SHA/docs/verification/vf.md"; then
   pass "a long proof is cut under the body limit with a pointer to the file (${#BODY} chars)"
 else fail "long body is ${#BODY} chars, tail: $(printf '%s\n' "$BODY" | tail -1)"; fi
-[ $(( $(printf '%s\n' "$BODY" | grep -c '^```') % 2 )) -eq 0 ] && pass "a cut inside a fence closes the fence before the pointer" || fail "the cut left a fence open"
+[ $(( $(grep -c '^```' <<<"$BODY") % 2 )) -eq 0 ] && pass "a cut inside a fence closes the fence before the pointer" || fail "the cut left a fence open"
 
 D="$(new_repo nobody)"; BASE="$(git -C "$D" rev-parse HEAD)"
 echo "changed" >> "$D/lib/thing.sh"; git -C "$D" commit -qam "feat: no proof"

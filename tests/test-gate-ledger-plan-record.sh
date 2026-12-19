@@ -46,7 +46,7 @@ new_log
 OUT="$(gl plan-record r1 normal --skipped grill:"reason=home-turf: known area" \
          "${NORMAL_TAIL[@]}" --ran ship:"pushed" 2>&1)"; RC=$?
 [ "$RC" -eq 0 ] && assert "C1 plan-record exits 0" 0 || assert "C1 plan-record exits 0 (got $RC: $OUT)" 1
-printf '%s\n' "$OUT" | grep -q '^check: clean for lane normal$' \
+grep -q '^check: clean for lane normal$' <<<"$OUT" \
   && assert "C1 prints check's clean verdict" 0 || assert "C1 prints check's clean verdict (got: $OUT)" 1
 [ "$(printf '%s\n' "$OUT" | grep -c '^[a-z-]* *\(ran\|skipped\|override\)$')" -eq 9 ] \
   && assert "C1 one printed line per phase written" 0 || assert "C1 one printed line per phase written (got: $OUT)" 1
@@ -65,7 +65,7 @@ new_log
 OUT="$(gl plan-record r2 normal --skipped grill:"reason=home-turf: x" --ran think --ran validate \
          --ran design-record --skipped test-plan:"prose" --ran build --ran review 2>&1)"; RC=$?
 [ "$RC" -eq 64 ] && assert "C2 missing 'spec' exits 64" 0 || assert "C2 missing 'spec' exits 64 (got $RC)" 1
-printf '%s\n' "$OUT" | grep -q 'no disposition' \
+grep -q 'no disposition' <<<"$OUT" \
   && assert "C2 names the undisposed phase" 0 || assert "C2 names the undisposed phase (got: $OUT)" 1
 [ -z "$(ledger_of r2)" ] && assert "C2 writes nothing" 0 || assert "C2 writes nothing (got: $(ledger_of r2))" 1
 
@@ -85,7 +85,7 @@ new_log
 OUT="$(gl plan-record r4 normal --skipped grill:"reason=home-turf: x" "${NORMAL_TAIL[@]}" \
          --ran ship --ran reflect:"not a normal-lane phase" 2>&1)"; RC=$?
 [ "$RC" -eq 64 ] && assert "C4 off-plan phase exits 64" 0 || assert "C4 off-plan phase exits 64 (got $RC)" 1
-printf '%s\n' "$OUT" | grep -q "is not a phase of lane 'normal'" \
+grep -q "is not a phase of lane 'normal'" <<<"$OUT" \
   && assert "C4 says the phase is off-plan" 0 || assert "C4 says the phase is off-plan (got: $OUT)" 1
 [ -z "$(ledger_of r4)" ] && assert "C4 writes nothing" 0 || assert "C4 writes nothing" 1
 
@@ -96,7 +96,7 @@ new_log
 OUT="$(gl plan-record r5 normal --skipped grill:"reason=home-turf: x" "${NORMAL_TAIL[@]}" \
          --ran ship --ran build:"again" 2>&1)"; RC=$?
 [ "$RC" -eq 64 ] && assert "C5 duplicate phase exits 64" 0 || assert "C5 duplicate phase exits 64 (got $RC)" 1
-printf '%s\n' "$OUT" | grep -q "phase 'build' given twice" \
+grep -q "phase 'build' given twice" <<<"$OUT" \
   && assert "C5 names the duplicated phase" 0 || assert "C5 names the duplicated phase (got: $OUT)" 1
 [ -z "$(ledger_of r5)" ] && assert "C5 writes nothing" 0 || assert "C5 writes nothing" 1
 
@@ -107,7 +107,7 @@ new_log
 OUT="$(gl plan-record r6 normal --skipped grill:"reason=home-turf: x" --ran think --ran spec \
          --ran validate --ran design-record --skipped test-plan --ran build --ran review --ran ship 2>&1)"; RC=$?
 [ "$RC" -eq 64 ] && assert "C6 --skipped without a reason exits 64" 0 || assert "C6 --skipped without a reason exits 64 (got $RC)" 1
-printf '%s\n' "$OUT" | grep -q 'needs a reason' \
+grep -q 'needs a reason' <<<"$OUT" \
   && assert "C6 asks for the reason" 0 || assert "C6 asks for the reason (got: $OUT)" 1
 [ -z "$(ledger_of r6)" ] && assert "C6 writes nothing" 0 || assert "C6 writes nothing" 1
 
@@ -126,7 +126,7 @@ OUT="$(gl plan-record r7 normal --skipped grill:"reason=home-turf: x" --ran thin
 new_log
 OUT="$(gl plan-record r8 normal --skipped grill:"just because" "${NORMAL_TAIL[@]}" --ran ship 2>&1)"; RC=$?
 [ "$RC" -ne 0 ] && assert "C8 bad grill reason enum refuses" 0 || assert "C8 bad grill reason enum refuses (got $RC)" 1
-printf '%s\n' "$OUT" | grep -q 'a grill skip needs reason=' \
+grep -q 'a grill skip needs reason=' <<<"$OUT" \
   && assert "C8 the enum rule speaks for itself" 0 || assert "C8 the enum rule speaks for itself (got: $OUT)" 1
 [ -z "$(ledger_of r8)" ] && assert "C8 writes nothing, no partial ledger" 0 || assert "C8 writes nothing (got: $(ledger_of r8))" 1
 
@@ -138,7 +138,7 @@ OUT="$(gl plan-record r9 normal --skipped grill:"reason=home-turf: x" --ran thin
          --override spec:"same reason twice" --override design-record:"same reason twice" \
          --ran validate --skipped test-plan:"prose" --ran build --ran review 2>&1)"; RC=$?
 [ "$RC" -eq 65 ] && assert "C9 duplicate override reason exits 65" 0 || assert "C9 duplicate override reason exits 65 (got $RC)" 1
-printf '%s\n' "$OUT" | grep -q 'each gate override needs its own reason' \
+grep -q 'each gate override needs its own reason' <<<"$OUT" \
   && assert "C9 the override guard speaks for itself" 0 || assert "C9 the override guard speaks for itself (got: $OUT)" 1
 [ -z "$(ledger_of r9)" ] && assert "C9 writes nothing" 0 || assert "C9 writes nothing (got: $(ledger_of r9))" 1
 
@@ -164,7 +164,7 @@ OUT="$(gl plan-record r11 normal --skipped grill:"reason=home-turf: x" "${NORMAL
 [ "$RC" -eq 0 ] && assert "C11 ship omitted exits 0" 0 || assert "C11 ship omitted exits 0 (got $RC: $OUT)" 1
 [ "$(ledger_of r11 | grep -c '| GATE | ')" -eq 8 ] \
   && assert "C11 the other 8 phases were written" 0 || assert "C11 the other 8 phases were written" 1
-printf '%s\n' "$OUT" | grep -q 'MISSING-GATE: ship' \
+grep -q 'MISSING-GATE: ship' <<<"$OUT" \
   && assert "C11 check's open-gate verdict is surfaced" 0 || assert "C11 check's open-gate verdict is surfaced (got: $OUT)" 1
 
 # ---------------------------------------------------------------------------
@@ -196,7 +196,7 @@ new_log
 OUT="$(gl plan-record r14 normal --skipped grill:"reason=home-turf: x" --ran think --ran spec \
          --ran design-record --skipped test-plan:"prose" --ran build --ran review --ran ship 2>&1)"; RC=$?
 [ "$RC" -eq 64 ] && assert "C14 missing validate exits 64" 0 || assert "C14 missing validate exits 64 (got $RC)" 1
-printf '%s\n' "$OUT" | grep -q 'no disposition:.*validate' \
+grep -q 'no disposition:.*validate' <<<"$OUT" \
   && assert "C14 names validate as undisposed" 0 || assert "C14 names validate as undisposed (got: $OUT)" 1
 [ -z "$(ledger_of r14)" ] && assert "C14 writes nothing" 0 || assert "C14 writes nothing" 1
 new_log
@@ -233,14 +233,14 @@ ledger_of b2 | grep -qE '\| GATE \| think \| ran \| ran in design PR 12( \| sha=
   && assert "RB2 default evidence fills a bare item" 0 || assert "RB2 default evidence fills a bare item" 1
 ledger_of b2 | grep -qE '\| GATE \| spec \| ran \| own text( \| sha=[0-9a-f]+)?$' \
   && assert "RB2 item evidence beats the default" 0 || assert "RB2 item evidence beats the default" 1
-printf '%s\n' "$OUT" | grep -q 'MISSING-GATE: build' \
+grep -q 'MISSING-GATE: build' <<<"$OUT" \
   && assert "RB2 check names the still-open gates" 0 || assert "RB2 check names the still-open gates (got: $OUT)" 1
 
 # RB3: a phase outside the lane's plan refuses with 64 and writes nothing, START included.
 new_log
 OUT="$(gl record-batch b3 full think=ran:"x" nonsense=ran:"y" 2>&1)"; RC=$?
 [ "$RC" -eq 64 ] && assert "RB3 unknown phase exits 64" 0 || assert "RB3 unknown phase exits 64 (got $RC)" 1
-printf '%s\n' "$OUT" | grep -q "'nonsense' is not a phase of lane 'full'" \
+grep -q "'nonsense' is not a phase of lane 'full'" <<<"$OUT" \
   && assert "RB3 names the unknown phase" 0 || assert "RB3 names the unknown phase (got: $OUT)" 1
 [ -z "$(ledger_of b3)" ] && assert "RB3 writes nothing" 0 || assert "RB3 writes nothing" 1
 
@@ -248,7 +248,7 @@ printf '%s\n' "$OUT" | grep -q "'nonsense' is not a phase of lane 'full'" \
 new_log
 OUT="$(gl record-batch b4 full think=ran:"x" design=ran 2>&1)"; RC=$?
 [ "$RC" -eq 64 ] && assert "RB4 missing evidence exits 64" 0 || assert "RB4 missing evidence exits 64 (got $RC)" 1
-printf '%s\n' "$OUT" | grep -q "'design' has no evidence" \
+grep -q "'design' has no evidence" <<<"$OUT" \
   && assert "RB4 names the phase with no evidence" 0 || assert "RB4 names the phase with no evidence (got: $OUT)" 1
 [ -z "$(ledger_of b4)" ] && assert "RB4 writes nothing" 0 || assert "RB4 writes nothing" 1
 OUT="$(gl record-batch b4 full think=ran:"x" design=maybe:"y" 2>&1)"; RC=$?

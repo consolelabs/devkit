@@ -63,7 +63,7 @@ case_ship_migration_blocks() {
   local blocked_rc="$HOOK_RC" blocked_err="$HOOK_ERR"
   gl override x review "fixture reason review" >/dev/null 2>&1
   run_hook
-  if [ "$blocked_rc" = 2 ] && printf '%s' "$blocked_err" | grep -qF 'hard path (migration' && [ "$HOOK_RC" = 0 ]; then pass ship-migration-blocks
+  if [ "$blocked_rc" = 2 ] && grep -qF 'hard path (migration' <<<"$blocked_err" && [ "$HOOK_RC" = 0 ]; then pass ship-migration-blocks
   else fail ship-migration-blocks "blocked rc=$blocked_rc err=$blocked_err; after overrides rc=$HOOK_RC err=$HOOK_ERR"; fi
 }
 
@@ -156,7 +156,7 @@ case_ship_no_spec_blocks() {
   run_hook; local rc2="$HOOK_RC"
   mkrepo false; new_log; mkdir -p "$ROOT/db/migrations"; echo "create table t (id int);" > "$ROOT/db/migrations/0001_t.sql"; _commit "chore: change"
   run_hook
-  if [ "$rc1" = 2 ] && printf '%s' "$err1" | grep -qF "no spec found for 'x'" && [ "$rc2" = 0 ] && [ "$HOOK_RC" = 0 ]; then pass ship-no-spec-blocks
+  if [ "$rc1" = 2 ] && grep -qF "no spec found for 'x'" <<<"$err1" && [ "$rc2" = 0 ] && [ "$HOOK_RC" = 0 ]; then pass ship-no-spec-blocks
   else fail ship-no-spec-blocks "no-spec rc=$rc1 err=$err1; after overrides rc=$rc2; switch off at base rc=$HOOK_RC"; fi
 }
 
@@ -164,7 +164,7 @@ case_ship_suggest_advisory() {
   ship_fixture clean normal; record_gates $NORMAL_GATES
   gl action x "lane-suggest full flags=data-model" >/dev/null 2>&1
   run_hook
-  if [ "$HOOK_RC" = 0 ] && printf '%s' "$HOOK_ERR" | grep -qF "the classifier suggested full (data-model) and the run ships as normal"; then pass ship-suggest-advisory
+  if [ "$HOOK_RC" = 0 ] && grep -qF "the classifier suggested full (data-model) and the run ships as normal" <<<"$HOOK_ERR"; then pass ship-suggest-advisory
   else fail ship-suggest-advisory "rc=$HOOK_RC err=$HOOK_ERR"; fi
 }
 
@@ -232,7 +232,7 @@ case_ship_base_is_origin_head() {
   _git checkout -q -B feat/x >/dev/null 2>&1
   printf 'Lane: tiny\n' > "$ROOT/docs/specs/SPEC-001-x.md"; _commit "chore: spec"
   record_gates build; run_hook
-  if [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qF 'hard path (auth'; then pass ship-base-is-origin-head
+  if [ "$HOOK_RC" = 2 ] && grep -qF 'hard path (auth' <<<"$HOOK_ERR"; then pass ship-base-is-origin-head
   else fail ship-base-is-origin-head "rc=$HOOK_RC err=$HOOK_ERR"; fi
 }
 
@@ -246,7 +246,7 @@ case_ship_checks_pushed_ref() {
   _git checkout -q feat/x >/dev/null 2>&1
   record_gates $NORMAL_GATES
   HOOK_CMD="git push origin feat/evil" run_hook
-  if [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qF "no spec found for 'evil'"; then pass ship-checks-pushed-ref
+  if [ "$HOOK_RC" = 2 ] && grep -qF "no spec found for 'evil'" <<<"$HOOK_ERR"; then pass ship-checks-pushed-ref
   else fail ship-checks-pushed-ref "rc=$HOOK_RC err=$HOOK_ERR"; fi
 }
 
@@ -255,7 +255,7 @@ case_ship_slug_quoted() {
   ship_fixture migration none
   _git checkout -q -b 'feat/a!b' >/dev/null 2>&1
   HOOK_CMD="git push -u origin feat/a!b" run_hook
-  if [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qF 'override-all a\!b '; then pass ship-slug-quoted
+  if [ "$HOOK_RC" = 2 ] && grep -qF 'override-all a\!b ' <<<"$HOOK_ERR"; then pass ship-slug-quoted
   else fail ship-slug-quoted "rc=$HOOK_RC err=$HOOK_ERR"; fi
 }
 
@@ -439,7 +439,7 @@ case_ship_continuation_and_heredoc() {
   HOOK_CMD="$(printf 'git push \\\n  origin feat/evil')" run_hook
   [ "$HOOK_RC" = 2 ] || bad="$bad [line continuation: rc=$HOOK_RC]"
   HOOK_CMD="$(printf "bash -s <<'X'\ngit push origin feat/evil\nX")" run_hook
-  { [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -q 'heredoc or here-string'; } || bad="$bad [bash -s heredoc: rc=$HOOK_RC]"
+  { [ "$HOOK_RC" = 2 ] && grep -q 'heredoc or here-string' <<<"$HOOK_ERR"; } || bad="$bad [bash -s heredoc: rc=$HOOK_RC]"
   HOOK_CMD="sh <<< 'git push origin feat/evil'" run_hook
   [ "$HOOK_RC" = 2 ] || bad="$bad [sh here-string: rc=$HOOK_RC]"
   HOOK_CMD="$(printf "cat <<'X'\ngit push origin feat/evil\nX")" run_hook

@@ -336,7 +336,7 @@ assert "AC7k the stored legacy row is untouched (ledger is append-only)" \
 assert "AC7l an unknown verdict is still rejected (exit 64)" "$([ $? -eq 64 ] && echo 0 || echo 1)"
 COLLECT_AC7="$(cd "$KIT_DIR" && bash "$WB" collect --repo fixture-repo --repo-root "$FIXREPO")"
 assert "AC7g collect header counts accepted, logged and deferred separately" \
-  "$(printf '%s\n' "$COLLECT_AC7" | grep -qE '^Items: [0-9]+ \([0-9]+ accepted, [0-9]+ logged, [0-9]+ deferred\)$' && echo 0 || echo 1)"
+  "$(grep -qE '^Items: [0-9]+ \([0-9]+ accepted, [0-9]+ logged, [0-9]+ deferred\)$' <<<"$COLLECT_AC7" && echo 0 || echo 1)"
 
 # Capture the fixture-A collect digest as a scratch sample (the old committed sample lives at
 # tag history/2026-10-27). The digest's timestamps are all derived from $NOW (captured at script

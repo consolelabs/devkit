@@ -300,7 +300,7 @@ else
   rc=1
 fi
 chk "live holder refuses claim after bound (${elapsed}ms >= 800ms, 1 error line, no record)" "$rc"
-if [ "$before" = "$after" ] && [ "$rc_list" -eq 0 ] && printf '%s' "$list_live" | grep -q 'existing'; then rc=0; else rc=1; fi
+if [ "$before" = "$after" ] && [ "$rc_list" -eq 0 ] && grep -q 'existing' <<<"$list_live"; then rc=0; else rc=1; fi
 chk "directory unchanged during live hold and list stays unblocked" "$rc"
 
 echo
@@ -510,7 +510,7 @@ else
   rc=1
 fi
 chk "sequential disjoint claims succeed" "$rc"
-if [ "$rc3" -eq 1 ] && printf '%s' "$out3" | grep -q "^REFUSED: goal 'goal-3' overlaps running goal 'goal-1'"; then
+if [ "$rc3" -eq 1 ] && grep -q "^REFUSED: goal 'goal-3' overlaps running goal 'goal-1'" <<<"$out3"; then
   rc=0
 else
   rc=1
@@ -518,8 +518,8 @@ fi
 chk "sequential overlapping claim is refused with existing format" "$rc"
 if [ "$rc_log" -eq 0 ] && [ "$rc_rel" -eq 0 ] && [ "$rel_out" = "RELEASED goal-1" ] \
    && [ "$rc4" -eq 0 ] && [ "$out4" = "CLAIMED goal-3 (lane=normal)" ] \
-   && printf '%s' "$list_out" | grep -q 'goal-1' && printf '%s' "$list_out" | grep -q 'goal-2' \
-   && ! printf '%s' "$list_out" | grep -q 'goal-3' \
+   && grep -q 'goal-1' <<<"$list_out" && grep -q 'goal-2' <<<"$list_out" \
+   && ! grep -q 'goal-3' <<<"$list_out" \
    && [ ! -f "$rdir/goal-1.goal" ] && [ ! -f "$rdir/goal-1.attempts" ] && [ -f "$rdir/goal-2.goal" ] \
    && [ -f "$rdir/.claim.lock" ] && [ "$ino_seq" != "none" ] && [ "$(inode_of "$rdir/.claim.lock" || echo gone)" = "$ino_seq" ]; then
   rc=0

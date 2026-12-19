@@ -165,7 +165,7 @@ if ! bash "${T}/caller/out-consumer/checks/check-submission.sh" "${T}/caller/out
 else
   bad "staged checker judges broken submission RED"
 fi
-if printf '%s' "${OUT1}" | grep -q "repository's own docs"; then
+if grep -q "repository's own docs" <<<"${OUT1}"; then
   ok "ready message references repository docs"
 else
   bad "ready message references repository docs"
@@ -193,7 +193,7 @@ RC2A=$?
 assert_eq "consumer with --prereq exits 0" "${RC2A}" "0"
 assert_eq "two docker build calls (base + variant)" "$(grep -c '^build ' "${LOG2A}")" "2"
 TAG_A="$(awk '/^build / {for (i=1;i<=NF;i++) if ($i=="-t") tag=$(i+1)} END{print tag}' "${LOG2A}")"
-if printf '%s' "${TAG_A}" | grep -qE '^kit-gauntlet-room-consumer-[0-9a-f]{12}$'; then
+if grep -qE '^kit-gauntlet-room-consumer-[0-9a-f]{12}$' <<<"${TAG_A}"; then
   ok "variant image tag has consumer hash prefix"
 else
   bad "variant image tag has consumer hash prefix (got '${TAG_A}')"

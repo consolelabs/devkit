@@ -28,7 +28,7 @@ proj() {
 loud_on() {
   local label="$1" d="$2" key="$3"; shift 3
   err="$(bash "$POLICY" enabled "$key" "$d" "$@" 2>&1 >/dev/null)"; rc=$?
-  if [ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot be read" && printf '%s' "$err" | grep -q "$key"; then
+  if [ "$rc" -eq 0 ] && grep -q "cannot be read" <<<"$err" && grep -q "$key" <<<"$err"; then
     pass "$label: ON, and stderr names the key"
   else
     fail "$label: rc=$rc stderr=[$err]"
@@ -38,7 +38,7 @@ loud_on() {
 quiet() {
   local label="$1" d="$2" key="$3" want="$4"
   err="$(bash "$POLICY" enabled "$key" "$d" 2>&1 >/dev/null)"; rc=$?
-  if [ "$rc" -eq "$want" ] && ! printf '%s' "$err" | grep -q "cannot be read"; then
+  if [ "$rc" -eq "$want" ] && ! grep -q "cannot be read" <<<"$err"; then
     pass "$label: exit $want, quiet"
   else
     fail "$label: rc=$rc (want $want) stderr=[$err]"
@@ -71,22 +71,22 @@ ODD
 
 d="$(proj odd-line kit.toml '[repo]\nprofile = "x"\n[dev]\ngate.proof_of_done = true')"
 err="$(bash "$POLICY" enabled proof_of_done "$d" 2>&1 >/dev/null)"
-printf '%s' "$err" | grep -q "kit.toml line 4 " && pass "the message names the file and the offending line" || fail "no line number: [$err]"
+grep -q "kit.toml line 4 " <<<"$err" && pass "the message names the file and the offending line" || fail "no line number: [$err]"
 
 echo "== an odd form meant as false does not switch a gate off; it stays ON loudly =="
 OPON="$TMP/operator-on"; mkdir -p "$OPON"; printf '[gate]\nproof_of_done = true\n' > "$OPON/kit.toml"
 d="$(proj odd-false kit.toml '[dev]\ngate.proof_of_done = false')"
 err="$(KIT_CONFIG_OPERATOR="$OPON" bash "$POLICY" enabled proof_of_done "$d" 2>&1 >/dev/null)"; rc=$?
-[ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot be read" && pass "odd false over an operator true: ON, loud" || fail "odd false: rc=$rc stderr=[$err]"
+[ "$rc" -eq 0 ] && grep -q "cannot be read" <<<"$err" && pass "odd false over an operator true: ON, loud" || fail "odd false: rc=$rc stderr=[$err]"
 
 echo "== the operator and kit-root layers are checked too =="
 OPODD="$TMP/operator-odd"; mkdir -p "$OPODD"; printf 'gate.lane_gates = true\n' > "$OPODD/kit.toml"
 d="$(proj plain-none kit.toml '[repo]\nprofile = "x"')"
 err="$(KIT_CONFIG_OPERATOR="$OPODD" bash "$POLICY" enabled lane_gates "$d" 2>&1 >/dev/null)"; rc=$?
-[ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot be read" && pass "operator dotted gate key: ON, loud" || fail "operator odd: rc=$rc stderr=[$err]"
+[ "$rc" -eq 0 ] && grep -q "cannot be read" <<<"$err" && pass "operator dotted gate key: ON, loud" || fail "operator odd: rc=$rc stderr=[$err]"
 RODD="$TMP/root-odd"; mkdir -p "$RODD"; printf '["gate"]\ncommit_format = true\n' > "$RODD/kit.toml"
 err="$(KIT_CONFIG_ROOT="$RODD" bash "$POLICY" enabled commit_format "$d" 2>&1 >/dev/null)"; rc=$?
-[ "$rc" -eq 0 ] && printf '%s' "$err" | grep -q "cannot be read" && pass "kit-root quoted header: ON, loud" || fail "root odd: rc=$rc stderr=[$err]"
+[ "$rc" -eq 0 ] && grep -q "cannot be read" <<<"$err" && pass "kit-root quoted header: ON, loud" || fail "root odd: rc=$rc stderr=[$err]"
 
 echo "== --at <base> reads the base copy with the same rule =="
 d="$(proj at-odd kit.toml '[dev]\ngate.proof_of_done = true')"

@@ -22,7 +22,7 @@ assert() { TOTAL=$((TOTAL+1)); if [ "$2" -eq 0 ]; then echo "  PASS $1"; PASS=$(
 
 echo "=== AC1: live tree PASSes ==="
 OUT="$(bash "$LINT" "$KIT_DIR" 2>&1)"; RC=$?
-assert "boundary-lint PASSes on the live tree (rc=$RC): $OUT" "$([ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q 'boundary-lint: PASS' && echo 0 || echo 1)"
+assert "boundary-lint PASSes on the live tree (rc=$RC): $OUT" "$([ "$RC" -eq 0 ] && grep -q 'boundary-lint: PASS' <<<"$OUT" && echo 0 || echo 1)"
 
 echo ""
 echo "=== AC2: negative control -- a mktemp fixture with a planted hardcoded path is caught ==="
@@ -38,7 +38,7 @@ d="dotfiles"; h="home"
 } > "$FX/lib/evil-path.sh"
 OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
 assert "planted path violation exits non-zero" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)"
-assert "planted path violation names itself in the message" "$(printf '%s' "$OUT" | grep -q 'consumer path hardcoded' && echo 0 || echo 1)" "$OUT"
+assert "planted path violation names itself in the message" "$(grep -q 'consumer path hardcoded' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 
 echo ""
 echo "=== AC3: negative control -- a planted retired-skill name in a NEW commands/*.md is caught ==="
@@ -54,7 +54,7 @@ mkdir -p "$FX/commands"
 echo 'Compose narrate-log to write the session summary.' > "$FX/commands/brand-new-cmd.md"
 OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
 assert "planted name violation (new commands/*.md file) exits non-zero" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)"
-assert "planted name violation names itself in the message" "$(printf '%s' "$OUT" | grep -q 'consumer skill named directly' && echo 0 || echo 1)" "$OUT"
+assert "planted name violation names itself in the message" "$(grep -q 'consumer skill named directly' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 
 rm -rf "$FX"
 
@@ -70,7 +70,7 @@ for pair in "host:$T_HOST" "handle:$T_HANDLE" "repo:$T_REPO" "vault:$T_VAULT"; d
   printf 'URL = "https://example.%s.dev"\n' "$tok" > "$FX/lib/anywhere/tool.py"
   OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
   assert "planted $kind token in a lib/ .py file exits non-zero" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)"
-  assert "planted $kind token names the file and the check" "$(printf '%s' "$OUT" | grep -q 'operator identity in code: lib/anywhere/tool.py:1' && echo 0 || echo 1)" "$OUT"
+  assert "planted $kind token names the file and the check" "$(grep -q 'operator identity in code: lib/anywhere/tool.py:1' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
   rm -rf "$FX"
 done
 # A fixture that sits in a tests/ dir and a shell file under a module the PATH check excludes.
@@ -95,7 +95,7 @@ assert "comment lines, docstrings, markdown, docs/ and a boundary-ok line pass (
 # A docstring does not shield code after it.
 printf '"""Doc."""\nURL = "%s"\n' "$T_HOST" > "$FX/lib/x/d.py"
 OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
-assert "code after a docstring is still scanned" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q 'lib/x/d.py:2' && echo 0 || echo 1)" "$OUT"
+assert "code after a docstring is still scanned" "$([ "$RC" -ne 0 ] && grep -q 'lib/x/d.py:2' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 rm -rf "$FX"
 
 echo ""
@@ -105,7 +105,7 @@ mkdir -p "$FX/lib" "$FX/bin"
 for t in dirname grep find; do ln -s "$(command -v $t)" "$FX/bin/$t"; done
 OUT="$(PATH="$FX/bin" "$BASH" "$LINT" "$FX" 2>&1)"; RC=$?
 assert "no python3 on PATH exits non-zero (rc=$RC)" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)" "$OUT"
-assert "no python3 on PATH says the check could not run" "$(printf '%s' "$OUT" | grep -q 'deny check could not run' && echo 0 || echo 1)" "$OUT"
+assert "no python3 on PATH says the check could not run" "$(grep -q 'deny check could not run' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 rm -rf "$FX"
 
 echo ""
@@ -117,7 +117,7 @@ for lit in '.claude/dwarves-kit/state/x' '.claude/intel' '.claude/skill-proposal
   printf 'DIR="$HOME/%s"\n' "$lit" > "$FX/hooks/new-hook.sh"
   OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
   assert "planted $lit in a hook exits non-zero" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)" "$OUT"
-  assert "planted $lit names the file and the resolver" "$(printf '%s' "$OUT" | grep -q 'data path hardcoded.*hooks/new-hook.sh:1' && echo 0 || echo 1)" "$OUT"
+  assert "planted $lit names the file and the resolver" "$(grep -q 'data path hardcoded.*hooks/new-hook.sh:1' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
   rm -rf "$FX"
 done
 # The same paths spelled in pieces, which is how the Python tools wrote them.
@@ -129,24 +129,24 @@ for line in 'p = Path.home() / ".cache" / "backlog-sync"' 'p = os.path.join(h, "
   mkdir -p "$FX/lib/x"
   printf '%s\n' "$line" > "$FX/lib/x/split$n.py"
   OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
-  assert "planted split-path shape $n is caught" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q "lib/x/split$n.py:1" && echo 0 || echo 1)" "$OUT"
+  assert "planted split-path shape $n is caught" "$([ "$RC" -ne 0 ] && grep -q "lib/x/split$n.py:1" <<<"$OUT" && echo 0 || echo 1)" "$OUT"
   rm -rf "$FX"
 done
 FX="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 mkdir -p "$FX/integrations/h/skills/k"
 printf 'Flags come from ~/.config/dwarves-kit/board.json.\n' > "$FX/integrations/h/skills/k/SKILL.md"
 OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
-assert "planted path in integrations/ prose is caught" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q 'integrations/h/skills/k/SKILL.md:1' && echo 0 || echo 1)" "$OUT"
+assert "planted path in integrations/ prose is caught" "$([ "$RC" -ne 0 ] && grep -q 'integrations/h/skills/k/SKILL.md:1' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 rm -rf "$FX"
 FX="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 mkdir -p "$FX/lib/x" "$FX/skills/y" "$FX/lib/config" "$FX/lib/x/tests" "$FX/docs"
 printf 'p = "~/.claude/intel"\n' > "$FX/lib/x/tool.py"
 OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
-assert "planted path in a Python file is caught" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q 'lib/x/tool.py:1' && echo 0 || echo 1)" "$OUT"
+assert "planted path in a Python file is caught" "$([ "$RC" -ne 0 ] && grep -q 'lib/x/tool.py:1' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 rm -f "$FX/lib/x/tool.py"
 printf 'Read ~/.claude/skill-proposals/<slug>/SKILL.md first.\n' > "$FX/skills/y/SKILL.md"
 OUT="$(bash "$LINT" "$FX" 2>&1)"; RC=$?
-assert "planted path in a skill's prose is caught" "$([ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q 'skills/y/SKILL.md:1' && echo 0 || echo 1)" "$OUT"
+assert "planted path in a skill's prose is caught" "$([ "$RC" -ne 0 ] && grep -q 'skills/y/SKILL.md:1' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 rm -f "$FX/skills/y/SKILL.md"
 # Allowed: the resolver, comments, docstrings, tests, docs, other markdown, the marker.
 printf 'L="$HOME/.claude/intel"\n' > "$FX/lib/config/data-path.sh"

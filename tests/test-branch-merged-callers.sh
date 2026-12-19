@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
+# shellcheck disable=SC2034 # sweep_repo builds each fixture repo; the path it prints is not read back
 # test-branch-merged-callers.sh -- the callers that delete on a "merged" answer, driven against
 # scratch repos and a gh shim only: `lib/goal/wt.sh close` and the `wrap apply` origin sweep.
 # Each caller's refusals are rows here, so a migration onto the shared merged check proves it
@@ -10,6 +12,7 @@
 # Isolation: mktemp scratch, fresh HOME, no inherited git env, no real gh, no network.
 # Run: bash tests/test-branch-merged-callers.sh     Exit 0 = all pass.
 set -uo pipefail
+# shellcheck disable=SC2046 # a list of variable names, split on purpose
 unset $(git rev-parse --local-env-vars) 2>/dev/null
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/dk-merged-callers.XXXXXX")" || exit 1
@@ -24,8 +27,8 @@ PASS=0; FAIL=0
 chk() { # chk <label> <rc>
   if [ "$2" -eq 0 ] 2>/dev/null; then echo "  PASS $1"; PASS=$((PASS+1)); else echo "  FAIL $1"; FAIL=$((FAIL+1)); fi
 }
-chk_has() { chk "$1" "$(printf '%s' "$2" | grep -qF -- "$3"; echo $?)"; }
-chk_no()  { chk "$1" "$(printf '%s' "$2" | grep -qF -- "$3" && echo 1 || echo 0)"; }
+chk_has() { chk "$1" "$(grep -qF -- "$3" <<<"$2"; echo $?)"; }
+chk_no()  { chk "$1" "$(grep -qF -- "$3" <<<"$2" && echo 1 || echo 0)"; }
 
 # --------------------------------------------------------------------------- gh shim
 # Answers only what wt.sh and the origin sweep ask. Everything it reads sits in $SHIM:

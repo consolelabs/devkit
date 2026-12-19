@@ -48,7 +48,7 @@ hook ship-gate.sh "$R" "$PUSH"; rc=$?
 git -C "$R" add .kit.toml; git -C "$R" commit -qm "chore: gates on"
 hook ship-gate.sh "$R" "$PUSH"; rc=$?
 [ $rc -eq 2 ] && pass "committed proof_of_done = true -> ship-gate BLOCKS, message names the key" || fail "committed true ignored (rc=$rc)"
-printf '%s' "$ERR" | grep -q "proof_of_done = false" && pass "BLOCKED text still shows the opt-out pointer" || fail "no pointer in BLOCKED text"
+grep -q "proof_of_done = false" <<<"$ERR" && pass "BLOCKED text still shows the opt-out pointer" || fail "no pointer in BLOCKED text"
 printf '[gate]\nunderstanding_gate = true\n' > "$U/.kit.toml"; hook anti-rationalization.sh "$U" "$STOP"; rc=$?
 [ $rc -eq 2 ] && pass "understanding_gate = true -> Stop hook BLOCKS" || fail "Stop hook stayed off (rc=$rc)"
 printf '[gate]\ncommit_format = true\n' > "$C/.kit.toml"; hook commit-format.sh "$C" "$BAD"; rc=$?

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034 # ERR and RC are read inside the eval'd check strings
 # test-gate-ledger-amend.sh -- `gate-ledger.sh start --amend` may raise a run's lane, but lowering it needs
 # `--lower --reason "<text>"`, which also logs a `GATE | lane-lower | override` line. Ship-gate keeps
 # reading the last START-AMEND. Also pins the `review-verdict` reader the ship-gate cross-check uses.
@@ -34,7 +35,7 @@ echo "lowering is refused without --lower"
 fresh lo1 full
 ERR="$(gl start --amend lo1 tiny full feature feature r 2>&1 >/dev/null)"; RC=$?
 check "full -> tiny: exit 65" '[ "$RC" -eq 65 ]'
-check "the refusal names --lower and --reason" 'printf "%s" "$ERR" | grep -q -- "--lower" && printf "%s" "$ERR" | grep -q -- "--reason"'
+check "the refusal names --lower and --reason" 'grep -q -- "--lower" <<<"$ERR" && grep -q -- "--reason" <<<"$ERR"'
 check "the refusal writes nothing (effective lane stays full)" '[ "$(eff lo1)" = full ] && [ "$(log lo1 | grep -c START)" -eq 1 ]'
 gl start --amend lo1 normal full feature feature r >/dev/null 2>&1; RC=$?
 check "full -> normal: exit 65" '[ "$RC" -eq 65 ] && [ "$(eff lo1)" = full ]'

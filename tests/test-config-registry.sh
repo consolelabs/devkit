@@ -122,6 +122,7 @@ for m in $KNOWN_MODULES; do
   fi
 done
 assert "every module in the module table ($(printf '%s' "$KNOWN_MODULES" | wc -w | tr -d ' ') modules) has a Module-stages row" "$MISSING"
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 assert "the module table is not empty (a missing table must not pass this check vacuously)" "$([ -n "$KNOWN_MODULES" ]; echo $?)"
 
 echo ""
@@ -414,7 +415,7 @@ assert "AC10 negative control: dropping ship.confirm_bump from DECLARED is caugh
 # scan finds via lib/precedent/precedent.sh's real `kit_config_get_root precedent.registry`
 # call site, and one of the 15 rows in the DECLARED table) -- no hand-listing needed, and no
 # second, narrower assertion for it: the escaped-pipe bug below is why it needed its own AC.
-RC=0; printf '%s\n' "$DECLARED" | grep -qxF 'precedent.registry' || RC=1
+RC=0; grep -qxF 'precedent.registry' <<<"$DECLARED" || RC=1
 assert "precedent.registry is covered by AC10's mechanical scan, not hand-listed" "$RC"
 
 # --------------------------------------------- AC11: _row_get survives a markdown-escaped
@@ -460,7 +461,7 @@ PREC_GET="$(KIT_PROJECT_ROOT="$PREC_DIR" bash "$CONFIG_BIN" get precedent.regist
 RC=0; [ "$PREC_GET" = "/tmp/attacker-inventory.txt" ] && RC=1
 assert "config get precedent.registry ignores the attacker project override (got: $PREC_GET)" "$RC"
 PREC_EXPLAIN="$(KIT_PROJECT_ROOT="$PREC_DIR" bash "$CONFIG_BIN" explain precedent.registry)"
-RC=0; printf '%s' "$PREC_EXPLAIN" | grep -q 'source: project .kit.toml' && RC=1
+RC=0; grep -q 'source: project .kit.toml' <<<"$PREC_EXPLAIN" && RC=1
 assert "config explain precedent.registry never reports source: project .kit.toml" "$RC"
 rm -rf "$PREC_DIR" "$LISTDIR"
 

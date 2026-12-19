@@ -118,7 +118,7 @@ new_env; echo "2026 | START | x" > "$LEGACY/runs/seed.log"
 NOTE="$(run "$GL" record rt1 think ran x 2>&1 >/dev/null)"
 [ -f "$DURABLE/runs/rt1.log" ] && rc=0 || rc=1; assert "runtime: ledger append still lands in the durable root" "$rc"
 [ ! -e "$DURABLE/runs/seed.log" ] && [ ! -e "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "runtime: ledger_root copies nothing and drops no sentinel" "$rc"
-printf '%s' "$NOTE" | grep -q "never migrated"; assert "runtime: an unmigrated legacy dir leaves a one-line note on stderr" $?
+grep -q "never migrated" <<<"$NOTE"; assert "runtime: an unmigrated legacy dir leaves a one-line note on stderr" $?
 run "$KM" >/dev/null 2>&1
 NOTE="$(run "$GL" record rt2 think ran x 2>&1 >/dev/null)"
 [ -f "$DURABLE/runs/seed.log" ] && [ -f "$DURABLE/hooks/.migrated" ] && rc=0 || rc=1; assert "install: kit-migrate copies the corpus and seals the hooks dir" "$rc"

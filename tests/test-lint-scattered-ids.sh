@@ -46,12 +46,12 @@ git -C "$SBX" init -q
 git -C "$SBX" add "$FIXTURE" >/dev/null 2>&1
 
 OUT="$(bash "$SBX/$ENUM" --zone hooks 2>/dev/null)"
-if printf '%s\n' "$OUT" | grep -qF "$FIXTURE:2:# planted for a test: see SPEC-999"; then
+if grep -qF "$FIXTURE:2:# planted for a test: see SPEC-999" <<<"$OUT"; then
   ok "a planted comment citation is caught"
 else
   no "the planted comment citation was NOT caught"
 fi
-if printf '%s\n' "$OUT" | grep -qF "Relates-to: SPEC-999"; then
+if grep -qF "Relates-to: SPEC-999" <<<"$OUT"; then
   no "an exempt Relates-to: line was NOT dropped"
 else
   ok "an exempt Relates-to: line is dropped"

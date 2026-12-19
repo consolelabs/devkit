@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-board-run.sh -- `board run <ID>`: the single-board-row dispatch path
 # (lib/board/board-run.sh + the `row` verb it composes on in lib/board/backlog.sh).
 #
@@ -80,9 +81,9 @@ assert "goal file carries a **Branch:** header (rid telemetry)" "$(grep -qE '^\*
 assert "HANDOFF.md stub exists" "$([ -f "$D/HANDOFF.md" ]; echo $?)"
 assert "DECISIONS.md stub exists" "$([ -f "$D/DECISIONS.md" ]; echo $?)"
 nx="$(bash "$ORCH" next "$D" 2>/dev/null)"
-assert "orchestrate next reads the SG row" "$(printf '%s' "$nx" | grep -q '^SG-01'; echo $?)"
-assert "orchestrate next reads the auto policy" "$(printf '%s' "$nx" | grep -q $'\tauto$'; echo $?)"
-assert "the printed command is orchestrate.sh run <dir>" "$(printf '%s' "$out" | grep -qE "orchestrate\.sh run .*/id-902-board-run-row-dispatch"; echo $?)"
+assert "orchestrate next reads the SG row" "$(grep -q '^SG-01' <<<"$nx"; echo $?)"
+assert "orchestrate next reads the auto policy" "$(grep -q $'\tauto$' <<<"$nx"; echo $?)"
+assert "the printed command is orchestrate.sh run <dir>" "$(grep -qE "orchestrate\.sh run .*/id-902-board-run-row-dispatch" <<<"$out"; echo $?)"
 
 echo "== AC4: --dir wins outright =="
 out="$(cd "$R1" && bash "$BOARD" run ID-902 --backlog-file "$R1/_meta/BACKLOG.md" --dir "$TMP/explicit-dir" 2>&1)"
@@ -115,12 +116,12 @@ echo "== AC8: --exec composes orchestrate.sh run (args after -- forward) =="
 R6="$TMP/repo6"; mkrepo "$R6"
 out="$(cd "$R6" && bash "$BOARD" run ID-902 --backlog-file "$R6/_meta/BACKLOG.md" --exec -- --dry-run 2>&1)"; rc=$?
 assert "--exec -- --dry-run exits 0" "$rc"
-assert "--exec drove orchestrate's plan (no claude launch)" "$(printf '%s' "$out" | grep -q '\[plan\] mega-goal:'; echo $?)"
+assert "--exec drove orchestrate's plan (no claude launch)" "$(grep -q '\[plan\] mega-goal:' <<<"$out"; echo $?)"
 
 echo "== AC9: idempotent re-run keeps files =="
 sentinel="$D/ROADMAP.md"; printf '# OPERATOR EDIT\n' >> "$sentinel"
 out="$(cd "$R1" && bash "$BOARD" run ID-902 --backlog-file "$R1/_meta/BACKLOG.md" 2>&1)"
-assert "re-run reports kept, not created" "$(printf '%s' "$out" | grep -q 'kept .*ROADMAP.md'; echo $?)"
+assert "re-run reports kept, not created" "$(grep -q 'kept .*ROADMAP.md' <<<"$out"; echo $?)"
 assert "re-run never overwrites an existing file" "$(grep -qF 'OPERATOR EDIT' "$sentinel"; echo $?)"
 
 echo "== AC10: 6-col row shape reads middle cells into Notes =="
@@ -139,25 +140,25 @@ assert "middle cells join into Notes" "$(grep -qF 'the source cell | TBD | norma
 echo "== NC-a: absent ID refuses =="
 out="$(cd "$R1" && bash "$BOARD" run ID-999 --backlog-file "$R1/_meta/BACKLOG.md" 2>&1)"; rc=$?
 assert "absent ID exits non-zero" "$([ "$rc" -ne 0 ]; echo $?)"
-assert "absent ID names the miss" "$(printf '%s' "$out" | grep -q 'no Active-queue row for ID-999'; echo $?)"
+assert "absent ID names the miss" "$(grep -q 'no Active-queue row for ID-999' <<<"$out"; echo $?)"
 assert "absent ID scaffolds nothing" "$([ -z "$(find "$R1/_meta/megagoals" -name 'id-999*' 2>/dev/null)" ]; echo $?)"
 
 echo "== NC-b: duplicate-ID rows refuse =="
 out="$(cd "$R1" && bash "$BOARD" run ID-904 --backlog-file "$R1/_meta/BACKLOG.md" 2>&1)"; rc=$?
 assert "duplicate ID exits non-zero" "$([ "$rc" -ne 0 ]; echo $?)"
-assert "duplicate ID says dedupe first" "$(printf '%s' "$out" | grep -q 'dedupe first'; echo $?)"
+assert "duplicate ID says dedupe first" "$(grep -q 'dedupe first' <<<"$out"; echo $?)"
 assert "duplicate ID scaffolds nothing" "$([ -z "$(find "$R1/_meta/megagoals" -name 'id-904*' 2>/dev/null)" ]; echo $?)"
 
 echo "== NC-c: no BACKLOG.md refuses =="
 R8="$TMP/repo8"; mkdir -p "$R8"
 out="$(cd "$R8" && bash "$BOARD" run ID-001 2>&1)"; rc=$?
 assert "missing board exits non-zero" "$([ "$rc" -ne 0 ]; echo $?)"
-assert "missing board names the file" "$(printf '%s' "$out" | grep -q 'no BACKLOG.md'; echo $?)"
+assert "missing board names the file" "$(grep -q 'no BACKLOG.md' <<<"$out"; echo $?)"
 
 echo "== NC-d: terminal-state row warns but scaffolds =="
 out="$(cd "$R1" && bash "$BOARD" run ID-903 --backlog-file "$R1/_meta/BACKLOG.md" --dir "$TMP/shipped-dir" 2>&1)"; rc=$?
 assert "shipped row still scaffolds (exit 0)" "$rc"
-assert "shipped row warns on stderr" "$(printf '%s' "$out" | grep -q "WARN row ID-903 is 'shipped'"; echo $?)"
+assert "shipped row warns on stderr" "$(grep -q "WARN row ID-903 is 'shipped'" <<<"$out"; echo $?)"
 
 echo
 echo "== totals: $PASS/$TOTAL passed, $FAIL failed =="

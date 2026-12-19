@@ -42,7 +42,7 @@ cp "$FX/MEMORY.md" "$FX/new-ok.md"
 # relative to cwd)
 OUT="$(cd "$FX" && bash "$SCRIPT" HEAD MEMORY.md "$FX/new-ok.md" 2>&1)"; RC=$?
 assert "all-verbatim exits 0 (rc=$RC): $OUT" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)"
-assert "all-verbatim reports 0 not-verbatim" "$(printf '%s' "$OUT" | grep -q 'not verbatim: 0' && echo 0 || echo 1)" "$OUT"
+assert "all-verbatim reports 0 not-verbatim" "$(grep -q 'not verbatim: 0' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 
 echo ""
 echo "=== AC2: one truncated row -> exit 1, names the row ==="
@@ -53,8 +53,8 @@ cat > "$FX/new-bad.md" <<'EOF'
 EOF
 OUT="$(cd "$FX" && bash "$SCRIPT" HEAD MEMORY.md "$FX/new-bad.md" 2>&1)"; RC=$?
 assert "truncated row exits 1 (rc=$RC)" "$([ "$RC" -eq 1 ] && echo 0 || echo 1)" "$OUT"
-assert "output names the truncated row" "$(printf '%s' "$OUT" | grep -q 'stash pop pops a' && echo 0 || echo 1)" "$OUT"
-assert "summary reports 1 not-verbatim" "$(printf '%s' "$OUT" | grep -q 'not verbatim: 1' && echo 0 || echo 1)" "$OUT"
+assert "output names the truncated row" "$(grep -q 'stash pop pops a' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
+assert "summary reports 1 not-verbatim" "$(grep -q 'not verbatim: 1' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 
 echo ""
 echo "=== AC3: --pattern override picks up a non-default row marker ==="
@@ -67,14 +67,14 @@ git -C "$FX" commit -q -m "kanban original"
 cp "$FX/kanban.md" "$FX/kanban-ok.md"
 OUT="$(cd "$FX" && bash "$SCRIPT" HEAD kanban.md "$FX/kanban-ok.md" --pattern '^\| ID-' 2>&1)"; RC=$?
 assert "--pattern override matches kanban rows and exits 0 (rc=$RC)" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)" "$OUT"
-assert "--pattern override checked 2 rows" "$(printf '%s' "$OUT" | grep -q 'rows checked: 2' && echo 0 || echo 1)" "$OUT"
+assert "--pattern override checked 2 rows" "$(grep -q 'rows checked: 2' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 
 # Same fixture with the DEFAULT pattern (^- \[) should find zero kanban rows to check --
 # proves the override actually changed what counted as a row, not that everything passes
 # regardless of pattern.
 OUT="$(cd "$FX" && bash "$SCRIPT" HEAD kanban.md "$FX/kanban-ok.md" 2>&1)"; RC=$?
 assert "default pattern finds 0 rows in a kanban file (rc=$RC)" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)" "$OUT"
-assert "default pattern checked 0 rows" "$(printf '%s' "$OUT" | grep -q 'rows checked: 0' && echo 0 || echo 1)" "$OUT"
+assert "default pattern checked 0 rows" "$(grep -q 'rows checked: 0' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 
 echo ""
 echo "=== AC4: bad ref -> exit 2 ==="
@@ -118,11 +118,11 @@ Then it sleeps.
 EOF
 OUT="$(cd "$FX" && bash "$SCRIPT" --words --ignore-headings HEAD essay.md "$FX/essay-reflow.md" 2>&1)"; RC=$?
 assert "reflow with headings ignored exits 0 (rc=$RC)" "$([ "$RC" -eq 0 ] && echo 0 || echo 1)" "$OUT"
-assert "reflow reports 0 changes" "$(printf '%s' "$OUT" | grep -q 'changes: 0' && echo 0 || echo 1)" "$OUT"
+assert "reflow reports 0 changes" "$(grep -q 'changes: 0' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 # Without --ignore-headings the added heading words are insertions.
 OUT="$(cd "$FX" && bash "$SCRIPT" --words HEAD essay.md "$FX/essay-reflow.md" 2>&1)"; RC=$?
 assert "added heading without --ignore-headings exits 1 (rc=$RC)" "$([ "$RC" -eq 1 ] && echo 0 || echo 1)" "$OUT"
-assert "added heading is named as inserted" "$(printf '%s' "$OUT" | grep -q 'INSERTED.*Another added heading' && echo 0 || echo 1)" "$OUT"
+assert "added heading is named as inserted" "$(grep -q 'INSERTED.*Another added heading' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 # Row mode on the same reflow fails whole-line matching: the gap --words fills.
 OUT="$(cd "$FX" && bash "$SCRIPT" HEAD essay.md "$FX/essay-reflow.md" --pattern '^The quick' 2>&1)"; RC=$?
 assert "row mode rejects the same reflow (rc=$RC)" "$([ "$RC" -eq 1 ] && echo 0 || echo 1)" "$OUT"
@@ -132,12 +132,12 @@ echo "=== AC6: --words, dropped or changed word -> exit 1, names it ==="
 sed 's/ lazy / /' "$FX/essay-reflow.md" > "$FX/essay-drop.md"
 OUT="$(cd "$FX" && bash "$SCRIPT" --words --ignore-headings HEAD essay.md "$FX/essay-drop.md" 2>&1)"; RC=$?
 assert "dropped word exits 1 (rc=$RC)" "$([ "$RC" -eq 1 ] && echo 0 || echo 1)" "$OUT"
-assert "dropped word 'lazy' is named" "$(printf '%s' "$OUT" | grep -q 'DELETED.*\[-lazy +(none)\]' && echo 0 || echo 1)" "$OUT"
-assert "context shows the neighbouring words" "$(printf '%s' "$OUT" | grep -q 'over the \[-lazy' && echo 0 || echo 1)" "$OUT"
+assert "dropped word 'lazy' is named" "$(grep -q 'DELETED.*\[-lazy +(none)\]' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
+assert "context shows the neighbouring words" "$(grep -q 'over the \[-lazy' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 sed 's/forest/jungle/' "$FX/essay-reflow.md" > "$FX/essay-change.md"
 OUT="$(cd "$FX" && bash "$SCRIPT" --words --ignore-headings HEAD essay.md "$FX/essay-change.md" 2>&1)"; RC=$?
 assert "changed word exits 1 (rc=$RC)" "$([ "$RC" -eq 1 ] && echo 0 || echo 1)" "$OUT"
-assert "changed word is shown as forest -> jungle" "$(printf '%s' "$OUT" | grep -q 'REPLACED.*\[-forest +jungle\]' && echo 0 || echo 1)" "$OUT"
+assert "changed word is shown as forest -> jungle" "$(grep -q 'REPLACED.*\[-forest +jungle\]' <<<"$OUT" && echo 0 || echo 1)" "$OUT"
 
 echo ""
 echo "=== AC7: --words, usage and read errors -> exit 2 ==="

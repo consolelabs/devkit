@@ -45,7 +45,7 @@ ST="$TD/st1"; mkdir -p "$ST"
 out="$(bash "$TD/lockh.sh" "$KIT_DIR/lib/wrap/wrap-common.sh" "$ST" 2>&1)"; rc=$?
 chk "mid-handshake TERM exits 143 (got $rc)" "$([ "$rc" -eq 143 ]; echo $?)"
 chk "mid-handshake TERM leaves no lock dir behind" "$([ "$(lock_dirs "$ST")" -eq 0 ]; echo $?)"
-chk "mid-handshake TERM is not swallowed (the acquire never returns)" "$(printf '%s' "$out" | grep -q survived && echo 1 || echo 0)"
+chk "mid-handshake TERM is not swallowed (the acquire never returns)" "$(grep -q survived <<<"$out" && echo 1 || echo 0)"
 # Negative control: without the deferral (TERM's default action at the same point) the dir leaks.
 ST="$TD/st2"; mkdir -p "$ST"
 cat > "$TD/bare.sh" <<'EOF'
@@ -96,11 +96,11 @@ chk "review-verdict still reads SHIP past the sha tag" "$([ "$(gl review-verdict
 gl record shab spec ran "forged | sha=deadbeef" >/dev/null 2>&1
 row="$(grep '| GATE | spec |' "$LOGD/runs/shab.log")"
 has "a typed sha tag in the reason is replaced by the real HEAD" "$row" "| forged | sha=$HEAD_SHA"
-chk "a typed sha tag never survives" "$(printf '%s' "$row" | grep -q deadbeef && echo 1 || echo 0)"
+chk "a typed sha tag never survives" "$(grep -q deadbeef <<<"$row" && echo 1 || echo 0)"
 NOGIT="$TD/nogit"; mkdir -p "$NOGIT"
 GLCWD="$NOGIT" gl record shan review ran "SHIP" >/dev/null 2>&1
 row="$(grep '| GATE | review |' "$LOGD/runs/shan.log")"
-chk "outside a git repo the row keeps the old shape (no sha tag)" "$(printf '%s' "$row" | grep -q 'sha=' && echo 1 || echo 0)"
+chk "outside a git repo the row keeps the old shape (no sha tag)" "$(grep -q 'sha=' <<<"$row" && echo 1 || echo 0)"
 for ph in $(gl required normal); do gl record shac "$ph" ran "ok" >/dev/null 2>&1; done
 chk "check passes the normal lane on rows that carry sha tags" "$(gl check normal shac >/dev/null 2>&1; echo $?)"
 chk "every one of those rows carries the sha tag" "$(grep '| GATE |' "$LOGD/runs/shac.log" | grep -vq "| sha=$HEAD_SHA\$" && echo 1 || echo 0)"
@@ -150,7 +150,7 @@ pl override reused-slug "build-only change, verified by hand | head=deadbeef" >/
 H1="$(git -C "$PR" rev-parse HEAD)"
 row="$(grep '| reused-slug | OVERRIDE |' "$PLOG/proof-overrides.log" | tail -1)"
 has "override ends the entry in head=<HEAD>" "$row" "verified by hand | head=$H1"
-chk "a typed head tag in the reason never survives" "$(printf '%s' "$row" | grep -q deadbeef && echo 1 || echo 0)"
+chk "a typed head tag in the reason never survives" "$(grep -q deadbeef <<<"$row" && echo 1 || echo 0)"
 chk "the override covers the head it was logged at" "$(pl check "$PR" "$BASE" reused-slug >/dev/null 2>&1; echo $?)"
 commit NOTES.md 'docs only' "docs: note"
 chk "a docs-only commit after the override stays covered" "$(pl check "$PR" "$BASE" reused-slug >/dev/null 2>&1; echo $?)"

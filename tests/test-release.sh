@@ -40,13 +40,13 @@ git -C "$FIX" -c user.email=t@t -c user.name=t commit -qm init >/dev/null
 
 OUT="$("$FIX/bin/release" 1.1.0 --dry-run 2>&1)"
 
-if echo "$OUT" | grep -q "tool.toml"; then
+if grep -q "tool.toml" <<<"$OUT"; then
   ok "--dry-run reports the tool.toml surface"
 else
   no "--dry-run silent on the tool.toml surface (SPEC-115 3-surface pin)"
 fi
 
-if echo "$OUT" | grep -q "CHANGELOG.md"; then
+if grep -q "CHANGELOG.md" <<<"$OUT"; then
   ok "--dry-run reports CHANGELOG.md as the roll target"
 else
   no "--dry-run did not name CHANGELOG.md as the roll target"

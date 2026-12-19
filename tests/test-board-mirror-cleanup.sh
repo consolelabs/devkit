@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # Tests for lib/adapters/hermes/board-mirror-cleanup.py (`board mirror-cleanup`): the reconcile of open Hermes cards
 # against the BACKLOG.md hub. A stateful stub stands in for `hermes kanban`; no
 # real Hermes, board, or snapshot is touched.
@@ -118,11 +119,11 @@ check "dry run exits 0" "$RC"
 check "fixA: 11 open, a=2 b=3 c=1 d=3 e=2, 1 closed" "$([ "$(col "$OUT" fixA 2)-$(col "$OUT" fixA 3)-$(col "$OUT" fixA 4)-$(col "$OUT" fixA 5)-$(col "$OUT" fixA 6)-$(col "$OUT" fixA 7)-$(col "$OUT" fixA 8)" = "11-2-3-1-3-2-1" ]; echo $?)"
 check "megagoals: a=1 b=1 c=1" "$([ "$(col "$OUT" megagoals 3)-$(col "$OUT" megagoals 4)-$(col "$OUT" megagoals 5)" = "1-1-1" ]; echo $?)"
 check "chatter: all 3 are class d" "$([ "$(col "$OUT" chatter 6)" = "3" ]; echo $?)"
-check "an archive-file row is class b" "$(printf '%s\n' "$OUT" | grep -q 'b:in-archive-file *1' ; echo $?)"
-check "the unregistered repo is class e, reported" "$(printf '%s\n' "$OUT" | grep -q 'e:repo-not-in-registry *1'; echo $?)"
-check "wrong-state card shows what it is and what it should be" "$(printf '%s\n' "$OUT" | grep -q 'e:state-drift triage->ready'; echo $?)"
-check "class d is reported by kind with an owner rule" "$(printf '%s\n' "$OUT" | grep -q 'alert' && printf '%s\n' "$OUT" | grep -q 'owner rule: closes with its ticket'; echo $?)"
-check "an age_report rule prints the age distribution and the proposed expiry" "$(printf '%s\n' "$OUT" | grep -q 'age distribution: 0-1d=.*15d+=1' && printf '%s\n' "$OUT" | grep -q 'proposed expiry: archive chatter cards'; echo $?)"
+check "an archive-file row is class b" "$(grep -q 'b:in-archive-file *1' <<<"$OUT" ; echo $?)"
+check "the unregistered repo is class e, reported" "$(grep -q 'e:repo-not-in-registry *1' <<<"$OUT"; echo $?)"
+check "wrong-state card shows what it is and what it should be" "$(grep -q 'e:state-drift triage->ready' <<<"$OUT"; echo $?)"
+check "class d is reported by kind with an owner rule" "$(grep -q 'alert' <<<"$OUT" && grep -q 'owner rule: closes with its ticket' <<<"$OUT"; echo $?)"
+check "an age_report rule prints the age distribution and the proposed expiry" "$(grep -q 'age distribution: 0-1d=.*15d+=1' <<<"$OUT" && grep -q 'proposed expiry: archive chatter cards' <<<"$OUT"; echo $?)"
 check "dry run made no archive call" "$(grep -q ' archive ' "$STUB_DIR/calls.log"; [ $? -ne 0 ]; echo $?)"
 check "dry run left the snapshot byte-identical" "$([ "$(cksum < "$SNAP")" = "$SNAP_BEFORE" ]; echo $?)"
 check "dry run archived nothing" "$([ -z "$(archived_ids)" ]; echo $?)"
@@ -142,7 +143,7 @@ echo "NC1/NC2/NC3: idempotent, no resurrection, never deletes"
 BEFORE_ARCHIVED="$(archived_ids)"
 OUT="$(run --apply)"; RC=$?
 check "second apply exits 0" "$RC"
-check "second apply plans nothing" "$(printf '%s\n' "$OUT" | grep -q '^actions: 0 archive'; echo $?)"
+check "second apply plans nothing" "$(grep -q '^actions: 0 archive' <<<"$OUT"; echo $?)"
 check "second apply made no archive call" "$(grep -q ' archive ' "$STUB_DIR/calls.log"; [ $? -ne 0 ]; echo $?)"
 check "archived set is unchanged" "$([ "$(archived_ids)" = "$BEFORE_ARCHIVED" ]; echo $?)"
 check "no archived card is listed as open (fixA keeps c1 c2 c10 c11; 9 open in all)" "$([ "$(col "$OUT" fixA 2)" = "4" ] && [ "$(printf '%s\n' "$OUT" | awk '$1=="TOTAL"{print $2}')" = "9" ]; echo $?)"
@@ -176,10 +177,10 @@ json.dump([{"id": "k9", "title": "t", "body": "free text", "status": "scheduled"
           open(d + "/chatter.json", "w"))
 EOF
 OUT="$(run)"
-check "first matching rule wins: a decomposer child on the chatter board is a decomposer-child" "$(printf '%s\n' "$OUT" | grep -q 'decomposer-child *1 *boards={.chatter.: 1}'; echo $?)"
+check "first matching rule wins: a decomposer child on the chatter board is a decomposer-child" "$(grep -q 'decomposer-child *1 *boards={.chatter.: 1}' <<<"$OUT"; echo $?)"
 OUT="$(python3 "$CLEANUP" --registry "$WORK/boards.txt" --snapshot "$SNAP" --hermes-home "$WORK/home" --source working)"
-check "no --kinds-file: only the decomposer rule is built in" "$(printf '%s\n' "$OUT" | grep -q 'decomposer-child' && ! printf '%s\n' "$OUT" | grep -q ' alert '; echo $?)"
-check "no --kinds-file: an unmatched bot card is kind agent with the generic owner rule" "$(printf '%s\n' "$OUT" | grep -q 'agent' && printf '%s\n' "$OUT" | grep -q 'owner rule: owned by the creating profile'; echo $?)"
+check "no --kinds-file: only the decomposer rule is built in" "$(grep -q 'decomposer-child' <<<"$OUT" && ! grep -q ' alert ' <<<"$OUT"; echo $?)"
+check "no --kinds-file: an unmatched bot card is kind agent with the generic owner rule" "$(grep -q 'agent' <<<"$OUT" && grep -q 'owner rule: owned by the creating profile' <<<"$OUT"; echo $?)"
 env -u HERMES_HOME python3 "$CLEANUP" --registry "$WORK/boards.txt" --snapshot "$SNAP" >/dev/null 2>"$WORK/nohome.err"; RC=$?
 check "no --hermes-home and no HERMES_HOME is refused, there is no default store" "$([ "$RC" -ne 0 ] && grep -q 'need --hermes-home' "$WORK/nohome.err"; echo $?)"
 printf 'not json' > "$WORK/bad-kinds.json"

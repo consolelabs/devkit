@@ -378,7 +378,7 @@ mkdir -p "$TMP/nc/bin" "$TMP/nc/tests" "$TMP/nc/lib"
 printf "x = os.environ.get('CC_SNEAKY_ONE')\ny = os.environ[\"CC_SNEAKY_TWO\"]\n" > "$TMP/nc/plant.py"
 printf 'export CC_SNEAKY_THREE=1\n' > "$TMP/nc/plant.sh"
 nc1="$(cc_env "$TMP/nc")"
-[ "$(echo "$nc1" | grep -c CC_SNEAKY)" -eq 3 ] && ok "C1 catches all three unexpected CC_* shapes" || bad "C1 vacuous on unexpected shapes" "(caught: $nc1)"
+[ "$(grep -c CC_SNEAKY <<<"$nc1")" -eq 3 ] && ok "C1 catches all three unexpected CC_* shapes" || bad "C1 vacuous on unexpected shapes" "(caught: $nc1)"
 # and a NEW CC_SI_* must NOT be grandfathered by the stem
 printf 'z=${CC_SI_BRAND_NEW_FOSSIL}\n' > "$TMP/nc/plant2.sh"
 { trap '' PIPE; echo "$(cc_env "$TMP/nc")" 2>/dev/null || :; } | grep -q CC_SI_BRAND_NEW_FOSSIL && ok "C1 does not blanket-exempt the CC_SI_ namespace" || bad "C1 grandfathers a NEW CC_SI_ var"

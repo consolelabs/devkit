@@ -55,7 +55,7 @@ ok "AC-1 writes exactly three GATE lines" '[ "$(n_gate c)" -eq 3 ]'
 ok "AC-1 every line is an override" '[ "$(ledger_of c | grep -c "| GATE | [a-z-]* | override | ")" -eq 3 ]'
 ok "AC-1 reason is exact for spec" 'ledger_of c | grep -qxE "[0-9T:Z-]+ \| GATE \| spec \| override \| inherited from p: spec ran there at 2026-10-01T00:00:04Z \| via=inherit"'
 ok "AC-1 reason is exact for test-plan" 'ledger_of c | grep -qxE "[0-9T:Z-]+ \| GATE \| test-plan \| override \| inherited from p: test-plan ran there at 2026-10-01T00:00:07Z \| via=inherit"'
-ok "AC-1 one stdout line per phase" '[ "$(printf "%s\n" "$OUT" | grep -c " inherited from p$")" -eq 3 ]'
+ok "AC-1 one stdout line per phase" '[ "$(grep -c " inherited from p$" <<<"$OUT")" -eq 3 ]'
 
 # Ledger root: the verb's write and `show` read one file under DWARVES_KIT_LOG_DIR.
 SHOW="$(env -u KIT_LEDGER_DIR DWARVES_KIT_LOG_DIR="$LOGD" bash "$GL" show c 2>/dev/null)"
@@ -110,19 +110,19 @@ ok "AC-6 names g to inherit from directly" 'printf "%s\n" "$ERR" | grep -q "the 
 ok "AC-6 nothing written" '[ ! -e "$LOGD/runs/c.log" ]'
 new_log; full_parent mid; gate_line mid "2026-10-01T00:00:40Z" spec override 'inherited from g$(id)/x: spec ran there at 2026-10-01T00:00:04Z'
 run inherit c full --from mid
-ok "AC-6 grandparent name passes through runid" 'printf "%s\n" "$ERR" | grep -q "inherited it from '"'"'gid-x'"'"'" && ! printf "%s\n" "$ERR" | grep -qF "\$("'
+ok "AC-6 grandparent name passes through runid" 'grep -q "inherited it from '"'"'gid-x'"'"'" <<<"$ERR" && ! grep -qF "\$(" <<<"$ERR"'
 
 # Empty state, the forgery shape: a hand-edited last line whose first field is "ran", state empty,
 # reason an ISO time. A tab-split row collapses the empty state and reads it as ran at that time.
 new_log; full_parent p; printf 'ran | GATE | validate |  | 2026-10-01T09:09:09Z\n' >> "$LOGD/runs/p.log"
 run inherit c full --from p
-ok "EMPTYSTATE exits 1 naming validate" '[ "$RC" -eq 1 ] && printf "%s\n" "$ERR" | grep -q "  validate: last state empty, not ran"'
+ok "EMPTYSTATE exits 1 naming validate" '[ "$RC" -eq 1 ] && grep -q "  validate: last state empty, not ran" <<<"$ERR"'
 ok "EMPTYSTATE nothing written" '[ ! -e "$LOGD/runs/c.log" ]'
 
 # Timestamp shape: a ran line with a malformed ts refuses.
 new_log; full_parent p; gate_line p "yesterday" spec ran "bad clock"
 run inherit c full --from p
-ok "TS malformed timestamp exits 1" '[ "$RC" -eq 1 ] && printf "%s\n" "$ERR" | grep -q "  spec: last state ran, but its timestamp is malformed"'
+ok "TS malformed timestamp exits 1" '[ "$RC" -eq 1 ] && grep -q "  spec: last state ran, but its timestamp is malformed" <<<"$ERR"'
 
 # AC-7: a reused slug. Both parents fully pass, so any refusal comes from the conflict check.
 new_log; full_parent x; full_parent y; seed_child c x; BEFORE="$(ledger_of c)"
@@ -132,7 +132,7 @@ ok "AC-7 x-vs-y prints the conflict line" 'printf "%s\n" "$ERR" | grep -q "^inhe
 ok "AC-7 x-vs-y writes nothing" '[ "$(ledger_of c)" = "$BEFORE" ]'
 run inherit c full --from x
 ok "AC-7 same parent exits 0" '[ "$RC" -eq 0 ]'
-ok "AC-7 same parent prints already per phase" '[ "$(printf "%s\n" "$OUT" | grep -c " already inherited from x$")" -eq 3 ]'
+ok "AC-7 same parent prints already per phase" '[ "$(grep -c " already inherited from x$" <<<"$OUT")" -eq 3 ]'
 ok "AC-7 same parent writes no line" '[ "$(ledger_of c)" = "$BEFORE" ]'
 for pair in "watch-hub-spec watch-hub" "watch-hub watch-hub-spec"; do
   set -- $pair
@@ -154,14 +154,14 @@ ok "AC-8 test-plan not written" '! ledger_of c | grep -q "| GATE | test-plan |"'
 grep -v '| GATE | build |' "$LOGD/runs/c.log" > "$LOGD/runs/c.tmp"; mv -f "$LOGD/runs/c.tmp" "$LOGD/runs/c.log"
 run inherit c full --from p
 ok "AC-8 re-run exits 0" '[ "$RC" -eq 0 ]'
-ok "AC-8 re-run skips two as already" '[ "$(printf "%s\n" "$OUT" | grep -c " already inherited from p$")" -eq 2 ]'
+ok "AC-8 re-run skips two as already" '[ "$(grep -c " already inherited from p$" <<<"$OUT")" -eq 2 ]'
 ok "AC-8 re-run writes test-plan" 'printf "%s\n" "$OUT" | grep -qx "test-plan inherited from p" && [ "$(n_gate c)" -eq 3 ]'
 
 # AC-9: lane guard, and a project overlay does not shrink the set.
 for ln in normal bug backfill; do
   new_log; full_parent p
   run inherit c "$ln" --from p
-  ok "AC-9 $ln exits 64 with the v1 message" '[ "$RC" -eq 64 ] && printf "%s\n" "$ERR" | grep -q "full lane only"'
+  ok "AC-9 $ln exits 64 with the v1 message" '[ "$RC" -eq 64 ] && grep -q "full lane only" <<<"$ERR"'
   ok "AC-9 $ln writes nothing" '[ ! -e "$LOGD/runs/c.log" ]'
 done
 PROJ="$(_mk)/proj"; mkdir -p "$PROJ"
@@ -169,7 +169,7 @@ git -C "$PROJ" init -q 2>/dev/null
 printf '[lane.full]\nphases = ["think", "design", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship", "reflect"]\nlight  = ["ui-design"]\n' > "$PROJ/.kit.toml"
 git -C "$PROJ" add .kit.toml && git -C "$PROJ" -c user.email=t@t -c user.name=t commit -qm overlay
 REQ="$(cd "$PROJ" && KIT_PROJECT_ROOT="$PROJ" bash "$GL" required full 2>/dev/null)"
-ok "AC-9 overlay is live (required full drops design-critique)" '! printf "%s\n" "$REQ" | grep -qx design-critique && printf "%s\n" "$REQ" | grep -qx design'
+ok "AC-9 overlay is live (required full drops design-critique)" '! grep -qx design-critique <<<"$REQ" && grep -qx design <<<"$REQ"'
 new_log; full_parent p
 OUT="$(cd "$PROJ" && env -u KIT_LEDGER_DIR KIT_PROJECT_ROOT="$PROJ" DWARVES_KIT_LOG_DIR="$LOGD" bash "$GL" inherit c full --from p 2>&1)"; RC=$?
 ok "AC-9 the overlay does not change the set" '[ "$RC" -eq 0 ] && [ "$(n_gate c)" -eq 3 ] && ! ledger_of c | grep -q "| GATE | design | override |"'
@@ -181,11 +181,11 @@ run inherit c full --from;            ok "AC-10 --from with no value exits 64" '
 run inherit c full --from p extra;    ok "AC-10 extra argument exits 64" '[ "$RC" -eq 64 ]'
 run inherit c full --frm p;           ok "AC-10 misspelt flag exits 64" '[ "$RC" -eq 64 ]'
 run inherit c full --from c;          ok "AC-10 self-parent exits 64" '[ "$RC" -eq 64 ]'
-run inherit feat/a-b full --from feat-a-b; ok "AC-10 slash self-parent exits 64" '[ "$RC" -eq 64 ] && printf "%s\n" "$ERR" | grep -q "is the child rid itself"'
+run inherit feat/a-b full --from feat-a-b; ok "AC-10 slash self-parent exits 64" '[ "$RC" -eq 64 ] && grep -q "is the child rid itself" <<<"$ERR"'
 run inherit '@@@' full --from p;      ok "AC-10 empty-normalizing rid exits 64" '[ "$RC" -eq 64 ]'
 ok "AC-10 nothing written by any usage refusal" '[ "$(ls "$LOGD/runs")" = "p.log" ]'
 run inherit c full --from nosuch
-ok "NOLEDGER exits 1 and says host-local" '[ "$RC" -eq 1 ] && printf "%s\n" "$ERR" | grep -q "host-local"'
+ok "NOLEDGER exits 1 and says host-local" '[ "$RC" -eq 1 ] && grep -q "host-local" <<<"$ERR"'
 run frobnicate
 ok "USAGE string lists inherit" 'printf "%s\n" "$ERR" | grep -q "|inherit|"'
 
@@ -209,7 +209,7 @@ for variant in malformed empty; do
   fi
   new_log; full_parent p; GLX="$KC/lib/gate/gate-ledger.sh"
   run inherit c full --from p
-  ok "FAILCLOSED ($variant lane table) exits 1" '[ "$RC" -eq 1 ] && printf "%s\n" "$ERR" | grep -q "fail-closed"'
+  ok "FAILCLOSED ($variant lane table) exits 1" '[ "$RC" -eq 1 ] && grep -q "fail-closed" <<<"$ERR"'
   ok "FAILCLOSED ($variant lane table) writes nothing" '[ ! -e "$LOGD/runs/c.log" ]'
 done
 

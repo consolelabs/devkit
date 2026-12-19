@@ -267,7 +267,7 @@ M1="$WORK/m4a"
 make_gh_merge_stub "$M1" "$GREEN_CHECKS" "$HARNESS_FILES" '[]'
 out_m4a="$(PATH="$M1/bin:$PATH" bash "$KIT_DIR/scripts/pr-merge.sh" --allow-harness-change=deadbeef1234567890 42 2>&1)"
 rc_m4a=$?
-if [ "$rc_m4a" -eq 1 ] && [ ! -f "$M1/merged.flag" ] && printf '%s' "$out_m4a" | grep -q "no approving review"; then
+if [ "$rc_m4a" -eq 1 ] && [ ! -f "$M1/merged.flag" ] && grep -q "no approving review" <<<"$out_m4a"; then
     ok "B4a: pr-merge refuses a self-attested --allow-harness-change with no recorded yes"
 else
     no "B4a: pr-merge accepted --allow-harness-change (rc=$rc_m4a, out=$out_m4a)"
@@ -279,7 +279,7 @@ make_gh_merge_stub "$M2" "$GREEN_CHECKS" "$HARNESS_FILES" \
     '[{"user":{"login":"alice"},"state":"APPROVED","commit_id":"deadbeef1234567890","submitted_at":"2026-12-01T00:00:00Z"},{"user":{"login":"bob"},"state":"APPROVED","commit_id":"oldsha000000000000","submitted_at":"2026-12-01T00:01:00Z"}]'
 out_m4b="$(PATH="$M2/bin:$PATH" bash "$KIT_DIR/scripts/pr-merge.sh" 42 2>&1)"
 rc_m4b=$?
-if [ "$rc_m4b" -eq 1 ] && [ ! -f "$M2/merged.flag" ] && printf '%s' "$out_m4b" | grep -q "MRG-06"; then
+if [ "$rc_m4b" -eq 1 ] && [ ! -f "$M2/merged.flag" ] && grep -q "MRG-06" <<<"$out_m4b"; then
     ok "B4b: pr-merge refuses harness PR without non-author head-commit approval"
 else
     no "B4b: pr-merge did not refuse unapproved harness PR (rc=$rc_m4b, out=$out_m4b)"
@@ -302,7 +302,7 @@ M6="$WORK/m6"
 make_gh_merge_stub "$M6" "$EMPTY_CHECKS" "$NORMAL_FILES" '[]'
 out_m6="$(PATH="$M6/bin:$PATH" bash "$KIT_DIR/scripts/pr-merge.sh" 42 2>&1)"
 rc_m6=$?
-if [ "$rc_m6" -eq 1 ] && [ ! -f "$M6/merged.flag" ] && printf '%s' "$out_m6" | grep -q "no check has registered yet"; then
+if [ "$rc_m6" -eq 1 ] && [ ! -f "$M6/merged.flag" ] && grep -q "no check has registered yet" <<<"$out_m6"; then
     ok "B6: pr-merge without --wait refuses PR with zero registered checks"
 else
     no "B6: pr-merge treated zero checks as green (rc=$rc_m6, out=$out_m6)"

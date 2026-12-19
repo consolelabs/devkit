@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034 # RCV2 sits after a ';', where a line directive does not reach; only OUTV2 is checked
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-staging-stage.sh -- SPEC-249 TASK-003: `python3 lib/reflect/staging-format.py stage`,
 # the one staging WRITER (dedupe + render_block + append in a single process). See
 # `### Interfaces` `staging-format.py stage` in docs/specs/SPEC-249-estate-seams.md,
@@ -144,7 +146,7 @@ echo "== valid JSON that is not an object exits 64 with a usage message, no trac
 OUT8="$(echo '[]' | python3 "$SF" stage 2>&1)"; RC8=$?
 chk "non-object JSON (list): exit 64" "$([ "$RC8" -eq 64 ]; echo $?)"
 chk_has "non-object JSON (list): usage-style message" "$OUT8" "usage:"
-chk "non-object JSON (list): no traceback" "$(printf '%s' "$OUT8" | grep -qF 'Traceback' && echo 1 || echo 0)"
+chk "non-object JSON (list): no traceback" "$(grep -qF 'Traceback' <<<"$OUT8" && echo 1 || echo 0)"
 
 echo ""
 echo "== $TOTAL run, $PASS passed, $FAIL failed =="
