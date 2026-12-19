@@ -20,7 +20,6 @@ tests/test-board-hermes.sh	2
 tests/test-board-lint.sh	7
 tests/test-board-lock-required.sh	6
 tests/test-board-mirror-cleanup.sh	13
-tests/test-board-mirror-expire.sh	6
 tests/test-board-mirror.sh	7
 tests/test-board-promote.sh	2
 tests/test-board-registry-env.sh	10
