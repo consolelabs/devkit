@@ -138,6 +138,14 @@ done
 eq "a verb resolves the same" "$(sh_run /bin/bash "$FIXTURE" adapters_verb fakeverb)" "$(py_run "$FIXTURE" verb fakeverb)"
 sh_run bash "$FIXTURE" adapters_verb next >/dev/null 2>&1 && bad "a core verb resolved through the adapters" || ok "a core verb never resolves (returns 1 at once)"
 sh_run bash "$FIXTURE" adapters_verb nosuchverb >/dev/null 2>&1 && bad "an unknown verb resolved" || ok "an unknown verb returns 1"
+# the verb sits before 1 MB of other rows, so a reader that stops at the match leaves the writer on a closed pipe
+mkdir -p "$W/bulk/aa" "$W/bulk/bb"
+printf 'verb\tearly\trun.sh\n' > "$W/bulk/aa/adapter.tsv"
+awk 'BEGIN { for (i = 0; i < 10000; i++) printf "const\tc%d\t%0100d\n", i, i }' > "$W/bulk/bb/adapter.tsv"
+for shell in bash /bin/bash; do
+  rc=0; hit="$(sh_run "$shell" "$W/bulk" adapters_verb early 2>/dev/null)" || rc=$?
+  eq "a verb ahead of a large registry still resolves ($shell)" "$rc:$hit" "0:$W/bulk/aa/run.sh"
+done
 eq "a constant keeps its field with spaces" "$(sh_run bash "$FIXTURE" adapters_rows const | awk -F'\t' '$2 == "inbox-heading" {print $3}')" "### Fixture inbox"
 eq "the help text keeps its spaces in a field" "$(sh_run bash "$FIXTURE" adapters_rows opt | head -n 1 | awk -F'\t' '{print $NF}')" "name of the fixture store (a field with spaces)"
 
