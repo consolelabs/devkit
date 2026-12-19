@@ -87,10 +87,12 @@ passes "a lease push of a feature branch" "$R" '@P --force-with-lease origin fea
 
 echo "== passes at push: no proof, no ledger steps =="
 passes "F14 a workflow change with no proof" "$R" '@P -u origin ci/hardpath-x'
-if notice | grep -q 'hard path (ci' && notice | grep -q 'Before this branch can merge'; then ok "F14 the notice says what the merge still needs"
+N1="$(notice)"
+if grep -q 'hard path (ci' <<< "$N1" && grep -q 'Before this branch can merge' <<< "$N1"; then ok "F14 the notice says what the merge still needs"
 else no "F14 the notice says what the merge still needs (got: $(notice | head -c 300))"; fi
 passes "F15 a behavior change with no proof" "$R" '@P -u origin feat/behavior-x'
-if notice | grep -q 'no committed proof' && notice | grep -q 'docs/verification/behavior-x.md' && notice | grep -qx 'Fix: /kit:verify'; then ok "F15 the notice names the proof file and one fix"
+N1="$(notice)"
+if grep -q 'no committed proof' <<< "$N1" && grep -q 'docs/verification/behavior-x.md' <<< "$N1" && grep -qx 'Fix: /kit:verify' <<< "$N1"; then ok "F15 the notice names the proof file and one fix"
 else no "F15 the notice names the proof file and one fix (got: $(notice | head -c 300))"; fi
 grep -q 'DEFERRED | proof-gate | behavior-x' "$T/ledger/hooks/ship-gate.log" && ok "F15 the deferral is logged" || no "F15 the deferral is logged"
 
