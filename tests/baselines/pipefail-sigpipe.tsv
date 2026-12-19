@@ -20,7 +20,6 @@ lib/skill-curator/tests/test-staging-gate.sh	1
 lib/spec/spec-status.sh	1
 scripts/check-owners.sh	1
 scripts/pr-shape.sh	1
-tests/fixtures/citation-guard-parity/run-case.sh	1
 tests/fixtures/money-gate-parity/run-case.sh	1
 tests/gauntlet/check-submission-contributor.sh	6
 tests/gauntlet/check-submission-user-J10.sh	2
@@ -52,7 +51,6 @@ tests/test-deployable-done.sh	2
 tests/test-devkit-rename-compat.sh	3
 tests/test-docdrift-refcheck.sh	2
 tests/test-every-step-review.sh	1
-tests/test-explain.sh	1
 tests/test-flick.sh	1
 tests/test-gate-ledger-amend.sh	5
 tests/test-gate-ledger-inherit.sh	19

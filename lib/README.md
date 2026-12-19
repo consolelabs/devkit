@@ -52,7 +52,7 @@ Every `lib/` directory has one row.
 | [`update-check/`](update-check/README.md) | The `update_check` core module's docs: a SessionStart notice (`hooks/kit-update-notice.sh`) when a newer release exists. |
 | [`worktree-provision/`](worktree-provision/README.md) | Provisions a fresh git worktree: links the gitignored env and runs the project install. Entry: `bin/worktree-provision`. |
 | [`wrap/`](wrap/README.md) | The landing step after ship: scan, apply, merge, land, start, rebase, log and more; verb table in `docs/reference/wrap.md`. Entry: `bin/wrap`. |
-| *(root)* | `explain.sh` (diff explainer engine), `onboard-detect.sh` (install-mode detector for `install.sh`): orphans, no cluster |
+| *(root)* | `onboard-detect.sh` (install-mode detector for `install.sh`): orphan, no cluster |
 
 ## Resolution scheme (the `LIB_ROOT` anchor, no shims)
 

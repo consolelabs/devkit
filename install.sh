@@ -136,6 +136,52 @@ kit_settings_update() {
   exit 1
 }
 
+# The kit shipped a statusline.sh once; a settings.json that still names it points at no file.
+KIT_JQ_STRIP_STATUSLINE='def strip_kit_statusline:
+  if ((.statusLine.command? // "") | tostring | test("(dwarves-kit|\\.claude/devkit)/hooks/statusline\\.sh")) then del(.statusLine) else . end;'
+
+# Hooks the kit no longer ships. An upgrade would leave their old copies in the installed hooks
+# folder, where a stale manifest still runs them. Named one by one: never a glob, never the folder.
+KIT_REMOVED_HOOKS="auto-format.sh citation-guard.sh codebase-index.sh prose-rag.sh slop-cleaner.sh statusline.sh tool-policy-guard.sh"
+kit_drop_removed_hooks() { # kit_drop_removed_hooks <installed hooks folder>
+  local name file
+  [ -d "$1" ] && [ ! -L "$1" ] || return 0
+  for name in $KIT_REMOVED_HOOKS; do
+    file="$1/$name"
+    if [ -f "$file" ] && [ ! -L "$file" ]; then
+      rm -f "$file"
+      echo "[ok] Removed retired hook: $file"
+    fi
+  done
+}
+
+# An agy or Devin config written by an earlier install still lists removed guards. Rewrite its kit
+# rows where it already runs this install's guards; a runtime with none is never wired here.
+kit_refresh_runtime_manifests() {
+  local rt cfg path real home_real kit_real
+  home_real="$(cd "$KIT_HOME" 2>/dev/null && pwd -P)" || return 0
+  kit_real="$(cd "$KIT_DIR" && pwd -P)"
+  for rt in agy devin; do
+    case "$rt" in
+      agy) cfg="${AGY_HOOKS_CONFIG:-$HOME/.gemini/config/hooks.json}" ;;
+      devin) cfg="${DEVIN_CONFIG:-$HOME/.config/devin/config.json}" ;;
+    esac
+    [ -f "$cfg" ] || continue
+    path="$(jq -r --arg rt "$rt" '[.. | .command? // empty | strings
+      | capture("\"(?<root>[^\"]+)/hooks/anchor-root\\.sh\" --runtime " + $rt + " ")? | .root]
+      | first // empty' "$cfg" 2>/dev/null || true)"
+    [ -n "$path" ] || continue
+    real="$(cd "$path" 2>/dev/null && pwd -P || true)"
+    if [ "$real" != "$home_real" ] && [ "$real" != "$kit_real" ]; then
+      echo "[keep] $cfg runs guards from $path, not this install; refresh it with: agent-hooks install --runtime $rt"
+    elif bash "$KIT_DIR/bin/agent-hooks" install --runtime "$rt" --config "$cfg" --root "$real" >/dev/null; then
+      echo "[ok] Refreshed the $rt guard rows in $cfg"
+    else
+      echo "[warn] Could not refresh $cfg; run: agent-hooks install --runtime $rt"
+    fi
+  done
+}
+
 # jq: drop the kit's own hooks, and any group or event that ends empty because of it. A hook group in
 # a shape the kit does not know stays as is.
 KIT_JQ_STRIP_HOOKS='def strip_kit_hooks:
@@ -544,14 +590,15 @@ EOF
         # symlinks (pre-SPEC-066) and copied files (SPEC-066) both belong to the kit
         { [ -L "$LINK" ] || [ -f "$LINK" ]; } && rm "$LINK"
       done
-      # Companion *.py/*.json files installed alongside a hooks/*.sh shim (see install,
+      # Companion *.py/*.json/*.jq files installed alongside a hooks/*.sh shim (see install,
       # step 1b); hooks.json (the plugin manifest) is excluded, matching install.
-      for AUX_FILE in "$KIT_DIR/hooks/"*.py "$KIT_DIR/hooks/"*.json; do
+      for AUX_FILE in "$KIT_DIR/hooks/"*.py "$KIT_DIR/hooks/"*.json "$KIT_DIR/hooks/"*.jq; do
         [ -f "$AUX_FILE" ] || continue
         [ "$(basename "$AUX_FILE")" = "hooks.json" ] && continue
         LINK="$HOOKS_DEST/$(basename "$AUX_FILE")"
         { [ -L "$LINK" ] || [ -f "$LINK" ]; } && rm "$LINK"
       done
+      kit_drop_removed_hooks "$HOOKS_DEST"
       rmdir "$HOOKS_DEST" 2>/dev/null && echo "[ok] Removed hooks directory: $HOOKS_DEST" || true
     fi
 
@@ -611,10 +658,10 @@ EOF
     mkdir -p "$BACKUP_DIR"
     cp "$SETTINGS_FILE" "$BACKUP_DIR/settings-pre-uninstall-$(date +%Y%m%d-%H%M%S).json"
     KIT_DENY_ADDED="$(kit_manifest_get deny | jq -R . | jq -s .)"
-    kit_settings_update --argjson deny "$KIT_DENY_ADDED" "$KIT_JQ_STRIP_HOOKS"'
+    kit_settings_update --argjson deny "$KIT_DENY_ADDED" "$KIT_JQ_STRIP_HOOKS$KIT_JQ_STRIP_STATUSLINE"'
       strip_kit_hooks
       | if .hooks == {} then del(.hooks) else . end
-      | if ((.statusLine.command? // "") | tostring | test("(dwarves-kit|\\.claude/devkit)/hooks/statusline\\.sh")) then del(.statusLine) else . end
+      | strip_kit_statusline
       | if ($deny | length) > 0 and (.permissions.deny? | type) == "array" then
           .permissions.deny -= $deny
           | if .permissions.deny == [] then del(.permissions.deny) else . end
@@ -990,6 +1037,7 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
     kit_symlink_hardened "$KIT_DIR/$f" "$KIT_HOME/$f"
     echo "[ok] compat symlink ~/.claude/devkit/$f -> $KIT_DIR/$f"
   done
+  kit_refresh_runtime_manifests
   # kit.toml links to the shipped defaults. When the install dir IS this checkout, kit.toml there is
   # the repo's own project config, and the resolver already finds defaults/kit.toml beside it.
   if [ "$KIT_DIR" -ef "$KIT_HOME" ]; then
@@ -1086,10 +1134,10 @@ else
     cp "$HOOK_FILE" "$LINK" && chmod +x "$LINK"
   done
   # Companion files a hooks/*.sh shim `exec`s or reads by co-located path (e.g. the
-  # kit-foldin *.py ports + their JSON data files) must land alongside it in
+  # kit-foldin *.py ports, their JSON data files and the runtime entry's *.jq) must land alongside it in
   # $HOOKS_DEST too, or the shim's realpath-relative lookup 404s post-install.
   # hooks.json (the plugin manifest) is excluded: it is not consulted at this path.
-  for AUX_FILE in "$KIT_DIR/hooks/"*.py "$KIT_DIR/hooks/"*.json; do
+  for AUX_FILE in "$KIT_DIR/hooks/"*.py "$KIT_DIR/hooks/"*.json "$KIT_DIR/hooks/"*.jq; do
     [ -f "$AUX_FILE" ] || continue
     [ "$(basename "$AUX_FILE")" = "hooks.json" ] && continue
     LINK="$HOOKS_DEST/$(basename "$AUX_FILE")"
@@ -1097,7 +1145,9 @@ else
     cp "$AUX_FILE" "$LINK"
   done
   echo "[ok] Copied hook scripts into $HOOKS_DEST/ (pinned; re-run install.sh to upgrade)"
+  kit_drop_removed_hooks "$HOOKS_DEST"
 fi
+kit_refresh_runtime_manifests
 
 # 1c. Deploy lib/ so the gates (proof-ledger, gate-ledger) resolve from the stable
 # install path even when pushing a CONSUMER repo (SPEC-045). A consumer repo has no
@@ -1282,14 +1332,8 @@ unset _h _esc
 # The filtered kit settings.json: spine hooks + only the opted-in modules' hooks.
 # An un-installed module's hook is never present here, so it can never reach the
 # consumer's settings.json below.
-# statusLine ships with the `cosmetic` module (its command is statusline.sh); strip
-# it here too, not just in step 6's gate, so a fresh (no-prior-settings.json) install
-# doesn't smuggle it in via the blind first-time copy below.
-KIT_STATUSLINE_ON=0
-case " $KIT_ENABLED_HOOK_NAMES " in *" statusline.sh "*) KIT_STATUSLINE_ON=1 ;; esac
-
 KIT_SETTINGS_FILTERED="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"; KIT_TMPS+=("$KIT_SETTINGS_FILTERED")
-jq --arg re "$KIT_HOOK_RE" --argjson sl "$KIT_STATUSLINE_ON" '
+jq --arg re "$KIT_HOOK_RE" '
   .hooks |= (
     to_entries | map(
       .value |= (
@@ -1299,7 +1343,6 @@ jq --arg re "$KIT_HOOK_RE" --argjson sl "$KIT_STATUSLINE_ON" '
       )
     ) | from_entries
   )
-  | if ($sl == 1) then . else del(.statusLine) end
 ' "$KIT_DIR/settings.json" > "$KIT_SETTINGS_FILTERED"
 
 # 2. Merge settings.json. The manifest first records which deny rules are new here, on top of what an
@@ -1319,8 +1362,9 @@ else
 
   # First drop any existing kit hooks (idempotent reinstall), then merge: CONCAT arrays
   # (don't deduplicate by matcher), which preserves the user's existing hooks alongside ours.
-  kit_settings_update --slurpfile kit "$KIT_SETTINGS_FILTERED" "$KIT_JQ_STRIP_HOOKS"'
+  kit_settings_update --slurpfile kit "$KIT_SETTINGS_FILTERED" "$KIT_JQ_STRIP_HOOKS$KIT_JQ_STRIP_STATUSLINE"'
     strip_kit_hooks
+    | strip_kit_statusline
     | $kit[0] as $new
     | .hooks = (
         ((.hooks // {}) | to_entries) + (($new.hooks // {}) | to_entries)
@@ -1540,27 +1584,6 @@ fi
 
 # No step here writes into the caller's working directory: path-scoped rules are project files, so
 # a project copies templates/rules/*.md itself (docs/MANUAL.md, "Path-scoped rules").
-
-# 6. Merge statusLine config (part of the `cosmetic` module; gated the same as its hook)
-case " $KIT_ENABLED_HOOK_NAMES " in
-  *" statusline.sh "*)
-    if [ -f "$SETTINGS_FILE" ] && command -v jq >/dev/null 2>&1; then
-      HAS_STATUSLINE=$(jq '.statusLine // null' "$SETTINGS_FILE" 2>/dev/null)
-      if [ "$HAS_STATUSLINE" = "null" ]; then
-        STATUSLINE_CMD=$(jq -r '.statusLine.command' "$KIT_DIR/settings.json" 2>/dev/null)
-        if [ -n "$STATUSLINE_CMD" ] && [ "$STATUSLINE_CMD" != "null" ]; then
-          kit_settings_update --arg cmd "$STATUSLINE_CMD" '.statusLine = {"command": $cmd}'
-          echo "[ok] Registered statusLine"
-        fi
-      else
-        echo "[ok] statusLine already configured (not overwriting)"
-      fi
-    fi
-    ;;
-  *)
-    echo "[skip] statusLine not registered (cosmetic module not enabled; --with cosmetic to opt in)"
-    ;;
-esac
 
 # 6b. Output style, operator-level (the SPEC-252 gap: nothing wrote an OPERATOR's own
 # default). `[output] style`

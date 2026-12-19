@@ -118,9 +118,6 @@ for c in $(awk -F'\t' '/^#/ || NF < 4 || $4 == "-" { next } { print $4 }' "$TABL
   [ -f "$KIT_DIR/bin/$c" ] || MISSING_BIN="$MISSING_BIN $c"
 done
 assert_true "every CLI in the table has a bin/ entrypoint (missing:${MISSING_BIN:- none})" "$([ -z "$MISSING_BIN" ]; echo $?)"
-SL_CMD="$(jq -r '.statusLine.command // ""' "$KIT_DIR/settings.json")"
-assert_true "the statusLine pair in the table matches settings.json statusLine.command" "$({ trap '' PIPE; printf '%s' "$SL_CMD" 2>/dev/null || :; } | grep -q 'statusline\.sh'; echo $?)"
-
 # ============================================================
 echo "== T4 install.sh keeps no table of its own =="
 # ============================================================

@@ -31,7 +31,7 @@ PATHS_JQ='[.. | .command? // empty | strings | select(test("anchor-root\\.sh\" -
   | scan("\"([^\"]*/hooks/[^\"]+)\"") | .[0]] | unique | .[]'
 
 expected() { jq -c "$GUARDS_JQ" "$SELF_KIT/hooks/$1-hooks.json"; }
-# The 12 guard file names, for Claude, whose hooks.json wires them with no --event in the command.
+# The guard file names, for Claude, whose hooks.json wires them with no --event in the command.
 expected_names() { expected agy | jq -c 'map(split(":")[1]) | unique'; }
 
 # wired <found json> <expected json> -> "N/M" plus the missing guard names
@@ -102,7 +102,7 @@ check_codex() {
   [ "$trusted" -ge "$(expected codex | jq length)" ] || FAILED=1
 }
 
-# claude_row <settings file> <label> [plugin root]: the 12 guards found in hook commands (quoted
+# claude_row <settings file> <label> [plugin root]: the kit guards found in hook commands (quoted
 # or not, ${CLAUDE_PLUGIN_ROOT}, $HOME or ~), and every guard or anchor-root.sh path that is missing.
 # Claude wires some guards bare (secrets-guard.sh runs without anchor-root.sh), so match by file name.
 claude_row() {

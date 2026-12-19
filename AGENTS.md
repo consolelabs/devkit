@@ -4,7 +4,7 @@ Four-zone operate-contract. `$K` = `${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devki
 
 ## Enforcement boundary
 
-**Claude Code** enforces everything. **Codex, Antigravity (`agy`), and Devin** enforce 12 PreToolUse/Stop guards via `hooks/anchor-root.sh --runtime`; other runtimes are **advisory only**. Layering: `docs/reference/architecture.md` ("Hook fallback layer").
+**Claude Code** enforces everything. **Codex, Antigravity (`agy`), and Devin** enforce 9 PreToolUse/Stop guards via `hooks/anchor-root.sh --runtime`; other runtimes are **advisory only**. Layering: `docs/reference/architecture.md` ("Hook fallback layer").
 
 ## 1. Read in this order
 

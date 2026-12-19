@@ -31,7 +31,7 @@ gardener_start "$@"
 
 fixture settings.json hooks/hooks.json
 expect_clean "control: the untouched copy passes"
-jq '.hooks.Stop[].hooks |= map(select(.command | contains("citation-guard") | not))' \
+jq '.hooks.Stop[].hooks |= map(select(.command | contains("anti-rationalization") | not))' \
   "$KIT_DIR/settings.json" > "$T/tree/settings.json"
 expect_red "negative control: a hook removed from settings.json fails" "only in hooks/hooks.json: Stop"
 fixture settings.json hooks/hooks.json

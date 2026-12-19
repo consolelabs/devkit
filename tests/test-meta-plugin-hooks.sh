@@ -196,20 +196,14 @@ INPLACE_BROKEN=$(for f in "$INPLACE_HOME/.claude/dwarves-kit/hooks/"*.sh; do [ -
 assert_eq "in-place install keeps hook scripts resolvable (broken: ${INPLACE_BROKEN:-none})" "" "$INPLACE_BROKEN"
 rm -rf "$INPLACE_HOME"
 
-echo "=== codebase-memory auto-index hook (SPEC-043) ==="
-# ============================================================
-# The opt-in SessionStart hook must exist, be executable, be registered in both hook
-# registries, and guard on git rev-parse (NOT '[ -d .git ]', which silently skips
-# worktrees because .git is a file there).
-
-assert_true "hooks/codebase-index.sh exists and is executable" \
-  "$([ -x "$KIT_DIR/hooks/codebase-index.sh" ] && echo 0 || echo 1)"
-
-assert_true "auto-index hook guards on git rev-parse (worktree-correct, not [ -d .git ])" \
-  "$(grep -q 'git rev-parse --is-inside-work-tree' "$KIT_DIR/hooks/codebase-index.sh" && ! grep -qE '^\[ -d \.git \]' "$KIT_DIR/hooks/codebase-index.sh" && echo 0 || echo 1)"
-
-assert_true "auto-index hook registered as SessionStart in both registries" \
-  "$(grep -q 'codebase-index.sh' "$KIT_DIR/settings.json" && grep -q 'codebase-index.sh' "$KIT_DIR/hooks/hooks.json" && echo 0 || echo 1)"
+# A hook cut that leaves its manifest row behind must fail here: anchor-root.sh skips a removed
+# guard at run time, so nothing else would notice.
+GONE_ROWS="$(for m in "$KIT_DIR/settings.json" "$KIT_DIR"/hooks/*hooks.json; do
+  jq -r '.. | .command? // empty' "$m" | grep -oE 'hooks/[A-Za-z0-9._-]+\.(sh|jq)' | sort -u | while IFS= read -r p; do
+    [ -f "$KIT_DIR/$p" ] || printf '%s:%s ' "${m##*/}" "$p"
+  done
+done)"
+assert_eq "every hook file a manifest names exists (gone: ${GONE_ROWS:-none})" "" "$GONE_ROWS"
 
 echo "=== dead parts: intake-sweep wired at SessionStart, session-state-save gone ==="
 # backlog-stage --surface runs intake-sweep; it must be registered on SessionStart in both

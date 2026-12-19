@@ -4,7 +4,7 @@ End-to-end journeys for the two people the kit serves: the operator (runs the ki
 
 ## Journey 1: First-time install
 
-Three supported entries; all land the same payload. Claude Code enforces the full hook roster; Codex, `agy` and Devin get the 12 hard guards plus the generated `kit-*` skill adapters in `~/.agents/skills/`.
+Three supported entries; all land the same payload. Claude Code enforces the full hook roster; Codex, `agy` and Devin get the 9 hard guards plus the generated `kit-*` skill adapters in `~/.agents/skills/`.
 
 ```text
 Entry A: Claude Code plugin          Entry B: standalone bash         Entry C: non-Claude runtimes
@@ -104,4 +104,4 @@ wrap tidy / wrap sweep   (husk cleanup, review-snapshot GC, lock release)
 - **Hook blocks a legit command:** the block prints the rule code and fix; `docs/reference/hard-rules.tsv` lists every blocking rule. Never widen a hook to silence it; fix the command.
 - **Ledger out of sync with reality:** `gate-ledger plan|progress` shows the road; `record ... override` exists but is a named, logged act.
 - **Stale adapter links:** re-run `bash lib/registry/agent-skills.sh link` after a kit update; `agent-skills check` reports drift.
-- **Unhappy runtime:** any runtime without a registered manifest degrades to advisory-only; the 12 hard guards need the manifest wired.
+- **Unhappy runtime:** any runtime without a registered manifest degrades to advisory-only; the 9 hard guards need the manifest wired.
