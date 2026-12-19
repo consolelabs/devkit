@@ -124,6 +124,7 @@ has "the sourced check did write its entry" "$(cat "$CLOG/.gate-check.cache")" "
 mkdir "$CLOG/.gate-check.cache.lock"; printf '999999\n' > "$CLOG/.gate-check.cache.lock/pid"
 startrow st
 for i in 1 2 3 4 5 6; do startrow "sr$i"; done
+startrow dw
 sleep 2.5
 glc "$CLOG" check tiny st >/dev/null 2>&1
 has "a lock left by a dead writer is reclaimed" "$(cat "$CLOG/.gate-check.cache")" "	st	"
@@ -135,6 +136,16 @@ sr_n="$(grep -c '	sr[1-6]	' "$CLOG/.gate-check.cache" 2>/dev/null || true)"
 chk "6 concurrent writers reclaiming a dead lock keep all 6 entries (got $sr_n)" "$([ "$sr_n" -eq 6 ]; echo $?)"
 left=0; for f in "$CLOG"/.gate-check.cache.*; do [ -e "$f" ] && left=1; done
 chk "no lock, reclaim gate, or temp file is left after concurrent reclaim" "$left"
+# bash opens a folder lock without O_EXCL, so a folder moved away mid-open leaves an empty, unowned
+# lock. That window cannot be hit on demand: assert that no write is ever aimed at a folder.
+rm -rf "$CLOG"/.gate-check.cache.lock*   # a failed check above must not decide this one
+mkdir "$CLOG/.gate-check.cache.lock"; printf '999999\n' > "$CLOG/.gate-check.cache.lock/pid"
+(cd "$NOGIT" && HITS="$TD/lockwrites" DWARVES_KIT_LOG_DIR="$CLOG" bash -c '
+  set -T
+  trap '\''case "$BASH_COMMAND" in *"> \"\$lock\""*) if [ -d "$lock" ]; then echo dir; else echo free; fi >> "$HITS" ;; esac'\'' DEBUG
+  source "$1" check tiny dw' _ "$GL") >/dev/null 2>&1
+dw_dir="$(grep -c '^dir$' "$TD/lockwrites" 2>/dev/null || true)"; dw_free="$(grep -c '^free$' "$TD/lockwrites" 2>/dev/null || true)"
+chk "a folder lock is never opened for writing (on a folder: ${dw_dir:-0}, free: ${dw_free:-0})" "$([ "${dw_dir:-0}" -eq 0 ] && [ "${dw_free:-0}" -ge 1 ]; echo $?)"
 
 echo "=== proof-ledger: head-bound overrides ==="
 PL="$KIT_DIR/lib/gate/proof-ledger.sh"
