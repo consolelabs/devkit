@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # Tests for the age expiry in lib/adapters/hermes/board-mirror-cleanup.py: a kinds-file rule
 # with an "expire" block archives its cards after N days in triage, per board.
 # A stateful stub stands in for `hermes kanban`; no real Hermes store is touched.
