@@ -1,6 +1,6 @@
 ---
 name: backlog-audit
-description: Use to audit a repo's `_meta/BACKLOG.md` Active queue against reality (formerly backlog-reconcile), "audit the backlog", "reconcile the board", "is the board still true", "dọn backlog", "rà soát backlog". NOT for filing board items, one known-stale row, or the kit's FEATURES/workflow-paths pair (topology-drift).
+description: Use to audit a repo's `_meta/BACKLOG.md` Active queue against reality (formerly backlog-reconcile), "audit the backlog", "reconcile the board", "is the board still true", "dọn backlog", "rà soát backlog". NOT for filing board items, one known-stale row.
 disable-model-invocation: false
 ---
 
@@ -8,15 +8,14 @@ disable-model-invocation: false
 
 ## Scope and triggers
 
-Also fires on "check board rows against their specs", or when a scheduled run asks for the backlog-audit pass of a repo. NOT for filing new items onto the board means board-registration tooling, e.g. an adopter's own intake skill. This kit's own `docs/reference/FEATURES.md`/`docs/reference/workflow-paths.md` pair is `topology-drift`'s territory, maintainer-only, never this skill's.
+Also fires on "check board rows against their specs", or when a scheduled run asks for the backlog-audit pass of a repo. NOT for filing new items onto the board means board-registration tooling, e.g. an adopter's own intake skill.
 
 ## Overview
 
 Audit a repo's git-tracked `_meta/BACKLOG.md` Active queue against reality and ship the fixes
 as a PR. This is the backlog-audit instance of `docs/patterns/audit-loop.md` (the pattern
 doc's own "Backlog reconcile" SDLC-instances row): every adopter repo gets this schema via
-`/kit:adopt`, so this instance is general-purpose, not maintainer-only like
-`topology-drift`.
+`/kit:adopt`, so this instance is general-purpose.
 
 ## The four slots (per the audit-loop pattern)
 
@@ -41,7 +40,7 @@ At the start of the pass (after any refusal guard below passes), run `bin/audit 
 
 2. **Branch in a worktree first** (native worktree tool). All edits and the mutation ride this
    branch; touching `_meta/BACKLOG.md` on the current branch is the failure this skill exists
-   to prevent, per every audit-loop precedent (memory-tidy, topology-drift).
+   to prevent, per every audit-loop precedent (memory-tidy).
 
 3. **Enumerate.** `bash lib/board/backlog.sh board` for id/title/status; for `Target artifact`,
    read `_meta/BACKLOG.md` directly and, per row, take the cell matching `^SPEC-\d+$` or
@@ -129,7 +128,7 @@ At the start of the pass (after any refusal guard below passes), run `bin/audit 
 8. **Re-verify.** Re-run Tier 1 (step 4) against every touched row before shipping. Zero
    remaining flags on those rows confirms the applied fix actually resolved what it targeted;
    any residual flag is a failed-fix note in the PR body, not a silent ship (mirrors
-   `topology-drift` Step 6 and `memory-tidy` Step 6's own re-check, without requiring an
+   `memory-tidy` Step 6's own re-check, without requiring an
    adopter-specific test suite).
 
 9. **Ship.** Commit, push, open a PR whose body lists every verdict (OK folded to a count,

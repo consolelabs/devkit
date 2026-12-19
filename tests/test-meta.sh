@@ -12,9 +12,8 @@
 # concatenation of the suites' own output plus the summed `Passed:` line, and the
 # assert-line set is unchanged.
 #
-# The suites share their harness through tests/lib/meta-stub.sh. tests/test-meta-agent.sh
-# is NOT part of this group (it is the meta-agent drafter suite), so the list above
-# is explicit, never a test-meta-*.sh glob.
+# The suites share their harness through tests/lib/meta-stub.sh. The list above is
+# explicit, never a test-meta-*.sh glob.
 
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

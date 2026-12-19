@@ -313,13 +313,6 @@ notion_taskboard_pull_db          = ""  # [impl] source Notion database id
 notion_taskboard_pull_props       = ""  # [impl] JSON prop-name overrides {title,status,notes,queue}
 notion_taskboard_pull_done_option = ""  # [impl] Status option never pulled; default Done
 
-[observe]                       # the bench/observability plane (lib/bench)
-# Scope of the exported fleet payload. Empty = PERSONAL (everything on this
-# host). Non-empty = TEAM: a hard allowlist of repos, filtered before any
-# metric, so a shared payload cannot leak other projects' numbers.
-repos = ""                      # [impl] comma list, e.g. "dwarves-kit,webapp"; CLI --repos overrides
-push_url = ""                   # [impl] gateway base for `export --push` (FORGE_ADMIN_TOKEN in env)
-
 [session_report]                # `session-report` (lib/session/observe/bin/session-report); operator-only, root-only reads
 url          = ""               # [impl] infra-mon base URL; empty = session-report exits 2 with a one-line message. --url and $SESSION_REPORT_URL beat it
 host_id      = ""               # [impl] the id the worker registers for this host; empty = the local short hostname
@@ -721,7 +714,7 @@ root = ""                       # [consumer] absolute or ~-prefixed path to the 
 
 [understand]                    # the Understanding gate's teacher seam (ADR-0036)
 teach = ""                      # [consumer] name of a skill that PAYS the understanding debt
-                                 #        the gate recorded: an explainer for `/kit:explain`, a
+                                 #        the gate recorded: an explainer, a
                                  #        quiz for `/kit:quiz-gate`, a paydown session for the
                                  #        weekend batch. Read from the operator `kit.toml` or the
                                  #        KIT-ROOT `kit.toml` ONLY; a project `.kit.toml` is

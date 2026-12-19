@@ -13,13 +13,10 @@ source "$(dirname "$0")/lib/gardener.sh"
 
 ALLOWED='docs/briefs/DECISION-BRIEF.md consumer repo: legacy brief name
 docs/briefs/CONTEXT.md consumer repo: legacy context name
-docs/CHECKLIST.md consumer repo: feature-map output
-docs/PORT-CHECKLIST.md consumer repo: feature-map output
 .github/PULL_REQUEST_TEMPLATE.md consumer repo: either case; dead here only on a case-sensitive disk
 docs/QUALITY.md consumer repo: written by grill
 docs/adr/ consumer repo: read when present
 docs/system-design-style.html consumer repo: optional style fragment
-docs/verification/explain-command/ output folder, made on first use
 tests/known-failures.txt consumer repo: tiered verification list
 commands/test-harden.md optional command, used only when present
 docs/notes/x.md example path

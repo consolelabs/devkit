@@ -26,7 +26,6 @@ The unpacked files are git-ignored (see `.gitignore`), so an unpack never dirtie
 ## Who needs it
 
 - `lib/gauntlet/stats.sh`: the probe tokens and cost columns come from the transcripts. Without the corpus it prints `-` there and says so on stderr; every other column reads `ROUNDS.md` only.
-- `skills/gauntlet-proof-audit`: Tier 2 quote matching against a cited transcript. Unpack first; with no transcript the axis is UNSURE (no checkable evidence), never OK.
 - Everything else (the Tier 1 audit, `tests/gauntlet/tier1.sh`) reads committed small files and needs nothing.
 
 ## Adding a later run

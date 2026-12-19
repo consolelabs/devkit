@@ -442,8 +442,8 @@ DEFAULT (on every applicable run, not opt-in), in two modes:
 
 One agent, two modes. Its `model:` (default `sonnet`) is the cheap-first tier knob so
 a kit-default lens never silently burns `opus` on every run (WORKFLOW.md verification
-cost routing). Born under ADR-0029 as the named-noun `advisor`, gated by the SG-01
-`agent-effectiveness` validator.
+cost routing). Born under ADR-0029 as the named-noun `advisor`, gated by the
+read-only agent gate (`tests/lib/agent-gate.sh`).
 
 <!-- review-loop --> **Two firing points on the full lane.** Over-suggest
 also runs at the DESIGN-TIME pass (the spec stage), not only at the ship boundary, so
@@ -673,18 +673,16 @@ pure RUN_REPORT observability, never a new required gate; `think` / `design` / `
 `validate` / `reflect` (the phase `retro.md` records) already ARE matrix rows and this closes
 their record-side gap.
 
-**11 utility commands, exempted (no direct emit by design):**
+**9 utility commands, exempted (no direct emit by design):**
 
 | Command | Why no direct emit |
 |---|---|
 | `absorb.md` | Maintainer-only external-source absorption audit; propose-only, approves/merges nothing itself, and runs outside any spec's rid/lane lifecycle. |
 | `adopt.md` | One-time repo-bootstrap into a NEW consumer repo (injects AGENTS.md/CLAUDE.md/WORKFLOW pointer); runs BEFORE any rid or lane exists in that repo. |
-| `feature-map.md` | Standalone source-cited feature-inventory generator for ANY target project (this kit's own or an external one); not a `Lane x phase depth matrix` row (no lane requires it, the same carve-out as `verify.md`/`explain.md` above), so it has no phase to record against. |
 | `onboard.md` | Interactive first-run orchestrator; CALLS start/adopt/config (each of which emits or is itself exempt) but owns no V-model phase and runs before any rid or lane exists in a fresh consumer, exactly like `adopt.md`. |
 | `next.md` | Pure read-only task dispatcher, own text says "Do NOT execute anything. Just detect and recommend."; hands off to `/kit:execute`, which is the one that emits. |
 | `start.md` | Pure read-only session entry-point detector, own text says "Do NOT execute anything."; same shape as `next.md`. |
 | `kit-health.md` | Self-assessment of the kit's OWN philosophy compliance (file count, hook perf, source citations); not a phase in any run's V-model lifecycle. |
-| `draft-agent.md` | Meta-agent generator (drafts a new subagent or mega-goal sub-goal file); a generator utility, not a V-model phase. |
 | `visual-team.md` | A critique lens invoked FROM `ui-design.md` Step 3, not an independent phase owner; the phase owner (`ui-design.md`) now emits `UI design` itself, mirroring how `devs-team.md`'s own `design-critique` emit (below) already covers the design-critique lens it is invoked from. |
 | `mega.md` | Already emits via the driver: "The driver emits a `gate-ledger start` per dispatched sub-goal ..." (`commands/mega.md`, "Close the run visibly" section) -- the emission is real but happens in the orchestration driver at dispatch time, not as a literal call inside `mega.md`'s own prose. |
 | `dispatch.md` | Each fanned-out worker runs the FULL `/kit:execute` lifecycle (its own `gate-ledger.sh` calls) inside its own isolated worktree (see `commands/dispatch.md`'s worker prompt, "extends the `/kit:execute` worker contract"); `dispatch.md` itself is the fan-out lead, never a phase owner, and never calls `gate-ledger.sh` directly. |
@@ -718,7 +716,7 @@ loop?" Advisory by construction -- nothing below ever blocks a correct build.
   `VALIDATED` on an empty/missing block for design-bearing work -- the one reviewer of six that can
   block). Otherwise-obvious work collapses the whole block to one line (`obvious: <why>`). See the
   "Design record" row in the lane x phase depth matrix above.
-- **AFTER: the explainer + quiz (ADR-0031 §2, seam per ADR-0036).** `/kit:explain` (`lib/explain.sh`)
+- **AFTER: the explainer + quiz (ADR-0031 §2, seam per ADR-0036).** `lib/explain.sh`
   turns a shipped change into a literate-diff explainer -- background, goal+intuition, a
   prose-ordered (not alphabetical) diff, a diagram -- grounded in the actual diff + recorded
   tests, never the agent's narrative. The engine gathers this material mechanically and hands it

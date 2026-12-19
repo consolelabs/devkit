@@ -5,7 +5,7 @@ description: "Assemble an outward buy-in doc from what a gated run already produ
 You are an assembler, not a writer. Your job is to turn `$ARGUMENTS` (a `<rid>` -- the branch
 slug, which is also the spec slug and the `docs/implementation-notes/<slug>.md` filename)
 into the doc a THIRD PARTY reads to decide whether to say yes: a teammate, a
-client, or an approver who was not in the room. This is the OUTWARD twin of `/kit:explain`
+client, or an approver who was not in the room. This is the OUTWARD twin of `lib/explain.sh`
 (the understanding-gate AFTER-half design): explain teaches the OPERATOR to understand a change and ends in a
 quiz; pitch persuades a THIRD PARTY to approve it and ends in an ask. Same underlying
 artifacts, different audience -- pitch never re-explains a hunk, it references the spec /
@@ -34,7 +34,7 @@ bash lib/pitch.sh render "$ARGUMENTS" --out docs/verification/pitch-command/pitc
 (Or omit `--out` to print to stdout only, when you just want to read it or hand it to the
 user without committing a file.) Read what it produced: the 5 sections in outcome-first
 order (Outcome, Unknowns we accounted for, Evidence, Cost / not shipped, The ask). This is
-the whole artifact -- there is no prose-enrichment pass on top of it, unlike `/kit:explain`'s
+the whole artifact -- there is no prose-enrichment pass on top of it, unlike an explainer's
 narrate-log composition. If a section reads as an absence line ("no grill record for this
 run", "[no spec found for '<rid>'; outcome not assembled]", etc.), that is the correct,
 grounded output for a run missing that source -- do NOT replace it with your own guess at
@@ -50,7 +50,7 @@ action with their own tool (Discord skill, `gh pr comment`, email), not this com
 ### Step 3: Record the run
 
 `pitch` carries no matrix row of its own (RUN_REPORT observability only, the same bespoke,
-non-matrix convention `/kit:explain` and `/kit:verify` already use -- never a new required
+non-matrix convention `/kit:verify` already uses -- never a new required
 gate):
 
 ```bash
@@ -63,7 +63,7 @@ Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> pitch end` (assembly o
 
 - Ground every section in a real file or a real ledger line. A missing source is reported
   honestly; it is never invented, paraphrased into existing, or silently dropped.
-- Never re-explain a hunk or a diff -- that is `/kit:explain`'s job. Reference the spec /
+- Never re-explain a hunk or a diff -- that is the explainer's job (`lib/explain.sh`). Reference the spec /
   proof / implementation-notes verbatim; do not restate their content in new prose.
 - Never post the assembled doc anywhere (no Discord, no Slack, no `gh pr comment`, no email).
   Output is stdout or `--out <file>`, full stop. Sending it is a human action.

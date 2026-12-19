@@ -450,14 +450,13 @@ is_retired_suffix() {
 # is_on_review_axis NAME -> 0 (conforms) | 1 (off-axis)
 # The convention's positive axis: a review-function name ends in -reviewer
 # (static/left-arm), -verifier (dynamic/right-arm), or -team (panel command).
-# advisor, agent-effectiveness, and break-it are the named-noun exceptions (see (b)).
+# advisor and break-it are the named-noun exceptions (see (b)).
 is_on_review_axis() {
   case "$1" in
     *-reviewer) return 0 ;;
     *-verifier) return 0 ;;
     *-team) return 0 ;;
     advisor) return 0 ;;
-    agent-effectiveness) return 0 ;;
     # break-it reads the WHOLE branch for an unconstrained input, so it is a
     # cross-cutting named-noun lens like advisor, not a per-artifact -reviewer.
     break-it) return 0 ;;
@@ -506,13 +505,9 @@ for ENTRY in $ALL_NAMES; do
 done
 
 # (b) POSITIVE AXIS, roster-scanning: every current V-model review agent must
-# be on-axis, i.e. end in -reviewer/-verifier/-team, OR be one of the three
+# be on-axis, i.e. end in -reviewer/-verifier/-team, OR be one of the
 # allowed named-noun validators. `advisor` is the ADR-0028 cross-cutting
 # generic lens (not per-artifact, so it earns its own noun).
-# `agent-effectiveness` (SPEC-088, SG-01) is intentionally allowed too: it
-# reviews an AGENT DEFINITION, not a V-model work artifact, so like `advisor`
-# it is a named-noun validator, NOT a naming violation -- do not "fix" its
-# name to *-reviewer.
 # `break-it` (SPEC-247) joins them: it probes the WHOLE branch for an input the
 # suite does not constrain, a cross-cutting lens like `advisor`, so a
 # *-reviewer suffix would misname it as per-artifact -- do not "fix" it either.
@@ -598,15 +593,6 @@ RC=0; grep -qiE 'workers dispatch at .?sonnet.? by default' "$EX" || RC=1
 assert_eq "execute.md workers default to sonnet (SPEC-107 surface 1)" 0 $RC
 RC=0; grep -qiE 'Model:.*(escape hatch|hard[- ]reasoning|override)' "$EX" || RC=1
 assert_eq "execute.md names the spec Model: escape hatch (SPEC-107 surface 1)" 0 $RC
-
-MA="$KIT_DIR/agents/meta-agent.md"
-RC=0; grep -qiE 'write .?Model: sonnet' "$MA" || RC=1
-assert_eq "meta-agent Mode B writes Model: sonnet on abstain (SPEC-107 surface 3)" 0 $RC
-# Negative controls: the OLD contradicting stance is GONE, not merely supplemented.
-RC=0; grep -qF "human's call, not a silent auto-write" "$MA" && RC=1
-assert_eq "negative control: old 'human's call' contradiction removed from meta-agent" 0 $RC
-RC=0; grep -qE 'OMIT the .?Model:.? line' "$MA" && RC=1
-assert_eq "negative control: old 'OMIT the Model: line' abstain removed from meta-agent" 0 $RC
 
 # ============================================================
 # SPEC-244: verifier tier parity , a verifier is never dumber than its worker.

@@ -49,7 +49,6 @@ test-active-spec-pick 5
 test-adopt 81
 test-adopt-heading 2
 test-advisor 0
-test-agent-effectiveness 0
 test-agent-hooks 3
 test-agent-skills 39
 test-agent-text-links 1
@@ -63,7 +62,6 @@ test-backlog-stage-parity 92
 test-bash32-parse 3
 test-batch-debt-warn 1
 test-battery-gate 4
-test-bench 7
 test-bin-forwarders 2
 test-board 4
 test-board-add 5
@@ -161,7 +159,6 @@ test-gate-outcome 9
 test-gate-validate-round 50
 test-gate-vocab-recording 7
 test-gauntlet-consumer 20
-test-gauntlet-proof-audit 1
 test-gauntlet-remote-key 0
 test-gitattributes-union 4
 test-goal-dispatch 2
@@ -212,7 +209,6 @@ test-lanes-data-exempt-sqli 157
 test-lanes-data-ship 110
 test-ledger-durability 8
 test-ledger-substrate 1
-test-lens-eval 12
 test-lint-scattered-ids 1
 test-listing-budget 1
 test-locale-temp-env-lint 1
@@ -229,7 +225,6 @@ test-mega-review 3
 test-mega-tick 40
 test-memory-tidy-contract 0
 test-merge-command 54
-test-meta-agent 0
 test-meta-agents-commands 2
 test-meta-contract 4
 test-meta-docs-registry 9
@@ -394,8 +389,6 @@ test-wave-rid-check 7
 test-wave-rolling 61
 test-wave-token-capture 7
 test-wave5-ax-ledger 38
-test-web-drift-refusal-guard 0
-test-webcheck 2
 test-weekend-batch 13
 test-whole-spec-dispatch 6
 test-worktree-removers-ignored 13

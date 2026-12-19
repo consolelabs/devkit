@@ -569,21 +569,17 @@ nodes:
   - {id: ghapi, name: gh api, note: "workflows, secrets, runs", kind: ext, at: [0, 1]}
   - {id: audit, name: bin/audit, note: "due, cadences, ran", tone: gray, at: [1, 1]}
   - {id: worktree, name: worktree PR, note: the operator merges, kind: ext, at: [2, 1]}
-  - {id: webcheck, name: webcheck, note: "stdlib HTTP probe, public sites", tone: gray, at: [0, 2]}
-  - {id: skills, name: audit skills, note: "doc, ci, web, topology, repo, backlog, gauntlet, memory", tone: gray, at: [1, 2]}
+  - {id: skills, name: audit skills, note: "doc, ci, repo, backlog, memory", tone: gray, at: [1, 2]}
   - {id: scanner, name: audit-scanner, note: "read-only judge, sonnet", tone: gray, at: [2, 2]}
   - {id: backlog, name: backlog.sh, note: board cluster, kind: ext, at: [0, 3]}
   - {id: hygiene, name: repohygiene.sh, note: 5 detectors, tone: gray, at: [1, 3]}
-  - {id: registry, name: feature-registry, note: generate and cmp, tone: gray, at: [2, 3]}
 edges:
   - {from: trigger, to: audit, label: due?}
   - {from: audit, to: runs, label: reads ages}
   - {from: audit, to: cadence, label: parses}
   - {from: skills, to: audit, label: ran <instance>}
   - {from: skills, to: scanner, label: evidence chunks}
-  - {from: skills, to: webcheck, label: sites audit}
   - {from: skills, to: hygiene, label: scan}
-  - {from: skills, to: registry, label: generate}
   - {from: skills, to: backlog, label: "set state, rows"}
   - {from: skills, to: worktree, label: opens PR}
   - {from: skills, to: ghapi, label: ci-drift reads}
@@ -1623,7 +1619,7 @@ Negative controls: a run from a clean temp `$PWD` creates no `$PWD/.claude/rules
 - Layered config. One TOML reader, `lib/config/kit-config.sh`, resolves a key from the project `kit.toml` / `.kit.toml`, then the operator `~/.config/devkit/kit.toml` (falling back to `~/.config/dwarves-kit/kit.toml`), then the kit-root `kit.toml`. Wave 3 moves the kit's shipped defaults into `defaults/kit.toml` and unifies a consumer repo's config into one root `kit.toml` holding `[repo]` (Repokit settings) beside `[dev.*]` (kit settings), so `repokit check` passes natively on an adopted repo. The project layer counts only when it is tracked and clean, or when read at a revision with `--at`. Two readers sit on top: `gate-policy.sh` for `[gate]` keys (any reader error means ON) and `lane-data.sh` for `[lane.*]` phases. Vendor enablement, `runner_host`, `probe_key_ref` and `[decide]` are root-only on purpose. `[modules]` decides which hooks run: `lib/config/modules.tsv` maps each hook to its module, and `anchor-root.sh` skips a hook whose module is off (the spine never is).
 - The ledger root resolver. `kit-log-dir.sh` picks `$KIT_LEDGER_DIR`, else `$DWARVES_KIT_LOG_DIR`, else `[ledger].location`, else `${XDG_STATE_HOME:-~/.local/state}/devkit/logs` (falling back to `dwarves-kit/logs`). A set-but-empty `KIT_LEDGER_DIR` is fatal. Every append goes through `lib/ledger/ledger.sh`, which collapses newlines so one event is one physical line. Hook audit logs use the same root through `hook-log-dir.sh`, in a `hooks/` subdirectory.
 - Fail-open versus fail-closed, per gate. safety-gate: always on, documented accepted holes. ship-gate: closed on an unloadable ship-rules, an unparsable push in an adopted repo, a missing Lane; open when no kit `lib/` exists. proof-ledger `check`: open on no base, a bad ref or a missing lib. gate-policy: an unreadable reader means ON. Advisory measures (coverage-delta, mutation-smoke, check-edit, load-warn, money-gate without STRICT): always exit 0. Shared multi-runtime entry (`hooks/anchor-root.sh --runtime`): closed on blocking guards, open with a log entry on note-only guards; Codex still treats an engine failure or timeout as non-blocking.
-- Egress points. `claude -p --model haiku` from harvest and backlog-stage (transcript tails); `claude -p` sonnet from reflect propose, session-audit and the skill-curator reviewer; `claude -p` workers from the orchestrator and the queue; Jev or Clef HTTPS from flick (candidate slugs, gated by `decide.points`, `deny_words`, `word_gate`); webcheck HTTP to consumer-declared sites (http(s) only, same-host redirects); `hermes kanban` from the mirror and the sync spoke; `gh` from mega-merge, writeback, wrap and ci-drift; `bin/activate` to the forge API (`FORGE_API`, default `forge-api.infras.workers.dev`) through curl; `lib/bench/dashboard.py --push` to the URL passed or `[observe] push_url`, with `FORGE_ADMIN_TOKEN` as the bearer. Every LLM egress fails open and exits 0.
+- Egress points. `claude -p --model haiku` from harvest and backlog-stage (transcript tails); `claude -p` sonnet from reflect propose, session-audit and the skill-curator reviewer; `claude -p` workers from the orchestrator and the queue; Jev or Clef HTTPS from flick (candidate slugs, gated by `decide.points`, `deny_words`, `word_gate`); `hermes kanban` from the mirror and the sync spoke; `gh` from mega-merge, writeback, wrap and ci-drift; `bin/activate` to the forge API (`FORGE_API`, default `forge-api.infras.workers.dev`) through curl; Every LLM egress fails open and exits 0.
 - Worktree isolation and merge at the lead. Wave sessions, dispatch workers and `wrap start` each get a worktree under `<repo>/.claude/worktrees/`. Workers never merge: the orchestrator converges one PR at a time under `flip.lock`, `/kit:dispatch` hands READY branches to the lead's `/kit:ship`, and tier-4 close HOLDs for a human. The serial orchestrator path and the queue still run in the real checkout. Since Wave 1 every mutating `wrap` verb also holds the shared re-entrant per-repo `flock` (`$XDG_STATE_HOME/wrap/locks/<sha1>.gate`, `WRAP_LOCK_WAIT_SECS` default 120), so two parallel workers on one repo serialize their mutations (see `sm-wrap-worktree`).
 - Staging as the human gate. Proposers (stats anomalies, reflect propose, session-audit triage, session-intel, the stage hooks, `wrap stage`) append `[staged]` blocks through one grammar (`staging-format.py`, with a `.jq` twin for bash). `board promote` is the gate that mints a row, and every row write goes through `backlog.sh add`, under the board lock. Staging writes go through one lock, `staging_lock`.
 - One rid per run. The rid is the branch slug with `type/` stripped, derived after the branch exists. The same key joins assign-time records, ship-gate's push check, mega-merge and telemetry.

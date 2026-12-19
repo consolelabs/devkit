@@ -16,7 +16,6 @@ Every `lib/` directory has one row.
 | [`adapters/`](adapters/README.md) | Connectors behind one interface (Apple Reminders, Notion, Hermes kanban, Multica, GitHub issues): a manifest and an entry module each. Core `board` and `sync` read the manifests and name no app. |
 | [`adopt/`](adopt/README.md) | `/kit:adopt` support: the AGENTS pointer template and known old-copy hashes. The driver is `adopt.sh` at the root. |
 | [`audit/`](audit/README.md) | `audit.sh`, the cadence trigger for the audit-loop instances (`bin/audit`). |
-| [`bench/`](bench/README.md) | The bench plane: a comparative benchmark runner, its `dashboard.py` control-plane view, and the lens eval. Backs `skills/observe`. |
 | [`board/`](board/README.md) | The kanban cockpit: `board.sh` and its verbs (`work`, `mirror`, `writeback`, `promote`), `backlog.sh`, `parse-board.sh`. Entry: `bin/board`. |
 | [`classify/`](classify/README.md) | The classifiers: lane, role, significance, task type and route suggestion. Entry: `bin/classify`. |
 | [`codex/`](codex/README.md) | `repin.sh` recomputes the sha256 pins in `hooks/codex-hooks.json`; `approve.sh` pins Codex to a devkit commit and approves its hooks. Both are hand-run. |
@@ -53,10 +52,9 @@ Every `lib/` directory has one row.
 | [`telemetry/`](telemetry/README.md) | Lane telemetry, the durable log-dir resolver (`kit-log-dir.sh`), hook-log dir, ledger migration, egress-fail. |
 | [`ui-verify/`](ui-verify/README.md) | Headless Playwright scenario runner (`run.mjs`) behind `kit:ui-acceptance-verifier`: runs a lead-written scenario against a PR preview and judges each criterion. |
 | [`update-check/`](update-check/README.md) | The `update_check` core module's docs: a SessionStart notice (`hooks/kit-update-notice.sh`) when a newer release exists. |
-| [`webcheck/`](webcheck/README.md) | Audits a live public website for agent readiness (stdlib Python, read-only HTTP). |
 | [`worktree-provision/`](worktree-provision/README.md) | Provisions a fresh git worktree: links the gitignored env and runs the project install. Entry: `bin/worktree-provision`. |
 | [`wrap/`](wrap/README.md) | The landing step after ship: scan, apply, merge, land, start, rebase, log, adopt and more; verb table in `docs/reference/wrap.md`. Entry: `bin/wrap`. |
-| *(root)* | `adopt.sh` (the `/kit:adopt` driver), `explain.sh` (`/kit:explain` engine), `pitch.sh` (`/kit:pitch` engine), `onboard-detect.sh` (install-mode detector for `/kit:onboard`): orphans, no cluster |
+| *(root)* | `adopt.sh` (the `/kit:adopt` driver), `explain.sh` (diff explainer engine, used by `quiz-gate.sh`), `pitch.sh` (`/kit:pitch` engine), `onboard-detect.sh` (install-mode detector for `/kit:onboard`): orphans, no cluster |
 
 ## Resolution scheme (the `LIB_ROOT` anchor, no shims)
 

@@ -140,7 +140,7 @@ Over-suggest mode: `SUGGESTIONS: N proposal(s)` + numbered one-line proposals wi
 Source: the cross-cutting extra-lens-plus-over-suggest decision, one generic kit:advisor
 with two modes (2026-07-01 refinement: additive, not a replacement for the specialized
 reviewers). Named-noun form (`kit:advisor` is the single cross-cutting lens, legitimately
-its own noun). Gated by the kit:agent-effectiveness validator.
+its own noun).
 
 ## Return contract (distilled return)
 
