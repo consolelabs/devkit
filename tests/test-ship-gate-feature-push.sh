@@ -24,12 +24,13 @@ no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; }
 # The hooks that guard an agent's shell match push text, so this file never spells it whole.
 P="git pu""sh"; C="gh pr cre""ate"; M="gh pr me""rge"
 
-# The gh stub answers `gh pr view <n>` from $T/pr/<n> ("<branch> <sha>") and fails for any other PR.
+# The gh stub answers `gh pr view [<n>]` from $T/pr/<n or branch> ("<branch> <sha>") and fails for any other PR.
 mkdir -p "$T/bin" "$T/pr"
 cat > "$T/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-[ "$1 $2" = "pr view" ] && [ -f "$GH_PRS/$3" ] || exit 1
-read -r b s < "$GH_PRS/$3"; printf '{"headRefName":"%s","headRefOid":"%s"}\n' "$b" "$s"
+n="$3"; case "$n" in -*) n="$(git rev-parse --abbrev-ref HEAD)"; n="${n//\//_}" ;; esac
+[ "$1 $2" = "pr view" ] && [ -f "$GH_PRS/$n" ] || exit 1
+read -r b s < "$GH_PRS/$n"; printf '{"headRefName":"%s","headRefOid":"%s"}\n' "$b" "$s"
 STUB
 chmod +x "$T/bin/gh"
 export GH_PRS="$T/pr" PATH="$T/bin:$PATH"
@@ -108,7 +109,7 @@ blocks "a heredoc fed to a shell" "$R" "$(printf 'bash <<EOF\n@P origin main\nEO
 blocks "a heredoc piped into a shell" "$R" "$(printf "cat <<'EOF' | bash\n@P origin main\nEOF")" "lands on 'main'"
 blocks "a plain force push" "$R" '@P --force' "plain force push"
 blocks "B=master, then push \$B" "$R" 'B=master; @P origin $B' "lands on 'master'"
-blocks "an unknown \$B" "$R" '@P origin $B' "could be the default branch"
+blocks "an unknown \$B" "$R" '@P origin $B' "only known when it runs"
 blocks "a hooks path, then a push" "$R" 'git config core.hooksPath /x && @P' "core.hooksPath"
 git -C "$R" switch -q main
 blocks "N3 a bare push on main" "$R" '@P' "lands on 'main'"
@@ -118,7 +119,7 @@ echo "== RED: the merge stage needs proof =="
 export KIT_SHIP_GATE_STAGE=merge
 blocks "stage=merge, behavior change, no proof" "$R" '@P -u origin feat/behavior-x' "no committed proof"
 unset KIT_SHIP_GATE_STAGE
-pr() { printf '%s %s\n' "$2" "$(git -C "$R" rev-parse "$2")" > "$T/pr/$1"; }
+pr() { printf '%s %s\n' "$2" "$(git -C "$R" rev-parse "$2")" | tee "$T/pr/$1" > "$T/pr/${2//\//_}"; }
 pr 12 feat/behavior-x; pr 13 feat/proven; pr 14 feat/y; pr 15 data/notes
 blocks "gh pr merge <n>, no proof" "$R" '@M 12 --squash' "no committed proof"
 blocks "gh pr merge --auto, no proof" "$R" '@M 12 --auto --squash' "no committed proof"

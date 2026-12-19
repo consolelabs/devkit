@@ -37,12 +37,11 @@ HOME="${HOME:-}"
 PAYLOAD=$(jq -j '(.cwd // ""), "\u001f", (.tool_input.command // "")' 2>/dev/null || true)
 CMD="${PAYLOAD#*$'\x1f'}"
 [ "$CMD" != "$PAYLOAD" ] && [ -n "$CMD" ] || exit 0
-# Fast path, no forks: every engage regex below (GIT_RE, GH_RE, _LOOSE_RE) needs these literal words
-# in this order, and the views they read only delete text or put a space in. The one edit that can
-# join two halves of a word is a backslash-newline, so a command that holds one takes the full path.
-# Widen this list in the same change as any engage regex.
+# Fast path, no forks: a command without these words cannot push or merge. lib/gate/push-refs.sh decides about
+# every other one, so text that only mentions a push costs a parse and passes. Widen this list in the same
+# change as the parser.
 case "$CMD" in
-  *\\$'\n'*|*git*push*|*gh*pr*create*|*gh*pr*new*|*gh*pr*merge*) ;;
+  *\\$'\n'*|*git*push*|*push*git*|*git*send-pack*|*gh*pr*create*|*gh*pr*new*|*gh*pr*merge*|*merge*gh*pr*|*gh*api*merge*|*gh*api*refs/heads*) ;;
   *) exit 0 ;;
 esac
 # The tool's real cwd: the payload .cwd, else the cwd anchor-root.sh saved before it cd'd
@@ -54,8 +53,8 @@ CMD_RAW="$CMD"   # the heredoc stripper reads this one: a quoted body keeps its 
 # Join backslash-newline continuations: the shell reads them as one command line.
 CMD=$(printf '%s\n' "$CMD" | awk '{ while ($0 ~ /\\$/) { sub(/\\$/, ""); if ((getline nxt) > 0) $0 = $0 nxt; else break } print }')
 
-# Strip heredoc bodies BEFORE the engage check, so "git push" appearing in
-# generated prose (PR bodies, test fixtures) never engages the gate. Same normalizer
+# Strip heredoc bodies before the parse, so "git push" appearing in generated prose (PR bodies, test
+# fixtures) is never read as a command. Same normalizer
 # shape as safety-gate.sh. It reads the RAW command, before the continuation join, because a
 # quoted heredoc body keeps its trailing backslashes. A `<<` counts as a heredoc only in command
 # position: the awk keeps a quote stack (single, double, and a `$(` command context), so
@@ -66,7 +65,7 @@ CMD=$(printf '%s\n' "$CMD" | awk '{ while ($0 ~ /\\$/) { sub(/\\$/, ""); if ((ge
 # inside a substitution, or a heredoc whose opener line ends inside a quote, a substitution or a
 # continuation. The terminator must match bash exactly (`<<-` strips leading tabs only). The body
 # of an unquoted heredoc still runs `$(..)` and backticks, so those lines stay visible. Not
-# stripping only ever makes the gate engage. A heredoc fed to a shell is never stripped: its body is commands.
+# stripping only ever shows the parser more text. A heredoc fed to a shell is never stripped: its body is commands.
 _strip_heredocs() {
   awk '
     function push(kind) { sp++; stk[sp] = kind; dep[sp] = 0 }
@@ -80,8 +79,8 @@ _strip_heredocs() {
     }
     BEGIN {
       sp = 1; stk[1] = "C"; dep[1] = 0; inhd = 0; doubt = 0
-      SHELL_IN = "(^|[^A-Za-z0-9_.-])(bash|sh|zsh|ssh)([ \t][^<|;&]*)?$"   # bash <<EOF: the body is run
-      SHELL_OUT = "[|][ \t]*([a-z]+[ \t]+)?(bash|sh|zsh|ssh)([ \t;&|]|$)"   # cat <<EOF | bash
+      SHELL_IN = "(^|[^A-Za-z0-9_.-])(bash|sh|zsh|dash|ksh|fish|ssh)([ \t]([^<|;&]|>&|&>)*)?$"   # bash <<EOF: the body is run
+      SHELL_OUT = "[|][ \t]*([^|;&<]*[ \t/])?(bash|sh|zsh|dash|ksh|fish|ssh)([ \t;&|]|$)"   # cat <<EOF | bash
     }
     {
       line = $0
@@ -157,150 +156,14 @@ _strip_heredocs() {
 _join_continuations() {
   awk '{ while ($0 ~ /\\$/) { sub(/\\$/, ""); if ((getline nxt) > 0) $0 = $0 nxt; else break } print }'
 }
-# A view of the command below is built in a forked child, and a child can die (see the OS_ACTIVITY_MODE
-# note up top). A capture that fails, or comes back empty from non-empty input, falls back to its
-# source and sets CAP_FAIL; the engage check then engages whenever the raw command looks like a push,
-# so a dead child can only add engagement, never skip the gate.
-CAP_FAIL=0
-_cap() {   # _cap <var> <rc> <source>
-  local _v="$1" _rc="$2" _src="$3"
-  if [ "$_rc" -ne 0 ] || { [ -z "${!_v}" ] && [ -n "$_src" ]; }; then CAP_FAIL=1; printf -v "$_v" '%s' "$_src"; fi
-}
+# The capture runs in a forked child, and a child can die (see the OS_ACTIVITY_MODE note up top). A capture that
+# fails, or comes back empty from non-empty input, falls back to the raw command, which only shows the parser more.
 CMD_CODE=$(printf '%s\n' "$CMD_RAW" | _strip_heredocs | _join_continuations); _rc=$?
-_cap CMD_CODE "$_rc" "$CMD_RAW"
-
-# Engage on anything that looks like a ship action: `git ... push` (with any options between) or
-# `gh pr create` (alias `gh pr new`) / `gh pr merge`, in CODE not prose. What the command actually pushes is decided by
-# lib/gate/push-refs.sh below, which refuses what could reach a default branch. `push` may end
-# a substitution or a command, so a backtick, `)`, `;`, `&` or `|` after it still counts.
-GIT_RE='(^|[^[:alnum:]_-])git[[:space:]]([^;&|]*[[:space:]])?push([[:space:]]|$|[`);&|])'
-GH_RE='gh["'"'"']?([[:space:]]+[^;&|]*)?[[:space:]]+["'"'"']?pr["'"'"']?[[:space:]]+["'"'"']?(create|new|merge)'
-# The gh words are also read with the quoted text of an inert command blanked out, so `printf '...gh pr
-# create...'` or a commit message that mentions it does not engage. Inert means: the segment's command word
-# is echo, printf (not `printf -v`), `git commit`, `orca orchestration` (text sent to an agent, never run by
-# a shell; `orca terminal send` is not inert, it types into a shell) or grep/rg (a search pattern), with no
-# substitution before or inside the span. The
-# blanking fails toward engaging, and leaves the text whole when it meets: an unbalanced quote, an ANSI-C
-# `$'..'` quote, a comment, or any unquoted pipe or redirect (the quoted text could be written out or piped
-# to something that runs it).
-_blank_inert_quotes() {
-  awk -v narrow="${1:-}" '
-    { s = (NR == 1 ? $0 : s "\n" $0) }
-    function inert(seg,   t) {
-      if (seg ~ /\$\(|`/) return 0
-      t = seg; sub(/^[ \t]+/, "", t)
-      while (match(t, /^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/)) t = substr(t, RLENGTH + 1)
-      if (t ~ /^printf[ \t]+-v/) return 0
-      if (t ~ /^orca[ \t]+orchestration([ \t]|$)/ || t ~ /^(grep|egrep|fgrep|rg)([ \t]|$)/) return 1
-      if (narrow != "") return 0
-      return (t ~ /^(echo|printf)([ \t]|$)/ || t ~ /^git[ \t]+commit([ \t]|$)/)
-    }
-    END {
-      n = length(s); out = ""; seg = ""; i = 1; risky = 0
-      while (i <= n) {
-        c = substr(s, i, 1)
-        if (c == "\\") { out = out substr(s, i, 2); seg = seg substr(s, i, 2); i += 2; continue }
-        if (c == "|" || c == "<" || c == ">") { risky = 1; break }
-        if (c == ";" || c == "&" || c == "\n") { out = out c; seg = ""; i++; continue }
-        if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[ \t\n]/)) { out = out substr(s, i); break }
-        if (c != "\047" && c != "\"") { out = out c; seg = seg c; i++; continue }
-        if (i > 1 && substr(s, i - 1, 1) == "$") { out = out substr(s, i); break }
-        j = i + 1
-        while (j <= n) {
-          d = substr(s, j, 1)
-          if (c == "\"" && d == "\\") { j += 2; continue }
-          if (d == c) break
-          j++
-        }
-        if (j > n) { out = out substr(s, i); break }
-        body = substr(s, i + 1, j - i - 1)
-        if (inert(seg) && !(c == "\"" && (index(body, "$(") || index(body, "`")))) { out = out c "_" c; seg = seg c "_" c }
-        else { out = out substr(s, i, j - i + 1); seg = seg substr(s, i, j - i + 1) }
-        i = j + 1
-      }
-      if (!risky && i <= n && substr(s, i) ~ /[|<>]/) risky = 1
-      printf "%s", (risky ? s : out)
-    }'
-}
-# The engage checks read `$IFS` / `${IFS..}` as the space it splits into: `git${IFS}push` is a push.
-# `env LC_ALL=C sed`, not `LC_ALL=C sed`: a temp-env prefix makes bash reset its own locale in the
-# forked child, which is where the os_log crash fires.
-CMD_IFS=$(printf '%s\n' "$CMD_CODE" | env LC_ALL=C sed -E 's/\$\{IFS[^}]*\}/ /g; s/\$IFS([^[:alnum:]_]|$)/ \1/g'); _rc=$?
-_cap CMD_IFS "$_rc" "$CMD_CODE"
-CMD_GH=$(printf '%s' "$CMD_IFS" | _blank_inert_quotes); _rc=$?
-_cap CMD_GH "$_rc" "$CMD_IFS"
-# A quoted or escaped `;`, `&` or `|` does not end a command, but GIT_RE stops at it: `git -C "a;b" push`.
-# A second engage copy blanks quoted text and escaped characters to `_`, tracking `$(..)` and backticks
-# inside double quotes as code. It is an extra match beside the plain one, so it can only add engagement.
-_blank_quoted() {
-  awk '
-    function push(kind) { sp++; stk[sp] = kind; dep[sp] = 0 }
-    { s = (NR == 1 ? $0 : s "\n" $0) }
-    END {
-      n = length(s); sp = 1; stk[1] = "C"; dep[1] = 0; out = ""; i = 1
-      while (i <= n) {
-        c = substr(s, i, 1); k = stk[sp]; nx = substr(s, i + 1, 1)
-        if (k == "S") { if (c == "\047") { sp--; out = out c } else out = out "_"; i++; continue }
-        if (k == "A" && c == "\\") { out = out "__"; i += 2; continue }
-        if (k == "A") { if (c == "\047") { sp--; out = out c } else out = out "_"; i++; continue }
-        if (c == "\\") { out = out "__"; i += 2; continue }
-        if (c == "$" && nx == "(") { push("C"); out = out "$("; i += 2; continue }
-        if (k == "D") {
-          if (c == "\"") sp--
-          else if (c == "`") push("B")
-          else c = "_"
-          out = out c; i++; continue
-        }
-        if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[ \t\n;&|()]/)) {
-          e = index(substr(s, i), "\n"); if (e == 0) e = n - i + 2
-          out = out substr(s, i, e - 1); i += e - 1; continue
-        }
-        if (c == "$" && nx == "\047") { push("A"); out = out "$\047"; i += 2; continue }
-        if (c == "\047") push("S")
-        else if (c == "\"") push("D")
-        else if (c == "`") { if (k == "B") sp--; else push("B") }
-        else if (k == "C" && sp > 1 && c == "(") dep[sp]++
-        else if (k == "C" && sp > 1 && c == ")") { if (dep[sp] > 0) dep[sp]--; else sp-- }
-        out = out c; i++
-      }
-      printf "%s", out
-    }'
-}
-# _hit <regex> <text>: grep -qE on a here-string. A grep that errors (rc above 1, a dead child) marks
-# a failed capture and the same regex is run by bash itself, so a dead grep never reads as "no match".
-_hit() {
-  grep -qE "$1" <<< "$2"; local _g=$?
-  if [ "$_g" -gt 1 ]; then CAP_FAIL=1; [[ $2 =~ $1 ]]; return $?; fi
-  return "$_g"
-}
-# `git [globals] stash push` saves a stash and pushes nothing, but GIT_RE reads "stash" as an option and
-# push-refs.sh (rightly) names no ref, which the gate would block as "no answer". Blank that subcommand
-# for the engage check only. The globals are git's own exact list, so `git -C stash push` (a push run in
-# ./stash) is not blanked; a quote, backslash, backtick, `$` or paren in the span leaves it whole, so it
-# engages: `git -C $(git stash push) push` must not lose its outer push.
-_GV='[^`$()[:space:];&|"'"'"'\\]'
-STASH_PUSH_RE='(^|[^[:alnum:]_-])git([[:space:]]+(-[Cc][[:space:]]+'"$_GV"'+|--(git-dir|work-tree|namespace|exec-path)='"$_GV"'*|--no-pager|-p|-P|--paginate|--bare|--no-replace-objects|--literal-pathspecs|--no-optional-locks|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs))*[[:space:]]+stash[[:space:]]+push([[:space:]]|$|[`);&|])'
-_blank_stash() { env LC_ALL=C sed -E "s/$STASH_PUSH_RE/\\1git-stash-push \\5/g"; }
-# The plain view also reads the quoted text of `orca orchestration` and grep/rg as blank (the narrow mode: echo,
-# printf and git commit text still engages here), so `orca orchestration worker-start --spec '...git push...'`
-# or `grep 'git push' f` does not engage; a push outside the quoted text still does.
-CMD_GIT=$(printf '%s\n' "$CMD_IFS" | _blank_inert_quotes narrow | _blank_stash); _rc=$?
-_cap CMD_GIT "$_rc" "$CMD_IFS"
-CMD_ENG=$(printf '%s\n' "$CMD_IFS" | _blank_quoted | _blank_stash); _rc=$?
-_cap CMD_ENG "$_rc" "$CMD_IFS"
-# The fallback test needs no forked child: bash's own regex on the command with `${IFS..}` and `$IFS`
-# read as a space. It is ENGAGE_RE with the `;` `&` `|` stop removed, because the view that reads a
-# quoted separator is the one that died. It over-matches; it only runs after a view died.
-_LOOSE_RE='(^|[^[:alnum:]_-])git[[:space:]].*push([[:space:]]|$|[`);&|])|gh["'"'"']?([[:space:]]+.*)?[[:space:]]+["'"'"']?pr["'"'"']?[[:space:]]+["'"'"']?(create|new|merge)'
-# CMD_PLAIN is that text; the push parser reads it too.
+if [ "$_rc" -ne 0 ] || [ -z "$CMD_CODE" ]; then CMD_CODE="$CMD_RAW"; fi
+# The parser reads `$IFS` / `${IFS..}` as the space it splits into: `git${IFS}push` is a push. Pure bash, no fork.
 CMD_PLAIN="$CMD_CODE"; _n=0; _ire='\$\{IFS[^}]*\}'
 while [ "$_n" -lt 20 ] && [[ $CMD_PLAIN =~ $_ire ]]; do _m="${BASH_REMATCH[0]}"; CMD_PLAIN="${CMD_PLAIN/"$_m"/ }"; _n=$((_n + 1)); done
 CMD_PLAIN="${CMD_PLAIN//\$IFS/ }"
-_raw_engages() { [[ $CMD_PLAIN =~ $_LOOSE_RE ]]; }
-# Here-strings, not `< <(echo ..)`: a dead process-substitution child left grep an empty input.
-if _hit "$GIT_RE" "$CMD_GIT" || _hit "$GIT_RE" "$CMD_ENG" || _hit "$GH_RE" "$CMD_GH"; then :
-elif [ "$CAP_FAIL" = 1 ] && _raw_engages; then :   # a view died and the raw command looks like a push: engage
-else exit 0; fi
 
 # A command that cd's elsewhere ships THAT repo, not the session cwd (the
 # cross-repo misfire: a `cd other-repo && git push` was gated against the SESSION
@@ -393,6 +256,7 @@ if [ -n "$CDDIR" ] && [ -d "$CDDIR" ]; then
 else
   ROOT=$(git -C "$REAL_CWD" rev-parse --show-toplevel 2>/dev/null || true)
 fi
+[ -n "$ROOT" ] || ROOT=$(git -C "$REAL_CWD" rev-parse --show-toplevel 2>/dev/null || true)   # cd .git, or a directory made in this call
 [ -n "$ROOT" ] || exit 0
 BRANCH=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
 [ -n "$BRANCH" ] || exit 0
@@ -480,25 +344,39 @@ _adopted() {
   if [ -n "$db" ]; then git -C "$ROOT" cat-file -e "$db:docs/verification/README.md" 2>/dev/null
   else [ -f "$ROOT/docs/verification/README.md" ]; fi
 }
-# _merge_target <pr|-> <repo|->: point BRANCH and PHEAD at the head of the PR that `gh pr merge` names. `-` is
-# the current branch, which they already name. The commit is fetched when this clone does not hold it.
+# _other_repo <pr|-> <repo|->: 0 when the merge names a GitHub repo that is not this checkout's origin. Anything
+# it cannot tell (an origin that is not on GitHub, a name gh cannot resolve) is not "another repo".
+_other_repo() {
+  local want="$2" have
+  if [ "$want" = - ]; then case "$1" in https://*/*/*/pull/*) want="${1#https://*/}"; want="${want%%/pull/*}" ;; *) return 1 ;; esac; fi
+  have=$(git -C "$ROOT" remote get-url origin 2>/dev/null) || return 1
+  [[ $have =~ github\.com[:/]+([^/]+/[^/]+)$ ]] || return 1
+  have="${BASH_REMATCH[1]%.git}"
+  want=$(printf '%s' "$want" | awk -F/ 'NF >= 2 { print tolower($(NF-1) "/" $NF) }'); have=$(printf '%s' "$have" | tr 'A-Z' 'a-z')
+  [ -n "$want" ] && [ "$want" != "$have" ] || return 1
+  # a renamed or moved repo answers to both names
+  want=$(gh repo view "$want" --json nameWithOwner --jq .nameWithOwner 2>/dev/null) && have=$(gh repo view "$have" --json nameWithOwner --jq .nameWithOwner 2>/dev/null) || return 1
+  [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]
+}
+# _merge_target <pr|-> <repo|->: point BRANCH and PHEAD at the head of the PR that the merge names, as GitHub has
+# it; `-` is the PR of the current branch. The local branch is never read: it can hold a proof nobody pushed.
+# The commit is fetched when this clone does not hold it.
 _merge_target() {
   local sel="$1" repo="$2" js name="" oid=""
   local -a ra=()
-  [ "$sel" != - ] || return 0
-  [ "$repo" = - ] || ra=(--repo "$repo")
-  js=$(cd "$ROOT" && gh pr view "$sel" ${ra[@]+"${ra[@]}"} --json headRefName,headRefOid 2>/dev/null) || js=""
+  [ "$sel" = - ] || ra+=("$sel")
+  [ "$repo" = - ] || ra+=(--repo "$repo")
+  if _other_repo "$sel" "$repo"; then _log "SKIPPED | merge of another repo's PR | $sel"; exit 0; fi   # this checkout has no rules for it
+  js=$(cd "$ROOT" && gh pr view ${ra[@]+"${ra[@]}"} --json headRefName,headRefOid 2>/dev/null) || js=""
   [ -z "$js" ] || { name=$(jq -r '.headRefName // ""' <<< "$js" 2>/dev/null); oid=$(jq -r '.headRefOid // ""' <<< "$js" 2>/dev/null); }
   if [ -n "$name" ] && [[ $oid =~ ^[0-9a-f]{40,64}$ ]]; then
     git -C "$ROOT" cat-file -e "$oid^{commit}" 2>/dev/null || git -C "$ROOT" fetch -q --no-tags origin "$oid" 2>/dev/null || true
     if git -C "$ROOT" cat-file -e "$oid^{commit}" 2>/dev/null; then BRANCH="$name"; PHEAD="$oid"; return 0; fi
-    case "$repo $sel" in
-      '- '*://*|[!-]*) _log "SKIPPED | merge of another repo's PR | $sel"; exit 0 ;;   # this checkout has no rules for it
-    esac
   fi
   _log "BLOCKED | merge target unreadable | $sel"
+  [ "$sel" != - ] || sel=""
   _stop merge-target-unreadable <<MSG
-The gate could not read the head commit of PR $sel, so it cannot check its proof before the merge.
+The gate could not read the head commit of ${sel:+PR }${sel:-the PR of this branch}, so it cannot check its proof before the merge.
 Fix: gh pr view $sel --json headRefOid
 If that fails, sign in with 'gh auth login' or check the network, then merge again.
 MSG
@@ -524,7 +402,7 @@ if [ -f "$PREFS" ]; then
   # REF or BLOCK line, so `feat/DEFAULT-x` cannot pass for the DEFAULT marker.
   # The marker scan is pure bash (no forked grep): a dead grep child used to read as "no marker" and
   # let a push to the default branch through.
-  _DPUSH=""; _HAS_DEFHEAD=0; _BLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEEN=$'\n'; _PASS=0; _UNSEEN=0; _MERGES=()
+  _DPUSH=""; _HAS_DEFHEAD=0; _BLOCKMSG=""; _MBLOCKMSG=""; _NREF=0; _FIRSTREF=""; _SEEN=$'\n'; _PASS=0; _UNSEEN=0; _MERGES=()
   while IFS= read -r _pl; do
     case "$_SEEN" in *$'\n'"$_pl"$'\n'*) continue ;; esac
     _SEEN="$_SEEN$_pl"$'\n'
@@ -532,6 +410,7 @@ if [ -f "$PREFS" ]; then
       '@@DEFAULT-PUSH '*) [ -n "$_DPUSH" ] || _DPUSH="$_pl" ;;
       '@@FORCE') _BLOCKMSG="it is a plain force push (use --force-with-lease, which keeps someone else's commits safe)" ;;
       '@@BLOCK '*) _BLOCKMSG="${_pl#@@BLOCK }" ;;
+      '@@BLOCK-MERGE '*) _MBLOCKMSG="${_pl#@@BLOCK-MERGE }" ;;
       '@@DEFAULT') _HAS_DEFHEAD=1 ;;
       '@@MERGE '*) _MERGES+=("${_pl#@@MERGE }") ;;
       '@@REF '*) _NREF=$((_NREF + 1)); [ -n "$_FIRSTREF" ] || _FIRSTREF="$_pl" ;;
@@ -540,27 +419,29 @@ if [ -f "$PREFS" ]; then
     esac
   done <<< "$PUSH_OUT"
   if [ -n "$_DPUSH" ]; then read -r _ _DBR _DREM <<< "$_DPUSH"; _default_block "$_DBR" "$_DREM"; fi
-  if [[ $_BLOCKMSG == "gh pr merge "* ]]; then
+  if [ -n "$_BLOCKMSG" ]; then _fc_applies && _refs_block "$_BLOCKMSG"; fi
+  if [ -n "$_MBLOCKMSG" ]; then
     _adopted || exit 0
-    _log "BLOCKED | merge target unreadable | (not named)"
+    _log "BLOCKED | merge target unreadable | (not certain)"
     _stop merge-target-unreadable <<MSG
-$_BLOCKMSG, so it cannot check that PR's proof.
+The gate cannot tell which PR head this merges, so it cannot check its proof: $_MBLOCKMSG.
 Fix: gh pr merge <number> --squash
+Run it as its own call, with the PR number written out.
 MSG
-  elif [ -n "$_BLOCKMSG" ]; then
-    _fc_applies && _refs_block "$_BLOCKMSG"
+  elif [ -n "$_BLOCKMSG" ]; then :   # not enforced in this repo: every check below reads HEAD
   elif [ "${#_MERGES[@]}" -gt 0 ]; then
-    _adopted || exit 0
-    if [ "${#_MERGES[@]}" -gt 1 ]; then   # one run of this hook per PR
+    read -r _sel _repo _dir <<< "${_MERGES[0]}"
+    if [ "${#_MERGES[@]}" -gt 1 ] || [ "$_dir" != "$ROOT" ]; then   # one run of this hook per PR, in its own checkout
       for _m in "${_MERGES[@]}"; do
-        read -r _sel _repo <<< "$_m"; [ "$_sel" != - ] || _sel=""; [ "$_repo" != - ] || _repo=""
-        jq -n --arg cwd "$ROOT" --arg c "gh pr merge $_sel ${_repo:+--repo $_repo}" '{cwd: $cwd, tool_input: {command: $c}}' \
+        read -r _sel _repo _dir <<< "$_m"; [ "$_sel" != - ] || _sel=""; [ "$_repo" != - ] || _repo=""
+        jq -n --arg cwd "$_dir" --arg c "gh pr merge $_sel ${_repo:+--repo $_repo}" '{cwd: $cwd, tool_input: {command: $c}}' \
           | bash "${BASH_SOURCE[0]}" "$@" || exit 2
       done
       exit 0
     fi
+    _adopted || exit 0
     STAGE=merge; MERGING=1
-    read -r _sel _repo <<< "${_MERGES[0]}"; _merge_target "$_sel" "$_repo"
+    _merge_target "$_sel" "$_repo"
   elif [ "$_NREF" -gt 1 ] && [ "$STAGE" = merge ]; then
     _fc_applies && _refs_block "it pushes more than one branch, and the merge checks read one at a time"
   elif [ "$_NREF" -gt 0 ]; then

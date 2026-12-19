@@ -112,7 +112,7 @@ gh pr merge $(gh pr list --json number) --squash
 gh pr merge "$(gh pr view --json number -q .number)" --squash
 ### block feat/doc subst gh pr view only
 X=$(gh pr view --json number -q .number); gh pr merge $X --squash
-### block feat/doc merge of current by gh pr view
+### pass feat/doc merge of current by branch name, docs only
 gh pr merge "$(git branch --show-current)" --squash
 ### block feat/doc eval switch then merge
 eval "git switch feat/bad"; gh pr merge --squash

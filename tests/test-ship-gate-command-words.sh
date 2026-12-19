@@ -77,7 +77,7 @@ engages "command substitution in echo"      'echo "$(gh pr create)"'
 engages "backtick substitution in echo"     'echo "`gh pr new`"'
 engages "bash -c"                           "bash -c 'gh pr create'"
 engages "eval"                              'eval "gh pr new"'
-inert "unbalanced quote (the shell runs nothing)" "echo 'gh pr create"
+engages "unbalanced quote" "echo 'gh pr create"
 engages "ANSI-C quote then a real command"  "echo \$'it\\'s' ; gh pr create ; echo 'x'"
 engages "escaped quote then a real command" "echo \\' ; gh pr create ; echo '"
 engages "comment apostrophe hides nothing" "echo hi # it's

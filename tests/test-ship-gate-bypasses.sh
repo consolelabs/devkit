@@ -5,7 +5,9 @@
 #
 # tests/fixtures/ship-gate-bypasses/push.txt    `### <want> <feat|main> <name>`, then the command. A `#PRE` line
 #                                               is run in the fixture repo first. @D is the case directory.
-#                                               want: block, pass, or any (it moved nothing when it was run).
+#                                               want: block, pass, any (it moved nothing when it was run), or
+#                                               open (a program or a script file holds the push; the gate does not
+#                                               read those, and server branch protection is the backstop).
 # tests/fixtures/ship-gate-bypasses/merge.txt   `### <want> <branch> <name>`, then the command. @T is the fixture.
 #
 # KIT_UNDER_TEST points the suite at another kit tree. BYPASS_JOBS sets how many cases run at once (default 4).
@@ -31,7 +33,7 @@ split() { awk -v d="$2" '/^### / { n++; f = sprintf("%s/%03d", d, n) } { print >
 ident() { git -C "$1" config user.email dev@users.noreply.github.com; git -C "$1" config user.name Dev; }
 verdict() {   # verdict <case id> <want> <label> <rc> <stderr file>: one result line
   case "$2 $4" in
-    'block 2'|'pass 0'|any\ [02]) echo "ok" > "$T/out/$1" ;;
+    'block 2'|'pass 0'|any\ [02]|open\ [02]) echo "ok" > "$T/out/$1" ;;
     *) printf 'NOT ok - %s (want %s, exit %s: %s)\n' "$3" "$2" "$4" "$(head -1 "$5" | cut -c1-140)" > "$T/out/$1" ;;
   esac
 }

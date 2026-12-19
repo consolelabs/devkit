@@ -85,7 +85,8 @@ want r '@@UNSEEN\ nothere\ ' '@P origin nothere'
 want r '@@DELETE\ feat/a\ origin\ @@DELETE\ feat/b\ origin\ ' 'for b in feat/a feat/b; do @P origin --delete "$b"; done'
 want r '@@DELETE\ feat/a\ origin\ ' '@P origin :feat/a && git status'
 want m '@@REF\ feat/new\ ' 'git switch -c feat/new && @P -u origin HEAD'
-want m '@@REF\ feat/new\ ' 'git branch -m feat/new; @P -u origin HEAD'
+want m '@@REF\ feat/new\ ' 'git branch -m feat/new && @P -u origin HEAD'
+want m '@@REF\ feat/new\ ' 'git switch -c feat/new || exit 1; git add -A; @P -u origin HEAD'
 want m '@@UNSEEN\ feat/y\ ' 'git status; cd "@T/r" && @P'
 want r "$REF" '@P "--force-with-lease" origin feat/y'
 want r '@@FORCE\ ' '@P origin "+feat/y"'
@@ -103,6 +104,8 @@ want r "$NONE" "bash tests/x.sh '@P origin main'"
 want r "$NONE" 'mytool --note "ready to @P origin feat/other"'
 want r "$NONE" 'mytool --note "the @P to main is refused"'
 want r "$NONE" 'git stash push -m x'
+want r "$NONE" '"${ORCA_CLI_COMMAND:-orca}" orchestration send --to d --body "then @P origin main"'
+want r "$NONE" 'O="${ORCA_CLI_COMMAND:-orca}"; $O orchestration send --to d --body "then @P origin feat/y"'
 
 echo "== RED: lands on a default branch =="
 D='@@DEFAULT-PUSH\ main\ *'; DM='@@DEFAULT-PUSH\ master\ *'; DT='@@DEFAULT-PUSH\ trunk\ *'
@@ -137,6 +140,13 @@ want r "$D" "bash <<< '@P origin main'"
 want r "$D" "echo x | sh -c '@P origin main'"
 want r "$D" "ssh host 'cd repo && @P origin main'"
 want r "$D" 'git checkout main && git merge feat/y && @P'
+want m "$D" 'W="~/x"; cd $W; @P'
+want m "$D" 'cd "$W" && @P'
+want m "$D" 'git switch feat/other; @P origin HEAD'
+want m "$D" 'cd ../nowhere; @P'
+want r "$D" '@P origin "HEAD:${B:-main}"'
+want r "$D" '${G:-git} push origin main'
+want r "$D" "\"\${SH:-bash}\" -c '@P origin main'"
 want r "$D" 'git checkout main; @P origin HEAD'
 want r "$D" 'git checkout -q main -- ; @P'
 want r "$D" 'git branch -M main && @P -u origin HEAD'
@@ -157,7 +167,7 @@ want d "$DT" 'echo x; @P origin trunk'
 
 echo "== RED: could land on a default branch, so it is refused =="
 COULD='@@BLOCK*could\ be\ the\ default\ branch*'; NAMES='@@BLOCK*names\ a\ default\ branch*'
-want r "$COULD" '@P origin $B'
+want r '@@BLOCK*only\ known\ when\ it\ runs*' '@P origin $B'
 want r "$COULD" '@P origin "HEAD:$B"'
 want r "$COULD" '@P origin "HEAD:refs/heads/$B"'
 want r "$COULD" 'read B; @P origin "$B"'
@@ -180,7 +190,7 @@ want r "$D" "echo it's; @P origin main"
 echo "== RED: an earlier step, or an option, re-points the push =="
 want r '@@BLOCK*core.hooksPath*' 'git config core.hooksPath /x && @P -u origin feat/y'
 want r '@@BLOCK*remote.origin.push*' 'git config remote.origin.push HEAD:main; @P origin feat/y'
-want r '@@BLOCK*core.hooksPath*' 'git -c core.hooksPath=/x push origin feat/y'
+want r '@@BLOCK*core.hookspath*' 'git -c core.hooksPath=/x push origin feat/y'
 want r '@@BLOCK*GIT_CONFIG_COUNT*' 'export GIT_CONFIG_COUNT=1; @P origin feat/y'
 want r '@@BLOCK*GIT_CONFIG_GLOBAL*' 'GIT_CONFIG_GLOBAL=/tmp/g @P origin feat/y'
 want r '@@BLOCK*GIT_DIR*' 'env GIT_DIR=../m/.git @P origin feat/y'
@@ -189,21 +199,23 @@ want r '@@BLOCK*.git*' 'echo x >> .git/config; @P origin feat/y'
 want r '@@BLOCK*.git*' 'cp hook .git/hooks/pre-push && @P origin feat/y'
 want r '@@BLOCK*.git*' 'ln -s .g""it ../gd; @P origin feat/y'
 want r '@@BLOCK*push\ text\ is\ written*' "echo '@P origin HEAD:master' > .git/hooks/post-commit; git commit -m x"
-want r '@@BLOCK*function*' 'git() { command git "$@"; }; @P origin feat/y'
+want r '@@BLOCK*only\ known\ when\ it\ runs*' 'git() { command git "$@"; }; @P origin feat/y'
 want r '@@BLOCK*runs\ a\ command*' "@P --receive-pack='x' origin feat/y"
 want r '@@BLOCK*transport\ helper*' "@P 'ext::sh -c x' feat/y"
 want r '@@BLOCK*replaces\ the\ remote*' '@P --repo=x feat/y'
 
 echo "== gh pr merge names its PR =="
-want r '@@MERGE\ 12\ -\ ' '@M 12 --squash --delete-branch'
-want r '@@MERGE\ -\ -\ ' '@M --auto --squash'
-want r '@@MERGE\ 12\ o/r\ ' 'gh -R o/r pr merge -t "x y" 12 -m'
-want r '@@MERGE\ 12\ -\ @@MERGE\ 13\ -\ ' 'for n in 12 13; do @M $n --squash; done'
-want r '@@MERGE\ 12\ -\ ' "nice bash -c '@M 12'"
+want r "@@MERGE\\ 12\\ -\\ $T/r\\ " '@M 12 --squash --delete-branch'
+want r "@@MERGE\\ -\\ -\\ $T/r\\ " '@M --auto --squash'
+want r "@@MERGE\\ 12\\ o/r\\ $T/r\\ " 'gh -R o/r pr merge -t "x y" 12 -m'
+want r '@@MERGE\ 12\ -\ */r\ @@MERGE\ 13\ -\ */r\ ' 'for n in 12 13; do @M $n --squash; done'
+want r '@@MERGE\ 12\ o/r\ */r\ ' 'R=o/r; gh pr ready 12 -R $R; @M 12 -R $R --squash'
+want r '@@BLOCK-MERGE*repo*' '@M 12 -R "$R" --squash'
+want r '@@MERGE\ 12\ -\ */r\ ' "nice bash -c '@M 12'"
 want r "$NONE" '@M 12 --disable-auto'
 want r "$NONE" 'echo "@M 12"'
-want r '@@BLOCK\ gh\ pr\ merge*variable*' '@M "$N" --squash'
-want r '@@BLOCK\ gh\ pr\ merge*list*' 'cat prs | xargs -n1 @M --squash'
+want r '@@BLOCK-MERGE*only\ known*' '@M "$N" --squash'
+want r '@@BLOCK-MERGE*picks*' 'cat prs | xargs -n1 @M --squash'
 want r "$NONE" 'cat prs | xargs -n1 gh pr view'
 }
 run_cases

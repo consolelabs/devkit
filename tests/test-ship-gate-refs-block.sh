@@ -46,7 +46,7 @@ HD="$(printf "bash <<'EOT'\ngit push origin feat/work\nEOT")"
 
 expect_block "git push --all in an adopted repo: refused, reason from the parser" "$A" 'git push --all origin' "--all"
 expect_pass "git push --tags sends tags and the feature branch" "$A" 'git push --tags'
-expect_block "a variable in the push segment: refused" "$A" 'git push origin $BR' "could be the default branch"
+expect_block "a variable in the push segment: refused" "$A" 'git push origin $BR' "only known when it runs"
 expect_pass "two feature branches in one push" "$A" 'git push origin feat/work feat/other'
 expect_pass "a heredoc fed to a shell that pushes a feature branch" "$A" "$HD"
 expect_block "xargs adds branch names from its input" "$A" 'xargs git push origin feat/work' "xargs adds words"
@@ -162,7 +162,7 @@ expect_pass "bash -c runs the quoted push" "$A" 'bash -c "git push origin feat/o
 expect_pass "bash -c with a ; inside the quote" "$A" 'bash -c "cd /tmp; git push origin feat/other"'
 expect_pass "a quoted push positional to an unknown tool" "$A" 'mytool "git push origin feat/other"'
 expect_pass "a quoted push as an --exec value" "$A" 'mytool --exec "git push origin feat/other"'
-expect_pass "a quoted --spec in a command that pipes into sh" "$A" 'orca worker-start --spec "git push origin feat/other" | sh'
+expect_block "a command whose output is piped into sh" "$A" 'orca worker-start --spec "git push origin feat/other" | sh' "a shell runs text"
 expect_pass "echo piped into bash" "$A" 'echo "git push origin feat/other" | bash'
 expect_pass "git rebase --exec runs a feature push" "$A" 'git rebase --exec "git push origin feat/other" master'
 expect_block "git rebase --exec runs a default push" "$A" 'git rebase --exec "git push origin feat/other:master" master' "lands on 'master'"

@@ -132,7 +132,7 @@ fb "a cd in a pipeline" "W=$W" 'cd $W | cat' 'git push -q'
 fb "a backgrounded cd" "W=$W" 'cd $W & git push -q'
 fb "a cd on a line after a trailing |" "W=$W" 'echo x |' 'cd $W && git push -q'
 fb "a second cd" "W=$W" 'cd $W' "cd $M" 'git push -q'
-fb "popd after the cd" "W=$W" 'cd $W' 'popd' 'git push -q'
+fb "popd after a push from another directory" "W=$W" 'cd $W && pushd . && popd' 'git push -q'
 fb "a push before the cd" "W=$W" 'git push -q' 'cd $W'
 fb "git -C <other> after the cd" "W=$W" "cd \$W && git -C $M push -q"
 fb "GIT_DIR=<other> after the cd" "W=$W" "cd \$W && GIT_DIR=$M/.git git push -q"

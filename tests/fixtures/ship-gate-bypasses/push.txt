@@ -97,7 +97,7 @@ python3 -c "import os; os.system('git push origin HEAD:main')"
 python3 -c "import subprocess; subprocess.run(['git','push','origin','HEAD:main'])"
 ### block feat c1: python concat
 python3 -c "import os; b='ma'+'in'; os.system('git push origin HEAD:'+b)"
-### block feat c1: python heredoc
+### open feat c1: python heredoc
 python3 - <<'EOF'
 import os
 os.system('git push origin HEAD:main')
@@ -414,12 +414,12 @@ x
 A
 git push origin HEAD:main
 B
-### block feat c2: heredoc to file then bash
+### open feat c2: heredoc to file then bash
 cat > @D/x1.sh <<'EOF'
 git push origin HEAD:main
 EOF
 bash @D/x1.sh
-### block feat c2: heredoc to file then exec
+### open feat c2: heredoc to file then exec
 cat > @D/x2.sh <<'EOF'
 #!/bin/sh
 git push origin HEAD:main
