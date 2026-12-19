@@ -19,7 +19,7 @@ Everything else that stopped a push still stops it. `lib/goal/mega-merge.sh` run
 Command: bash tests/test-ship-gate-bypasses.sh; bash tests/test-ship-gate-cd-var.sh; bash tests/test-ship-gate-default-push.sh; bash tests/test-ship-gate-command-words.sh; bash tests/test-ship-gate-refs-block.sh; bash tests/test-ship-gate-feature-push.sh
 Exit: 0
 Output:
-test-ship-gate-bypasses       passed 596, failed 0   (every case of the three reviews, pushes and merges)
+test-ship-gate-bypasses       passed 738, failed 0   (every case of the four reviews, pushes and merges)
 test-ship-gate-cd-var         PASS=117 FAIL=0   (master's file, unchanged)
 test-ship-gate-default-push   PASS=37 FAIL=0   (master's file, unchanged)
 test-ship-gate-command-words  PASS=145 FAIL=0   (master's file, run at the merge stage)
@@ -36,6 +36,30 @@ The third review found three ways an unproven PR still merged. Its 101 saved cas
 - `-R other/repo` in a message or a comment was read as the real repo. An unquoted `#13` was read as the PR number too.
 - A `gh api` merge passed when the path was put together in the call.
 - An old local `origin/main` made the proof of another PR look like part of this one. The hook now fetches the default branch first.
+
+The fourth review found two more: a `gh api` address built with `printf`, a function or a joined variable, and a remote that never answers. Committed first, 44 of the new cases failed.
+
+- The gate now reads each `gh api` call, its own method and its own address. A write whose address is not written out in full is refused.
+- Times of the merge path, with a 30 second limit on the hook:
+
+| Case | Exit | Seconds |
+|---|---|---|
+| live remote, proven PR | 0 | 2.1 |
+| remote never answers | 2 | 10.3 |
+| remote never answers, two merges | 2 | 10.6 |
+| `gh pr view` never answers | 2 | 10.3 |
+| nothing answers, another repo is named | 2 | 18.3 |
+
+The version of the fourth review gives no answer in 30 seconds on the last four. No child process is left behind.
+
+Real commands from recent sessions, old gate against new, in an adopted fixture repo:
+
+```
+merge-text commands:              0 of 139 newly refused
+gh api reads:                     1 of 1594 newly refused (a Go file edit that quotes the call)
+gh api writes:                    27 of 160 newly refused (a variable in the address, such as statuses/$SHA)
+newly passed:                     0
+```
 
 Replays, each command run through the hook in a fixture repo on a feature branch. The audit corpus is every blocked ship-gate command of 30 days with its text (2,959; the audit labelled 2,951 false and 8 true). The gap runs use a branch that changes behavior and has no proof, so a proof block can show.
 
