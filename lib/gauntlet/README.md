@@ -8,6 +8,6 @@ Read-only statistics for the gauntlet run records. The convergence loop itself i
 
 A malformed verdict marker is a loud error, not a skipped row.
 
-**Tests**: `bash tests/test-gauntlet-proof-audit.sh` pins and runs `stats.sh`. Related: `tests/test-gauntlet-remote-key.sh`.
+**Tests**: `bash tests/test-gauntlet-stats.sh` pins and runs `stats.sh`. Related: `tests/test-gauntlet-remote-key.sh`.
 
 **Spec and docs**: `docs/patterns/gauntlet.md`, `commands/gauntlet.md`, `docs/specs/SPEC-240-gauntlet-stats.md`.

@@ -47,12 +47,12 @@ Index by loop stage (formerly "leg"; [`reference/workflow-paths.md`](reference/w
 | Stage | Commands |
 |---|---|
 | (front door) | `/kit:start`, `/kit:onboard`, `/kit:adopt` |
-| Shape | `/kit:wayfind`, `/kit:grill`, `/kit:think`, `/kit:design`, `/kit:prototype`, `/kit:devs-team`, `/kit:visual-team`, `/kit:ui-design`, `/kit:assign`, `/kit:spec`, `/kit:spec-critique`, `/kit:test-plan`, `/kit:feature-map` |
+| Shape | `/kit:wayfind`, `/kit:grill`, `/kit:think`, `/kit:design`, `/kit:prototype`, `/kit:devs-team`, `/kit:visual-team`, `/kit:ui-design`, `/kit:assign`, `/kit:spec`, `/kit:spec-critique`, `/kit:test-plan` |
 | Build | `/kit:execute`, `/kit:next`, `/kit:dispatch`, `/kit:mega`, `/kit:debug` |
-| Watch | `/kit:explain`, `/kit:pitch` (render the record outward; the read plane itself is the `stats` skill + `session` CLI, not a command) |
+| Watch | `/kit:pitch` (render the record outward; the read plane itself is the `stats` skill + `session` CLI, not a command) |
 | Check | `/kit:review`, `/kit:review-team`, `/kit:test-plan-review-team`, `/kit:test-write`, `/kit:verify`, `/kit:quiz-gate`, `/kit:final-review`, `/kit:ship`, `/kit:greenlight` |
 | Reflect | `/kit:wrap`, `/kit:retro`, `/kit:docs`, `/kit:absorb` |
-| (meta) | `/kit:kit-health`, `/kit:draft-agent`, `/kit:gauntlet` |
+| (meta) | `/kit:kit-health`, `/kit:gauntlet` |
 | (aliases) | `/kit:battery` (alias for `/kit:final-review`), `/kit:spec-validate` (alias for `/kit:spec-critique`) |
 
 ### `/kit:start`
@@ -155,14 +155,6 @@ Opt-in lane between `/kit:spec-critique` and `/kit:execute`. Reads the active sp
 
 Materializes a reviewed test plan into real test code, after `/kit:test-plan-review-team` records a SOLID `## Test plan critique`. Dispatches the `test-writer` agent per matrix row, in the repo's existing test framework and conventions. Refuses to run on a missing, stale, or non-SOLID critique. Done means every row is covered or reported skipped, and the written tests execute; making assertions pass is `fix-agent`'s job in the build, not this command's.
 
-### `/kit:feature-map`
-
-**Phase:** shape (inventory of an existing project)
-**Reads:** the project locations you name (one repo or several, each tagged), plus any named surface with no readable source (a Discord channel, a Notion automation), documented by reference
-**Writes:** one spec per module (default `docs/specs/<module>.md`) and a top-level checklist (default `<repo>/docs/CHECKLIST.md`), both source-cited with `file:line`
-**When to invoke:** you need to know what a codebase does, or you need a source of truth for a port or migration. It dispatches `kit:research-features` per module in parallel, then asks you to approve the scope.
-**Common gotcha:** a named port target gets a Parity contract; a plain inventory gets a Behavior contract. Re-running refreshes: unchanged rows keep their status, drifted rows become `NEEDS REVIEW`, and a signed-off spec is never silently overwritten. It audits a target project, never this kit (that is `kit:topology-drift`). Detail: `commands/feature-map.md`.
-
 ### `/kit:assign`
 
 **Phase:** orchestrate (backlog item -> goal draft -> lane)
@@ -255,16 +247,7 @@ schedules, sequences, or merges. Source: SPEC-036; ADR-0022.
 **When to invoke:** when you want hands-on control or the next task needs subtle judgment that the verification pipeline might over-correct on
 **Common gotcha:** picks the next unchecked task only. To skip a task or pick a specific one, edit SPEC.md task ordering first. This unchecked-only behavior is also why `/kit:next` (not a fresh `/kit:execute`) is the way to resume after a mid-flight amend: it runs the newly appended tasks and skips the done rows.
 
-### `/kit:draft-agent`
-
-**Phase:** build (meta-tooling)
-**Reads:** a one-line role description (or a unit-of-work description) from `$ARGUMENTS`
-**Writes:** by default INSTALLS a new subagent, `agents/<name>.md` + the roster rows (MANUAL/architecture) + `~/.claude/agents/<name>.md` for runtime; `--draft` stops at a staged draft; `subgoal:` mode drafts a mega-goal sub-goal file (never installed)
-**Dispatches:** the `meta-agent` (drafts to staging; the command promotes/installs)
-**When to invoke:** when a task needs a specialist role no existing agent covers and you want it as a reusable, named kit agent. `/kit:execute` does not dispatch the meta-agent; it picks a builder with the `role-classify.sh agent-for` lookup (see below).
-**Common gotcha:** a freshly installed agent is dispatchable only NEXT session (Claude Code loads the agent registry at session start); the command prints the granted tools + an `rm` undo. Sharing an installed agent with the team still goes through a reviewed PR. Design: SPEC-089.
-
-Related, **builder lookup** (inside `/kit:execute`): the spec text is classified by `lib/classify/role-classify.sh`, and `agent-for <domain>` names a predefined worker (`db-migration-worker`, `data-etl-worker`) as the builder's `subagent_type`; an empty result runs the general builder. `/kit:draft-agent` is the manual, install-a-named-agent path.
+**Builder lookup** (inside `/kit:execute`): the spec text is classified by `lib/classify/role-classify.sh`, and `agent-for <domain>` names a predefined worker (`db-migration-worker`, `data-etl-worker`) as the builder's `subagent_type`; an empty result runs the general builder.
 
 ### `/kit:debug`
 
@@ -320,18 +303,9 @@ Related, **builder lookup** (inside `/kit:execute`): the spec text is classified
 **When to invoke:** after `/execute` succeeds, before `/ship`
 **Common gotcha:** the command does not invent doc content. If a feature is undocumented in the spec, the command will not document it from the diff alone.
 
-### `/kit:explain`
-
-**Phase:** understanding (the AFTER gate, ADR-0031 §2)
-**Reads:** a git ref (`$ARGUMENTS`: a commit / PR / spec), the ACTUAL diff via `lib/explain.sh`, plus recorded test results under `docs/verification/`
-**Writes:** a literate-diff explainer artifact at `docs/verification/explain-command/<slug>-explainer.md`, background -> goal + intuition -> a prose-ORDERED diff (reading order, not git alphabetical) -> a diagram
-**When to invoke:** after a significant change ships, when you want to UNDERSTAND it (stay a participant in the next loop) instead of click-to-merge a raw diff. Advisory, never blocks (engage / defer / accept).
-**Composes:** `narrate-log` (the prose arc) + `svg-knowledge-diagram` (a richer figure); the kit does not reinvent pedagogy.
-**Common gotcha:** the explainer is grounded in the diff, NOT the agent's narrative, if the commit message or your recollection contradicts the code, the diff wins. The 5-question quiz built ON this artifact is a separate step (`deep-understand`); this command produces the material, not the quiz.
-
 ### `/kit:pitch`
 
-**Phase:** understand (the outward twin of `/kit:explain`)
+**Phase:** understand (the outward twin of `lib/explain.sh`)
 **Reads:** for one `<rid>` (the branch slug): the spec, the proof-of-done, `docs/implementation-notes/<rid>.md`, and the gate ledger's grill and DEBT lines
 **Writes:** the 5-section doc (Outcome, Unknowns we accounted for, Evidence, Cost / not shipped, The ask) to stdout, or to `--out <file>` (for example `docs/verification/pitch-command/pitch-<rid>.md`); records `pitch ran` in the gate ledger
 **When to invoke:** after a gated run, when a teammate, client, or approver who was not in the room must decide whether to say yes.
@@ -462,7 +436,6 @@ The `harvest` hook stages learnings when a session compacts or ends. The harvest
 | `fix-agent` | `/execute` | Targeted fixes on FAIL:fixable (max 2 retries) |
 | `integration-verifier` | `/execute` (Step 4, multi-task) | Read-only: verifies the tasks wire together (each component reaches its activation point + the spec's end-to-end chains) |
 | `doc-verifier` | `/docs` (Step 4.5) | Read-only: fact-checks the just-updated docs against the live code (counts, names, existence, cross-refs); reports drift, `/docs` fixes |
-| `agent-effectiveness` | `/kit:draft-agent` (Step 4.7) | Read-only: validates a new/changed agent def's effectiveness (tools minimal-yet-sufficient, description fires right, instructions unambiguous, tier fits); diff-keyed, advisory, fail-safe |
 | `code-reviewer` | `/review-team` | Focused review with configurable lens |
 | `security-reviewer` | `/review-team` | Deep OWASP-style audit |
 | `break-it` | `/kit:final-review` (escalation lens, behavioral code with tests) | Read-only adversarial prober: hunts one concrete input or call sequence the suite does not constrain, returns `PROBE`/`NO-PROBE`; rung 2 of the coverage -> probe -> mutation ladder, before `lib/gate/mutation-smoke.sh` |
@@ -477,8 +450,6 @@ The `harvest` hook stages learnings when a session compacts or ends. The harvest
 | `research-context` | `/spec`, `/kit:test-plan` | Quick brownfield orientation, capped at 80 lines |
 | `research-architecture` | `/spec` | Brownfield architecture patterns |
 | `research-pitfalls` | `/spec` | Landmine surfacing pre-build |
-| `research-features` | `/kit:feature-map` | Deep, uncapped, source-cited feature inventory for any project; MIGRATE table + parity contract when porting, else a behavior contract |
-| `meta-agent` | `/kit:draft-agent` | Generates a new subagent (or a sub-goal file) from a description; the command installs the agent by default (`--draft` to stop at a review draft) |
 | `performance-reviewer` | `/review-team` | Read-only PERFORMANCE-lens reviewer (hot paths, N+1, allocations, caching, p95/p99, complexity); returns severity findings + a 0-10 score |
 | `api-reviewer` | `/review-team` | Read-only API-CONTRACT-lens reviewer (breaking changes, versioning, schema, error codes, backward compat, idempotency); severity findings + score |
 | `frontend-reviewer` | `/review-team` | Read-only FRONTEND-lens reviewer (a11y/ARIA, semantic HTML, focus/keyboard, loading/error/empty/disabled states, responsive, color-only signaling); severity findings + score |
@@ -487,7 +458,7 @@ The `harvest` hook stages learnings when a session compacts or ends. The harvest
 | `data-etl-worker` | `/execute` builder lookup | Write-capable data-pipeline implementer; extract/transform/load, DuckDB SQL for the transform, idempotent re-runs, schema validation, no silent row drops |
 | `claim-verifier` | dispatched on a load-bearing free-text claim | Read-only adversarial panel: runs N in-context independent skeptics (default N=3, distinct attack angles, default-refute-if-uncertain, fail-closed) over an ARBITRARY claim and returns a structured majority-vote verdict (HOLDS/REFUTED + tally + threshold + per-skeptic reasons) |
 | `test-writer` | `/kit:test-write` | Write-capable: turns a reviewed test-plan coverage matrix into runnable test code, one case per matrix row, in the repo's existing test framework; scope-locked to test files, frozen-evaluator on the spec's AC/Verification |
-| `audit-scanner` | doc-audit + topology-drift skills (Tier 2) | Shared read-only evidence scanner for audit-loop instances: receives a target set + contract + evidence class, returns per-item verdicts (audit-loop grammar) with quoted evidence and severity; never fixes, roster has no write path |
+| `audit-scanner` | audit-loop skills (Tier 2) | Shared read-only evidence scanner for audit-loop instances: receives a target set + contract + evidence class, returns per-item verdicts (audit-loop grammar) with quoted evidence and severity; never fixes, roster has no write path |
 | `devops-triage` | on-demand ("triage this production alert/error") | Read-only production-alert triage: bounded root-cause verdict from Workers Logs history + git log/diff/show around the deploy sha; NOT for local repro or test failures (that is `/kit:debug`); cannot modify the codebase or post anywhere |
 | `ui-acceptance-verifier` | `/kit:final-review` (escalation lens, a UI change with a preview URL for the head commit and a lead-written `scenario.json`) | First slice, scenario layer only (no sign-in pages). Read-only: runs the kit's runner (`lib/ui-verify/run.mjs`) over the preview and returns a per-criterion PASS, FAIL or NO-CHECK in the acceptance-verifier grammar; the runner judges every row, the agent checks that every criterion has a scenario entry and maps the runner's result to a verdict |
 

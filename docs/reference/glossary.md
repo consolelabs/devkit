@@ -51,7 +51,6 @@ prose, prefer the plain word.
 | doc-drift | the docs no longer match the code (sibling of spec-drift; audit skill: `kit:doc-audit`) |
 | diff floor | the check at push that gives a diff touching a hard path (migration, auth, secrets, CI, kit config, data loss) the full lane's gates |
 | ceremony (lens) | how many gate records and subagent dispatches a run made, next to what it shipped and caught (`stats ceremony`) |
-| topology-drift | the audit of every kit feature against its path map |
 | loop-engineering | designing a new bounded scan-fix loop |
 | audit-scanner | the shared read-only evidence gatherer (reports findings, never fixes) |
 | -team (suffix) | a command that runs a panel of review lenses in parallel |

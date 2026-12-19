@@ -480,12 +480,6 @@ never turns the step off.
 |---|---|---|---|---|---|
 | - | understand.teach | `""` | [consumer] | gate | Name of a skill that pays the understanding debt the gate recorded (ADR-0036): an explainer, a quiz, a weekend paydown session. Resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because it names code `commands/wrap.md` Step 7a/7c, `commands/explain.md`, and `commands/quiz-gate.md` run, `kit-config.sh:75-90`). Empty means no teacher: the gate still records the debt; the commands print `skipped: no teacher` and hand over the gathered material instead of teaching badly. Filled by learning-kit's `understand` lane, or the operator directly. |
 
-### web_drift (skill knob, no install module)
-
-| Env var | kit.toml key | Default | Status | Module | Doc |
-|---|---|---|---|---|---|
-| WEB_DRIFT_SITES | env-only | (unset) | [impl] | (none) | Sites the `kit:web-drift` audit loop enumerates, read by `lib/webcheck/webcheck.py sites` (adapter-default invariant: the kit ships no hostname). Separator is COMMA or WHITESPACE, never colon, because every `https://` URL carries a colon. Unset means no sites are declared: the skill reports that and stops, which is a clean result, not an error. |
-
 ### modules (install-time manifest, `lib/config/modules.tsv`, one row per entry)
 
 Defaults mirror the `default` column of `lib/config/modules.tsv`: `core` is `true`, `opt-in` is `false`
@@ -659,7 +653,6 @@ exercise the primitive on fixture keys -- `mega.wave_cap`, `gauntlet.runner_host
 
 
 - `decide.*` is root-only but absent from the "Root-only keys" table above. `bin/flick` reads the `[decide]` block with its own one-pass reader (operator `kit.toml`, then kit-root `kit.toml`, never a project `.kit.toml`) because ten `kit_config_get_root` calls cost ten `awk` spawns, which broke its latency budget on a slow-spawn host. AC10 requires the table to equal the literal `kit_config_get_root` call sites, so listing the keys would fail it. Effect: `bin/config get decide.<key>` still shows a project override while `bin/flick` ignores it. `tests/test-flick.sh` pins the flick side.
-- `observe.push_url` is root-only but absent from the "Root-only keys" table above. `lib/bench/dashboard.py` reads it with its own Python reader (operator `kit.toml`, then kit-root `kit.toml`, never the project `.kit.toml`), so AC10's `kit_config_get_root` scan cannot list it. `tests/test-bench.sh` pins the dashboard side.
 - `proof.account_` and `proof.base_url_` are prefix rows. `lib/proof/asset.sh` reads `proof.account_<owner>` and `proof.base_url_<owner>` root-only, and AC10 captures the literal prefix before the variable. `bin/config get proof.account_<owner>` matches no row, so it does not fence a project override; `asset.sh` itself still reads root-only.
 
 The seed regex is deliberately the exact reproducible command named in

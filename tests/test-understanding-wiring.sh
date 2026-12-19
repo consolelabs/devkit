@@ -7,7 +7,7 @@
 # kill-resilience lesson (c6fbd99) demands: a doc claim with no dispatch path behind it is a
 # BLOCKING finding, not a detail. This suite proves:
 #
-#   AC1  WORKFLOW.md + AGENTS.md declare the understanding axis; MANUAL documents /kit:explain
+#   AC1  WORKFLOW.md + AGENTS.md declare the understanding axis; MANUAL documents /kit:quiz-gate
 #   AC2  no-orphan sweep: each of the 5 artifacts has a LIVE dispatch/invocation path
 #   AC3  significance-classify.sh's `record` verb, once the one honest exception with no live
 #        caller, is now WIRED into /kit:ship Step 8 (SPEC-136, before the quiz-gate tap); this
@@ -80,7 +80,7 @@ claim_wired() {
   return 1
 }
 
-echo "=== AC1: WORKFLOW.md + AGENTS.md declare the axis; MANUAL documents /kit:explain ==="
+echo "=== AC1: WORKFLOW.md + AGENTS.md declare the axis; MANUAL documents /kit:quiz-gate ==="
 
 RC=0; grep -qE '^## The understanding axis' "$WORKFLOW" || RC=1
 assert "WORKFLOW.md has a '## The understanding axis' section" $RC
@@ -100,8 +100,8 @@ assert "section covers design-record + explain + quiz-gate + weekend-batch (BEFO
 RC=0; grep -qiE 'ADR-0031' "$AGENTS" && grep -qiE 'advisory' "$AGENTS" || RC=1
 assert "AGENTS.md notes the axis as advisory (ADR-0031)" $RC
 
-RC=0; grep -qF '/kit:explain' "$MANUAL" || RC=1
-assert "docs/MANUAL.md documents /kit:explain" $RC
+RC=0; grep -qF '/kit:quiz-gate' "$MANUAL" || RC=1
+assert "docs/MANUAL.md documents /kit:quiz-gate" $RC
 
 echo ""
 echo "=== AC2: no-orphan sweep -- each of the 5 artifacts has a live dispatch path ==="
@@ -133,13 +133,9 @@ claim_wired "$WORKFLOW" \
 RC=$?
 assert "significance-classify: 'record' verb is WIRED via commands/ship.md (SPEC-136)" $RC 0
 
-# 3. /kit:explain: the command file exists (plugin auto-registration, same convention as every
-#    other /kit:* command -- no central manifest lists commands, see .claude-plugin/plugin.json).
-RC=0; [ -s "$KIT_DIR/commands/explain.md" ] || RC=1
-assert "/kit:explain: commands/explain.md exists and is non-empty (auto-registered)" $RC
-
+# 3. explainer engine: lib/explain.sh is live (quiz-gate.sh runs it).
 RC=0; [ -x "$KIT_DIR/lib/explain.sh" ] || RC=1
-assert "/kit:explain: lib/explain.sh exists and is executable" $RC
+assert "explainer engine: lib/explain.sh exists and is executable" $RC
 
 # 4. quiz-gate: /kit:ship's own Step 8 literally instructs running lib/gate/quiz-gate.sh tap on a
 #    gate/gated-final PR -- this IS the live merge-boundary dispatch path (SG-04's wiring claim).

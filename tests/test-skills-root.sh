@@ -29,9 +29,9 @@ MODE="$(git ls-files -s skills | awk '{print $1}')"
 MASTER_SKILLS="$(git ls-files '.agents/skills/*/SKILL.md' | awk -F/ '{print $3}' | sort -u)"
 MASTER_COUNT="$(printf '%s\n' "$MASTER_SKILLS" | grep -c .)"
 CURR_SKILLS="$(find .agents/skills -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's|^\.agents/skills/||' | sort)"
-[ "$MASTER_COUNT" -ge 14 ] && [ "$CURR_SKILLS" = "$MASTER_SKILLS" ] \
-  && ok ".agents/skills holds at least 14 tracked skills, each with SKILL.md" \
-  || bad ".agents/skills holds at least 14 tracked skills (tracked=$MASTER_COUNT)"
+[ "$MASTER_COUNT" -ge 13 ] && [ "$CURR_SKILLS" = "$MASTER_SKILLS" ] \
+  && ok ".agents/skills holds at least 13 tracked skills, each with SKILL.md" \
+  || bad ".agents/skills holds at least 13 tracked skills (tracked=$MASTER_COUNT)"
 
 # 4. No second real copy in the repo
 FOUND="$(find . -name SKILL.md -not -path './.git/*' | sort)"
@@ -43,8 +43,8 @@ for s in $MASTER_SKILLS; do
 done
 SKILLS_HITS="$(printf '%s\n' "$FOUND" | grep -c '^\./skills/' || true)"
 [ -z "$DUP_FAIL" ] && [ "$SKILLS_HITS" -eq 0 ] \
-  && ok "find lists each of the 14 skills once under .agents/skills and none under skills/" \
-  || bad "find lists each of the 14 skills once under .agents/skills (bad:$DUP_FAIL skills_hits=$SKILLS_HITS)"
+  && ok "find lists each of the 13 skills once under .agents/skills and none under skills/" \
+  || bad "find lists each of the 13 skills once under .agents/skills (bad:$DUP_FAIL skills_hits=$SKILLS_HITS)"
 
 # 5. Codex plugin manifest points to ./skills/
 CODEX_SKILLS="$(jq -r '.skills // empty' .codex-plugin/plugin.json)"

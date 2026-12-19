@@ -138,7 +138,6 @@ test-board-writeback 10
 test-codex-hooks 10
 test-gate-key-shape 10
 test-gate-ledger-inherit 10
-test-lens-eval 10
 test-mega-gate-head 10
 test-mega-merge 10
 test-precedent-index 10
@@ -190,7 +189,6 @@ test-state-legacy-ledger 6
 test-system-design 6
 test-token-capture 6
 lib-stats-test-ledger-cli 5
-test-bench 5
 test-board-row-gate 5
 test-board-set-note 5
 test-context-note-shape 5
@@ -291,7 +289,6 @@ test-stats-no-persist 2
 test-symlink-guard 2
 test-update-check-notice 2
 test-wave-converge 2
-test-webcheck 2
 test-wrap-flick 2
 lib-goal-test-megagoals 1
 lib-plugin-check-smoke 1
@@ -313,7 +310,6 @@ lib-stats-test-schema-parity 1
 lib-telemetry-smoke 1
 lib-worktree-provision-smoke 1
 test-advisor 1
-test-agent-effectiveness 1
 test-agent-text-links 1
 test-anchor-module-gate 1
 test-batch-debt-warn 1
@@ -334,7 +330,6 @@ test-explain 1
 test-gate-ledger-actions 1
 test-gate-ledger-history 1
 test-gate-ledger-report 1
-test-gauntlet-proof-audit 1
 test-goal-dispatch 1
 test-grill-conditioning 1
 test-hook-log-dir 1
@@ -411,7 +406,6 @@ test-install-self-symlink 0
 test-kri-wiring 0
 test-loop-engineering-contract 0
 test-memory-tidy-contract 0
-test-meta-agent 0
 test-meta-goal-ledger 0
 test-meta-spec-depth 0
 test-pipefail-sigpipe-lint 0
@@ -426,4 +420,3 @@ test-run-all-tmpdir 0
 test-ship-pr-body-verified 0
 test-test-writer-contract 0
 test-tmp-registry-subshell 0
-test-web-drift-refusal-guard 0

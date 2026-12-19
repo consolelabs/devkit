@@ -14,6 +14,7 @@
 # One hand-set exception: test-wrap-land caches passed sections, so its three samples (76, 1, 1) are one
 # cold and two warm runs. A later cold run on a loaded host ran past 152 s and was killed, so it
 # holds 600 instead of 2 x 76. Re-measure it cold (LAND_CACHE=0) before tightening.
+test-gauntlet-stats 60
 test-lanes-data 692
 test-meta-docs-registry 682
 test-hooks 660
@@ -91,13 +92,11 @@ lib-skill-curator-test-transcript-parse 60
 lib-telemetry-smoke 60
 lib-worktree-provision-smoke 60
 test-advisor 60
-test-agent-effectiveness 60
 test-attempt-state 60
 test-audit-cadence 60
 test-audit-scanner-contract 60
 test-batch-debt-warn 60
 test-battery-gate 60
-test-bench 60
 test-bin-forwarders 60
 test-board 60
 test-board-atomic-mint 60
@@ -137,7 +136,6 @@ test-gate-opt-in 60
 test-gate-opt-out 60
 test-gate-outcome 60
 test-gate-vocab-recording 60
-test-gauntlet-proof-audit 60
 test-gitattributes-union 60
 test-goal-dispatch 60
 test-grill-conditioning 60
@@ -158,7 +156,6 @@ test-lane-deescalate 60
 test-lane-escalation 60
 test-ledger-durability 60
 test-ledger-substrate 60
-test-lens-eval 60
 test-lint-scattered-ids 60
 test-loop-engineering-contract 60
 test-mega 60
@@ -167,7 +164,6 @@ test-mega-reconcile 60
 test-mega-report 60
 test-mega-review 60
 test-memory-tidy-contract 60
-test-meta-agent 60
 test-meta-agents-commands 60
 test-meta-contract 60
 test-meta-goal-ledger 60
@@ -253,8 +249,6 @@ test-verbatim-rows 60
 test-watchdog-token-capture 60
 test-wave-rid-check 60
 test-wave-token-capture 60
-test-web-drift-refusal-guard 60
-test-webcheck 60
 test-weekend-batch 60
 test-whole-spec-dispatch 60
 test-wrap-cli 60

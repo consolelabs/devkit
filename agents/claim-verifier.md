@@ -132,7 +132,7 @@ Source: redesigns ops-toolkit `tools/verify-claim` (the N-parallel `claude -p`
 skeptic CLI, cc-elevation Q4 Path B) as an in-harness fan-out subagent, per the
 kit-foldin plan. Cross-model default carries Omnigent's Polly property
 (research/2026-07-05-omnigent-team-harness-absorption.md row 9) as far as a single
-dispatch allows. Gated by the kit:agent-effectiveness validator.
+dispatch allows.
 
 ## Return contract (distilled return)
 

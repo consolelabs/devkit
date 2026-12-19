@@ -7,7 +7,7 @@
 # for a hardcoded dotfiles or ops-toolkit path -- the shape behind the PR #554 regression (a
 # kit test reached into the operator's dotfiles by absolute path); tests/test-weekend-batch.sh
 # already pins the same `dotfiles/home` pattern as its own precedent. Excluded:
-# lib/{plugin-check,webcheck,sync,stats}/ -- each carries real, unrelated "graduated/migrated
+# lib/{plugin-check,sync,stats}/ -- each carries real, unrelated "graduated/migrated
 # from ops-toolkit/tools/X" provenance prose in its own README/SPEC/docs (verified: measured
 # 20+ such hits, zero of them a live path any code reads), which this lint has no mandate to
 # rewrite. A hit in any OTHER module is real; see the engine-learn-seam spec for the
@@ -55,7 +55,7 @@ fail=0
 flag() { printf 'boundary-lint: %s\n' "$1" >&2; fail=1; }
 
 path_re='dotfiles/home|ops-toolkit/(tools|_meta)/'
-path_excl=(--exclude-dir=plugin-check --exclude-dir=webcheck --exclude-dir=sync --exclude-dir=stats)
+path_excl=(--exclude-dir=plugin-check --exclude-dir=sync --exclude-dir=stats)
 while IFS= read -r hit; do
   [ -n "$hit" ] || continue
   flag "consumer path hardcoded: $hit"
