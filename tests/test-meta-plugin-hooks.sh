@@ -196,6 +196,15 @@ INPLACE_BROKEN=$(for f in "$INPLACE_HOME/.claude/dwarves-kit/hooks/"*.sh; do [ -
 assert_eq "in-place install keeps hook scripts resolvable (broken: ${INPLACE_BROKEN:-none})" "" "$INPLACE_BROKEN"
 rm -rf "$INPLACE_HOME"
 
+# A hook cut that leaves its manifest row behind must fail here: anchor-root.sh skips a removed
+# guard at run time, so nothing else would notice.
+GONE_ROWS="$(for m in "$KIT_DIR/settings.json" "$KIT_DIR"/hooks/*hooks.json; do
+  jq -r '.. | .command? // empty' "$m" | grep -oE 'hooks/[A-Za-z0-9._-]+\.(sh|jq)' | sort -u | while IFS= read -r p; do
+    [ -f "$KIT_DIR/$p" ] || printf '%s:%s ' "${m##*/}" "$p"
+  done
+done)"
+assert_eq "every hook file a manifest names exists (gone: ${GONE_ROWS:-none})" "" "$GONE_ROWS"
+
 echo "=== dead parts: intake-sweep wired at SessionStart, session-state-save gone ==="
 # backlog-stage --surface runs intake-sweep; it must be registered on SessionStart in both
 # registries, or the sweep has no trigger. The unread session-state writer must stay out of both.
