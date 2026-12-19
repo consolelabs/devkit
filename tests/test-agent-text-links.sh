@@ -18,7 +18,6 @@ docs/QUALITY.md consumer repo: written by grill
 docs/adr/ consumer repo: read when present
 docs/system-design-style.html consumer repo: optional style fragment
 tests/known-failures.txt consumer repo: tiered verification list
-commands/test-harden.md optional command, used only when present
 docs/notes/x.md example path
 lib/stats/skill/ removed folder, named as history
 examples/marketplace/ relative to lib/system-design/

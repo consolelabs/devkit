@@ -14,7 +14,7 @@ Detect the active `docs/specs/SPEC-NNN-<slug>.md` the same branch-aware way `/ki
 
 ### Step 2: Require a test plan
 
-The spec has a `## Test plan` section. If it does not, stop before dispatching anything and point the user at `/kit:test-plan`.
+The spec has a `## Test plan` section. If it does not, stop before dispatching anything and point the user at `/kit:test-plan`. The stop holds even under `bypassPermissions`.
 
 ### Step 3: Dispatch `kit:test-writer`
 
