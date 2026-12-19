@@ -56,3 +56,7 @@ reason = "lib/session/ is session transcript tooling, not authentication"
 [dev.merge]
 # Kit-driven merges run the repo's merge guard instead of a bare squash merge.
 command = "bash scripts/pr-merge.sh"
+
+[docs.allow]
+# Removed surfaces that the dated plan and research docs still name.
+refs = ["lib/adopt.sh", "lib/pitch.sh", "commands/kit-health.md"]
