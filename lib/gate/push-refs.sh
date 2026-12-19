@@ -16,6 +16,10 @@
 #   @@FORCE                            a force push (safety-gate's business)
 #   @@DELETE <branch> <remote>         a push deletes one plain-named remote branch (sends no commit)
 #   @@BLOCK <reason>                   the command cannot be accounted for
+#   @@NO-VERIFY                        a git push carries --no-verify, which skips git's pre-push hook
+#   @@SEG\037<text>\037<masked>\037<words>\037<files>\037<separator>   before the one-command @@BLOCK, one line
+#                                      per step, for push-guard.sh: every push in the call was read, and only the steps
+#                                      beside it were not. None for a force push or a +refspec.
 # Every line starts with @@ and a ref name appears only after a marker word, so a branch called
 # DEFAULT or FORCE cannot be mistaken for a marker when the caller matches the line start.
 # No output at all means the parser could not decide; the ship-gate refuses that ("no answer").
@@ -92,20 +96,20 @@ is_default() {   # is_default <branch> <remote>
 unq() { local t="$1"; t="${t#[\"\']}"; t="${t%[\"\']}"; printf '%s' "$t"; }
 
 # split_segments: the command on stdin -> one line per segment,
-# "<text>\037<masked>\037<words>\037<file-redirect 0|1>\037<separator after it>". It
+# "<text>\037<masked>\037<words>\037<file redirects>\037<separator after it>". It
 # splits at UNQUOTED `;` `&` `|` and newlines, drops comments and redirections, and flattens newlines
 # inside quotes to spaces. <masked> is <text> with every quoted or escaped character blanked to `_`
 # (quote marks kept), so a masked word holding a quote mark or `\` is a quoted word. <words> is the
-# segment's shell words with their quotes removed, joined by \036. <file-redirect> is 1 when the
-# segment redirects to or from any file but /dev/null (an fd copy like 2>&1 is not a file). The
-# separator is ; nl | || |& & && or end. A quote it cannot close, or a
+# segment's shell words with their quotes removed, joined by \036. <file redirects> is 0, or every
+# target but /dev/null with its operator in front, joined by \036 (an fd copy like 2>&1 is not a file). The
+# separator is ; nl | || |& & && or end. A redirect with no command (`> file`) has the text `>`. A quote it cannot close, or a
 # redirection with no target, prints the single line @@UNPARSED (bash would not run that command).
 split_segments() {
   awk '
     function bad() { print "@@UNPARSED"; failed = 1; exit }
     function put(r, m) { raw = raw r; msk = msk m }
     function addw() { if (inw) { words = words (nw++ ? "\036" : "") wd }; wd = ""; inw = 0 }
-    function emit(t) { addw(); if (raw ~ /[^ \t]/) print raw "\037" msk "\037" words "\037" fr "\037" t; raw = ""; msk = ""; words = ""; nw = 0; fr = 0 }
+    function emit(t) { addw(); if (fr != "0" && raw !~ /[^ \t]/) { raw = ">"; msk = ">" }; if (raw ~ /[^ \t]/) print raw "\037" msk "\037" words "\037" fr "\037" t; raw = ""; msk = ""; words = ""; nw = 0; fr = "0" }
     function flat(b,   m) {   # copy a quote body flat into <text>, blanked into <masked>, bare into the word
       gsub(/\n/, " ", b); m = b; gsub(/./, "_", m); qb = b; qm = m
     }
@@ -140,13 +144,13 @@ split_segments() {
       st = i; i = word(i)
       if (i == st) bad()
       t = substr(s, st, i - st)
-      if (t != "/dev/null") fr = 1
+      if (t != "/dev/null") { gsub(/[\n\036\037]/, "?", t); fr = (fr == "0" ? "" : fr "\036") op t }
       if (t ~ /[$`(]/) { put(" " t " ", " " t " "); wd = t; inw = 1; addw() }   # a substitution in the target stays visible
       else put(" ", " ")
     }
     { s = (NR == 1 ? $0 : s "\n" $0) }
     END {
-      n = length(s); i = 1; raw = ""; msk = ""; words = ""; nw = 0; wd = ""; inw = 0; fr = 0
+      n = length(s); i = 1; raw = ""; msk = ""; words = ""; nw = 0; wd = ""; inw = 0; fr = "0"
       while (i <= n) {
         c = substr(s, i, 1); nx = substr(s, i + 1, 1)
         if (c == "\\") { if (nx != "\n") { put(c nx, "\\_"); wd = wd nx; inw = 1 }; i += 2; continue }
@@ -259,6 +263,7 @@ while IFS=$'\037' read -r seg mseg wrds fr term; do
         continue
       fi
       [ "$sub" = push ] || continue   # another git command (a commit message may mention push)
+      for t in "${tok[@]}"; do case "$t" in --no-veri*) printf '@@NO-VERIFY\n'; break ;; esac; done   # git takes the short forms
       [ -z "$gcx" ] || pblock "git ${gcx%%=*} on a push runs config the gate cannot read"
       # command substitution, subshells, backticks, variables: cannot be resolved
       case "$seg" in *'$'*|*'`'*|*'('*|*')'*) block "a push segment uses a variable or command substitution" ;; esac
@@ -375,6 +380,9 @@ while read -r rem scur r; do
   if [ "$d" != HEAD ] && is_default "$d" "$rem"; then printf '@@DEFAULT-PUSH %s %s\n' "$d" "$rem"; exit 0; fi
 done <<< "$specs"
 [ -z "$pend" ] || block "$pend"
+if [ "$one_ok" = 0 ] && [ "$parsed" = 1 ] && [ "$force" = 0 ] && ! grep -qE '^[^ ]+ [^ ]+ [+]' <<< "$specs"; then
+  while IFS= read -r seg; do [ -z "$seg" ] || printf '@@SEG\037%s\n' "$seg"; done <<< "$SEGS"
+fi
 [ "$one_ok" = 1 ] || block "a push must be the only command in the call (allowed beside it: 2>&1 or >/dev/null, and one pipe into tail, head, cat or grep)"
 if [ "$force" = 1 ]; then printf '@@FORCE\n'; exit 0; fi
 

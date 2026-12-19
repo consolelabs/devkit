@@ -258,7 +258,7 @@ edges:
 
 ## Gates and ledgers
 
-Two hooks do most of the stopping: safety-gate (always on) and ship-gate (per `[gate]` key). Other policy hooks block too; `docs/reference/hard-rules.tsv` lists every rule code blocks on. Ship-gate composes push-refs, ship-rules, the config readers and two ledgers; since Wave 2 every check pins to `$PHEAD` (the commit about to be pushed, never ambient `HEAD`) and `proof-ledger` reads committed files in `$base..$PHEAD` only. Every writer appends through one substrate, `lib/ledger/ledger.sh`, which resolves the ledger root; the read plane recomputes from those files and persists nothing.
+Two hooks do most of the stopping: safety-gate (always on) and ship-gate (per `[gate]` key). Other policy hooks block too; `docs/reference/hard-rules.tsv` lists every rule code blocks on. Ship-gate composes push-refs, push-guard (git's own pre-push hook decides where it carries the guard line), ship-rules, the config readers and two ledgers; since Wave 2 every check pins to `$PHEAD` (the commit about to be pushed, never ambient `HEAD`) and `proof-ledger` reads committed files in `$base..$PHEAD` only. Every writer appends through one substrate, `lib/ledger/ledger.sh`, which resolves the ledger root; the read plane recomputes from those files and persists nothing.
 
 ```uml
 id: c-gates
