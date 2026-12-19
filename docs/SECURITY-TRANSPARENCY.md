@@ -29,7 +29,7 @@ Every hook runs through `hooks/anchor-root.sh`, which skips any hook whose modul
 | `~/.local/state/wrap/locks/<sha1>` | Shared re-entrant per-repo `flock` for `wrap` mutating verbs (`WRAP_LOCK_WAIT_SECS`, default 120) | `lib/wrap/wrap-common.sh` |
 | `~/.local/state/wrap/` | Wrap activity log, husks, review snapshots | `lib/wrap/` |
 | `~/.agents/skills/kit-*` | Generated skill adapter links for `agy`, Codex, Devin | `lib/registry/agent-skills.sh` |
-| `.claude/backups/` in your repo | Pre-compact backups | `hooks/pre-compact-backup.sh` |
+| .claude/backups/ in your repo | Pre-compact backups | `hooks/pre-compact-backup.sh` |
 | Ledger root (`runs/`, `proof-overrides.log`, `completeness.log`) | Append-only gate/proof records for this repo | `lib/gate/gate-ledger.sh`, `lib/gate/proof-ledger.sh` |
 
 Nothing writes outside this list except the agent runtime itself.
