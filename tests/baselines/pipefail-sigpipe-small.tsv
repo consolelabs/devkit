@@ -32,7 +32,6 @@ tests/test-boundary-lint.sh	11
 tests/test-branch-merged-callers.sh	2
 tests/test-ceremony-fits-diff-floor.sh	9
 tests/test-ceremony-fits-diff-workflow.sh	2
-tests/test-citation-guard-parity.sh	1
 tests/test-config-registry.sh	2
 tests/test-config-stamp.sh	2
 tests/test-contributor-contract.sh	8

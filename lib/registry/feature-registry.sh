@@ -17,8 +17,7 @@
 #   [H]   command/skill with frontmatter `disable-model-invocation: true`
 #   [H/I] any other command
 #   [I]   any other skill
-#   [E]   hook; event(s) looked up in hooks/hooks.json (statusline.sh rides the
-#         settings.json statusLine key); wired nowhere -> event `-`
+#   [E]   hook; event(s) looked up in hooks/hooks.json; wired nowhere -> event `-`
 #   [D]   agent; dispatched-by derived by token-grepping commands/*.md and
 #         skills/*/SKILL.md (skill dispatchers marked `(skill)`)
 #   [V]   lib verb; declared by a header line in the script that owns it, within its first
@@ -249,10 +248,6 @@ hook_events() { # <basename.sh>
         | select(.command | gsub("\""; "") | sub("^bash [^ ]*hooks/anchor-root.sh "; "") | (endswith($f) or contains($f + " "))) | $k' \
         "$KIT_DIR/hooks/hooks.json" 2>/dev/null | sort -u \
       | awk 'NR>1 {printf "+"} {printf "%s", $0} END {print ""}')
-  if [ -z "$ev" ] && jq -r '.statusLine.command // ""' "$KIT_DIR/settings.json" 2>/dev/null \
-      | grep -q "$1"; then
-    ev="StatusLine"
-  fi
   printf '%s' "${ev:--}"
 }
 

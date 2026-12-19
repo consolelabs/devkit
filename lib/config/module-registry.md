@@ -35,7 +35,7 @@ toggleable modules, not to every `[modules]` line in `kit.toml`.
 | board | Shape (Specify) | spanner: input side (Shape) + staging/promote (Learn) |
 | session | Watch (Observe) | spanner: capture side (Watch) + harvest (Learn); `session audit` is the deep Watch pass (LLM audit, `run`) + a Learn-stage proposer (`triage`) |
 | advisor | Check (Govern) | |
-| cosmetic | (none) | orthogonal to the loop; statusline |
+| cosmetic | (none) | orthogonal to the loop; desktop notice and auto-approve |
 | update_check | (none) | orthogonal to the loop; SessionStart notice that a newer kit release exists (`hooks/kit-update-notice.sh`) |
 | queue | Build (Execute) | |
 | stats | Watch (Observe) | |
@@ -78,7 +78,6 @@ real reader consumes it today (all rows below are, except where noted).
 | DEVKIT_DEBUG | env-only | `0` | [impl] | (none) | Preferred name for `DWARVES_KIT_DEBUG`; it wins when both are set. |
 | DWARVES_KIT_LICENSE | env-only | `$HOME/.config/devkit/license` | [impl] | config | `bin/activate`: path to the license keyfile the activation check reads. |
 | DEVKIT_LICENSE | env-only | `$HOME/.config/devkit/license` | [impl] | config | Preferred name for `DWARVES_KIT_LICENSE`; it wins when both are set. |
-| KIT_TOOL_POLICY | env-only | `config data path config tool-policy.json` | [impl] | config | `hooks/tool-policy-guard.sh`: path to the tool-policy JSON the guard enforces. |
 | DWARVES_KIT_LANES_D | env-only | `$HOME/.config/devkit/lanes.d` | [impl] | config | `lib/gate/gate-ledger.sh`: dropin dir for per-lane `.plan` files. |
 | DEVKIT_LANES_D | env-only | `$HOME/.config/devkit/lanes.d` | [impl] | config | Preferred name for `DWARVES_KIT_LANES_D`; it wins when both are set. |
 
@@ -340,7 +339,6 @@ single-reader fence). One env var, `KIT_ADAPTERS_DIR`; per-repo values live in `
 
 | Env var | kit.toml key | Default | Status | Module | Doc |
 |---|---|---|---|---|---|
-| PROSE_RAG_INJECT | env-only | unset (hook inert) | [impl] | prose_rag | The engine's own opt-in master switch for the recall-inject hook , deliberately NOT `modules.prose_rag` (that toggle only gates hook *install*, this gates whether the installed hook actually fires). |
 | PROSE_RAG_CORPUS | env-only | unset (index skips clean) | [impl] | prose_rag | Colon-separated corpus dirs/files for `prose-rag index` (adapter-default invariant: no personal path in the kit). Unset with no `--corpus` = unconfigured consumer -> `index` exits 0, db untouched (the shipped kit-weekly `prose-rag-index` job stays silent-green). Under launchd, supplied via `~/.config/kit-weekly/env`. |
 | MONEY_GATE_REPOS | env-only | (unset) | [impl] | money_gate | Colon-separated list of repo names the guard treats as financial; hook is inert (exits 0) without it. |
 | MONEY_GATE_STRICT | env-only | (unset) | [impl] | money_gate | A truthy spelling (`1`/`true`/`yes`/`on`, trimmed, case-insensitive) upgrades the guard from log-only to a PreToolUse `ask`; anything else stays log-only. |
@@ -480,14 +478,14 @@ COMMAND invocation via `kit_config_get modules.<name>`.
 | - | modules.update_check | `true` | [impl] | update_check | `kit-update-notice.sh` SessionStart (startup) notice when a newer release exists; never installs. Core. `KIT_UPDATE_CHECK=0` also disables it. |
 | - | modules.session | `false` | [impl] | session | Enables session's hooks + CLI. |
 | - | modules.advisor | `false` | [impl] | advisor | Enables the advisor's hook-bearing surface. |
-| - | modules.cosmetic | `false` | [impl] | cosmetic | Statusline; orthogonal to the loop. |
+| - | modules.cosmetic | `false` | [impl] | cosmetic | Desktop notice and read-only auto-approve; orthogonal to the loop. |
 | - | modules.queue | `false` | [impl] | queue | Hookless; orchestrate/dispatch are commands. |
 | - | modules.stats | `false` | [impl] | stats | Hookless read-plane projection. |
 | - | modules.weekend_batch | `false` | [impl] | weekend_batch | Hookless; backs `lib/queue/weekend-batch.sh`. |
 | - | modules.worktree | `false` | [impl] | worktree | Hookless; exposes the `worktree-provision` CLI. |
 | - | modules.proof_capture | `false` | [impl] | proof_capture | Hookless; exposes the `proof-capture` CLI. The kit path `$DWARVES_KIT/bin/proof-capture` works whether or not this is on; the toggle only decides whether `install.sh` puts a shim on `PATH`. |
 | - | modules.money_gate | `false` | [impl] | money_gate | `money-gate.sh` PreToolUse guard; inert without `MONEY_GATE_REPOS`. |
-| - | modules.prose_rag | `false` | [impl] | prose_rag | `prose-rag.sh` recall inject + CLI; dormant without `PROSE_RAG_INJECT=1`. |
+| - | modules.prose_rag | `false` | [impl] | prose_rag | Hookless; exposes the `prose-rag` CLI. |
 | - | modules.sync | `false` | [impl] | sync | hookless; `board sync` two-way spoke mirror, inert without `[sync] sources`. |
 
 ### features / team (reserved / design, all inert by contract)

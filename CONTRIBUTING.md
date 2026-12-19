@@ -38,7 +38,7 @@ These all map to specific principles in [`docs/reference/PHILOSOPHY.md`](docs/re
 
 | Reject reason | Source principle |
 |---|---|
-| Compiled binaries (`.exe`, `.bin`, `.so`, `.dylib`) | `Bash over binaries`: the only exception is the documented statusline carve-out |
+| Compiled binaries (`.exe`, `.bin`, `.so`, `.dylib`) | `Bash over binaries`: the only exception is the documented display-surface carve-out |
 | Non-bash hooks (Python, Node, compiled) | Same. No hook entrypoint is Python; operator verbs (`hooks/harvest_lib.py`, `hooks/harvest_sweep.py`) may be. Second exception triggers re-evaluation of the principle, not a one-line carve-out |
 | Hooks that take longer than 500ms | `Maximum 500ms per hook execution`. Profile with `time` |
 | Components with no source citation | `Synthesize, don't originate`. Every row in `docs/reference/credits.md` points at a real tool |

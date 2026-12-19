@@ -453,7 +453,7 @@ title: Session and knowledge
 level: L2
 review:
   - harvest and transcript.sh need `python3` for the shared parser. Check for it at install time, or keep the hooks fail-open?
-  - "`handoffs.sh` and `explain.sh` have no `bin/` forwarder, so callers use raw lib paths. Add forwarders before the workset module depends on one of them?"
+  - "`handoffs.sh` has no `bin/` forwarder, so callers use raw lib paths. Add a forwarder before the workset module depends on one of them?"
 nodes:
   - {id: transcripts, name: transcripts, note: "~/.claude/projects/*.jsonl", kind: store, at: [0, 0]}
   - {id: harvest, name: harvest hook and sweep, note: "PreCompact, 6h sweep, shared parser", at: [1, 0]}
@@ -508,7 +508,7 @@ review:
 nodes:
   - {id: runtime, name: Agent runtimes, note: "Claude, Codex, agy, Devin JSON on stdin", kind: ext, at: [0, 0]}
   - {id: anchor, name: anchor-root.sh, note: "one entry (--runtime, --event), cd root, exec", tone: gray, at: [1, 0]}
-  - {id: pretool, name: PreToolUse guards, note: "secrets, tool-policy, spec-drift", tone: gray, at: [2, 0]}
+  - {id: pretool, name: PreToolUse guards, note: "secrets, spec-drift", tone: gray, at: [2, 0]}
   - {id: manifests, name: hook manifests, note: "hooks.json, settings.json, codex/agy/devin-hooks.json", kind: store, at: [0, 1]}
   - {id: context, name: context hooks, note: "readiness, reinject, hints, budget", tone: gray, at: [2, 1]}
   - {id: normalizer, name: entry-normalize.jq, note: "maps codex/agy/devin payloads", tone: gray, at: [0, 2]}

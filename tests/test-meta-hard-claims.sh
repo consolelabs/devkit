@@ -130,7 +130,7 @@ assert_eq "every registry row is real (enforcer, rule, test, needle, gate)" "" "
 [ -z "$PROBLEMS" ] || printf '%s\n' "$PROBLEMS" | sed 's/^/    /'
 
 # The five enforcers the docs lean on hardest must be present.
-for hook in safety-gate ship-gate board-row-gate commit-format secrets-guard anti-rationalization tool-policy-guard; do
+for hook in safety-gate ship-gate board-row-gate commit-format secrets-guard anti-rationalization; do
   assert_true "registry names the $hook rule family" "$(cut -f1 "$REG" | grep -q "^$hook\." ; echo $?)"
 done
 assert_true "registry carries the ship-gate review_verdict rule" "$(cut -f1 "$REG" | grep -q '^ship-gate.review-verdict$'; echo $?)"

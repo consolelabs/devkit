@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # hook-parity.sh -- sourced bash library shared by every Python-to-bash hook port's
-# parity harness (money-gate, citation-guard, and the four queued next: backlog-stage,
-# context-hints, harvest, intake-sweep). Bash 3.2 safe. Semantics lifted from the two
-# hand-built harnesses (tests/fixtures/{money-gate,citation-guard}-parity/run-case.sh).
+# parity harness (money-gate and the four queued next: backlog-stage,
+# context-hints, harvest, intake-sweep). Bash 3.2 safe. Semantics lifted from the
+# hand-built harness (tests/fixtures/money-gate-parity/run-case.sh).
 #
 # A port's fixture usually collapses to:
 #   source "$KIT_DIR/tests/lib/hook-parity.sh"

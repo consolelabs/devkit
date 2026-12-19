@@ -98,12 +98,9 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 |---|---|---|---|
 | `anchor-root.sh` | `[E]` | - | cd to the repo (or worktree) root, then run the given hook command, unless the hook's module is off. |
 | `anti-rationalization.sh` | `[E]` | Stop | Stop hook that blocks Claude from declaring work done while rationalizing incomplete work or guess-fixes. |
-| `auto-format.sh` | `[E]` | PostToolUse | PostToolUse hook that runs the matching formatter after every file write or edit, idempotent and never blocking. |
 | `backlog-stage.sh` | `[E]` | SessionEnd+SessionStart | SessionEnd hook that stages work-items from the session into a staging file, never onto the board. |
 | `batch-debt-warn.sh` | `[E]` | PreToolUse | Advisory PreToolUse hook that warns when a session merges a second PR with no lane START in the gate ledger. |
 | `board-row-gate.sh` | `[E]` | PreToolUse | PreToolUse hook that blocks a git commit adding a new board row unless the message carries a board-row-ok line. |
-| `citation-guard.sh` | `[E]` | Stop | Stop hook that flags file:line citations in the final message that do not resolve; strict mode blocks the stop. |
-| `codebase-index.sh` | `[E]` | SessionStart | Opt-in SessionStart hook that keeps the current repo indexed in codebase-memory-mcp for structural queries. |
 | `commit-format.sh` | `[E]` | PreToolUse | PreToolUse hook that blocks git commit subjects lacking a Conventional Commits type, over 72 chars, or carrying spec markers. |
 | `context-budget.sh` | `[E]` | UserPromptSubmit | UserPromptSubmit hook that warns once per threshold once live context passes an absolute token budget. |
 | `context-hints.sh` | `[E]` | UserPromptSubmit | UserPromptSubmit hook that injects temporal and keyword skill hints into the prompt context. |
@@ -117,14 +114,10 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `permission-auto-approve.sh` | `[E]` | PermissionRequest | PermissionRequest hook that auto-approves a Bash command only when it is confirmed single, simple and read-only. |
 | `post-compact-reinject.sh` | `[E]` | SessionStart | SessionStart hook (matcher compact) that re-injects the critical project rules compaction strips from context. |
 | `pre-compact-backup.sh` | `[E]` | PreCompact | PreCompact hook that saves a structured snapshot of the session before auto-compaction. |
-| `prose-rag.sh` | `[E]` | UserPromptSubmit | UserPromptSubmit shim that injects prior-note recall when PROSE_RAG_INJECT=1; dormant otherwise. |
 | `safety-gate.sh` | `[E]` | PreToolUse | PreToolUse hook that blocks destructive deletes, direct pushes to main or master, and force-pushes. |
 | `secrets-guard.sh` | `[E]` | PreToolUse | PreToolUse hook that blocks the agent from reading secret files, with the path canonicalized first. |
 | `ship-gate.sh` | `[E]` | PreToolUse | PreToolUse hook that refuses a push onto a default branch, or a push or PR when the spec lane has a required gate with no ran or override e… |
-| `slop-cleaner.sh` | `[E]` | Stop | Stop hook that nudges, never blocks, on bloat signals in recently modified source files after long sessions. |
 | `spec-drift-guard.sh` | `[E]` | PreToolUse | PreToolUse hook that warns, never blocks, when a newly written file is not referenced by the active spec. |
-| `statusline.sh` | `[E]` | StatusLine | StatusLine script that renders model, git branch, context usage percent, session cost and thinking mode. |
-| `tool-policy-guard.sh` | `[E]` | PreToolUse | PreToolUse hook enforcing the tool-choice policy. |
 
 ## Verbs
 

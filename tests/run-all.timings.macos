@@ -100,7 +100,6 @@ test-ceremony-fits-diff-workflow 176
 test-cheap-guards 19
 test-ci-summary 3
 test-ci-test-workflow 23
-test-citation-guard-parity 13
 test-classify-md-inert 5
 test-clean-room 27
 test-codex-approve 26
@@ -136,7 +135,6 @@ test-egress-visible 2
 test-entry 15
 test-entry-manifests 0
 test-every-step-review 2
-test-explain 1
 test-flick 61
 test-formal-tla 15
 test-fragments-rollup 1
@@ -369,7 +367,6 @@ test-test-writer-contract 0
 test-tier4-close 19
 test-tmp-registry-subshell 0
 test-token-capture 8
-test-tool-policy-guard 1
 test-turn-cap 20
 test-ui-acceptance-verifier 43
 test-understanding-wiring 2

@@ -136,6 +136,10 @@ kit_settings_update() {
   exit 1
 }
 
+# The kit shipped a statusline.sh once; a settings.json that still names it points at no file.
+KIT_JQ_STRIP_STATUSLINE='def strip_kit_statusline:
+  if ((.statusLine.command? // "") | tostring | test("(dwarves-kit|\\.claude/devkit)/hooks/statusline\\.sh")) then del(.statusLine) else . end;'
+
 # jq: drop the kit's own hooks, and any group or event that ends empty because of it. A hook group in
 # a shape the kit does not know stays as is.
 KIT_JQ_STRIP_HOOKS='def strip_kit_hooks:
@@ -544,9 +548,9 @@ EOF
         # symlinks (pre-SPEC-066) and copied files (SPEC-066) both belong to the kit
         { [ -L "$LINK" ] || [ -f "$LINK" ]; } && rm "$LINK"
       done
-      # Companion *.py/*.json files installed alongside a hooks/*.sh shim (see install,
+      # Companion *.py/*.json/*.jq files installed alongside a hooks/*.sh shim (see install,
       # step 1b); hooks.json (the plugin manifest) is excluded, matching install.
-      for AUX_FILE in "$KIT_DIR/hooks/"*.py "$KIT_DIR/hooks/"*.json; do
+      for AUX_FILE in "$KIT_DIR/hooks/"*.py "$KIT_DIR/hooks/"*.json "$KIT_DIR/hooks/"*.jq; do
         [ -f "$AUX_FILE" ] || continue
         [ "$(basename "$AUX_FILE")" = "hooks.json" ] && continue
         LINK="$HOOKS_DEST/$(basename "$AUX_FILE")"
@@ -611,10 +615,10 @@ EOF
     mkdir -p "$BACKUP_DIR"
     cp "$SETTINGS_FILE" "$BACKUP_DIR/settings-pre-uninstall-$(date +%Y%m%d-%H%M%S).json"
     KIT_DENY_ADDED="$(kit_manifest_get deny | jq -R . | jq -s .)"
-    kit_settings_update --argjson deny "$KIT_DENY_ADDED" "$KIT_JQ_STRIP_HOOKS"'
+    kit_settings_update --argjson deny "$KIT_DENY_ADDED" "$KIT_JQ_STRIP_HOOKS$KIT_JQ_STRIP_STATUSLINE"'
       strip_kit_hooks
       | if .hooks == {} then del(.hooks) else . end
-      | if ((.statusLine.command? // "") | tostring | test("(dwarves-kit|\\.claude/devkit)/hooks/statusline\\.sh")) then del(.statusLine) else . end
+      | strip_kit_statusline
       | if ($deny | length) > 0 and (.permissions.deny? | type) == "array" then
           .permissions.deny -= $deny
           | if .permissions.deny == [] then del(.permissions.deny) else . end
@@ -1086,10 +1090,10 @@ else
     cp "$HOOK_FILE" "$LINK" && chmod +x "$LINK"
   done
   # Companion files a hooks/*.sh shim `exec`s or reads by co-located path (e.g. the
-  # kit-foldin *.py ports + their JSON data files) must land alongside it in
+  # kit-foldin *.py ports, their JSON data files and the runtime entry's *.jq) must land alongside it in
   # $HOOKS_DEST too, or the shim's realpath-relative lookup 404s post-install.
   # hooks.json (the plugin manifest) is excluded: it is not consulted at this path.
-  for AUX_FILE in "$KIT_DIR/hooks/"*.py "$KIT_DIR/hooks/"*.json; do
+  for AUX_FILE in "$KIT_DIR/hooks/"*.py "$KIT_DIR/hooks/"*.json "$KIT_DIR/hooks/"*.jq; do
     [ -f "$AUX_FILE" ] || continue
     [ "$(basename "$AUX_FILE")" = "hooks.json" ] && continue
     LINK="$HOOKS_DEST/$(basename "$AUX_FILE")"
@@ -1282,14 +1286,8 @@ unset _h _esc
 # The filtered kit settings.json: spine hooks + only the opted-in modules' hooks.
 # An un-installed module's hook is never present here, so it can never reach the
 # consumer's settings.json below.
-# statusLine ships with the `cosmetic` module (its command is statusline.sh); strip
-# it here too, not just in step 6's gate, so a fresh (no-prior-settings.json) install
-# doesn't smuggle it in via the blind first-time copy below.
-KIT_STATUSLINE_ON=0
-case " $KIT_ENABLED_HOOK_NAMES " in *" statusline.sh "*) KIT_STATUSLINE_ON=1 ;; esac
-
 KIT_SETTINGS_FILTERED="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"; KIT_TMPS+=("$KIT_SETTINGS_FILTERED")
-jq --arg re "$KIT_HOOK_RE" --argjson sl "$KIT_STATUSLINE_ON" '
+jq --arg re "$KIT_HOOK_RE" '
   .hooks |= (
     to_entries | map(
       .value |= (
@@ -1299,7 +1297,6 @@ jq --arg re "$KIT_HOOK_RE" --argjson sl "$KIT_STATUSLINE_ON" '
       )
     ) | from_entries
   )
-  | if ($sl == 1) then . else del(.statusLine) end
 ' "$KIT_DIR/settings.json" > "$KIT_SETTINGS_FILTERED"
 
 # 2. Merge settings.json. The manifest first records which deny rules are new here, on top of what an
@@ -1319,8 +1316,9 @@ else
 
   # First drop any existing kit hooks (idempotent reinstall), then merge: CONCAT arrays
   # (don't deduplicate by matcher), which preserves the user's existing hooks alongside ours.
-  kit_settings_update --slurpfile kit "$KIT_SETTINGS_FILTERED" "$KIT_JQ_STRIP_HOOKS"'
+  kit_settings_update --slurpfile kit "$KIT_SETTINGS_FILTERED" "$KIT_JQ_STRIP_HOOKS$KIT_JQ_STRIP_STATUSLINE"'
     strip_kit_hooks
+    | strip_kit_statusline
     | $kit[0] as $new
     | .hooks = (
         ((.hooks // {}) | to_entries) + (($new.hooks // {}) | to_entries)
@@ -1540,27 +1538,6 @@ fi
 
 # No step here writes into the caller's working directory: path-scoped rules are project files, so
 # a project copies templates/rules/*.md itself (docs/MANUAL.md, "Path-scoped rules").
-
-# 6. Merge statusLine config (part of the `cosmetic` module; gated the same as its hook)
-case " $KIT_ENABLED_HOOK_NAMES " in
-  *" statusline.sh "*)
-    if [ -f "$SETTINGS_FILE" ] && command -v jq >/dev/null 2>&1; then
-      HAS_STATUSLINE=$(jq '.statusLine // null' "$SETTINGS_FILE" 2>/dev/null)
-      if [ "$HAS_STATUSLINE" = "null" ]; then
-        STATUSLINE_CMD=$(jq -r '.statusLine.command' "$KIT_DIR/settings.json" 2>/dev/null)
-        if [ -n "$STATUSLINE_CMD" ] && [ "$STATUSLINE_CMD" != "null" ]; then
-          kit_settings_update --arg cmd "$STATUSLINE_CMD" '.statusLine = {"command": $cmd}'
-          echo "[ok] Registered statusLine"
-        fi
-      else
-        echo "[ok] statusLine already configured (not overwriting)"
-      fi
-    fi
-    ;;
-  *)
-    echo "[skip] statusLine not registered (cosmetic module not enabled; --with cosmetic to opt in)"
-    ;;
-esac
 
 # 6b. Output style, operator-level (the SPEC-252 gap: nothing wrote an OPERATOR's own
 # default). `[output] style`

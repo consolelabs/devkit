@@ -48,7 +48,7 @@ You receive:
 - **Behavior-preserving is the contract.** Behavior is frozen. If removing or simplifying something could change behavior (including return types such as `0.0` vs `0`, edge-case handling, or exception types), keep it and list it under `Kept`.
 - **Suspected bugs are reported, never fixed.** If you spot a real or suspected bug (such as an off-by-one loop or broken edge case), leave the existing behavior untouched and report it under `Behavior changes / Suspected bugs` with `file:line` and the proposed fix. The strip pass never fixes bugs.
 - **Boundary guards need a bad-input test.** Never remove input validation, `None`/null/type checks, fallback defaults, or coercions at a public entry point unless a test feeding bad input runs and still passes after removal. With no such test, keep the guard and list it under `Kept`.
-- **Skip anything tooling already enforces** (formatters, linters). The `slop-cleaner` hook's metrics are advisory nudges, not strip targets.
+- **Skip anything tooling already enforces** (formatters, linters).
 - **When in doubt, keep and flag.** A call that could be intentional stays in; you note it under `Kept`, you do not guess.
 - **Scope lock**: only touch lines or regions the branch introduced. Never clean up pre-existing code the diff merely passes.
 
@@ -96,4 +96,4 @@ End the response with the final verdict line (`Verdict: CLEAN` or `Verdict: PART
 
 Report findings IN this summary, not as a re-paste of diffs, full test logs, or whole files; the full output stays recoverable in your subagent transcript (and in any file you wrote). The lead absorbs the summary and pulls detail on demand. This return contract bounds within-sub-goal context growth to hundreds of tokens per dispatch instead of tens of thousands.
 
-Source: az-skills `skills/engineering/deslop` mechanism (no license; re-implemented, not copied), absorbed into the kit; the detect half duplicates existing review lenses, the strip-fixer half fills the gap the review surfaces and the slop-cleaner hook (nudge-only by design) deliberately leave open.
+Source: az-skills `skills/engineering/deslop` mechanism (no license; re-implemented, not copied), absorbed into the kit; the detect half duplicates existing review lenses, the strip-fixer half fills the gap the review surfaces deliberately leave open.
