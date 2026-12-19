@@ -316,6 +316,8 @@ test-self-grill-watcher 2
 test-session-recall 8
 test-settings-parity 0
 test-shared-lookups 2
+test-ship-gate-bypasses 130
+test-ship-gate-bypasses-merge 130
 test-ship-gate-cd-var 21
 test-ship-gate-command-words 56
 test-ship-gate-coverage-map 17

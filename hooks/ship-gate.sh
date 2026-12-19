@@ -561,7 +561,6 @@ MSG
 _merge_enforced() {
   [ -n "$ROOT" ] && _adopted || return 1
   local db; db=$(_resolve_base)
-  ship_rules_load_switches "$ROOT" "proof_of_done@$db" "lane_gates@$db"
   ship_rules_switch_on proof_of_done "$ROOT" "$db" || ship_rules_switch_on lane_gates "$ROOT" "$db"
 }
 _merge_unsure() {   # _merge_unsure <reason>

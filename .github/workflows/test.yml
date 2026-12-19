@@ -8,7 +8,7 @@ name: test
 #   > 600s     -> full sharded matrix (5 shards ubuntu, 2 shards macOS if selected)
 # macOS runs on master pushes, v* tags, the nightly schedule (04:00 ICT / 21:00 UTC), and
 # workflow_dispatch. A ready PR runs macOS only when it has the `macos` label or touches a
-# macOS-sensitive path (install.sh, deploy/macos/, the CI lane files; list in
+# macOS-sensitive path (install.sh, deploy/macos/, the CI lane files, the bypass suites; list in
 # tests/lib/ci-plan.sh). Every other PR and every draft runs ubuntu-latest only, and
 # `test (summary)` names why macOS was skipped. `labeled` re-plans a PR when the label is added.
 # Docs-only PRs (the `changes` job below) skip plan and the whole test matrix. Lint and one

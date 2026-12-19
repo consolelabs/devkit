@@ -66,18 +66,30 @@ calls() {
   [ -n "$code" ] || return 1
   ! [[ $raw =~ $HOOK_RE ]] || return 1
   printf '%s\n' "$code" | env LC_ALL=C awk -v ro="$1" -v api="${2:-}" -v sedok="$sedok" '
+    # certain <segment>: 0 when the step may run text that a substitution prints, or may add words to a gh api call.
+    function certain(x,   q) {
+      while (match(x, /^((if|then|elif|else|while|until|do|!|time)[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+)/)) x = substr(x, RLENGTH + 1)
+      if (x ~ /^"*[$]/) return 0                                  # $(...) or $x where a command starts
+      if (x ~ /^"([ \t]|$)/) return x !~ /[$]/                     # the words behind a closed "$(...)"
+      if (x !~ /^gh[ \t]+api([ \t]|$)/) return 1
+      sub(/[ \t]\/?repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/[^ \t]*/, " ", x)   # the address is judged by itself
+      if (x ~ /[$]$/) { q = x; if (gsub(/"/, "", q) % 2) sub(/[$]$/, "", x) }   # it ends in an open "$(
+      return x !~ /[$]/                                          # an unquoted $x can split into more words
+    }
     { s = s $0 "\n" }
     END {
       if (s ~ /--(exec|receive-pack|upload-pack|ext-diff|pre|open-files-in-pager|extcmd|compress-program)|[ \t]-O/) exit 1
       if (s ~ /(^|[^A-Za-z0-9_])([A-Z_]*(EDITOR|PAGER|BROWSER)|GIT_[A-Z_]*|GH_[A-Z_]*|ORCA_[A-Z_]*|PATH|BASH_ENV|ENV|VISUAL)=/) exit 1
       gsub(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/, "$v", s)
       if (api != "") gsub(/\$\{#?[A-Za-z_][A-Za-z0-9_]*(:[0-9]+)*\}/, "$v", s)   # a length or a cut: it reads only
+      if (api != "" && s ~ /`|\([ \t]*\)|(^|[^A-Za-z0-9_])IFS([^A-Za-z0-9_]|$)/) exit 1   # backticks, a function, IFS
       n = split(s, line, "\n"); s = ""
       for (i = 1; i <= n; i++) { sub(/(^|[ \t;&|()])#.*$/, "", line[i]); s = s line[i] "\n" }
       gsub(/[0-9]*>&[0-9-]/, " ", s); gsub(/&>/, " >", s)
       n = split(s, seg, /[;&|()`{}\n]/)
       for (i = 1; i <= n; i++) {
         t = seg[i]; sub(/^[ \t]+/, "", t)
+        if (api != "" && !certain(t)) exit 1
         if (t == "\"$") exit 1               # "$(...)" as the command word
         if (t ~ /^"([ \t]|$)/) continue     # the closing quote of a "$(...)" argument
         sub(/[ \t$]+$/, "", t)
@@ -102,29 +114,30 @@ calls() {
       }
     }'
 }
-# certain_vars: "NAME=value" for each variable whose value this call makes certain, for a commit status write
-# (repos/<owner>/<repo>/statuses/$SHA). The variable is set once, as its own step, to a commit id, to the output of
-# `gh pr view .. --json headRefOid -q .headRefOid` or `git rev-parse HEAD` (shown as 0000000), or to owner/name.
+# certain_vars: the variables that surely hold a commit id, for a commit status write
+# (repos/<owner>/<repo>/statuses/$SHA, with the repo written out). Such a variable is set once, as its own step, to a
+# commit id, to the output of `gh pr view .. --json headRefOid -q .headRefOid` or to that of `git rev-parse HEAD`.
 # Every command in the call must be one that cannot set a variable another way, or run text. The name must be one
-# letter or say sha, head, oid, commit or repo, so no variable that the shell sets itself ($_, $PWD) counts.
+# letter or say sha, head, oid or commit, so no variable that the shell sets itself ($_, $PWD) counts.
 certain_vars() {
   local line name val pr
   [[ $view == *statuses/* && -n $args ]] && calls 1 api || return 0
-  # An assignment by indirection, a printf that may hold -v, or "$S"HA, which reads as $SHA with the quotes gone.
-  [[ ! $raw =~ :=|\$\{[!\(]|\$[A-Za-z0-9_]+[\"\'\\]+[A-Za-z0-9_] && ! $code =~ \$\' && ! $view =~ printf[[:space:]]+[-\$\{] ]] || return 0
+  # An assignment by indirection, or "$S"HA, which reads as $SHA with the quotes gone.
+  [[ ! $raw =~ :=|\$\{[!\(]|\$[A-Za-z0-9_]+[\"\'\\]+[A-Za-z0-9_] && ! $code =~ \$\' ]] || return 0
+  # printf takes -v as an option: only a letter or % may stand right behind it, so no redirect can hide one.
+  [[ ! $(printf '%s\n' "$view" | env LC_ALL=C sed -E 's/printf[[:space:]]+[A-Za-z%]//g') == *printf* ]] || return 0
   pr='gh pr view( [A-Za-z0-9_./:@#=-]+)* --json headRefOid (-q|--jq) \.headRefOid( 2>/dev/null)?( \| grep -E \^.0-9a-f.\{40\}\$)?'
   while IFS= read -r line; do   # in <args> a ; or && inside quotes is \002, so it cannot end the value here
-    [[ $line =~ ^[[:space:]]*([A-Za-z]|[A-Za-z0-9_]*(SHA|sha|HEAD|head|OID|oid|COMMIT|commit|REPO|repo)[A-Za-z0-9_]*)=([^[:space:]].*)$ ]] || continue
+    [[ $line =~ ^[[:space:]]*([A-Za-z]|[A-Za-z0-9_]*(SHA|sha|HEAD|head|OID|oid|COMMIT|commit)[A-Za-z0-9_]*)=([^[:space:]].*)$ ]] || continue
     name="${BASH_REMATCH[1]}"; val="${BASH_REMATCH[3]}"; val="${val%"${val##*[![:space:]]}"}"
-    [[ $val =~ ^\$\(($pr|git rev-parse HEAD)\)$ ]] && val=0000000
-    [[ $val =~ ^([0-9a-f]{7,64}|(repos/)?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]] || continue
+    [[ $val =~ ^([0-9a-f]{7,64}|\$\(($pr|git rev-parse HEAD)\))$ ]] || continue
     [ "$(printf '%s\n' "$view" | env LC_ALL=C grep -oE "(^|[^A-Za-z0-9_])$name([+]?=|[[:space:]]+in([[:space:]]|\$))" | wc -l)" -eq 1 ] || continue
-    printf '%s=%s ' "$name" "$val"
+    printf '%s ' "$name"
   done <<< "$(printf '%s\n' "$args" | sed -e 's/&&/;/g' | tr ';' '\n')"
 }
 # The rule for gh api: a call that writes must write out its address. One that does not (a variable, a substitution,
 # a pattern, a word from xargs) could be a merge, whatever words stand in it. A commit status write may hold
-# variables that certain_vars knows.
+# variable that certain_vars knows, behind a repo that is written out.
 # apis <text>: one word per gh api call in it. read; ok: it writes to an address written out; bad: it writes to one that
 # is not; cut: a $( or a backtick stands in its way.
 HIDDEN_RE=$'(^|[[:space:]\002=])(-X|--method)|(^|[^[:alnum:]])(PUT|POST|PATCH)([^[:alnum:]]|$)'
@@ -133,19 +146,12 @@ apis() {
   printf '%s\n' "$1" | tr '\n' ';' | env LC_ALL=C sed -E -e 's/<<<[[:space:]]*[^][:space:];&|()<>]+/ /g' -e 's/<<-?[[:space:]]*[A-Za-z_][A-Za-z0-9_]*/ /g' \
       -e 's/[0-9]*&?>[>|]?(&[0-9-]+|[[:space:]]*[^[:space:];&|()<>]+)/ /g' -e 's/[0-9]*<[[:space:]]*[^[:space:];&|()<>]+/ /g' \
     | env LC_ALL=C awk -v hidden="$hidden" -v vars="$vars" '
-    BEGIN { nv = split(vars, v, " "); for (i = 1; i <= nv; i++) { k = index(v[i], "="); val[substr(v[i], 1, k - 1)] = substr(v[i], k + 1) } }
-    function status(e,   x, name, k) {   # repos/<owner>/<repo>/statuses/<commit id> once its certain variables are filled in
-      x = ""
-      while ((k = index(e, "$")) > 0) {
-        x = x substr(e, 1, k - 1); e = substr(e, k + 1)
-        if (match(e, /^\{[A-Za-z_][A-Za-z0-9_]*\}/)) name = substr(e, 2, RLENGTH - 2)
-        else if (match(e, /^[A-Za-z_][A-Za-z0-9_]*/)) name = substr(e, 1, RLENGTH)
-        else return 0
-        if (!(name in val)) return 0
-        x = x val[name]; e = substr(e, RLENGTH + 1)
-      }
-      x = x e; sub(/^https:\/\/api\.github\.com\//, "", x)
-      return x ~ /^\/?repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/statuses\/[0-9a-f]+$/ && x !~ /\/\.\.?\//
+    BEGIN { nv = split(vars, v, " "); for (i = 1; i <= nv; i++) sure[v[i]] = 1 }
+    function status(e,   name) {   # repos/<owner>/<repo>/statuses/$NAME, with a certain NAME as the whole last part
+      sub(/^https:\/\/api\.github\.com\//, "", e)
+      if (e !~ /^\/?repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/statuses\/[$]([A-Za-z_][A-Za-z0-9_]*|[{][A-Za-z_][A-Za-z0-9_]*[}])$/ || e ~ /\/\.\.?\//) return 0
+      name = e; sub(/^.*[$][{]?/, "", name); sub(/[}]$/, "", name)
+      return (name in sure)
     }
     function sep(x) { return x ~ /^[;&|()<>`]$/ }
     function whole(e,   x) {   # an address written out: no sign of a shell, a format or a path trick

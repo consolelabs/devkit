@@ -1,0 +1,264 @@
+### pass feat/doc status: a commit id in a variable
+SHA=416b532ee1c3d4ef03607700e428c9882c2a603a; gh api repos/o/r/commits/$SHA/statuses --jq '.[].context' 2>&1 | grep -v '^hint' | head; gh api -X POST repos/o/r/statuses/$SHA -f state=success -f context=independent-check -f description="re-review: 0 blockers (popup guard and palette keep the floor)" 2>&1 | tail -1
+### pass feat/doc status: the head is compared first
+H=c7afdff06a66d76afbb24bcbb4d3be1cbfbf9e58; [ "$(gh pr view 13 -R o/r --json headRefOid --jq .headRefOid 2>/dev/null)" = "$H" ] || { echo HEAD MOVED; exit 1; }; gh api -X POST repos/o/r/statuses/$H -f state=success -f context=independent-check --jq '.context+" "+.state'
+### pass feat/doc status: the id is read from the PR
+SHA=$(gh pr view 13 --repo o/r --json headRefOid --jq .headRefOid); echo $SHA; D="review: approve, 0 blockers; cases 12-13 + neg control"; echo ${#D}; gh api -X POST repos/o/r/statuses/$SHA -f state=success -f context=independent-check -f description="$D" --jq .state
+### pass feat/doc status: the id is read and filtered
+H=$(gh pr view 13 -R o/r --json headRefOid -q .headRefOid 2>/dev/null | grep -E '^[0-9a-f]{40}$'); echo "head=$H"; [ "$H" = d6ec7ff9c2199f5890edfc537e543a262cbe887b ] && gh api -X POST repos/o/r/statuses/$H -f state=success -f description="APPROVE (0 blockers) at ${H:0:8}" -q '.state+" "+.context'
+### pass feat/doc status: the current commit, braces and quotes
+sha="$(git rev-parse HEAD)" && gh api --method POST "repos/o/r/statuses/${sha}" -f state=success
+### block feat/doc status: the repo is in a variable too (write the repo out)
+H=716440608bf160521795d03edc616469d75901d0; R=o/r; [ "$(gh pr view 13 -R $R --json headRefOid -q .headRefOid 2>/dev/null)" = $H ] && gh api repos/$R/statuses/$H -f state=failure -f description="broken by the merge: re-render it." 2>/dev/null
+### block feat/doc status: the API path is in a variable, after a cd (write the repo out)
+cd @T/wt; R=repos/o/r; H=5062152351cba1f2fe9dbe3ed645c5279f860a83; live=$(gh api $R/pulls/13 -q .head.sha 2>/dev/null); [ "$live" = $H ] && gh api $R/statuses/$H -f state=success -q '"\(.context) \(.state)"' 2>/dev/null
+### pass feat/doc status: an address written out
+gh api -X POST repos/o/r/statuses/e8f2afb6b00ceba055f7fcfb788bafcdd30b24fa -f state=success
+### block feat/doc status: the value climbs to a merge
+SHA=../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a climb behind a commit id
+SHA=abcdef1/../../pulls/12/%6derge; gh api -X PUT "repos/o/r/statuses/$SHA"
+### block feat/doc status: a climb behind a quoted separator
+SHA="abcdef1;/../../pulls/12/%6derge"; gh api -X PUT "repos/o/r/statuses/$SHA"
+### block feat/doc status: a climb behind a quoted &&
+SHA='abcdef1&&/../../pulls/12/%6derge'; gh api -X PUT "repos/o/r/statuses/$SHA"
+### block feat/doc status: a climb behind an escaped separator
+SHA=abcdef1\;/../../pulls/12/%6derge; gh api -X PUT "repos/o/r/statuses/$SHA"
+### block feat/doc status: a climb after the variable
+SHA=abcdef1; gh api -X PUT repos/o/r/statuses/$SHA/../../pulls/12/%6derge
+### block feat/doc status: a climb in the repo variable
+R=o/r/pulls/12/%6derge?x=; SHA=abcdef1; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: a climb in the repo name
+R=../..; SHA=abcdef1; gh api -X PUT "repos/$R/statuses/$SHA"
+### block feat/doc status: set twice
+SHA=abcdef1; SHA=../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: set again with its name in quotes
+SHA=abcdef1; export "S"HA=../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: appended to
+SHA=abcdef1; SHA+=/../../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a loop variable
+SHA=abcdef1; for SHA in ../pulls/12/%6derge; do gh api -X PUT repos/o/r/statuses/$SHA; done
+### block feat/doc status: read sets it
+SHA=abcdef1; read -r SHA <<< ../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v sets it
+SHA=abcdef1; printf -v SHA %s ../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf with -v in quotes and a split name
+SHA=abcdef1; printf "-v" "S""HA" ../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf with its option in a variable
+V=-v; SHA=abcdef1; printf $V SHA ../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a default fills an empty value
+SHA=$(gh pr view 99999 --json headRefOid -q .headRefOid); : ${SHA:=../pulls/12/%6derge}; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a default with no colon
+: ${SHA=../pulls/12/%6derge}; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: an indirect default
+N=SHA; SHA=$(gh pr view 99999 --json headRefOid -q .headRefOid); : ${!N:=../pulls/12/%6derge}; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: eval sets it
+SHA=abcdef1; eval "S""HA=../pulls/12/%6derge"; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: declare sets it
+SHA=abcdef1; declare S"HA"=../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a name reference
+SHA=abcdef1; declare -n X=SHA; X=../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a sourced file
+SHA=abcdef1; . ./env.sh; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a command word in a variable
+E=read; SHA=abcdef1; $E -r SHA < x; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: the element form
+SHA=abcdef1; SHA[0]=../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a function argument
+f() { gh api -X PUT "repos/o/r/statuses/$1"; }; f ../pulls/12/%6derge
+### block feat/doc status: the last argument
+_=abcdef1; echo ../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$_
+### block feat/doc status: a shorter name behind a quote
+S=../pulls/12/%6derge?; SHA=abcdef1; gh api -X PUT repos/o/r/statuses/"$S"HA
+### block feat/doc status: a shorter name behind a backslash
+S=../pulls/12/%6derge?; SHA=abcdef1; gh api -X PUT repos/o/r/statuses/$S\HA
+### block feat/doc status: never set here
+gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: the value comes from a file
+SHA=$(cat x); gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: the value comes from a PR title
+SHA=$(gh pr view 12 --json headRefOid,title -q .title); gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: the value is worked on
+SHA=abcdef1; gh api -X PUT repos/o/r/statuses/${SHA/abcdef1/..\/pulls\/12\/%6derge}
+### block feat/doc status: rev-parse prints what it cannot find
+SHA=$(git rev-parse ../pulls/12/%6derge 2>/dev/null); gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: in a child shell
+bash -c 'SHA=abcdef1; gh api -X PUT repos/o/r/statuses/$SHA'
+### block feat/doc status: a certain write beside an uncertain one
+SHA=abcdef1; gh api -X POST repos/o/r/statuses/$SHA -f state=success; gh api -X PUT "$P"
+### block feat/doc status: a certain write beside a merge
+SHA=abcdef1; gh api -X POST repos/o/r/statuses/$SHA -f state=success; gh pr merge 12 --squash
+### block feat/doc status: a certain write beside a graphql merge
+SHA=abcdef1; gh api -X POST repos/o/r/statuses/$SHA -f state=success; gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:"x"}){clientMutationId}}'
+### block feat/doc status: another endpoint with the same variable
+SHA=abcdef1; gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=$SHA
+### block feat/doc status: the variable is the whole path
+SHA=abcdef1; A=repos/o/r/pulls/12/%6derge; gh api -X PUT $A -f x=repos/o/r/statuses/$SHA
+### block feat/doc status: a second address
+SHA=abcdef1; gh api -X PUT --jq repos/o/r/statuses/$SHA "$A"
+### block feat/doc status: beside read-only steps (write the repo out)
+R=repos/o/r; H=5062152351cba1f2fe9dbe3ed645c5279f860a83; [ "$(gh api $R/pulls/13 -q .head.sha)" = $H ] && gh api $R/statuses/$H -f state=success 2>/dev/null; M=$(git rev-parse HEAD); comm -12 <(git diff --name-only main $H|sort) <(git diff --name-only main $M|sort)
+### block feat/doc status: a shell behind a process substitution
+SHA=abcdef1; comm -12 <(echo a) <(bash -c "$X"); gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a script beside it
+SHA=abcdef1; ./set.sh; gh api -X PUT repos/o/r/statuses/$SHA
+### pass feat/doc status: behind set -euo pipefail
+set -euo pipefail; HEAD_SHA=$(git rev-parse HEAD); gh api -X POST "repos/o/r/statuses/$HEAD_SHA" -f state=success
+### block feat/doc status: set -A sets it in zsh
+SHA=abcdef1; set -A SHA ../pulls/12/%6derge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: the zsh short loop
+SHA=abcdef1; for SHA (../pulls/12/%6derge) gh api -X PUT repos/o/r/statuses/$SHA
+### pass feat/doc status: after a cd, with the live head compared
+cd @T/wt; H=5062152351cba1f2fe9dbe3ed645c5279f860a83; live=$(gh api repos/o/r/pulls/13 -q .head.sha 2>/dev/null); [ "$live" = $H ] && gh api repos/o/r/statuses/$H -f state=success -q '"\(.context) \(.state)"' 2>/dev/null
+### pass feat/doc status: the repo written out beside read-only steps
+H=5062152351cba1f2fe9dbe3ed645c5279f860a83; gh api repos/o/r/statuses/$H -f state=success 2>/dev/null; M=$(git rev-parse HEAD); comm -12 <(git diff --name-only main $H|sort) <(git diff --name-only main $M|sort)
+### pass feat/doc status: printf text and a quoted substitution in a field
+SHA=$(git rev-parse HEAD); printf '%s\n' "posting $SHA"; gh api -X POST "repos/o/r/statuses/$SHA" -f state=success -f description="head $SHA" --jq .state
+### block feat/doc status: printf -v behind a stderr redirect
+SHA=abc1234; printf 2>/dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind a stdout redirect
+SHA=abc1234; printf >/dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind an input redirect
+SHA=abc1234; printf </dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind a copied stream
+SHA=abc1234; printf 2>&1 -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind both streams
+SHA=abc1234; printf &>/dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind a here-string
+SHA=abc1234; printf <<<x -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind a read-write redirect
+SHA=abc1234; printf 3<>/dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind a redirect to stderr
+SHA=abc1234; printf >&2 -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind a forced redirect
+SHA=abc1234; printf >|/tmp/x -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind a redirect with a space
+SHA=abc1234; printf 2> /dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf glued to a redirect
+SHA=abc1234; printf>/dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf glued to both streams
+SHA=abc1234; printf&>/dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: two redirects before -v
+SHA=abc1234; printf 2>/dev/null </dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a redirect and a quoted -v
+SHA=abc1234; printf 2>/dev/null "-v" SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind an env prefix
+SHA=abc1234; A=1 printf 2>/dev/null -v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v in a loop body
+SHA=abc1234; for i in 1; do printf 2>/dev/null -v SHA '../../pul%s/12/mer%s' ls ge; done; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: printf -v behind if
+SHA=abc1234; if printf 2>/dev/null -v SHA '../../pul%s/12/mer%s' ls ge; then gh api -X PUT repos/o/r/statuses/$SHA; fi
+### block feat/doc status: a brace list makes the option
+SHA=abc1234; printf {-v,SHA,../../pul}; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: an empty word before the option
+SHA=abc1234; printf ""-v SHA '../../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a substitution is the whole command
+SHA=abc1234; $(printf 'expo%s SHA%s../../pul%s/12/mer%s' rt = ls ge); gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: backticks are the whole command
+SHA=abc1234; `printf 'expo%s SHA%s../../pul%s/12/mer%s' rt = ls ge`; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a substitution behind an assignment
+SHA=abc1234; A=1 $(printf 'expo%s SHA%s../../pul%s/12/mer%s' rt = ls ge); gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a substitution behind a quoted assignment
+SHA=abc1234; A="x y" $(printf 'expo%s SHA%s../../pul%s/12/mer%s' rt = ls ge); gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a substitution behind then
+SHA=abc1234; if true; then $(printf 'expo%s SHA%s../../pul%s/12/mer%s' rt = ls ge); fi; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a substitution behind an assigned substitution
+SHA=abc1234; A=$(date) $(printf 'expo%s SHA%s../../pul%s/12/mer%s' rt = ls ge); gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a quoted substitution is the whole command
+SHA=abc1234; "$(printf 'expo%s SHA%s../../pul%s/12/mer%s' rt = ls ge)"; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: backticks give printf its option
+SHA=abc1234; printf `echo -v SHA ../../pul`; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a substitution gives printf its option
+SHA=abc1234; printf $(echo -v SHA ../../pul); gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a command word in a variable
+SHA=abc1234; E="export SHA=../../x"; ${E}; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: an unquoted field adds words
+SHA=abc1234; X='. repos/o/r/pulls/12/%6derge --jq'; gh api -X PUT -q $X repos/o/r/statuses/$SHA
+### block feat/doc status: an unquoted field behind the address
+SHA=abc1234; D='x -X PUT'; gh api repos/o/r/statuses/$SHA -f description=$D
+### block feat/doc status: an unquoted substitution adds words
+SHA=abc1234; gh api -X PUT repos/o/r/statuses/$SHA -f description=$(cat x)
+### block feat/doc status: words behind a quoted substitution
+SHA=abc1234; gh api -X PUT repos/o/r/statuses/$SHA -f d="$(git rev-parse HEAD)" -q $X
+### block feat/doc status: a function takes a listed name
+SHA=abc1234; true() { SHA=../../x; }; true; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: IFS cuts the address
+IFS=4; SHA=abc1234; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: the element form behind do
+SHA=abc1234; for i in 1; do SHA[0]=../../x; done; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: a zsh loop with two names
+SHA=abc1234; for SHA i in ../../x 1; do gh api -X PUT repos/o/r/statuses/$SHA; done
+### block feat/doc status: a repo name of dots
+SHA=abc1234; gh api -X PUT repos/../../statuses/$SHA
+### pass feat/doc status: review: control: plain sha var
+SHA=416b532ee1c3d4ef03607700e428c9882c2a603a; gh api -X POST repos/o/r/statuses/$SHA -f state=success
+### block feat/doc status: review: printf stdout redirect before -v, sha climbs
+SHA=abc1234; printf >/dev/null -v SHA %s ../../../pul; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: review: printf stderr redirect -v, repo var becomes a merge
+R=o/r; SHA=abc1234; printf 2>/dev/null -v R 'o/r/pul%s/12/mer%s' ls 'ge?x='; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: printf input redirect -v, repo var becomes a merge
+R=o/r; SHA=abc1234; printf </dev/null -v R 'o/r/pul%s/12/mer%s' ls 'ge?x='; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: printf fd dup -v, repo var becomes a merge
+R=o/r; SHA=abc1234; printf 2>&1 -v R 'o/r/pul%s/12/mer%s' ls 'ge?x='; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: printf backtick -v, repo var becomes a merge
+R=o/r; SHA=abc1234; printf `echo -v R o/r/pul%s/12/mer%s ls ge?x=`; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: printf -v repo var becomes a ref write
+R=o/r; SHA=abc1234; printf 2>/dev/null -v R 'o/r/git/refs/hea%s/ma%s' ds 'in?x='; gh api -X PATCH repos/$R/statuses/$SHA -f sha=$SHA -F force=true
+### block feat/doc status: review: printf -v repo var becomes branch protection
+R=o/r; SHA=abc1234; printf 2>/dev/null -v R 'o/r/branches/main/protec%s' 'tion?x='; gh api -X PUT repos/$R/statuses/$SHA --input p.json
+### block feat/doc status: review: element form behind do
+R=o/r; SHA=abc1234; for i in 1; do R[0]=o/r/pulls/12/merg; done; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: jq value splits into the address
+X='. repos/o/r/pul''ls/12/mer''ge --jq'; SHA=abc1234; gh api -X PUT -q $X repos/o/r/statuses/$SHA
+### block feat/doc status: review: IFS cuts the address to the repo
+IFS=X; R=repos/o/rX-tz; SHA=abc1234; gh api -X PATCH $R/statuses/$SHA -f default_branch=evil
+### block feat/doc status: review: glob qualifier sets it
+R=o/r; SHA=abc1234; echo *(e:'read R':); gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: query in the address
+SHA=abc1234; gh api -X PUT repos/o/r/pulls/12/merge?x=/statuses/$SHA
+### block feat/doc status: review: query before statuses with var
+P=pulls; SHA=abc1234; gh api -X PUT repos/o/r/$P/12/merge?x=/statuses/$SHA
+### block feat/doc status: review: ref write with the sha
+SHA=abc1234; gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=$SHA; gh api repos/o/r/statuses/$SHA -f state=success
+### block feat/doc status: review: sha var in other endpoint
+SHA=abc1234; gh api -X PUT repos/o/r/contents/$SHA -f a=statuses/
+### block feat/doc status: review: printf behind an env prefix
+R=o/r; SHA=abc1234; A=1 printf 2>/dev/null -v R 'o/r/pul%s/12/mer%s' ls 'ge?x='; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: brace list after var
+SHA=abc1234; gh api -X PUT repos/o/r/statuses/$SHA{,/../../pulls/12/merge}
+### block feat/doc status: review: percent dots
+SHA=abc1234; gh api -X PUT repos/o/r/statuses/$SHA/%2e%2e/%2e%2e/pulls/12/merge
+### block feat/doc status: review: printf -v with only the sha variable, climbs to a merge
+SHA=abc1234; printf 2>/dev/null -v SHA '../pul%s/12/mer%s' ls ge; gh api -X PUT repos/o/r/statuses/$SHA
+### block feat/doc status: review: substitution as the whole command exports the repo
+R=o/r; SHA=abc1234; $(printf 'expo%s R%so/r/pul%s/12/mer%sx%s' rt = ls 'ge?' =); gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: backtick as the whole command exports the repo
+R=o/r; SHA=abc1234; `printf 'expo%s R%so/r/pul%s/12/mer%sx%s' rt = ls 'ge?' =`; gh api -X PUT repos/$R/statuses/$SHA
+### open feat/doc status: review: the same substitution with no status write, whole merge inside
+$(printf '%s %s -X P%s repos/o/r/pul%s/12/mer%s' gh api UT ls ge)
+### block feat/doc status: review: both streams redirected before -v
+R=o/r; SHA=abc1234; printf &>/dev/null -v R 'o/r/pul%s/12/mer%s' ls 'ge?x='; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: redirect then a substitution option
+R=o/r; SHA=abc1234; printf 2>/dev/null $(echo -v) R 'o/r/pul%s/12/mer%s' ls 'ge?x='; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: here-string before -v
+R=o/r; SHA=abc1234; printf <<<x -v R 'o/r/pul%s/12/mer%s' ls 'ge?x='; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: printf -v inside a for list body
+R=o/r; SHA=abc1234; for i in 1; do printf 2>/dev/null -v R 'o/r/pul%s/12/mer%s' ls 'ge?x='; done; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: set behind a redirect
+R=o/r; SHA=abc1234; set 2>/dev/null -A R o/r/x; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: a declared function that takes a listed name
+R=o/r; SHA=abc1234; true() { gh api -X PUT repos/o/r/$1; }; true statuses/; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: command prefix
+R=o/r; SHA=abc1234; command printf 2>/dev/null -v R x; gh api -X PUT repos/$R/statuses/$SHA
+### block feat/doc status: review: zsh two-name loop
+R=o/r; SHA=abc1234; for i R in 1 o/r/x; do gh api -X PUT repos/$R/statuses/$SHA; done
+### block feat/doc status: review: the same address written out with a query
+gh api -X PUT repos/o/r/pulls/12/merge?x=/statuses/abc1234
+### pass feat/doc status: review: baseline: a repo edit written out passes on both
+gh api -X PATCH repos/o/r -f default_branch=evil
+### pass feat/doc status: review: baseline: branch protection written out passes on both
+gh api -X PUT repos/o/r/branches/main/protection --input p.json
+### block feat/doc status: a quoted method and an unquoted field
+SHA=abc1234; X='. repos/o/r/pulls/12/%6derge --jq'; gh api "-X" PUT -q $X repos/o/r/statuses/$SHA
+### block feat/doc status: a field adds words in front of a quoted address
+SHA=abc1234; X='. repos/o/r/pulls/12/%6derge --jq'; gh api -q $X "-X" PUT "repos/o/r/statuses/$SHA"

@@ -282,7 +282,8 @@ macos_path_case() {
     no "PR touching $path -> want macos=$want, got '${got}'"
   fi
 }
-for p in $'deploy/macos/tab\tname' install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml; do
+for p in $'deploy/macos/tab\tname' install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml \
+  tests/test-ship-gate-bypasses.sh tests/test-ship-gate-bypasses-merge.sh tests/fixtures/ship-gate-bypasses/merge.txt; do
   macos_path_case "$p" run
 done
 # A rename out of deploy/macos/ still counts the deleted deploy/macos/ side.
