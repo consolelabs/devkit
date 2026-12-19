@@ -9,6 +9,7 @@
 # to this repo, exactly how the plugin harness invokes it, so this is the same code path a
 # real `git push` hits (the marketplace's source directory IS this repo).
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-ship-gate-feature-push.sh)
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT_DIR/tests/fixtures/gates-on"   # quality gates are opt-in; this suite exercises them ON
 HOOK="$KIT_DIR/hooks/ship-gate.sh"

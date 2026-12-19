@@ -89,7 +89,7 @@ _gh_merge_transient() {
 '|temporar|failed to connect'
 }
 
-# _ship_gate_check <dir> <branch> <label> -- run hooks/ship-gate.sh on <dir>'s HEAD the way the
+# _ship_gate_check <dir> <branch> <label> [stage] -- run hooks/ship-gate.sh on <dir>'s HEAD the way the
 # PreToolUse hook would on a push of that HEAD to <branch>. The hook only sees a literal push
 # in a Bash command, never the push (or merge) a wrap verb makes from inside its own script, so
 # each verb calls this before it pushes or merges. The command names HEAD as the source
@@ -97,8 +97,12 @@ _gh_merge_transient() {
 # branch of that name, which in a detached scratch worktree is absent or stale. Fails closed: a missing gate or a non-zero
 # exit prints "<label>: ship-gate blocked the push" plus the gate's own reason on stderr and
 # returns 2. WRAP_LAND_SHIP_GATE overrides the gate path (tests only; announced when set).
+# The wrap verbs push to merge, so the gate runs at the merge stage (the default of [stage]): the ledger
+# rules block here, and only here, where the plain feature-branch push hook defers them. A caller that only
+# opens a draft PR passes `push` as the 4th argument. The stage is NEVER read from the caller's environment:
+# an ambient KIT_SHIP_GATE_STAGE=push must not defer the merge-time rules.
 _ship_gate_check() {
-  local dir="$1" branch="$2" label="$3" gate gate_err gate_rc
+  local dir="$1" branch="$2" label="$3" stage="${4:-merge}" gate gate_err gate_rc
   gate="${WRAP_LAND_SHIP_GATE:-$SELF_DIR/../../hooks/ship-gate.sh}"
   [ -z "${WRAP_LAND_SHIP_GATE:-}" ] || echo "     note: ship-gate path overridden by WRAP_LAND_SHIP_GATE (${gate})" >&2
   if [ ! -f "$gate" ]; then
@@ -108,7 +112,7 @@ _ship_gate_check() {
   fi
   # Stdout is dropped (a hook can print a JSON systemMessage there); stderr is the reason.
   gate_err="$(jq -n --arg cwd "$dir" --arg cmd "git push origin HEAD:refs/heads/${branch}" '{cwd: $cwd, tool_input: {command: $cmd}}' \
-    | CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SELF_DIR/../.." && pwd)}" bash "$gate" 2>&1 >/dev/null)"; gate_rc=$?
+    | KIT_SHIP_GATE_STAGE="$stage" CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SELF_DIR/../.." && pwd)}" bash "$gate" 2>&1 >/dev/null)"; gate_rc=$?
   if [ "$gate_rc" -ne 0 ]; then
     echo "     ${label}: ship-gate blocked the push" >&2
     [ -z "$gate_err" ] || printf '%s\n' "$gate_err" >&2

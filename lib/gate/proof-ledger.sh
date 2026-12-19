@@ -15,6 +15,8 @@
 #                 Pass = a fresh verification entry with a green run AND a NEGATIVE CONTROL
 #                 ([gate] negative_control = full drops the control unless a hard path or a
 #                 full-lane spec is involved; default `always`).
+#                 A content file (text, data, image) under a directory the repo lists in [gate] inert_dirs is
+#                 inert too; the list is read at the base commit, so a branch cannot declare its own code inert.
 #   inert      -- docs / comments / cosmetic: a diff made only of *.md/*.txt, .kit.toml, or documentation
 #                 and asset files under a docs/ tree (generated .html/.svg/.png included). Also a push whose
 #                 committed paths are all board files (_meta/BACKLOG.md, BACKLOG.md, _meta/archive/BACKLOG*.md),
@@ -126,12 +128,46 @@ _nondoc_paths() {
     { print }'
 }
 
+# _minus_inert_dirs <root> <rev>: stdin paths minus the content files under the directories [gate] inert_dirs
+# lists in the kit config committed at <rev>. Only text, data and image files count as content: a script, a
+# .sql file or a secret-shaped path in a listed directory keeps its class. An entry that is absolute, holds
+# `..` or a glob, or names the whole repo is ignored.
+_minus_inert_dirs() {
+  local cfg dirs=""
+  cfg="$(mktemp "${TMPDIR:-/tmp}/kit-cfg-at.XXXXXX")" || { cat; return 0; }
+  if kit_config_show_kit_at "$1" "$2" >| "$cfg"; then dirs="$(_kit_toml_get_array "$cfg" dev.gate inert_dirs)"; fi
+  if [ -z "$dirs" ] && kit_config_show_legacy_at "$1" "$2" >| "$cfg"; then dirs="$(_kit_toml_get_array "$cfg" gate inert_dirs)"; fi
+  rm -f "$cfg"
+  if [ -z "$dirs" ]; then cat; return 0; fi
+  KIT_INERT_LIST="$dirs" awk '
+    BEGIN {
+      n = split(ENVIRON["KIT_INERT_LIST"], d, "\n")
+      for (i = 1; i <= n; i++) {
+        sub(/^\.\//, "", d[i]); sub(/\/+$/, "", d[i])
+        if (d[i] != "" && d[i] != "." && d[i] !~ /^\/|\.\.|[*?[]/) ok[++m] = d[i] "/"
+      }
+    }
+    {
+      lc = tolower($0); drop = 0
+      if (lc ~ /\.(md|markdown|txt|rst|adoc|json|jsonl|ndjson|csv|tsv|yaml|yml|xml|html?|svg|png|jpe?g|gif|webp|pdf|log|xlsx|docx|parquet)$/ \
+          && lc !~ /(^|\/)[^\/]*credentials?[^\/]*$|(^|\/)secrets?\/|(^|\/)\.env|(^|\/)package(-lock)?\.json$/)
+        for (i = 1; i <= m; i++) if (index($0, ok[i]) == 1) drop = 1
+      if (!drop) print
+    }'
+}
+
+# classify <root> <base> [head] [config rev]: the config rev is where [gate] inert_dirs is read (default <base>);
+# `-` reads none, for a caller whose <base> sits on the branch itself.
 classify() {
-  local root="${1:-}" base="${2:-}" head="${3:-}"
+  local root="${1:-}" base="${2:-}" head="${3:-}" cfg="${4:-${2:-}}"
   [ -n "$root" ] && [ -n "$base" ] || { echo "usage: classify <root> <base> [head]" >&2; return 64; }
   local changed subjects blob
   changed="$(_changed "$root" "$base" "$head")"
   [ -n "$changed" ] || { pc_emit inert; return 0; }   # empty diff: nothing to gate
+  if [ "$cfg" != - ]; then
+    changed="$(printf '%s\n' "$changed" | _minus_inert_dirs "$root" "$cfg")"
+    [ -n "$changed" ] || { pc_emit inert; return 0; }
+  fi
 
   # board-only: begin
   # A push whose COMMITTED paths are all board files (the backlog, its archive) is inert: a row flip
@@ -332,7 +368,7 @@ is_overridden() {
     [ "$h" = "$want" ] && return 0
     git -C "$root" merge-base --is-ancestor "$want" "$h" 2>/dev/null && return 0
     git -C "$root" merge-base --is-ancestor "$h" "$want" 2>/dev/null || continue
-    [ "$(classify "$root" "$h" "$want")" = inert ] && return 0
+    [ "$(classify "$root" "$h" "$want" -)" = inert ] && return 0
   done <<< "$heads"
   return 1
 }

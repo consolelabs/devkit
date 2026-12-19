@@ -4,6 +4,7 @@
 # pushes. The PreToolUse hook never sees either from inside the wrap script.
 # Shares the harness in tests/lib/wrap-stub.sh (gh stub, fixtures, chk).
 # modules under test: lib/wrap/wrap-merge.sh lib/wrap/wrap-common.sh hooks/ship-gate.sh
+# shellcheck disable=SC2034,SC2319  # the chk "$([ ... ]; echo $?)" idiom reads the condition status on purpose
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$KIT_DIR/tests/lib/wrap-stub.sh"
 
@@ -209,6 +210,28 @@ chk "remerge_push_runs_gate: origin still holds the original tip" \
 chk "remerge_push_runs_gate: the local branch is back at the original tip" \
   "$([ "$(git -C "$RM" rev-parse feat/gate)" = "$RM_TIP" ]; echo $?)"
 chk "remerge_push_runs_gate: no pr merge call" "$([ "$(mg_merged)" -eq 1 ]; echo $?)"
+
+# The stage is explicit, never ambient: KIT_SHIP_GATE_STAGE=push in the caller's environment must not defer the
+# merge-time ledger rules (a stub gate records the stage it was run with).
+cat > "$GATES/stage.sh" <<'GATE'
+#!/usr/bin/env bash
+cat >/dev/null
+printf '%s' "${KIT_SHIP_GATE_STAGE-UNSET}" > "$(dirname "$0")/stage.seen"
+exit 0
+GATE
+chmod +x "$GATES/stage.sh"
+stage_seen() { # stage_seen <ambient|-> [4th-arg]: the stage the gate saw; "-" leaves the env unset
+  : > "$GATES/stage.seen"
+  ( SELF_DIR="$KIT_DIR/lib/wrap"; source "$KIT_DIR/lib/wrap/wrap-common.sh"
+    if [ "$1" = - ]; then unset KIT_SHIP_GATE_STAGE; else export KIT_SHIP_GATE_STAGE="$1"; fi
+    WRAP_LAND_SHIP_GATE="$GATES/stage.sh" _ship_gate_check "$MG" feat/gate "STAGE TEST" ${2:+"$2"} >/dev/null 2>&1 )
+  cat "$GATES/stage.seen"
+}
+chk "stage: default is merge with no ambient value" "$([ "$(stage_seen -)" = merge ]; echo $?)"
+chk "stage: ambient KIT_SHIP_GATE_STAGE=push cannot defer the merge gate" "$([ "$(stage_seen push)" = merge ]; echo $?)"
+chk "stage: ambient garbage cannot change it either" "$([ "$(stage_seen whatever)" = merge ]; echo $?)"
+chk "stage: an explicit 4th argument push is honored (draft land)" "$([ "$(stage_seen merge push)" = push ]; echo $?)"
+chk "stage: an explicit 4th argument beats an ambient push" "$([ "$(stage_seen push merge)" = merge ]; echo $?)"
 
 echo "---"
 echo "test-wrap-merge-gate: $PASS passed, $FAIL FAILED"

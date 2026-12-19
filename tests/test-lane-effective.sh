@@ -5,7 +5,9 @@
 #
 # Run: bash tests/test-lane-effective.sh   (exit 0 = all green)
 
+# shellcheck disable=SC2034  # RC, ERR and CONFORM are read inside the eval strings of check()
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GL="$KIT_DIR/lib/gate/gate-ledger.sh"

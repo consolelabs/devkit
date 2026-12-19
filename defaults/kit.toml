@@ -128,6 +128,8 @@ proof_of_done      = false      # [impl] hooks/ship-gate.sh proof-of-done check 
                                 #        the docs/verification/README.md marker (adopt writes it).
 negative_control   = "always"   # [impl] lib/gate/proof-ledger.sh: "always" = every behavioral proof needs a NEGATIVE
                                 #        CONTROL; "full" = only a hard-path diff or a full-lane spec does.
+# inert_dirs = ["research", ".claude/memory", "_meta", "data"]  # project kit config only, read at the merge base: text, data and
+#                                 image files under these directories owe no proof of done. Code there still does.
 lane_gates         = false      # [impl] hooks/ship-gate.sh lane x phase required-gate check plus
                                 #        the no-Lane refusal in adopted repos (ADR-0024)
 understanding_gate = false      # [impl] hooks/anti-rationalization.sh (ADR-0031)
@@ -181,11 +183,11 @@ phases = ["build", "review"]
 light  = ["build", "review"]
 
 [lane.normal]                   # [impl] lib/gate/lane-data.sh
-phases = ["think", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship"]
-light  = ["think", "validate", "design-record", "test-plan", "docs"]
+phases = ["think", "spec", "validate", "design-record", "test-plan", "build", "review", "ship"]
+light  = ["think", "validate", "design-record", "test-plan"]
 
 [lane.full]                     # [impl] lib/gate/lane-data.sh
-phases = ["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship", "reflect"]
+phases = ["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "ship", "reflect"]
 light  = ["ui-design"]
 
 [lane.bug]                      # [impl] lib/gate/lane-data.sh
@@ -193,7 +195,7 @@ phases = ["test-plan", "build", "review", "ship", "debug"]
 light  = ["test-plan", "ship"]
 
 [lane.backfill]                 # [impl] lib/gate/lane-data.sh
-phases = ["think", "spec", "validate", "review", "docs"]
+phases = ["think", "spec", "validate", "review"]
 light  = ["think", "spec", "validate", "review"]
 
 [lanes]                         # [impl] lib/classify/lane-classify.sh, lib/gate/lane-data.sh

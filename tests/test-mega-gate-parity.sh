@@ -5,6 +5,7 @@
 # codes and, on a block, the BLOCKED message byte for byte.
 # Run: bash tests/test-mega-gate-parity.sh   (exit 0 = all green)
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"
 LOGDIR="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
@@ -88,7 +89,7 @@ parity "f hard path, no spec, no ledger" "$R" pf 1 'no spec found'
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" pg 1 "" kittoml; gates pg normal; mkdir -p "$R/sub"
 eg="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; em="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
 rsg="$(ship "$R" "$eg")"; rmg="$(mega "$R" pg normal "$em" sub)"
-if [ "$rsg" = 2 ] && [ "$rmg" = 1 ] && grep -q 'MISSING-GATE: docs' "$eg" && grep -q 'MISSING-GATE: docs' "$em"; then ok "g project lane override: ship gate exit $rsg, mega gate exit $rmg, both name docs"
+if [ "$rsg" = 2 ] && [ "$rmg" = 1 ] && grep -q '^  - docs$' "$eg" && grep -q 'MISSING-GATE: docs' "$em"; then ok "g project lane override: ship gate exit $rsg, mega gate exit $rmg, both name docs"
 else no "g want ship 2 / mega 1 / MISSING-GATE: docs; got ship $rsg, mega $rmg; ship: $(tr '\n' ' ' < "$eg"); mega: $(tr '\n' ' ' < "$em")"; fi
 
 # h: a PR that adds a .kit.toml switching lane_gates off and dropping build from the normal lane still
@@ -99,7 +100,7 @@ printf '[gate]\nlane_gates = false\n[lane.normal]\nphases = ["spec", "review", "
 git -C "$R" add -A; git -C "$R" commit -q -m "own lanes"
 eh="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; emh="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
 rsh="$(ship "$R" "$eh")"; rmh="$(mega "$R" ph normal "$emh")"
-if [ "$rsh" = 2 ] && [ "$rmh" = 1 ] && grep -q "The 'normal' lane requires gates" "$eh" && grep -q 'MISSING-GATE: build' "$emh" && ! grep -q 'hard path' "$emh"; then
+if [ "$rsh" = 2 ] && [ "$rmh" = 1 ] && grep -q "is on the 'normal' lane" "$eh" && grep -q 'MISSING-GATE: build' "$emh" && ! grep -q 'hard path' "$emh"; then
   ok "h PR-head .kit.toml cannot switch off or reshape its own lane: ship gate exit $rsh, mega gate exit $rmh"
 else no "h want ship 2 (normal lane gap) / mega 1 (MISSING-GATE: build, no floor message); got ship $rsh, mega $rmh; ship: $(tr '\n' ' ' < "$eh"); mega: $(tr '\n' ' ' < "$emh")"; fi
 

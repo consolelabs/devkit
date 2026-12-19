@@ -79,7 +79,7 @@ $ DWARVES_KIT_LOG_DIR=$(mktemp -d) bash lib/gate-ledger.sh debt sample-rid signi
 
 **`GATE` writer tag.** An `override` row ends in an optional ` | via=<source>` field naming its
 writer: `hand` (the `override` verb), `plan` (`plan-record`), `batch` (`record-batch`), `inherit`
-(`inherit`), `lane-lower` (`start --amend --lower`). `ran`, `skipped` and `rejected` rows carry none.
+(`inherit`), `all` (`override-all`), `lane-lower` (`start --amend --lower`). `ran`, `skipped` and `rejected` rows carry none.
 A row written before the field existed has none and reads as `hand`. The reason is field 5 and the
 tag is field 6, so a parser that takes only field 5 never sees it; a parser that joins fields 5 to
 the end (the reason may hold ` | `) strips a trailing ` | via=<[a-z-]+>`. The producer drops a

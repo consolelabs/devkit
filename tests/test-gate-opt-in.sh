@@ -7,6 +7,7 @@
 # operator overlay naming them still wins), the rest resolve from the kit default or the overlay.
 # An existing .kit.toml is never touched. Sibling: test-gate-opt-out.sh runs the same hooks with the gates ON.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-ship-gate-feature-push.sh)
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMP"' EXIT
 export CLAUDE_PLUGIN_ROOT="$KIT_DIR" KIT_CONFIG_ROOT="$KIT_DIR" KIT_CONFIG_OPERATOR="$TMP/no-operator"

@@ -13,6 +13,7 @@
 #
 # Run: bash tests/test-spec-find.sh     Exit 0 = all pass.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 # shellcheck disable=SC2046  # unset takes a word-split list of var names on purpose
 unset $(git rev-parse --local-env-vars)
 SF_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; HOME="$SF_HOME"; export HOME
@@ -178,7 +179,7 @@ vr "$RS" rs "$RS/docs/specs/SPEC-001-rs.md" >/dev/null; eq "row14 validate-round
 # Row 10: ship-gate
 OUT="$(gate "$CS")"; RC=$?
 eq "row10 ship-gate: co-located Lane: full, empty ledger exits 2" "$RC" 2
-has "row10 ship-gate names the full lane" "$OUT" "The 'full' lane requires gates"
+has "row10 ship-gate names the full lane" "$OUT" "is on the 'full' lane"
 OUT="$(gate "$E1")"; RC=$?
 eq "EC1 ship-gate reads the root spec (no Lane header) over the co-located full one" "$RC" 2
 has "EC1 ship-gate blocks on the root spec's missing lane" "$OUT" "has no 'Lane:' header"
@@ -195,7 +196,7 @@ rm "$STALE/lib/spec/spec-find.sh"
 K="$STALE"
 OUT="$(gate "$RS")"; RC=$?
 eq "row11 stale install: root full-lane spec still found (exit 2)" "$RC" 2
-has "row11 stale install: blocked on the lane, not a FATAL" "$OUT" "The 'full' lane requires gates"
+has "row11 stale install: blocked on the lane, not a FATAL" "$OUT" "is on the 'full' lane"
 case "$OUT" in *FATAL*) bad "row11 stale install: no FATAL in the gaps" ;; *) ok "row11 stale install: no FATAL in the gaps" ;; esac
 gate "$CS" >/dev/null; eq "row11 stale install: fallback is the root glob (co-located only, exit 0)" "$?" 0
 K="$KIT_DIR"

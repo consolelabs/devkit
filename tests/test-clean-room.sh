@@ -270,14 +270,16 @@ run bash "$LEDGER" check normal "$RID"
 eq "gate-ledger check exits 1 while required gates are missing" "$RC" "1"
 has "...and names the missing gate" "$OUT" "MISSING-GATE: build"
 
-ship_gate() { # run the installed hook with a PreToolUse payload for a branch push
+ship_gate() { # run the installed hook with a PreToolUse payload for a branch push; $1 = stage (default merge)
   local payload
   payload="$(jq -nc --arg cwd "$REPO" --arg cmd "git push -u origin $BRANCH" '{tool_name:"Bash",cwd:$cwd,tool_input:{command:$cmd}}')"
-  OUT="$(cd "$REPO" && printf '%s' "$payload" | cr bash "$KIT/hooks/ship-gate.sh" 2>&1)"; RC=$?
+  OUT="$(cd "$REPO" && printf '%s' "$payload" | cr env KIT_SHIP_GATE_STAGE="${1:-merge}" bash "$KIT/hooks/ship-gate.sh" 2>&1)"; RC=$?
   printf '%s\n' "$OUT" >> "$OUT_LOG"
 }
-ship_gate
-eq "ship-gate blocks the push (exit 2) while gates are missing" "$RC" "2"
+ship_gate push
+eq "ship-gate lets a feature push through (exit 0) while gates are missing; they are enforced at merge" "$RC" "0"
+ship_gate merge
+eq "ship-gate blocks the merge stage (exit 2) while gates are missing" "$RC" "2"
 has "...and says which lane" "$OUT" "'normal' lane"
 
 for phase in spec build review; do run bash "$LEDGER" record "$RID" "$phase" ran; done
