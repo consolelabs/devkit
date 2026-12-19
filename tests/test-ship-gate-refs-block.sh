@@ -189,7 +189,7 @@ mkdir -p "$U/docs/specs"; printf '# Spec: x\nStatus: DRAFT\nLane: full\n' > "$U/
 git -C "$U" add -A; git -C "$U" commit -qm spec
 expect_lane() { # $1=label $2=command: refused by the lane gates, not waved through
   local rc; rc="$(KIT_SHIP_GATE_STAGE=merge gate "$U" "$2")"   # a feature push itself only prints them as a notice
-  if [ "$rc" = 2 ] && grep -qF -- "no record of these steps" "$ERR"; then ok "$1"
+  if [ "$rc" = 2 ] && grep -qF -- "steps are not on record yet" "$ERR"; then ok "$1"
   else no "$1 (want exit 2 + lane refusal; got $rc: $(head -c 300 "$ERR"))"; fi
 }
 expect_lane "unproven branch: a plain push" 'git push -u origin feat/work'

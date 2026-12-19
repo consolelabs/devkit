@@ -62,9 +62,9 @@ echo "inherit: inherit --from"
 for ph in think design design-critique spec validate design-record test-plan; do gl record parent1 "$ph" ran fixture >/dev/null 2>&1; done
 gl inherit c1 full --from parent1 >/dev/null 2>&1; RC=$?
 check "exit 0" '[ "$RC" -eq 0 ]'
-check "every inherited row ends in | via=inherit" '[ "$(log c1 | grep -c "| override | inherited from parent1: .* | via=inherit$")" -eq 7 ]'
+check "every inherited row ends in | via=inherit" '[ "$(log c1 | grep -c "| override | inherited from parent1: .* | via=inherit$")" -eq 3 ]'
 gl inherit c1 full --from parent1 >/dev/null 2>&1; RC=$?
-check "re-running skips the written rows (token match survives the suffix)" '[ "$RC" -eq 0 ] && [ "$(log c1 | grep -c "| GATE |")" -eq 7 ]'
+check "re-running skips the written rows (token match survives the suffix)" '[ "$RC" -eq 0 ] && [ "$(log c1 | grep -c "| GATE |")" -eq 3 ]'
 
 echo "lane-lower: start --amend --lower"
 gl start l1 full full feature feature r >/dev/null 2>&1

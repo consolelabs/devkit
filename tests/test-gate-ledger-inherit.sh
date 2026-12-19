@@ -25,7 +25,8 @@ _mk() { local d; d="$(mktemp -d "$TMPROOT/kit.XXXXXX")" || return 1; printf '%s'
 cleanup() { local d; for d in "${TMPS[@]:-}"; do [ -n "$d" ] && rm -rf "$d" 2>/dev/null; done; }
 trap cleanup EXIT
 
-SEVEN="think design design-critique spec validate design-record test-plan"
+SEVEN="think design design-critique spec validate design-record test-plan"   # what a parent records
+CARRIED="spec validate test-plan"                                            # what the full lane requires of it
 LOGD=""; GLX="$GL"
 new_log() { LOGD="$(_mk)/logs"; mkdir -p "$LOGD/runs"; GLX="$GL"; }
 # Run the verb; stdout -> OUT, stderr -> ERR, exit -> RC.
@@ -41,20 +42,20 @@ full_parent() { local i=1 ph; for ph in $SEVEN; do gate_line "$1" "2026-10-01T00
 # The same, with one phase left out.
 parent_without() { local i=1 ph; for ph in $SEVEN; do [ "$ph" = "$2" ] || gate_line "$1" "2026-10-01T00:00:0${i}Z" "$ph" ran "fixture"; i=$((i+1)); done; }
 # Child lines exactly as the verb writes them, seeded by hand so a mutated verb cannot shape its own fixture.
-seed_child() { local i=1 ph; for ph in $SEVEN; do gate_line "$1" "2026-10-02T00:00:0${i}Z" "$ph" override "inherited from $2: $ph ran there at 2026-10-01T00:00:0${i}Z"; i=$((i+1)); done; }
+seed_child() { local i=1 ph; for ph in $CARRIED; do gate_line "$1" "2026-10-02T00:00:0${i}Z" "$ph" override "inherited from $2: $ph ran there at 2026-10-01T00:00:0${i}Z"; i=$((i+1)); done; }
 n_gate() { ledger_of "$1" | grep -c '| GATE | ' || true; }
 
 echo "=== gate-ledger inherit ==="
 
-# AC-1: happy path, seven override lines with the exact built reason.
+# AC-1: happy path, one override line per required spec-level gate, with the exact built reason.
 new_log; full_parent p
 run inherit c full --from p
 ok "AC-1 exits 0" '[ "$RC" -eq 0 ]'
-ok "AC-1 writes exactly seven GATE lines" '[ "$(n_gate c)" -eq 7 ]'
-ok "AC-1 every line is an override" '[ "$(ledger_of c | grep -c "| GATE | [a-z-]* | override | ")" -eq 7 ]'
-ok "AC-1 reason is exact for think" 'ledger_of c | grep -qxE "[0-9T:Z-]+ \| GATE \| think \| override \| inherited from p: think ran there at 2026-10-01T00:00:01Z \| via=inherit"'
+ok "AC-1 writes exactly three GATE lines" '[ "$(n_gate c)" -eq 3 ]'
+ok "AC-1 every line is an override" '[ "$(ledger_of c | grep -c "| GATE | [a-z-]* | override | ")" -eq 3 ]'
+ok "AC-1 reason is exact for spec" 'ledger_of c | grep -qxE "[0-9T:Z-]+ \| GATE \| spec \| override \| inherited from p: spec ran there at 2026-10-01T00:00:04Z \| via=inherit"'
 ok "AC-1 reason is exact for test-plan" 'ledger_of c | grep -qxE "[0-9T:Z-]+ \| GATE \| test-plan \| override \| inherited from p: test-plan ran there at 2026-10-01T00:00:07Z \| via=inherit"'
-ok "AC-1 one stdout line per phase" '[ "$(printf "%s\n" "$OUT" | grep -c " inherited from p$")" -eq 7 ]'
+ok "AC-1 one stdout line per phase" '[ "$(printf "%s\n" "$OUT" | grep -c " inherited from p$")" -eq 3 ]'
 
 # Ledger root: the verb's write and `show` read one file under DWARVES_KIT_LOG_DIR.
 SHOW="$(env -u KIT_LEDGER_DIR DWARVES_KIT_LOG_DIR="$LOGD" bash "$GL" show c 2>/dev/null)"
@@ -65,14 +66,14 @@ new_log; full_parent p; gate_line p "2026-10-01T00:00:09Z" build ran "parent bui
 run inherit c full --from p
 CHK="$(env -u KIT_LEDGER_DIR DWARVES_KIT_LOG_DIR="$LOGD" bash "$GL" check full c --kit-lanes 2>&1)"; CRC=$?
 ok "AC-2 check full --kit-lanes exits 1" '[ "$CRC" -eq 1 ]'
-for ph in build review ship reflect; do
+for ph in build review ship; do
   ok "AC-2 check lists $ph" 'printf "%s\n" "$CHK" | grep -q "^MISSING-GATE: $ph "'
 done
 ok "AC-2 check lists none of the seven" '! printf "%s\n" "$CHK" | grep -qE "^MISSING-GATE: (think|design|design-critique|spec|validate|design-record|test-plan) "'
 ok "AC-2 child holds no per-branch line" '! ledger_of c | grep -qE "\| GATE \| (build|review|ship|reflect) \|"'
 
 # AC-3: a missing parent gate refuses and writes nothing (first and last phase in order).
-for miss in think test-plan; do
+for miss in spec test-plan; do
   new_log; parent_without p "$miss"; PBEFORE="$(ledger_of p)"
   run inherit c full --from p
   ok "AC-3 ($miss missing) parent ledger untouched" '[ "$(ledger_of p)" = "$PBEFORE" ]'
@@ -82,11 +83,11 @@ for miss in think test-plan; do
 done
 
 # AC-4: a hand-overridden parent gate refuses.
-new_log; full_parent p; gate_line p "2026-10-01T00:00:20Z" design override "operator waived it"; PBEFORE="$(ledger_of p)"
+new_log; full_parent p; gate_line p "2026-10-01T00:00:20Z" spec override "operator waived it"; PBEFORE="$(ledger_of p)"
 run inherit c full --from p
 ok "AC-4 parent ledger untouched" '[ "$(ledger_of p)" = "$PBEFORE" ]'
 ok "AC-4 exits 1" '[ "$RC" -eq 1 ]'
-ok "AC-4 names design as overridden" 'printf "%s\n" "$ERR" | grep -q "  design: last state override, not ran"'
+ok "AC-4 names spec as overridden" 'printf "%s\n" "$ERR" | grep -q "  spec: last state override, not ran"'
 ok "AC-4 wording says last state ran" 'printf "%s\n" "$ERR" | grep -q "does not hold last state ran"'
 ok "AC-4 nothing written" '[ ! -e "$LOGD/runs/c.log" ]'
 
@@ -99,7 +100,7 @@ ok "AC-5 names validate" 'printf "%s\n" "$ERR" | grep -q "  validate: last state
 ok "AC-5 nothing written" '[ ! -e "$LOGD/runs/c.log" ]'
 new_log; gate_line p "2026-10-01T00:00:00Z" validate skipped "NEEDS REVISION round 1"; full_parent p
 run inherit c full --from p
-ok "AC-5 reverse (skipped rounds then ran) exits 0" '[ "$RC" -eq 0 ] && [ "$(n_gate c)" -eq 7 ]'
+ok "AC-5 reverse (skipped rounds then ran) exits 0" '[ "$RC" -eq 0 ] && [ "$(n_gate c)" -eq 3 ]'
 
 # AC-6: a task-branch parent refuses and names the grandparent, sanitized.
 new_log; seed_child mid g
@@ -119,26 +120,26 @@ ok "EMPTYSTATE exits 1 naming validate" '[ "$RC" -eq 1 ] && printf "%s\n" "$ERR"
 ok "EMPTYSTATE nothing written" '[ ! -e "$LOGD/runs/c.log" ]'
 
 # Timestamp shape: a ran line with a malformed ts refuses.
-new_log; full_parent p; gate_line p "yesterday" think ran "bad clock"
+new_log; full_parent p; gate_line p "yesterday" spec ran "bad clock"
 run inherit c full --from p
-ok "TS malformed timestamp exits 1" '[ "$RC" -eq 1 ] && printf "%s\n" "$ERR" | grep -q "  think: last state ran, but its timestamp is malformed"'
+ok "TS malformed timestamp exits 1" '[ "$RC" -eq 1 ] && printf "%s\n" "$ERR" | grep -q "  spec: last state ran, but its timestamp is malformed"'
 
 # AC-7: a reused slug. Both parents fully pass, so any refusal comes from the conflict check.
 new_log; full_parent x; full_parent y; seed_child c x; BEFORE="$(ledger_of c)"
 run inherit c full --from y
 ok "AC-7 x-vs-y exits 65" '[ "$RC" -eq 65 ]'
-ok "AC-7 x-vs-y prints the conflict line" 'printf "%s\n" "$ERR" | grep -q "^inherit: child '"'"'c'"'"' already inherited think from another parent"'
+ok "AC-7 x-vs-y prints the conflict line" 'printf "%s\n" "$ERR" | grep -q "^inherit: child '"'"'c'"'"' already inherited spec from another parent"'
 ok "AC-7 x-vs-y writes nothing" '[ "$(ledger_of c)" = "$BEFORE" ]'
 run inherit c full --from x
 ok "AC-7 same parent exits 0" '[ "$RC" -eq 0 ]'
-ok "AC-7 same parent prints already per phase" '[ "$(printf "%s\n" "$OUT" | grep -c " already inherited from x$")" -eq 7 ]'
+ok "AC-7 same parent prints already per phase" '[ "$(printf "%s\n" "$OUT" | grep -c " already inherited from x$")" -eq 3 ]'
 ok "AC-7 same parent writes no line" '[ "$(ledger_of c)" = "$BEFORE" ]'
 for pair in "watch-hub-spec watch-hub" "watch-hub watch-hub-spec"; do
   set -- $pair
   new_log; full_parent watch-hub; full_parent watch-hub-spec; seed_child c "$1"; BEFORE="$(ledger_of c)"
   run inherit c full --from "$2"
   ok "AC-7 child from $1, call $2: exits 65" '[ "$RC" -eq 65 ]'
-  ok "AC-7 child from $1, call $2: conflict line" 'printf "%s\n" "$ERR" | grep -q "already inherited think from another parent"'
+  ok "AC-7 child from $1, call $2: conflict line" 'printf "%s\n" "$ERR" | grep -q "already inherited spec from another parent"'
   ok "AC-7 child from $1, call $2: writes nothing" '[ "$(ledger_of c)" = "$BEFORE" ]'
 done
 
@@ -148,13 +149,13 @@ gate_line c "2026-10-02T00:00:00Z" build override "inherited from p: test-plan r
 run inherit c full --from p
 ok "AC-8 exits 65" '[ "$RC" -eq 65 ]'
 ok "AC-8 prints the override() refusal line" 'printf "%s\n" "$ERR" | grep -q "^inherit: override() refused the test-plan write (exit 65)"'
-ok "AC-8 six phases written before the stop" '[ "$(ledger_of c | grep -cE "\| GATE \| (think|design|design-critique|spec|validate|design-record) \| override \| inherited from p: ")" -eq 6 ]'
+ok "AC-8 two phases written before the stop" '[ "$(ledger_of c | grep -cE "\| GATE \| (spec|validate) \| override \| inherited from p: ")" -eq 2 ]'
 ok "AC-8 test-plan not written" '! ledger_of c | grep -q "| GATE | test-plan |"'
 grep -v '| GATE | build |' "$LOGD/runs/c.log" > "$LOGD/runs/c.tmp"; mv -f "$LOGD/runs/c.tmp" "$LOGD/runs/c.log"
 run inherit c full --from p
 ok "AC-8 re-run exits 0" '[ "$RC" -eq 0 ]'
-ok "AC-8 re-run skips six as already" '[ "$(printf "%s\n" "$OUT" | grep -c " already inherited from p$")" -eq 6 ]'
-ok "AC-8 re-run writes test-plan" 'printf "%s\n" "$OUT" | grep -qx "test-plan inherited from p" && [ "$(n_gate c)" -eq 7 ]'
+ok "AC-8 re-run skips two as already" '[ "$(printf "%s\n" "$OUT" | grep -c " already inherited from p$")" -eq 2 ]'
+ok "AC-8 re-run writes test-plan" 'printf "%s\n" "$OUT" | grep -qx "test-plan inherited from p" && [ "$(n_gate c)" -eq 3 ]'
 
 # AC-9: lane guard, and a project overlay does not shrink the set.
 for ln in normal bug backfill; do
@@ -171,7 +172,7 @@ REQ="$(cd "$PROJ" && KIT_PROJECT_ROOT="$PROJ" bash "$GL" required full 2>/dev/nu
 ok "AC-9 overlay is live (required full drops design-critique)" '! printf "%s\n" "$REQ" | grep -qx design-critique && printf "%s\n" "$REQ" | grep -qx design'
 new_log; full_parent p
 OUT="$(cd "$PROJ" && env -u KIT_LEDGER_DIR KIT_PROJECT_ROOT="$PROJ" DWARVES_KIT_LOG_DIR="$LOGD" bash "$GL" inherit c full --from p 2>&1)"; RC=$?
-ok "AC-9 overlay still gets seven lines" '[ "$RC" -eq 0 ] && [ "$(n_gate c)" -eq 7 ] && ledger_of c | grep -q "| GATE | design-critique | override |"'
+ok "AC-9 the overlay does not change the set" '[ "$RC" -eq 0 ] && [ "$(n_gate c)" -eq 3 ] && ! ledger_of c | grep -q "| GATE | design | override |"'
 
 # AC-10: usage and self-parent.
 new_log; full_parent p

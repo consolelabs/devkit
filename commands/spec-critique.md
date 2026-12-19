@@ -162,7 +162,7 @@ Close timing: `bash lib/gate/gate-ledger.sh outcome <rid> Validate end caught=<t
 Reviewer 6 is also the `design-record` matrix row's phase owner (it is the one enforcement point
 for that row, per WORKFLOW.md "## The understanding axis"), so record it by its own name too:
 `bash lib/gate/gate-ledger.sh record <rid> design-record ran "design-bearing=<yes|no> pass"` on a pass, and
-`bash lib/gate/gate-ledger.sh record <rid> design-record skipped "critical: <finding>"` on a Reviewer 6 critical, so the full lane's ship-gate refuses a blocked design.
+`bash lib/gate/gate-ledger.sh record <rid> design-record skipped "critical: <finding>"` on a Reviewer 6 critical. The row is light on every lane, so it does not stop a merge; the `Validate rejected` row of the same verdict does, on the full lane.
 This closes the "no command records design-record ran" gap WORKFLOW.md's "## Command emit
 coverage" section used to flag as a known pre-existing gap. Close timing:
 `bash lib/gate/gate-ledger.sh outcome <rid> design-record end caught=<true if the row is critical, else false>`.

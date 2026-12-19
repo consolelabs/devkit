@@ -61,7 +61,7 @@ The same verdict lands in the spec under `## Review`, as a `### Verdict:` line, 
 A push while the verdict is DO NOT SHIP (from `lib/gate/ship-rules.sh`):
 
 ```
-BLOCKED: ship-gate. The '## Review' section of spec '<rid>' ends in the verdict DO NOT SHIP:
+BLOCKED: ship-gate. The last review of '<rid>' says DO NOT SHIP. It is in the '## Review' section of:
   <path to the spec>
 Fix what the review found, then re-run /kit:review (or /kit:review-team), commit the spec, and push again. The re-run replaces the '## Review' section, so the new verdict clears this block.
 ```
@@ -72,7 +72,7 @@ Fix what the review found, then re-run /kit:review (or /kit:review-team), commit
 |---|---|
 | `/kit:ship` warns that the spec has no `## Review` section | Pick: run `/kit:review`, run `/kit:review-team`, or skip the review on purpose. The kit never skips it silently. |
 | `BLOCKED: ship-gate` and DO NOT SHIP | Fix the findings, re-run the review, commit the spec, push again. |
-| The spec and the run ledger disagree on the verdict | The spec was edited after the review. Re-run the review, commit the spec, push again. |
+| The spec and the recorded review say different things | The spec was edited after the review. Re-run the review, commit the spec, push again. |
 | `UNRESOLVED AT CAP` after two review rounds | A finding that several lenses raised is still open. Judge it yourself. The kit will not call it SHIP. |
 | `/kit:final-review` prints a SKIP line | The change is under the size floor. Use `/kit:verify` or write the proof file ([gates-and-proof.md](gates-and-proof.md)). |
 | You do not want the verdict check in a repo | Set `review_verdict = false` under `[gate]` in a committed `.kit.toml`. It is on by default. |

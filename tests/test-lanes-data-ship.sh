@@ -58,13 +58,54 @@ fc_fixture() {
 }
 
 case_ship_migration_blocks() {
-  ship_fixture migration normal; record_gates $NORMAL_GATES
+  ship_fixture migration none; record_gates build
   run_hook
-  local blocked_rc="$HOOK_RC" blocked_err="$HOOK_ERR" p
-  for p in think design design-critique design-record test-plan docs reflect; do gl override x "$p" "fixture reason $p" >/dev/null 2>&1; done
+  local blocked_rc="$HOOK_RC" blocked_err="$HOOK_ERR"
+  gl override x review "fixture reason review" >/dev/null 2>&1
   run_hook
   if [ "$blocked_rc" = 2 ] && printf '%s' "$blocked_err" | grep -qF 'hard path (migration' && [ "$HOOK_RC" = 0 ]; then pass ship-migration-blocks
   else fail ship-migration-blocks "blocked rc=$blocked_rc err=$blocked_err; after overrides rc=$HOOK_RC err=$HOOK_ERR"; fi
+}
+
+# The floor asks for build and review only: the other full-lane steps have no say, whatever the ledger holds.
+case_ship_floor_owes_build_review() {
+  local bad="" want have
+  while IFS='|' read -r want have; do
+    ship_fixture migration none
+    # shellcheck disable=SC2086  # a phase list
+    record_gates $have; run_hook
+    [ "$HOOK_RC" = "$want" ] || bad="$bad [$have: rc=$HOOK_RC want $want]"
+  done <<'CASES'
+0|build review
+2|build
+2|review
+2|think design design-critique spec validate design-record test-plan ship reflect
+CASES
+  printf '%s' "$HOOK_ERR" | grep -qx '  - build' && printf '%s' "$HOOK_ERR" | grep -qx '  - review' || bad="$bad [names: $HOOK_ERR]"
+  ! printf '%s' "$HOOK_ERR" | grep -qE '^  - (think|design|spec|ship)' || bad="$bad [asks for a light step]"
+  # the command it prints clears it
+  local fix; fix="$(printf '%s\n' "$HOOK_ERR" | sed -n 's/^To skip them .*: bash "[^"]*" override-all x "<reason>" //p')"
+  # shellcheck disable=SC2086  # flags from the message
+  gl override-all x "fixture reason text" $fix >/dev/null 2>&1; run_hook
+  [ "$HOOK_RC" = 0 ] || bad="$bad [the printed override-all '$fix' did not clear it]"
+  [ -z "$bad" ] && pass ship-floor-owes-build-review || fail ship-floor-owes-build-review "$bad"
+}
+
+# With proof_of_done on, a hard path also owes its proof, and a recorded build and review do not stand in for it.
+case_ship_hard_path_no_proof_no_review() {
+  local op bad=""; op="$KIT_DIR/tests/fixtures/gates-on"
+  ship_fixture migration none
+  HOOK_OPERATOR="$op" run_hook
+  { [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -q 'no committed proof'; } || bad="$bad [no review, no proof: rc=$HOOK_RC $HOOK_ERR]"
+  record_gates build review; HOOK_OPERATOR="$op" run_hook
+  { [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -q 'no committed proof'; } || bad="$bad [review, no proof: rc=$HOOK_RC]"
+  ship_fixture migration none
+  printf 'Command: bash t.sh\nExit: 0\nOutput:\nok\nVerdict: PASS\n\n## NEGATIVE CONTROL\nResult: RED as expected\nRollback: revert the commit\n' > "$ROOT/docs/verification/x.md"; _commit "docs: proof"
+  HOOK_OPERATOR="$op" run_hook
+  { [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qx '  - review'; } || bad="$bad [proof, no review: rc=$HOOK_RC $HOOK_ERR]"
+  record_gates build review; HOOK_OPERATOR="$op" run_hook
+  [ "$HOOK_RC" = 0 ] || bad="$bad [proof and review: rc=$HOOK_RC $HOOK_ERR]"
+  [ -z "$bad" ] && pass ship-hard-path-no-proof-no-review || fail ship-hard-path-no-proof-no-review "$bad"
 }
 
 case_ship_migration_absent_quiet() {
@@ -82,9 +123,9 @@ case_ship_switch_off_on_base() {
 }
 
 case_ship_flip_gate_in_pr() {
-  ship_fixture migration normal
+  ship_fixture migration tiny
   printf '[gate]\nlane_gates = false\n' > "$ROOT/.kit.toml"; _commit "chore: flip the switch in the PR"
-  record_gates $NORMAL_GATES; run_hook
+  record_gates build; run_hook
   [ "$HOOK_RC" = 2 ] && pass ship-flip-gate-in-pr || fail ship-flip-gate-in-pr "rc=$HOOK_RC err=$HOOK_ERR"
 }
 
@@ -99,7 +140,7 @@ phases = ["build"]'
 case_ship_data_loss() {
   local bad="" w
   for w in dataloss doc truncate; do
-    ship_fixture "$w" normal; record_gates $NORMAL_GATES; run_hook
+    ship_fixture "$w" tiny; record_gates build; run_hook
     case "$w" in dataloss) want=2 ;; *) want=0 ;; esac
     [ "$HOOK_RC" = "$want" ] || bad="$bad [$w rc=$HOOK_RC want $want: $HOOK_ERR]"
   done
@@ -160,7 +201,7 @@ case_ship_operator_hollow_full() {
 
 # A push onto the default branch is refused by the ship-gate itself (exit 2), not left to safety-gate.
 case_ship_push_forms() {
-  ship_fixture migration normal; record_gates $NORMAL_GATES
+  ship_fixture migration tiny; record_gates build
   local bad="" c want other; other="$(_mk)"
   while IFS='|' read -r want c; do
     [ -n "$c" ] || continue
@@ -189,8 +230,8 @@ case_ship_base_is_origin_head() {
   _git checkout -q master >/dev/null 2>&1
   mkdir -p "$ROOT/auth"; echo x > "$ROOT/auth/b.ts"; _commit "chore: unpushed auth commit on local master"
   _git checkout -q -B feat/x >/dev/null 2>&1
-  printf 'Lane: normal\n' > "$ROOT/docs/specs/SPEC-001-x.md"; _commit "chore: spec"
-  record_gates $NORMAL_GATES; run_hook
+  printf 'Lane: tiny\n' > "$ROOT/docs/specs/SPEC-001-x.md"; _commit "chore: spec"
+  record_gates build; run_hook
   if [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qF 'hard path (auth'; then pass ship-base-is-origin-head
   else fail ship-base-is-origin-head "rc=$HOOK_RC err=$HOOK_ERR"; fi
 }
@@ -220,7 +261,7 @@ case_ship_slug_quoted() {
 
 case_ship_merge_base_once() {
   local shim log bad=""; shim="$(_mk)"; log="$shim/calls"; : > "$log"; _git_shim "$shim" "$log"
-  ship_fixture migration normal; record_gates $NORMAL_GATES
+  ship_fixture migration tiny; record_gates build
   PATH="$shim:$PATH" run_hook
   local mb raw; mb="$(grep -c merge-base "$log" || true)"; raw="$(grep -c raw "$log" || true)"
   [ "$HOOK_RC" = 2 ] || bad="$bad [switch on: rc=$HOOK_RC]"
@@ -600,7 +641,7 @@ TOML
 }
 
 
-ALL="ship-migration-blocks ship-migration-absent-quiet ship-switch-off-on-base ship-flip-gate-in-pr ship-hollow-full-override ship-data-loss ship-no-spec-blocks ship-suggest-advisory hook-timeout ship-operator-hollow-full ship-push-forms ship-base-is-origin-head ship-checks-pushed-ref ship-slug-quoted ship-merge-base-once ship-fail-closed-refs floor-diff-hardening floor-plus-line floor-where-boundary floor-timing-30k safety-push-forms ship-marker-collisions ship-continuation-and-heredoc ship-marker-at-base door-paths-kit-toml door-paths-repokit-fallback-and-precedence protected-paths-kit-toml unified-kit-toml-exempt-and-lane"
+ALL="ship-migration-blocks ship-floor-owes-build-review ship-hard-path-no-proof-no-review ship-migration-absent-quiet ship-switch-off-on-base ship-flip-gate-in-pr ship-hollow-full-override ship-data-loss ship-no-spec-blocks ship-suggest-advisory hook-timeout ship-operator-hollow-full ship-push-forms ship-base-is-origin-head ship-checks-pushed-ref ship-slug-quoted ship-merge-base-once ship-fail-closed-refs floor-diff-hardening floor-plus-line floor-where-boundary floor-timing-30k safety-push-forms ship-marker-collisions ship-continuation-and-heredoc ship-marker-at-base door-paths-kit-toml door-paths-repokit-fallback-and-precedence protected-paths-kit-toml unified-kit-toml-exempt-and-lane"
 if [ "$#" -eq 0 ]; then set -- $ALL; fi
 for c in "$@"; do run_case "$c"; done
 [ "$FAILS" -eq 0 ]

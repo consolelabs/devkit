@@ -44,11 +44,11 @@ ship() { # $1=repo $2=stderr-file -> exit code of the push gate
 mega() { # $1=repo $2=rid $3=lane $4=stderr-file [$5=subdir to run from] -> exit code of the mega gate
   ( cd "$1/${5:-}" && DWARVES_KIT_LOG_DIR="$LOGDIR" bash "$MM" gate "$2" "$3" >/dev/null 2>"$4"; echo $? )
 }
-# case <label> <repo> <slug> <expect-block 0|1> <message-pattern>
+# case <label> <repo> <slug> <expect-block 0|1> <message-pattern> [<lane>]
 parity() {
   local label="$1" repo="$2" slug="$3" block="$4" pat="$5" es em rs rmega blk
   es="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; em="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
-  rs="$(ship "$repo" "$es")"; rmega="$(mega "$repo" "$slug" normal "$em")"
+  rs="$(ship "$repo" "$es")"; rmega="$(mega "$repo" "$slug" "${6:-normal}" "$em")"
   if [ "$block" = 1 ]; then
     blk="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; sed -n '/^BLOCKED: ship-gate/,$p' "$es" > "$blk"
     if [ "$rs" = 2 ] && [ "$rmega" = 1 ] && grep -q -- "$pat" "$es" && cmp -s "$blk" "$em"; then ok "$label: ship gate exit $rs, mega gate exit $rmega, same message"
@@ -66,23 +66,24 @@ parity "a large normal spec without validate" "$R" pa 1 'is large (4+ tasks'
 DWARVES_KIT_LOG_DIR="$LOGDIR" bash "$LEDGER" override pa validate "test" >/dev/null 2>&1
 parity "b large spec with a validate override" "$R" pa 0 ''
 
-# c: a hard path (.github/) touched under a normal-lane ledger that lacks the full lane's phases
-R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" pc 1 nomarker; gates pc normal
+# c: a hard path (.github/) touched on the tiny lane, which owes nothing by itself
+R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" pc 1 nomarker
+printf '# Spec: x\nStatus: DRAFT\nLane: tiny\n' > "$R/docs/specs/SPEC-001-pc.md"
 mkdir -p "$R/.github/workflows"; printf 'name: x\n' > "$R/.github/workflows/ci.yml"; git -C "$R" add -A; git -C "$R" commit -qm ci
-parity "c hard path under a normal ledger" "$R" pc 1 'touches a hard path (ci: .github/workflows/ci.yml'
-# d: every full phase recorded
-gates pc full
-parity "d hard path with every full phase recorded" "$R" pc 0 ''
+parity "c hard path on the tiny lane" "$R" pc 1 'hard path (ci: .github/workflows/ci.yml' tiny
+# d: build and review recorded, nothing else
+for g in build review; do DWARVES_KIT_LOG_DIR="$LOGDIR" bash "$LEDGER" record pc "$g" ran "test" >/dev/null 2>&1; done
+parity "d hard path with build and review recorded" "$R" pc 0 '' tiny
 
 # e: small spec, normal lane, no hard path
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" pe 1; gates pe normal
 printf 'y\n' > "$R/notes.txt"; git -C "$R" add -A; git -C "$R" commit -qm notes
 parity "e small spec, no hard path" "$R" pe 0 ''
 
-# f: a hard-path diff with no spec at all still owes the full lane's gates in both gates
-R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" pf 1 nomarker; gates pf normal; git -C "$R" rm -q "docs/specs/SPEC-001-pf.md"; git -C "$R" commit -qm nospec
+# f: a hard-path diff with no spec at all still owes build and review in both gates
+R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" pf 1 nomarker; git -C "$R" rm -q "docs/specs/SPEC-001-pf.md"; git -C "$R" commit -qm nospec
 mkdir -p "$R/.github/workflows"; printf 'name: x\n' > "$R/.github/workflows/ci.yml"; git -C "$R" add -A; git -C "$R" commit -qm ci
-parity "f hard path, no spec, no ledger" "$R" pf 1 'no spec found'
+parity "f hard path, no spec, no ledger" "$R" pf 1 'no spec found' tiny
 
 # g: a project .kit.toml lane override makes docs required. The hook reads it from the repo root; the
 # mega gate runs from a subdirectory, where the cwd fallback finds no .kit.toml. Both must block.

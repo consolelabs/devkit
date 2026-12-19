@@ -407,7 +407,8 @@ if ! source "$SHIP_RULES" 2>/dev/null; then
     _SR_LOG_DIR="$(kit_hook_log_dir)"
     mkdir -p "$_SR_LOG_DIR" 2>/dev/null || true
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | FAIL-OPEN | ship-rules unavailable | $SHIP_RULES" >> "$_SR_LOG_DIR/ship-gate.log" 2>/dev/null || true
-    echo "BLOCKED: ship-gate. lib/gate/ship-rules.sh failed to load; reinstall or fix the kit" >&2
+    echo "BLOCKED: ship-gate. A part of the kit is missing or broken, so the gate cannot check this command." >&2
+    echo "Fix: bash install.sh in your kit checkout, or update the plugin (lib/gate/ship-rules.sh failed to load)" >&2
     exit 2
   fi
   exit 0
@@ -466,9 +467,10 @@ MSG
 _refs_block() {   # _refs_block <reason>
   _log "BLOCKED | ship-gate | (unaccounted push)"
   _stop unreadable-push <<MSG
-This command pushes refs the gate cannot account for: $1.
+The gate cannot tell which branch this command pushes, so it stopped it: $1.
 Fix: git push -u origin <branch>
 Push one branch at a time, as its own call, with the branch name written out.
+(rule: a command that pushes refs the gate cannot account for is refused)
 MSG
 }
 # _net <cmd...>: a call to the network, stopped after 10 seconds. All of them together get 18 seconds, the runs of this
@@ -559,6 +561,7 @@ MSG
 _merge_enforced() {
   [ -n "$ROOT" ] && _adopted || return 1
   local db; db=$(_resolve_base)
+  ship_rules_load_switches "$ROOT" "proof_of_done@$db" "lane_gates@$db"
   ship_rules_switch_on proof_of_done "$ROOT" "$db" || ship_rules_switch_on lane_gates "$ROOT" "$db"
 }
 _merge_unsure() {   # _merge_unsure <reason>
@@ -567,6 +570,7 @@ _merge_unsure() {   # _merge_unsure <reason>
 The gate cannot tell if this call merges a PR without proof: $1.
 Fix: gh api -X <method> repos/<owner>/<repo>/<path>
 Write the whole address out, with no variable or substitution in it. The fields and the jq filter can hold any.
+A commit status is the one exception: SHA=<commit id>; gh api repos/<owner>/<repo>/statuses/\$SHA -f state=<state>
 MSG
   ;; esac
   _stop merge-target-unreadable <<MSG
@@ -681,6 +685,11 @@ SLUG_Q=$(printf '%q' "$SLUG")   # shell-safe form for the commands this hook pri
 # The merge base of the shipped commit and the remote default branch, computed once. Empty means
 # no base (no remote default resolved): every diff-keyed check below skips.
 MBASE=$(ship_rules_merge_base "$ROOT" "$PHEAD")
+# Every [gate] switch the rules below ask for, read with one policy call.
+SWITCHES=("fixture_identities@$MBASE" "review_verdict@$MBASE" "lane_gates@$MBASE")
+[ "$STAGE" != merge ] || SWITCHES+=("proof_of_done@$MBASE")
+[ ! -f "$ROOT/docs/verification/README.md" ] || SWITCHES+=("proof_of_done@")
+ship_rules_load_switches "$ROOT" "${SWITCHES[@]}"
 
 # DEFERRED collects the notices a push defers; _floor_check ships them with the exit-0 JSON message.
 DEFERRED=""
@@ -831,7 +840,7 @@ if [ -f "$ROOT/lib/gate/doc-projection-check.sh" ] && [ -f "$ROOT/tests/test-met
     if ! DPMSG=$(bash "$GATE_INSTALL/lib/gate/doc-projection-check.sh" "$ROOT" 2>&1); then
       echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | BLOCKED | doc-projection | $SLUG" >> "$(kit_hook_log_dir)/ship-gate.log" 2>/dev/null || true
       _stop doc-projection-drift <<MSG
-doc-projection drift: this push edits commands, agents or a doc table, and the rows that list them are out of date.
+This push edits commands, agents or a doc table, and the rows that list them are out of date (doc-projection drift).
 $DPMSG
 Fix: bash tests/test-meta.sh
 It names each row to edit. To skip this check: DEVKIT_SKIP_DOC_PROJECTION=1 in the session environment.
@@ -1022,9 +1031,10 @@ if [ -z "$LANE" ]; then
     _no_lane() {
       [ "$DEFER" = 1 ] || _log "BLOCKED | ship-gate | $SLUG (no-lane)"
       {
-        echo "BLOCKED: ship-gate. Spec '$SLUG' has no 'Lane:' header, so the gate cannot tell which steps it needs."
+        echo "BLOCKED: ship-gate. The spec of this branch does not say how big the change is, so the gate cannot tell which steps it needs."
         echo "Fix: add a line such as 'Lane: normal' to $SPEC"
         echo "To pick the lane: bash \"${CLAUDE_PLUGIN_ROOT:-\$HOME/.claude/devkit}/lib/classify/lane-classify.sh\" classify \"<task>\""
+        echo "(rule: spec '$SLUG' has no 'Lane:' header)"
         echo "$LANE_OFF"
       } >&2
       return 2
@@ -1066,7 +1076,7 @@ bash "$LEDGER" outcome "$SLUG" ship start >/dev/null 2>&1 || true
 # clears it. Blocks only in an adopted repo (proof marker); elsewhere it is an advisory.
 NOTES_GAP=""
 if [ "$LANE" = "full" ] \
-   && ! grep -q '| GATE | impl-notes | override |' < <(bash "$LEDGER" show "$SLUG" 2>/dev/null); then
+   && ! grep -q '| GATE | impl-notes | override |' <<< "${RLED:-}"; then
   NOTES_A="docs/implementation-notes/$SLUG.md"
   NOTES_B="docs/implementation-notes/$(basename "$SPEC")"
   NOTES_OK=0
@@ -1090,7 +1100,7 @@ _lane_rule() {
   local steps; steps=$(printf '%s\n' "$GAPS" | sed -n 's/^MISSING-GATE: \([^ ]*\).*/\1/p')
   [ "$DEFER" = 1 ] || _log "BLOCKED | ship-gate | $SLUG ($LANE)"
   {
-    echo "BLOCKED: ship-gate. Spec '$SLUG' is on the '$LANE' lane, and the run ledger has no record of these steps:"
+    echo "BLOCKED: ship-gate. This change is not ready to merge. These steps are not on record yet:"
     sr_plain_gaps "$GAPS"
     case "$steps" in
       '') echo "Fix: write $NOTES_A and commit it" ;;
@@ -1099,6 +1109,7 @@ _lane_rule() {
       *) echo "Fix: bash \"$LEDGER\" override $SLUG_Q $steps \"<reason>\"" ;;
     esac
     [ -z "$steps" ] || echo "For a step that did run: bash \"$LEDGER\" record $SLUG_Q <step> ran \"<what ran>\""
+    echo "(rule: spec '$SLUG' is on the '$LANE' lane, which needs them)"
     if [ -n "$NOTES_GAP" ]; then
       echo "A change with no deviations needs one line in the notes file: No deviations; matches the spec verbatim"
       echo "To waive the notes file: bash \"$LEDGER\" override $SLUG_Q impl-notes \"<reason>\""
@@ -1112,7 +1123,7 @@ if ! _rule lane-steps-missing _lane_rule; then
   exit 2
 fi
 # Validate by size (ship-rules.sh): a large normal-lane spec needs a validate ran/override record.
-if ! _rule large-spec-not-validated ship_rule_large_spec "$SPEC" "$SLUG" "$LANE" "$LEDGER"; then
+if ! _rule large-spec-not-validated ship_rule_large_spec "$SPEC" "$SLUG" "$LANE" "$LEDGER" "$SPEC" "${RLED:-}"; then
   bash "$LEDGER" outcome "$SLUG" ship end caught=true >/dev/null 2>&1 || true
   exit 2
 fi

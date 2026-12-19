@@ -91,9 +91,9 @@ The normal lane requires a review, and a fresh-context validation on large specs
 is small when its lane is `normal`, its `Depth:` is `standard` (or absent), and it has at most 3
 tasks (`lib/spec/spec.sh depth size <spec>`). A small spec records a Validate override and relies on the
 post-build review; the review and the validation of large specs catch the triggers no
-diff can show (authz, API contract, external provider, weakened validation). The ship-gate
-applies the full lane's gates to any diff that touches a hard path (migrations, auth, secrets,
-CI workflows, kit config, data loss), whatever the spec's `Lane:` says. With
+diff can show (authz, API contract, external provider, weakened validation). At merge the ship-gate
+asks for a recorded build and review on any diff that touches a hard path (migrations, auth, secrets,
+CI workflows, kit config, data loss), whatever the spec's `Lane:` says; its proof is the proof-of-done rule's. With
 `[gate] lane_gates = false` on the base branch none of this runs; a PR cannot switch it off for
 its own push. The `auth` hard path skips test paths by default (a directory `tests`, `__tests__`, `fixtures` or `cases`, or a name with `.test.` or `.spec.`); every other kind still matches them, and each skip prints an `[advisory]` line on the push. A repo may exempt more paths it has reviewed as not risky (a script named `*login*`) with a `[[gate.hard_path_exempt]]` table in its `.kit.toml`: `paths` (globs), `kinds` and a `reason`. Only `auth` and `migration` can be exempted; `secret`, `ci`, `infra` and kit config never can. The one narrowing of `ci` is by the diff, never by config: a new workflow file whose whole text matches the closed line grammar in `lib/gate/README.md` (a small plain check workflow: no secrets, no `if:`, no `env:`, no job-level `uses:`, `permissions: contents: read` only) and nothing else under `.github/` is sized down. What that costs, in plain words: for a sized diff the phase ledger, the battery (`battery-gate.sh` prints SKIP for a small diff with no floor hit) and the mega-merge floor all drop; only the proof of done still binds. A workflow on a self-hosted runner can run a script added in the same diff, as a test file can today, and that script can do what the runner's own login can do. A sized workflow on a hosted runner also spends minutes. The grammar limits what the workflow file says, not what the code it names does. A repo whose existing workflows hold a tab, a bare CR or a non-ASCII byte never sizes a workflow add. Existing workflows are read with the same rule in reverse: any shape the reader cannot classify, and any `workflow_run`, keeps the full lane. The operator accepted this residual for the row's Done line: a PR adding one CI workflow file passes with a proof and no phase ledger. The table is read only from the `.kit.toml` at the merge base, so the PR that adds it still meets the floor through the kit-config path, and mega-goal auto-merge refuses that PR. Every exempted path prints its entry and reason on each push. One invalid entry refuses all of them. To keep strict `auth` on a test directory, add it to `[lanes] extra_hard_paths`. Adding an entry narrows a hard path, so it is a Pause-if decision. Moving an assigned lane lighter stays a Pause-if decision.
 
@@ -231,6 +231,21 @@ Throughout: safety-gate blocks destructive Bash; anti-rationalization blocks
 premature "done" (while `understanding_gate` is on); auto-format runs on edit; post-compact-reinject
 protects long sessions. The Debug row is an off-cycle
 entry point (a bug-lane loop), not a linear phase between Reflect and the next cycle.
+
+## Order before the PR
+
+Strip before independent-check. Every step that edits code runs before the cross-family check, because a new commit voids an earlier pass on an older SHA.
+
+```
+build commits (/kit:execute) -> kit:slop-stripper -> battery (size gate) -> push + PR
+   -> CI (greenlight on red) -> independent-check on the exact head -> wrap
+```
+
+`/kit:execute` Step 3b and `/kit:ship` Step 7c run the strip. The order, with who runs each layer, is in `docs/design/kit-orca-unified-lifecycle.md` section 5.
+
+## Worker specs
+
+A bot or a person who hands a build to a worker (an Orca worker on any agent, or a headless run) pastes the kit lines from [`docs/reference/worker-spec-template.md`](reference/worker-spec-template.md) instead of restating the method. It holds the shared head, the Claude and non-Claude builder steps, the review worker, and the `wrap` verb list.
 
 ## The V-model lens
 
@@ -488,18 +503,18 @@ the V-model lens above. Every cell is one of:
 
 | Phase | tiny | normal | full | bug | backfill |
 |---|---|---|---|---|---|
-| Think | skip | run-lite | measure-twice | skip | run-lite |
-| Design (opt-in) | skip | skip | measure-twice | skip | skip |
-| Design critique (default full lane, opt-in normal) | skip | skip | measure-twice | skip | skip |
+| Think | skip | run-lite | run-lite | skip | run-lite |
+| Design (opt-in) | skip | skip | run-lite | skip | skip |
+| Design critique (default full lane, opt-in normal) | skip | skip | run-lite | skip | skip |
 | UI design (opt-in) | skip | skip | run-lite | skip | skip |
 | Spec | skip | measure-twice | measure-twice | skip | run-lite |
 | Validate | skip | run-lite | measure-twice | skip | run-lite |
-| Design record (design-bearing, ADR-0031 §1) | skip | run-lite | measure-twice | skip | skip |
+| Design record (design-bearing, ADR-0031 §1) | skip | run-lite | run-lite | skip | skip |
 | Test plan (default) | skip | run-lite | measure-twice | run-lite | skip |
 | Build | run-lite | measure-twice | measure-twice | measure-twice | skip |
 | Review | run-lite | measure-twice | measure-twice | measure-twice | run-lite |
 | Ship | skip | measure-twice | measure-twice | run-lite | skip |
-| Reflect | skip | skip | measure-twice | skip | skip |
+| Reflect | skip | skip | run-lite | skip | skip |
 | Debug (off-cycle) | skip | skip | skip | measure-twice | skip |
 
 **Non-obvious depth calls** (logged for traceability):
@@ -520,7 +535,7 @@ the V-model lens above. Every cell is one of:
   `validate` on the normal lane. The 7-reviewer round runs on large specs only (more than 3
   tasks, or a deeper `Depth:`), by the prose rule in `/kit:spec` step 5 and the `/kit:execute`
   preflight; a small spec records a Validate override and the post-build review covers it. The
-  diff floor at push still covers the triggers a path can show (migration, auth, secrets, CI,
+  diff floor at merge still covers the triggers a path can show (migration, auth, secrets, CI,
   kit config, data loss). Evidence: in the 2026-09-30 wrap wave every HIGH defect came from the
   post-build review lens, and the validation criticals worth having came from large full-lane
   specs. This reverses the earlier measure-twice call.
@@ -539,10 +554,16 @@ the V-model lens above. Every cell is one of:
   SOMETIMES design-bearing (new component, schema change); the common normal-lane case is the
   obvious one that collapses to one line (`obvious: <why>`), so run-lite reflects "check it
   collapsed correctly," not full ceremony. Full lane's usual triggers (auth/authz/schema/
-  external integration/migration) hit design-bearing far more often, so measure-twice.
+  external integration/migration) hit design-bearing far more often, so the full lane still plans
+  the check, as run-lite (see the next call).
   Enforcement is `/kit:spec-validate` Reviewer 6, not a separate command; this row is a
   DIFFERENT gate from `Design (opt-in)` above (the interactive `/kit:design` facilitator lane
   the user pulls before `/kit:spec`), though `/kit:design`'s output can seed this row's block.
+
+- **Think, Design, Design critique, Design record and Reflect / full = run-lite**: the full lane still
+  plans these steps, and the merge no longer waits for their ledger rows. 90 days of ledgers show them
+  overridden by hand 58% to 81% of the time, with 0 to 16 catches. Spec, Validate, Test plan, Build, Review
+  and Ship stay required. A blocked design still stops a full-lane merge, through the `Validate rejected` row.
 
 When a new phase is added to the cycle table (and the V-model lens gains a row),
 add a column here and assign a depth per lane before shipping the change.
@@ -582,7 +603,7 @@ source for which gates a lane *requires*; `lib/gate/gate-ledger.sh` reads them t
 - **Enforcement is at ship only.** `hooks/ship-gate.sh` refuses a feature-branch push or `gh pr create` when the active spec's lane has a `measure-twice` gate with no `ran`/`override` entry. Mid-flight phases are never blocked (Detect, don't dictate).
 - **A full-lane merge also needs its implementation notes.** In an adopted repo (`docs/verification/README.md` present), `hooks/ship-gate.sh` refuses to merge a `full`-lane branch unless `docs/implementation-notes/<slug>.md` or `docs/implementation-notes/SPEC-NNN-<slug>.md` is in the pushed commit with at least one line beyond its `# ` title. A change with no deviations records one line: `No deviations; matches the spec verbatim`. The gap prints as `an implementation-notes file`, as a notice at push; a logged `gate-ledger.sh override <rid> impl-notes "<reason>"` clears it. A repo without the marker gets an `[advisory]` line instead. The rule lives in the hook, not in `gate-ledger.sh check`, because `check` has no repo root: subagent-run lanes never see the prompt-level notes instruction, so the push is where it is checked.
 - **Override, logged:** to ship past a missing gate, record a reason: `bash lib/gate/gate-ledger.sh override <rid> <Phase> "<reason>"`. The override is part of the audit trail; in a fully autonomous run it is agent-writable, so the guarantee is block-by-default plus every skip and override recorded, not a hard stop.
-- **Task branches under a validated multi-task spec inherit the spec-level gates:** `bash lib/gate/gate-ledger.sh inherit <rid> full --from <spec-rid>` writes one `override` line per spec-level gate (think through test-plan) whose last state in the spec rid's ledger is `ran`, and refuses, writing nothing, otherwise. Build, review and docs stay per branch. The verb is lead-only and nothing calls it automatically; detail in `lib/gate/README.md` "Task branches under a validated spec". When the design phases ran on another host or in an approved design PR, `gate-ledger.sh record-batch <rid> <lane> <phase>=<ran|skipped|override>:<evidence> ...` records the named gates in one call (start or amend, record each, then `check`); detail in `lib/gate/README.md` "Recording many gates at once".
+- **Task branches under a validated multi-task spec inherit the spec-level gates:** `bash lib/gate/gate-ledger.sh inherit <rid> full --from <spec-rid>` writes one `override` line per required spec-level gate (spec, validate, test-plan) whose last state in the spec rid's ledger is `ran`, and refuses, writing nothing, otherwise. Build, review and docs stay per branch. The verb is lead-only and nothing calls it automatically; detail in `lib/gate/README.md` "Task branches under a validated spec". When the design phases ran on another host or in an approved design PR, `gate-ledger.sh record-batch <rid> <lane> <phase>=<ran|skipped|override>:<evidence> ...` records the named gates in one call (start or amend, record each, then `check`); detail in `lib/gate/README.md` "Recording many gates at once".
 - **Understanding-axis markers:** the same ledger also carries `| DEBT |` markers for
   a SEPARATE axis (advisory, never a ship block). See "## The understanding axis" below for the
   debt-budget model, where each beat fires, and a known wiring gap stated honestly rather than

@@ -1,0 +1,6 @@
+- gate: a push reads the `[gate]` switches with one `gate-policy.sh resolve` call and the run ledger with one `show`; it was 3 to 5 calls and 2.
+- gate: on the full lane, think, design, design-critique, design-record and reflect are light. A hard-path change owes a recorded build and review, and its proof of done, instead of every full-lane step.
+- gate: ship-gate refusals start with a plain sentence; the rule name stands last, in parentheses.
+- gate: a commit status write (`gh api repos/<owner>/<repo>/statuses/$SHA`) passes when the same call makes the variable certain. Every other `gh api` write still needs its address written out.
+- wrap: `wrap merge` fetches the default branch before it checks proof, and refuses the merge when the fetch fails.
+- docs: `docs/WORKFLOW.md` carries the order before the PR and the link to the worker spec template.
