@@ -392,9 +392,9 @@ review RUNS and records (`bash lib/gate/gate-ledger.sh record <rid> <phase> ran`
 mid-flight a failing review is advisory and does NOT halt the run. The only wall is at
 ship: at the merge stage `hooks/ship-gate.sh` (on a `gh pr merge`, in the wrap verbs and, as the same rules, in
 mega-merge) refuses a merge with no proof of done, or whose lane has a `measure-twice` phase with
-no `ran`/`override` entry. A feature-branch push (the PreToolUse hook, `KIT_SHIP_GATE_STAGE` unset) only
-prints those gaps as a notice, so a PR opens for CI and review without ceremony. A push that lands or could land on a
-default branch, a plain force push and a DO NOT SHIP review verdict still block at push. Many open gates close
+no `ran`/`override` entry. A push of one feature branch, as its own call (the PreToolUse hook,
+`KIT_SHIP_GATE_STAGE` unset), only prints those gaps as a notice, so a PR opens for CI and review without ceremony. A push
+to a default branch, one the parser cannot account for, a plain force push and a DO NOT SHIP review verdict still block at push. Many open gates close
 with one audited call, `gate-ledger.sh override-all <rid> "<reason>" --lane <lane>` (the lane's required set is read from the
 `[lane.<name>]` data in `kit.toml` via `lib/gate/lane-data.sh`; the lane x phase matrix is the human view).
 So the full lane inherits full-coverage review for free from bare `/kit:*`,

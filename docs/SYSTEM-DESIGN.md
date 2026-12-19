@@ -780,7 +780,7 @@ type: sequence
 title: A push through the gates
 level: L3
 review:
-  - The proof-ledger check fails open (no base, bad ref, missing lib) while the push-ref parse refuses a push that could reach a default branch. One policy for both?
+  - The proof-ledger check fails open (no base, bad ref, missing lib) while the push-ref parse fails closed on an unparsable push. One policy for both?
   - "`start --amend` may only raise a lane, but any writer can pass `--lower --reason`. Should a lowering need a marker only the operator can set?"
 participants:
   - {name: agent session, tone: violet}

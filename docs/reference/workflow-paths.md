@@ -547,7 +547,8 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[V] flick -> lib/decide/flick.sh sends a pick-one-of-N request to a decision API -> JSON answers, shadow-only, fails open, always exit 0 (wrap step 7b candidate slugs)` |
 | `[V] lane data -> lib/gate/lane-data.sh reads [lane.<name>] and [lanes] from kit.toml -> lane plan for gate-ledger and classifier` |
 | `[V] orchestrate --backend orca -> lib/queue/orca-backend.sh maps sub-goals to Orca Tasks + supervised workers -> state read live (opt-in mega backend)` |
-| `[V] push-refs -> lib/gate/push-refs.sh reads a shell command -> which branches it pushes (ship-gate refuses one that could be a default branch)` |
+| `[V] push-refs -> lib/gate/push-refs.sh parses a shell command -> which refs it pushes (ship-gate fail-closed input)` |
+| `[V] merge-refs -> lib/gate/merge-refs.sh reads the text of a shell call -> which PRs it merges (ship-gate checks each PR head, or refuses)` |
 | `[V] recheck-sample decide -> lib/gate/recheck-sample.sh keys on the rid -> sampled or skipped, recorded in the run ledger (execute recheck)` |
 | `[V] spec-depth -> lib/spec/spec-depth.sh reads the spec's Depth line -> level / wants / check (spec-critique, execute)` |
 | `[V] stats ceremony -> lib/stats ceremony lens over kit_gates -> per-gate ran/override/skipped/caught (read-only via bin/stats)` |
