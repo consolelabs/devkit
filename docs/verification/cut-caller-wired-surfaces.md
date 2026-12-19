@@ -41,6 +41,9 @@ Dated records under `lib/*/docs/` still name them in 4 files. The `<!-- kit:adop
 | `run-all.sh --failed`, 3 jobs, 900s floor | 58 suites; 56 passed |
 | `test-doc-figures` alone | 60 passed, 0 failed |
 | `test-flick` alone, private `TMPDIR` | 347 passed, 0 failed |
+| after `kit:get-api-docs` was cut: `test-meta`, `test-meta-contract`, `test-agent-skills`, `test-desc-parity`, `test-docs-wiring`, `test-spec-depth`, `test-kit-foldin-hooks`, `test-skills-root`, `test-listing-budget` | passed |
+| `shellcheck -S warning` over every changed script | clean |
+| `scripts/pr-shape.sh` against the merge base | 0 failed |
 
 `test-doc-figures` passes alone and failed 2 checks when run beside other suites; cause unknown. The `test-flick` check is "no token temp dir is left behind"; no flick file changed. CI runs the full suite on a quiet runner.
 
