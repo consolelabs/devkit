@@ -14,6 +14,7 @@
 # One hand-set exception: test-wrap-land caches passed sections, so its three samples (76, 1, 1) are one
 # cold and two warm runs. A later cold run on a loaded host ran past 152 s and was killed, so it
 # holds 600 instead of 2 x 76. Re-measure it cold (LAND_CACHE=0) before tightening.
+test-ship-gate-bypasses 1100  # hand-set: 744 cases, 546 s alone on a 14-core host under load 21; killed at 300 on macOS CI; 2 x that sample
 test-gauntlet-stats 60
 test-lanes-data 692
 test-meta-docs-registry 682
