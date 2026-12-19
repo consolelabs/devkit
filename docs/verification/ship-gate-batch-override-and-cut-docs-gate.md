@@ -31,7 +31,7 @@ Verdict: PASS
 - `lib/gate/push-refs.sh` is byte-identical to master's: `git diff origin/master -- lib/gate/push-refs.sh` prints nothing.
 - A push case marked `open` in `tests/fixtures/ship-gate-bypasses/push.txt` is one that master lets through too. They go to the follow-up: https://github.com/consolelabs/devkit/issues/1359
 
-The third review found three ways an unproven PR still merged. Its 101 saved cases and 14 more are in the suite, with 3 checks of an old `origin/main`. Committed first, on the code before the fix, 28 of them failed.
+The third review found three ways an unproven PR still merged. Its 101 saved cases and 14 more are in the suite, with 3 checks of an old `origin/main`. Run on the final suite, the code before the fix fails 30 of the 596 cases.
 
 - `-R other/repo` in a message or a comment was read as the real repo. An unquoted `#13` was read as the PR number too.
 - A `gh api` merge passed when the path was put together in the call.
@@ -176,6 +176,10 @@ Output:
 master's kit -> test-ship-gate-bypasses.sh: passed 379, failed 99
 master's kit -> test-ship-gate-feature-push.sh: passed 17, failed 24
 the version of the second review -> test-ship-gate-bypasses.sh: passed 253, failed 225
+the version of the third review -> test-ship-gate-bypasses.sh: passed 566, failed 30
+mutant built-api-path-ignored (lib/gate/merge-refs.sh) -> test-ship-gate-bypasses.sh: 13 failing | passed 583, failed 13
+mutant default-branch-not-fetched (hooks/ship-gate.sh) -> test-ship-gate-bypasses.sh: 4 failing | passed 592, failed 4
+mutant repo-flag-read-from-quoted-text (lib/gate/merge-refs.sh) -> test-ship-gate-bypasses.sh: 9 failing | passed 587, failed 9
 mutant every-mention-is-inert (lib/gate/merge-refs.sh) -> test-ship-gate-bypasses.sh: 29 failing | passed 449, failed 29
 mutant inert-list-read-at-head (lib/gate/proof-ledger.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 40, failed 1
 mutant marker-read-in-the-checkout (hooks/ship-gate.sh) -> test-ship-gate-bypasses.sh: 2 failing | passed 476, failed 2

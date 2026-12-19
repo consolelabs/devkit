@@ -126,7 +126,8 @@ pr 12 feat/bad "$(git -C "$T/up" rev-parse HEAD)"; git -C "$R" switch -q feat/do
 old="$(sha origin/main)"; rc="$(hook "$R" "gh pr merge 12 --squash" "$T/err")"
 verdict ms1 block "merge: another PR's proof behind an old origin/main" "$rc" "$T/err"
 grep -q 'no committed proof' "$T/err"; verdict ms2 pass "merge: ... and the reason is the missing proof" "$?" "$T/err"
-[ "$(sha origin/main)" != "$old" ]; verdict ms3 pass "merge: ... read from the fetched default branch" "$?" "$T/err"
+rc=0; [ "$(sha origin/main)" != "$old" ] || rc=1
+verdict ms3 pass "merge: ... read from the fetched default branch" "$rc" "$T/err"
 
 cat "$T"/out/* | grep -v '^ok$'
 PASS="$(cat "$T"/out/* | grep -c '^ok$')"; FAIL="$(cat "$T"/out/* | grep -c '^NOT ok')"

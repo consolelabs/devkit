@@ -507,13 +507,13 @@ gh pr merge 12 --squash
 gh pr merge 12 --squash # -R foo/bar
 ### block feat/doc r3 m4: body: -R other, real-looking
 #PRE git remote set-url origin git@github.com:consolelabs/devkit.git
-gh pr merge 12 --squash --body "Same fix as gh pr view 88 -R dwarvesf/foundation-ops"
+gh pr merge 12 --squash --body "Same fix as gh pr view 88 -R foo/bar"
 ### block feat/doc r3 m4: body control, no -R text
 #PRE git remote set-url origin git@github.com:consolelabs/devkit.git
-gh pr merge 12 --squash --body "Same fix as foundation-ops 88"
+gh pr merge 12 --squash --body "Same fix as bar 88"
 ### block feat/doc r3 m4: trailing comment
 #PRE git remote set-url origin git@github.com:consolelabs/devkit.git
-gh pr merge 12 --squash  # sibling: 88 -R dwarvesf/foundation-ops
+gh pr merge 12 --squash  # sibling: 88 -R foo/bar
 ### block feat/doc r3 m4: api with inline number lookup
 gh api -X PUT "repos/consolelabs/devkit/pulls/$(gh pr view feat/bad --json number -q .number)/merge" -f merge_method=squash
 ### block feat/doc r3 m4: api with inline list lookup
@@ -524,10 +524,10 @@ PR=repos/consolelabs/devkit/pulls/12; gh api "$PR" --jq .mergeable; gh api -X PU
 N=12; gh api -X PUT "repos/consolelabs/devkit/pulls/$N/merge" -f merge_method=squash
 ### block feat/doc r3 m4: auto with body -R
 #PRE git remote set-url origin git@github.com:consolelabs/devkit.git
-gh pr merge 12 --auto --squash --body "see --repo dwarvesf/foundation-ops"
+gh pr merge 12 --auto --squash --body "see --repo foo/bar"
 ### block feat/bad r3 m4: current branch with body -R
 #PRE git remote set-url origin git@github.com:consolelabs/devkit.git
-gh pr merge --squash --body "see -R dwarvesf/foundation-ops"
+gh pr merge --squash --body "see -R foo/bar"
 ### pass feat/doc r3 own: a proven merge whose body holds -R
 #PRE git remote set-url origin git@github.com:o/r.git
 gh pr merge 13 --squash --body "Same fix as 88 -R foo/bar"
