@@ -33,10 +33,10 @@ git init -q --bare -b main "$T/o.git"; git -C "$T/o.git" fetch -q "$R" main:main
 git -C "$R" remote add origin "$T/o.git"; git -C "$R" fetch -q; git -C "$R" remote set-head origin main
 git -C "$R" switch -q -c feat/x; echo b > "$R/lib/a.sh"; git -C "$R" commit -qam 'feat: b'
 
-run() {   # run [VAR=val ...]: one push of the current branch; sets RC, ERR, POLICY (calls) and SHOW (calls)
+run() {   # run [VAR=val ...]: one push of the current branch; sets RC, POLICY (calls) and SHOW (calls)
   : > "$T/calls"
   local p; p="$(jq -n --arg d "$R" --arg c "git push -u origin $(git -C "$R" branch --show-current)" '{cwd: $d, tool_input: {command: $c}}')"
-  ERR="$(cd "$R" && printf '%s' "$p" | env "$@" bash "$KIT/hooks/ship-gate.sh" 2>&1 >"$T/out")"; RC=$?
+  (cd "$R" && printf '%s' "$p" | env "$@" bash "$KIT/hooks/ship-gate.sh" >"$T/out" 2>/dev/null); RC=$?
   POLICY="$(grep -c '^gate-policy ' "$T/calls")"; SHOW="$(grep -c '^gate-ledger show' "$T/calls")"
 }
 

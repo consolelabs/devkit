@@ -122,7 +122,7 @@ test-lanes-data-ship:        ship-floor-owes-build-review: build review: rc=2 wa
 test-worker-spec-template:   2 FAIL (both workflow files must carry the section)
 test-ship-gate-bypasses:     9 of the 10 status writes that must pass are refused
 test-wrap-merge-gate:        47 passed, 6 FAILED (an unproven PR merges behind an old origin/main)
-Result: RED as expected
+Verdict: RED as expected
 ```
 
 A hard-path diff with no review and no proof is refused at merge (`ship-hard-path-no-proof-no-review`). With a recorded build and review and no proof it is still refused. With proof and no review it is still refused.
@@ -143,7 +143,7 @@ mutant set-twice-allowed (lib/gate/merge-refs.sh): 2 failing
 mutant set-may-take-any-option (lib/gate/merge-refs.sh): 1 failing
 mutant printf-v-allowed (lib/gate/merge-refs.sh): 3 failing
 mutant split-name-allowed (lib/gate/merge-refs.sh): 2 failing
-Result: RED as expected
+Verdict: RED as expected
 ```
 
 ## What changes in risk
@@ -166,6 +166,7 @@ The host's branch guard refuses a direct run of a suite whose text holds a push 
 | 5 | 12 of them again, after the test updates |
 | 6 | the guard's own suite, new and old hook |
 | 7 | lanes-data-ship (both), wrap-merge-gate, policy-once, on the final code |
+| 8 | policy-once, after a lint fix in the test |
 
 ## Rollback
 
