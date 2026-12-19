@@ -80,10 +80,10 @@ assert_true "default install wires all 6 spine hooks" "$([ -z "$(comm -23 <(prin
 assert_true "default install wires board-row-gate.sh (board is core)" "$({ trap '' PIPE; printf '%s\n' "$WIRED1" 2>/dev/null || :; } | grep -qx board-row-gate.sh; echo $?)"
 NON_DEFAULT="$(printf '%s\n' "$WIRED1" | grep -vFxf <(printf '%s\n' "$EXPECT_DEFAULT") || true)"
 assert_true "default install: no opt-in module hook present (extra: ${NON_DEFAULT:-none})" "$([ -z "$NON_DEFAULT" ]; echo $?)"
-for _h in context-readiness.sh output-offload.sh harvest.sh citation-guard.sh context-budget.sh batch-debt-warn.sh context-hints.sh tool-policy-guard.sh auto-format.sh money-gate.sh prose-rag.sh; do
+for _h in context-readiness.sh output-offload.sh harvest.sh context-budget.sh batch-debt-warn.sh context-hints.sh notification.sh money-gate.sh; do
   { trap '' PIPE; printf '%s\n' "$WIRED1" 2>/dev/null || :; } | grep -qx "$_h" && NON_DEFAULT_LEAK="${NON_DEFAULT_LEAK:-} $_h"
 done
-assert_true "default install: session, advisor, cosmetic, money_gate and prose_rag hooks stay off (leaked:${NON_DEFAULT_LEAK:-none})" "$([ -z "${NON_DEFAULT_LEAK:-}" ]; echo $?)"
+assert_true "default install: session, advisor, cosmetic and money_gate hooks stay off (leaked:${NON_DEFAULT_LEAK:-none})" "$([ -z "${NON_DEFAULT_LEAK:-}" ]; echo $?)"
 assert_true "default install: kit.toml has team_mode = false" "$(grep -qx 'team_mode = false' "$H1/.claude/dwarves-kit/kit.toml"; echo $?)"
 OPT_TRUE="$(modules_section_true "$H1/.claude/dwarves-kit/kit.toml")"
 assert_true "default install: only the core modules (board, update_check) are recorded true in kit.toml [modules] (got: $(printf '%s' "${OPT_TRUE:-none}" | tr '\n' ' '))" "$([ "$OPT_TRUE" = "$(printf 'board\nupdate_check')" ]; echo $?)"
@@ -120,7 +120,7 @@ assert_true "re-run (no --with) reproduces the same wired set from the manifest"
 # ============================================================
 echo "== NC un-opted-hook-absent: a cosmetic/session/advisor hook never reaches settings.json =="
 # ============================================================
-UNWANTED="auto-format.sh notification.sh slop-cleaner.sh statusline.sh codebase-index.sh permission-auto-approve.sh context-hints.sh tool-policy-guard.sh harvest.sh citation-guard.sh context-readiness.sh output-offload.sh pre-compact-backup.sh post-compact-reinject.sh money-gate.sh prose-rag.sh context-budget.sh batch-debt-warn.sh"
+UNWANTED="notification.sh permission-auto-approve.sh context-hints.sh harvest.sh context-readiness.sh output-offload.sh pre-compact-backup.sh post-compact-reinject.sh money-gate.sh context-budget.sh batch-debt-warn.sh"
 LEAKED=""
 for h in $UNWANTED; do
   { trap '' PIPE; printf '%s\n' "$WIRED2" 2>/dev/null || :; } | grep -qx "$h" && LEAKED="$LEAKED $h"

@@ -1,6 +1,6 @@
 # Operations: testing, CI, scheduler and dependencies
 
-What a maintainer or operator runs around the kit: the test runner, the CI rules, the weekly scheduler, the external tools it expects, and the optional codebase index. Debug mode and hook logs are in [`hooks.md`](hooks.md); recovery steps are in the [troubleshooting section of the manual](../MANUAL.md#troubleshooting-and-recovery).
+What a maintainer or operator runs around the kit: the test runner, the CI rules, the weekly scheduler, the external tools it expects. Debug mode and hook logs are in [`hooks.md`](hooks.md); recovery steps are in the [troubleshooting section of the manual](../MANUAL.md#troubleshooting-and-recovery).
 
 ## Testing
 
@@ -51,21 +51,8 @@ Install these alongside; the kit does not bundle them.
 
 - [Context Hub](https://github.com/andrewyng/context-hub) - `npm install -g @aisuite/chub`
 - [Context7](https://github.com/upstash/context7) - MCP server for library docs
-- [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) - AST-level codebase indexing
 
-The required and recommended tools, and the formatters the auto-format hook detects, are listed in [`architecture.md`](architecture.md) "Dependencies".
-
-## Codebase index (opt-in)
-
-If `codebase-memory-mcp` is installed, the
-`codebase-index.sh` SessionStart hook keeps the current repo's structural index fresh
-in the background (built on the first session in a repo, incremental refresh after),
-so `/kit:spec` and `/kit:execute` query the index (`search_code`, `search_graph`,
-`get_architecture`, `trace_path`) instead of grepping, cutting orientation cost. With
-the tool absent the hook no-ops and the kit greps exactly as before, nothing to
-configure and nothing breaks. Enable: put the binary on `PATH`, run
-`claude mcp add --scope user codebase-memory -- codebase-memory-mcp`, then re-run
-`install.sh`.
+The required and recommended tools are listed in [`architecture.md`](architecture.md) "Dependencies".
 
 ## Archive tags
 

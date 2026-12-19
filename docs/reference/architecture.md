@@ -8,7 +8,7 @@ The kit ships five kinds of artifact. Each maps to a Claude Code primitive:
 
 | Kit dir | CC primitive | Trigger |
 |---|---|---|
-| `hooks/` | Hook | Event (PreToolUse, Stop, StatusLine, etc.) |
+| `hooks/` | Hook | Event (PreToolUse, Stop, etc.) |
 | `commands/` | Slash command | Human typing `/kit:<name>` |
 | `agents/` | Custom subagent | Dispatched by a command via Task tool |
 | `skills/` | Skill | Claude auto-triggered from skill description |
@@ -157,7 +157,7 @@ Every command and agent mapped to its V-model arm, grouped so the left side (BUI
 | `db-migration-worker` | agent | Code (implement) | build | Write-capable schema-migration implementer (up + DOWN/rollback, batched backfill, index changes; guards long locks, no data drop without explicit ask); dispatched by `/kit:execute` as the builder for the db-migration domain |
 | `data-etl-worker` | agent | Code (implement) | build | Write-capable data-pipeline implementer (ETL, DuckDB SQL transform, idempotent re-runs, schema validation, no silent row drops); dispatched by `/kit:execute` as the builder for the data-etl domain |
 | `audit-scanner` | agent | Estate audit (Tier 2) | cross-phase | Shared read-only evidence scanner for the audit-loop instances (doc-audit and the other audit skills): receives target set + contract + evidence class, returns per-item verdicts in the audit-loop grammar with quoted evidence; tools roster has no write path, so the propose/apply split holds mechanically in unattended cadence runs |
-| `claim-verifier` | agent | Claim verification | cross-phase | Read-only adversarial panel over an ARBITRARY free-text claim: N in-context independent skeptics (default N=3, distinct attack angles, default-refute-if-uncertain, fail-closed), majority-vote structured verdict (HOLDS/REFUTED + tally + threshold + per-skeptic reasons); the semantic half of the citation-guard hook; dispatched on a load-bearing assertion (kit-foldin SG-06) |
+| `claim-verifier` | agent | Claim verification | cross-phase | Read-only adversarial panel over an ARBITRARY free-text claim: N in-context independent skeptics (default N=3, distinct attack angles, default-refute-if-uncertain, fail-closed), majority-vote structured verdict (HOLDS/REFUTED + tally + threshold + per-skeptic reasons); the semantic half of a `file:line` citation check; dispatched on a load-bearing assertion (kit-foldin SG-06) |
 | `/kit:greenlight` | command | Post-push CI lane | cross-phase | Snapshots an open PR's checks via gh, classifies each failure real vs flaky, fixes real ones (fix-agent shape, verified locally before push), retries flaky within a bounded budget; opt-in, report-only, never hard-gates ship or merge |
 | `devops-triage` | agent | Production triage | cross-phase | Read-only bounded root-cause verdict on a production error alert (Workers Logs history + git log/diff/show around the deploy sha); on-demand in kit-adopted repos; NOT local repro or test-failure debugging (that is `/kit:debug`) |
 
@@ -213,7 +213,7 @@ hooks/hooks.json     hooks/codex-hooks.json  hooks/agy-hooks.json    hooks/devin
 
 On the Claude Code side every dispatch-table entry runs through `hooks/anchor-root.sh`, so a hook fired from a subdirectory reads and writes at the repo (or worktree) root. `secrets-guard.sh` is the one entry left unanchored on Claude Code: it resolves relative path operands against the real cwd. `tests/test-hook-anchor.sh` pins both tables (`hooks/hooks.json` and root `settings.json`).
 
-For Codex, agy, and Devin, the manifests invoke the same entry with `--runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>`. `hooks/anchor-root.sh` runs stdin through `hooks/entry-normalize.jq` (mapping runtime tool names such as `run_command`/`exec`, `read_file`/`read`, `write_file`/`write`, `edit_file`/`apply_patch`, `cwd`, and `last_assistant_message` into Claude Code normal form), scans shell command path tokens and `apply_patch` file headers for `secrets-guard.sh`, enforces a watchdog timeout (`DEVKIT_ENTRY_TIMEOUT`, default 28s), redacts secret-shaped text, logs exit-0 notes to `${TMPDIR:-/tmp}/devkit-entry.log`, and translates verdicts to each runtime's protocol (stderr + exit 2 for Codex and Devin PreToolUse; exit-0 JSON `decision` `deny`/`ask`/`continue` for agy; exit-0 JSON `decision` `block` for Devin Stop). Blocking guards fail closed when `jq` or the guard errors; note-only guards (`batch-debt-warn`, `spec-drift-guard`, `slop-cleaner`) fail open with a log entry. The shared denylist covers Codex and Cloudflare credential files across all four runtimes.
+For Codex, agy, and Devin, the manifests invoke the same entry with `--runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>`. `hooks/anchor-root.sh` runs stdin through `hooks/entry-normalize.jq` (mapping runtime tool names such as `run_command`/`exec`, `read_file`/`read`, `write_file`/`write`, `edit_file`/`apply_patch`, `cwd`, and `last_assistant_message` into Claude Code normal form), scans shell command path tokens and `apply_patch` file headers for `secrets-guard.sh`, enforces a watchdog timeout (`DEVKIT_ENTRY_TIMEOUT`, default 28s), redacts secret-shaped text, logs exit-0 notes to `${TMPDIR:-/tmp}/devkit-entry.log`, and translates verdicts to each runtime's protocol (stderr + exit 2 for Codex and Devin PreToolUse; exit-0 JSON `decision` `deny`/`ask`/`continue` for agy; exit-0 JSON `decision` `block` for Devin Stop). Blocking guards fail closed when `jq` or the guard errors; note-only guards (`batch-debt-warn`, `spec-drift-guard`) fail open with a log entry. The shared denylist covers Codex and Cloudflare credential files across all four runtimes.
 
 Each non-Claude runtime requires an explicit owner step before hooks enforce. `hooks/agy-hooks.json` and `hooks/devin-hooks.json` ship ready-to-wire manifests using `$DEVKIT_ROOT`, and the owner must register them in their agy or Devin hook configuration. `hooks/codex-hooks.json` pins SHA-256 hashes of `hooks/anchor-root.sh`, `hooks/entry-normalize.jq`, and each guard (updated via `lib/codex/repin.sh`); non-managed Codex hooks run only after the owner approves them, through `lib/codex/approve.sh` (which approves only files that match devkit master and pins Codex to that commit) or by hand in `/hooks`. Codex treats an engine failure or timeout as a failed hook rather than a guaranteed denial, so remote branch protection and git hooks remain backstops.
 
@@ -246,7 +246,7 @@ Layer 1.
    legitimately override? -> ADVISORY hook: warns (exit 0 + context), never
    blocks.
 4. Is there no judgment involved at all (formatting, state save, HUD)? ->
-   CONVENIENCE hook: declared non-enforcement, so nobody mistakes auto-format
+   CONVENIENCE hook: declared non-enforcement, so nobody mistakes a desktop notice
    for a guardrail.
 
 **The inventory** (one row per `hooks/*.sh`; the parity check pins row count to
@@ -265,26 +265,19 @@ message it prints, its env knobs, and its module:
 | `anti-rationalization` | hard | declaring work complete while rationalizing known-incomplete work |
 | `spec-drift-guard` | advisory | creating files the active spec never mentions |
 | `batch-debt-warn` | advisory | a session merging a second PR with no lane START since its first merge |
-| `slop-cleaner` | advisory | long-session code bloat; suggests, never blocks |
 | `context-readiness` | advisory | starting blind: injects spec/board state + an intent-first next step |
 | `context-hints` | convenience | none (temporal + keyword skill-hint injection, no model call, never blocks) |
-| `citation-guard` | advisory | hallucinated `file:line` citations in the final message; log-only by default, opt-in strict mode (`CITATION_GUARD_STRICT=1`) blocks |
 | `harvest` | convenience | none (stages durable learnings / a LAB_LOG draft to a staging file; never writes a durable home, always exits 0; its auto modes exit 0 without work on a host where the harvest sweep is active, unless `harvest.hook_when_sweep_on` is true) |
 | `backlog-stage` | convenience | none (opt-in via `BACKLOG_STAGE_AUTO`; stages forward-looking work-items to a staging file; never writes the board, always exits 0) |
 | `intake-sweep` | convenience | none (sweeps consumer-declared deferred-link sources into the same staging file; config-gated no-op, always exits 0) |
-| `auto-format` | convenience | none (idempotent formatting) |
 | `output-offload` | advisory | oversized tool output bloating context; offloads the full payload to a file + nudges, never blocks |
-| `statusline` | convenience | none (HUD) |
 | `notification` | convenience | none (desktop notify) |
 | `permission-auto-approve` | convenience | none (removes approve-20-times friction for read-only ops) |
 | `pre-compact-backup` | convenience | none (session snapshot) |
 | `post-compact-reinject` | convenience | none (re-injects rules compaction stripped) |
-| `codebase-index` | convenience | none (background indexing) |
 | `kit-update-notice` | convenience | a stale install nobody knows is stale; prints one line at startup when a newer release exists, never installs |
 | `money-gate` | convenience | a silent careless edit to a ledger/payroll/wallet file in a repo the consumer named financial (inert until MONEY_GATE_REPOS is set) |
-| `prose-rag` | convenience | re-deriving what the consumer already wrote; injects prior notes on recall-shaped prompts (dormant unless PROSE_RAG_INJECT=1) |
 | `context-budget` | advisory | a long session burning most of its spend re-reading the same context from cache unnoticed; warns once per session when live context passes an absolute token threshold (`KIT_CTX_WARN_TOKENS` 200000, `KIT_CTX_STRONG_TOKENS` 250000; legacy percent mode only when a `KIT_CTX_*_PCT` variable is set) and again after a drop back under it, never blocks |
-| `tool-policy-guard` | advisory | drifting to a denied/ask-tier tool the policy file maps per domain (inert until a tool-policy.json exists) |
 
 **The harvest sweep is the second capture path.** The `harvest` hook stages per session at PreCompact and SessionEnd. On a host where the sweep is installed, `hooks/harvest_sweep.py` (reached as `hooks/harvest.sh --sweep`) replaces it: a LaunchAgent renders from `deploy/macos/harvest-sweep/` and runs on a `harvest.schedule_hours` interval. Each run reads new claude transcripts (devin when `harvest.sources` lists it) behind a per-source cursor, extracts learnings and pattern sightings, stages them into sweep ledgers, and writes a wrap-shaped report. It builds, pushes, and merges nothing. A host is active only when `harvest.enable` is true and the `<state>/sweep/installed` marker exists. The marker is written by `install --apply` and never syncs. Flags: `--dry-run` (manifest, no cursor or ledger change), `--status`, `--flush-list`, `--mark-flushed`. A 5-hour or weekly usage limit holds the run (exit 0, cursor kept, no failure counted). `wrap.distill = "harvest"` leaves the distill half of `/kit:wrap` to the sweep on those hosts.
 
@@ -564,19 +557,7 @@ The orchestrator in `/execute` defaults to `autonomous` for the builder subagent
 |---|---|---|
 | Context Hub (chub) | Curated API docs prevent hallucinated APIs | `npm install -g @aisuite/chub` |
 | Context7 | Library docs via MCP (React, Next.js, etc.) | MCP server, connect in Claude Code settings |
-| codebase-memory-mcp | AST-level codebase indexing for large projects | MCP server, connect in Claude Code settings |
 | trash (macos-trash) | Safe delete alternative (safety-gate suggests it) | `brew install macos-trash` |
-
-### Formatters auto-detected by `hooks/auto-format.sh`
-| Formatter | Languages | Install |
-|---|---|---|
-| prettier | JS, TS, CSS, JSON, MD, HTML | `npm install -g prettier` or project-local |
-| gofmt | Go | Bundled with Go |
-| ruff | Python | `uv tool install ruff` or `pip install ruff` |
-| black | Python (fallback if ruff not found) | `pip install black` |
-| rustfmt | Rust | Bundled with Rust toolchain |
-
-The hook detects in this order: project-local binary, global binary, npx cache only (`npx --no`). It never downloads from the network mid-edit (regression fix in v1.1).
 
 ## Where things write to disk
 
@@ -592,7 +573,6 @@ Beyond the repo itself, the kit writes to:
 | `<ledger root>/hooks/secrets-guard.log` | Blocked secret-file reads (path + tool, never contents) | secrets-guard.sh |
 | `<ledger root>/hooks/commit-format.log` | Blocked non-conventional commit subjects | commit-format.sh |
 | `<ledger root>/hooks/spec-drift-guard.log` | Files created outside the spec | spec-drift-guard.sh |
-| `<ledger root>/hooks/slop-cleaner.log` | Bloat detections | slop-cleaner.sh |
 | `<ledger root>/hooks/ship-gate.log` | Ship-gate BLOCKED, ALLOWED and OFF-BY-CONFIG lines | ship-gate.sh |
 | `<ledger root>/hooks/board-row-gate.log` | Blocked new board rows | board-row-gate.sh |
 | `<ledger root>/mega-merge.log` | Mega-goal merge decisions, DRY-RUN included | lib/goal/mega-merge.sh |
@@ -729,7 +709,7 @@ guard), and how do I trigger it.
 
 ### Hard stops as guards (the autonomy stops; other rules block too)
 
-These four are where an autonomous run stops. They are not the only blockers: `docs/reference/hard-rules.tsv` lists every rule code blocks on (secrets-guard, commit-format, board-row-gate, tool-policy-guard and more ship-gate rules), each with its proving test. The verification pipeline is run by the `/execute` command text, not by a hook. anti-rationalization blocks only while `[gate] understanding_gate` is on.
+These four are where an autonomous run stops. They are not the only blockers: `docs/reference/hard-rules.tsv` lists every rule code blocks on (secrets-guard, commit-format, board-row-gate and more ship-gate rules), each with its proving test. The verification pipeline is run by the `/execute` command text, not by a hook. anti-rationalization blocks only while `[gate] understanding_gate` is on.
 
 | Hard stop | Guards the transition | Effect |
 |---|---|---|

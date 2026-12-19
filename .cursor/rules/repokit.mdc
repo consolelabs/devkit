@@ -3,7 +3,7 @@ description: Team rules for this repo, rendered from AGENTS.md
 alwaysApply: true
 ---
 
-<!-- Rendered by Repokit from AGENTS.md (sha256 a0317f3d9fe4). Edit AGENTS.md, then run repokit init: it renders this file again. -->
+<!-- Rendered by Repokit from AGENTS.md (sha256 2326d8d1c830). Edit AGENTS.md, then run repokit init: it renders this file again. -->
 
 # AGENTS.md: the operating layer
 
@@ -11,7 +11,7 @@ Four-zone operate-contract. `$K` = `${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devki
 
 ## Enforcement boundary
 
-**Claude Code** enforces everything. **Codex, Antigravity (`agy`), and Devin** enforce 12 PreToolUse/Stop guards via `hooks/anchor-root.sh --runtime`; other runtimes are **advisory only**. Layering: `docs/reference/architecture.md` ("Hook fallback layer").
+**Claude Code** enforces everything. **Codex, Antigravity (`agy`), and Devin** enforce 9 PreToolUse/Stop guards via `hooks/anchor-root.sh --runtime`; other runtimes are **advisory only**. Layering: `docs/reference/architecture.md` ("Hook fallback layer").
 
 ## 1. Read in this order
 

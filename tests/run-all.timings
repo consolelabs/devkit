@@ -156,7 +156,6 @@ test-wrap-start 9
 lib-session-observe-smoke 8
 test-bash32-parse 8
 test-ci-test-workflow 8
-test-citation-guard-parity 8
 test-lane-classify 8
 test-multiplexer 8
 test-proof-captured-output 8
@@ -323,7 +322,6 @@ test-delivery-ratio 1
 test-desc-parity 1
 test-design-record 1
 test-every-step-review 1
-test-explain 1
 test-gate-ledger-actions 1
 test-gate-ledger-history 1
 test-gate-ledger-report 1
@@ -377,7 +375,6 @@ test-suppression-creep 1
 test-sync-cron-install 1
 test-sync-cron-launcher 1
 test-test-affected-replay 1
-test-tool-policy-guard 1
 test-understanding-wiring 1
 test-verbatim-rows 1
 lib-session-test-parse-transcript 0

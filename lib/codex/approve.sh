@@ -21,7 +21,7 @@ export LC_ALL=C
 
 URL=https://github.com/consolelabs/devkit.git
 PLUGIN=kit@devkit
-HOOK_COUNT=12 # a person raises this when the manifest gains a hook; the test suite compares the two
+HOOK_COUNT=9 # a person raises this when the manifest gains a hook; the test suite compares the two
 CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"
 CACHE="$CODEX_DIR/plugins/cache/devkit/kit"
 BUNDLE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/bundle.py"

@@ -178,7 +178,7 @@ the module map. This page keeps only the stage assignment it adds.
      board   = Shape (intake)  + Reflect (staging/promote)
      session = Watch (capture) + Reflect (harvest, via audit triage)
 
-   Off the loop:  cosmetic (statusline)   prose_rag (recall over the corpus; stage assignment
+   Off the loop:  cosmetic (notices)   prose_rag (recall over the corpus; stage assignment
                                           is a documented deviation, see module-registry)
 ```
 

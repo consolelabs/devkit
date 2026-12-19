@@ -9,10 +9,9 @@ recall engine; the kit vendored a second copy of it until 2026-09-07, and two
 builds of one engine drift. The engine has since folded into `ctx`
 (`ctx index|query|hook` are the engine verbs; context-kit's own `bin/prose-rag`
 is an alias over them), and `prose-rag` here is kept INDEFINITELY as the
-consumer-facing name: a hook, a weekly job, and muscle memory all call it. What
-ships here is the wiring: the dormant UserPromptSubmit recall hook
-(`hooks/prose-rag.sh`, active only with `PROSE_RAG_INJECT=1`) and the stable CLI
-entrypoint `bin/prose-rag`, which resolves the engine and execs it. The shim
+consumer-facing name: a weekly job and muscle memory call it. What
+ships here is the stable CLI entrypoint `bin/prose-rag`, which resolves the
+engine and execs it. The shim
 never builds anything.
 
 Enable with `bash install.sh --with prose_rag`.
@@ -63,17 +62,6 @@ prose-rag query "claude code hook latency"      # rank relevant prior notes
 prose-rag query "..." --k 8 --floor 0.4 --json
 prose-rag index                                  # incremental: only changed files re-embed
 prose-rag index --full                           # force a full rebuild
-```
-
-## Opt-in, recall-gated hook
-
-A UserPromptSubmit hook injects the top matches, but only when it earns its keep:
-
-- **Opt-in master switch.** The hook is inert unless `PROSE_RAG_INJECT=1` is in the environment, so you can wire it and leave it dormant until you flip the env. `--force` bypasses the switch (testing).
-- **Recall gate.** Even when on, it only fires on recall/research-phrased prompts ("have I written...", "did I already..."). Operational prompts (edits, git, "fix this") are skipped first, so they pay ~4ms.
-
-```json
-{ "type": "command", "command": "/abs/path/to/prose-rag hook" }
 ```
 
 ## Tests

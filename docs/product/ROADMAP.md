@@ -15,7 +15,7 @@ proof of done, wrap             W3 unified kit.toml + install + docs     ->   de
 ## Scope decisions
 
 - **Distribution stays bash + jq + git.** No daemons, no compiled binaries, no hosted service. A contributor reads every shipped script in under 30 seconds. This is the constraint behind every wave below.
-- **One contract, four runtimes.** The operating layer (`AGENTS.md`, the lane matrix, the gate ledger) is tool-agnostic; Claude Code runs the full hook roster, Codex, Antigravity (`agy`) and Devin share the 12 hard guards through `hooks/anchor-root.sh --runtime`. New runtime work means extending the same contract, never a fork of it.
+- **One contract, four runtimes.** The operating layer (`AGENTS.md`, the lane matrix, the gate ledger) is tool-agnostic; Claude Code runs the full hook roster, Codex, Antigravity (`agy`) and Devin share the 9 hard guards through `hooks/anchor-root.sh --runtime`. New runtime work means extending the same contract, never a fork of it.
 - **Gates enforce, advisors advise.** A gate either blocks with a named fix or stays advisory by design. Waves harden gates only where a real bypass was found in audit; no speculative enforcement.
 - **Public repo, zero tenant leaks.** The repo is public, so operator paths, hostnames and internal tenant names are a release blocker, checked by `tests/test-no-personal-paths.sh` and the Wave 2 leak guard.
 - **Explicit non-goals:** no hosted control plane, no per-repo daemon, no rewriting consumer workflow YAML, no Mermaid or binary assets in docs (ASCII diagrams only).

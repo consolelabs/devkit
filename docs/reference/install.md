@@ -11,16 +11,16 @@ Layered by design: the spine installs unconditionally. It is the hooks that guar
 | Module | What it wires | Kind |
 |---|---|---|
 | `board` | `backlog-stage` (SessionEnd: stage session work-items to a staging file, opt-in via `BACKLOG_STAGE_AUTO=1`, default off; also wired on SessionStart as `--surface`); that pass also runs `intake-sweep` (consumer-declared deferred-link sources, config-gated); `board-row-gate` (PreToolUse Bash: blocks a commit that adds a new board row without a `board-row-ok: <reason>` line) | hooks |
-| `session` | `context-readiness`, `output-offload`, `pre-compact-backup`, `post-compact-reinject`, `harvest`, `citation-guard`, `batch-debt-warn` (advisory PreToolUse: warns on a second PR merge with no lane start in the gate ledger), `context-budget` (warns once at 200k tokens of live context, again at 250k, `KIT_CTX_WARN_TOKENS`/`KIT_CTX_STRONG_TOKENS`; the legacy `KIT_CTX_WARN_PCT`/`KIT_CTX_STRONG_PCT`/`KIT_CTX_WINDOW` percent mode applies only when a `_PCT` variable is set); plus a PATH shim for the `session` CLI (`session <intel\|observe\|recall\|report\|semantic>`: the five prefixed CLIs collapsed into one entry) | hooks + CLI |
-| `advisor` | `context-hints` (session-elapsed + keyword skill hints) + `tool-policy-guard` (PreToolUse allow/ask/deny per tool domain; inert until a `tool-policy.json` exists) | hooks |
-| `cosmetic` | `auto-format`, `notification`, `slop-cleaner`, `statusline`, `codebase-index`, `permission-auto-approve` | hooks |
+| `session` | `context-readiness`, `output-offload`, `pre-compact-backup`, `post-compact-reinject`, `harvest`, `batch-debt-warn` (advisory PreToolUse: warns on a second PR merge with no lane start in the gate ledger), `context-budget` (warns once at 200k tokens of live context, again at 250k, `KIT_CTX_WARN_TOKENS`/`KIT_CTX_STRONG_TOKENS`; the legacy `KIT_CTX_WARN_PCT`/`KIT_CTX_STRONG_PCT`/`KIT_CTX_WINDOW` percent mode applies only when a `_PCT` variable is set); plus a PATH shim for the `session` CLI (`session <intel\|observe\|recall\|report\|semantic>`: the five prefixed CLIs collapsed into one entry) | hooks + CLI |
+| `advisor` | `context-hints` (session-elapsed + keyword skill hints) | hooks |
+| `cosmetic` | `notification`, `permission-auto-approve` | hooks |
 | `queue` | `/kit:mega` + `/kit:dispatch` machinery (`lib/queue/orchestrate.sh`), the overnight queue launcher (`lib/queue/queue.sh`) | hookless (lib) |
 | `stats` | the `stats` CLI, a read-only projection over the run/gate ledgers | hookless (uv CLI) |
 | `weekend_batch` | the debt-paydown reader/closer (`bin/reflect debt`; engine `lib/reflect/weekend-batch.sh`, renamed from `learn`), invoked by a consumer's own skill or directly | hookless (lib) |
 | `worktree` | `worktree-provision` on PATH (manual worktree env-symlink + install provisioner, `lib/worktree-provision/`) | hookless (CLI) |
 | `proof_capture` | `proof-capture` on PATH (visual proof capture: `run page` makes a PNG with a headless Chromium-family browser, `run tape` makes a GIF with `vhs`; `lib/proof-capture/`, a directory that also runs with no kit file). `$DWARVES_KIT/bin/proof-capture` works with the module off; the toggle only decides the PATH shim | hookless (CLI) |
 | `money_gate` | `money-gate` (PreToolUse Edit/Write guard for money-touching edits; inert until you set `MONEY_GATE_REPOS`) | hook |
-| `prose_rag` | `prose-rag` recall inject (UserPromptSubmit, dormant until `PROSE_RAG_INJECT=1`) + the `prose-rag` CLI alias over context-kit's `ctx` engine verbs (`lib/prose-rag/`) | hook + CLI |
+| `prose_rag` | the `prose-rag` CLI alias over context-kit's `ctx` engine verbs (`lib/prose-rag/`) | CLI |
 | `sync` | `board sync` two-way spoke mirror (BACKLOG.md ⇄ Apple Reminders / Notion / Hermes kanban; engine `lib/sync/`, per-repo `.kit.toml [sync]` config), inert without `[sync] sources` | hookless (lib) |
 
 `team_mode` is a reserved, not-yet-installable slot (parked, see [`PHILOSOPHY.md`](PHILOSOPHY.md) "Team mode: parked, not absent"); naming it in `--with` errors on purpose.
@@ -53,7 +53,7 @@ To get the kit listed on Anthropic's official marketplace (`claude-plugins-offic
 
 ## Option 2: Codex, agy, and Devin hook manifests
 
-All three non-Claude runtimes route the 12 shared PreToolUse and Stop guards (`safety-gate`, `ship-gate`, `commit-format`, `board-row-gate`, `batch-debt-warn`, `secrets-guard`, `spec-drift-guard`, `money-gate`, `tool-policy-guard`, `anti-rationalization`, `slop-cleaner`, `citation-guard`) through one shared entry, `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>`, with payload normalization in `hooks/entry-normalize.jq`.
+All three non-Claude runtimes route the 9 shared PreToolUse and Stop guards (`safety-gate`, `ship-gate`, `commit-format`, `board-row-gate`, `batch-debt-warn`, `secrets-guard`, `spec-drift-guard`, `money-gate`, `anti-rationalization`) through one shared entry, `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>`, with payload normalization in `hooks/entry-normalize.jq`.
 
 ### Codex plugin
 
@@ -83,7 +83,7 @@ bash lib/codex/approve.sh update master
 
 The old `[hooks.state."kit@dwarves-marketplace:..."]` entries in `~/.codex/config.toml` do nothing after that and can be deleted.
 
-`hooks/codex-hooks.json` wires all 12 PreToolUse and Stop guards through `hooks/anchor-root.sh --runtime codex --event <PreToolUse|Stop>` and `hooks/entry-normalize.jq`. To review the definitions by hand, open `/hooks` in Codex. Each command pins SHA-256 hashes of `anchor-root.sh`, `entry-normalize.jq`, and the guard script (maintained by `lib/codex/repin.sh`), so changed code fails closed before execution and changes the trust definition when refreshed.
+`hooks/codex-hooks.json` wires all 9 PreToolUse and Stop guards through `hooks/anchor-root.sh --runtime codex --event <PreToolUse|Stop>` and `hooks/entry-normalize.jq`. To review the definitions by hand, open `/hooks` in Codex. Each command pins SHA-256 hashes of `anchor-root.sh`, `entry-normalize.jq`, and the guard script (maintained by `lib/codex/repin.sh`), so changed code fails closed before execution and changes the trust definition when refreshed.
 
 ### Antigravity (`agy`) and Devin
 

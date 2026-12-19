@@ -12,6 +12,15 @@ _spine() {
   esac
 }
 
+# A hook manifest installed before a hook was removed still names it. Skip it instead of failing
+# closed, which would deny every tool call until the manifest is installed again.
+_retired() {
+  case "${1##*/}" in
+  auto-format.sh|citation-guard.sh|codebase-index.sh|prose-rag.sh|slop-cleaner.sh|tool-policy-guard.sh) [ ! -e "$1" ] ;;
+  *) return 1 ;;
+  esac
+}
+
 _module_hit() { # sets _hm_res (on|off) on a valid cache hit; no fork
   local hm="${2:-${0%/*}/../lib/config/hook-module.sh}"
   _spine "$1" && return 1
@@ -32,7 +41,7 @@ _module_off() {
 if [ "${1:-}" = --runtime ]; then
   RT="${2:-}"; EV_FLAG="${3:-}"; EV="${4:-}"; GUARD="${5:-}"; ARGC=$#
   GBASE="${GUARD##*/}"; GNAME="${GBASE%.sh}"; LOG_FILE="${TMPDIR:-/tmp}/devkit-entry.log"
-  case "$GNAME" in batch-debt-warn|spec-drift-guard|slop-cleaner) IS_NOTE=1 ;; *) IS_NOTE=0 ;; esac
+  case "$GNAME" in batch-debt-warn|spec-drift-guard) IS_NOTE=1 ;; *) IS_NOTE=0 ;; esac
 
   _redact() { printf '%s' "$1" | sed -E 's/(ghp_|sk-|xox[a-z]-)[A-Za-z0-9_-]{8,}/\1[redacted]/g; s/AKIA[A-Z0-9]{16}/AKIA[redacted]/g; s/[A-Fa-f0-9]{32,}/[redacted]/g'; }
   _emit_deny() {
@@ -74,6 +83,7 @@ if [ "${1:-}" = --runtime ]; then
   case "$0" in */*) _sd="${0%/*}" ;; *) _sd="." ;; esac
   SCRIPT_DIR="$(cd "$_sd" && pwd)"; KIT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
   case "$GUARD" in /*) ;; *) GUARD="$PWD/$GUARD" ;; esac
+  _retired "$GUARD" && exit 0
   [ -f "$GUARD" ] && [ -r "$GUARD" ] || _fail_closed 127
 
   INPUT="$(cat 2>/dev/null)" || _fail_closed 1
@@ -148,6 +158,7 @@ if [ "${1:-}" = --runtime ]; then
   exit 0
 fi
 
+_retired "${1:-}" && exit 0
 export DEVKIT_INVOCATION_CWD="$PWD" DWARVES_KIT_INVOCATION_CWD="$PWD"
 _inv="$PWD"
 # A cached "off" answers before the git fork: the module state is keyed on the invocation dir.

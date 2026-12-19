@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-egress-visible.sh -- a failed LLM call stays fail-open but leaves one line in the
 # egress-failures ledger, and /kit:start can summarize it. Also pins the per-session slop marker.
 #
@@ -114,20 +115,6 @@ grep -q 'lib/telemetry/egress-fail.sh summary' "$KIT_DIR/commands/start.md"; che
 S="$(bash "$EGRESS" summary)"
 case "$S" in *"harvest failed"*"backlog-stage failed"*"skill-review failed"*"session-audit failed"*"reflect-propose failed"*) r=0 ;; *) r=1 ;; esac
 check "summary names all five sources after the runs above: $S" $r
-
-echo "== slop-cleaner: the session marker is keyed by session id =="
-SLOP_DIR="$T/slopgit"; mkdir -p "$SLOP_DIR"; git -C "$SLOP_DIR" init -q 2>/dev/null
-SA="egress-test-a-$$"; SB="egress-test-b-$$"
-MA="/tmp/.dwarves-kit-session-start-$SA"; MB="/tmp/.dwarves-kit-session-start-$SB"
-slop() { ( cd "$SLOP_DIR" && printf '{"stop_hook_active":false,"session_id":"%s"}' "$1" | env -u DWARVES_KIT_SESSION_MARKER bash "$KIT_DIR/hooks/slop-cleaner.sh" >/dev/null 2>&1 ); }
-slop "$SA"; [ -f "$MA" ]; check "session A gets its own marker" $?
-[ ! -f "$MB" ]; check "session B has no marker before its first Stop" $?
-slop "$SB"; [ -f "$MB" ]; check "session B gets a separate marker" $?
-[ -f "$MA" ]; check "session B's start left session A's marker alone" $?
-STALE="/tmp/.dwarves-kit-session-start-stale-$$"; touch -t 202001010000 "$STALE"
-slop "$SB"; [ ! -e "$STALE" ]; check "a marker older than a day is swept" $?
-[ -f "$MB" ]; check "the live session's marker survives the sweep" $?
-rm -f "$MA" "$MB" 2>/dev/null
 
 echo
 echo "egress-visible: $PASS passed, $FAIL failed"
