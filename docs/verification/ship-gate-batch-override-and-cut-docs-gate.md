@@ -19,7 +19,7 @@ Everything else that stopped a push still stops it. `lib/goal/mega-merge.sh` run
 Command: bash tests/test-ship-gate-bypasses.sh; bash tests/test-ship-gate-cd-var.sh; bash tests/test-ship-gate-default-push.sh; bash tests/test-ship-gate-command-words.sh; bash tests/test-ship-gate-refs-block.sh; bash tests/test-ship-gate-feature-push.sh
 Exit: 0
 Output:
-test-ship-gate-bypasses       passed 738, failed 0   (every case of the four reviews, pushes and merges)
+test-ship-gate-bypasses       passed 744, failed 0   (every case of the five reviews, pushes and merges)
 test-ship-gate-cd-var         PASS=117 FAIL=0   (master's file, unchanged)
 test-ship-gate-default-push   PASS=37 FAIL=0   (master's file, unchanged)
 test-ship-gate-command-words  PASS=145 FAIL=0   (master's file, run at the merge stage)
