@@ -13,6 +13,7 @@ Spec: <repo>/docs/specs/SPEC-<NNN>-<slug>.md (Status: VALIDATED), or the task te
 Base: origin/<default branch>
 Done: <one observable outcome>
 Never: push to <default branch>, force-push, delete files, add AI co-author trailers, request independent-check.
+Hooks and gates: a PR that edits hooks or gates carries one risky change only.
 Commits: conventional `type(scope): subject`; no wave, phase, PR-number or v0.x tokens in the subject; no AI Co-Authored-By trailers.
 Report: worker_done and the PR body open with the Result card (Verdict, Proof, Risk, Needs Han, Shape), one sentence per line, STE-lite: verdict first, short plain sentences, no em or en dashes.
 ```
