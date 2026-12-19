@@ -120,7 +120,7 @@ Output:
 test-ship-gate-policy-once:  policy calls got '3' (no spec), got '5' (with a spec), want '1'; show calls got '2', want '1'
 test-lanes-data-ship:        ship-floor-owes-build-review: build review: rc=2 want 0
 test-worker-spec-template:   2 FAIL (both workflow files must carry the section)
-test-ship-gate-bypasses:     7 of the 10 status writes that must pass are refused
+test-ship-gate-bypasses:     9 of the 10 status writes that must pass are refused
 test-wrap-merge-gate:        47 passed, 6 FAILED (an unproven PR merges behind an old origin/main)
 Result: RED as expected
 ```
