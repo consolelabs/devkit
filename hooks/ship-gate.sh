@@ -743,10 +743,17 @@ _proof_rule() {
 # no docs/verification/README.md never gets gated (the gate is for kit-adopting repos,
 # not every repo the user touches).
 # A merge reads the marker at the default branch and the switch at the merge base: a checkout, or the PR itself,
-# must not switch the rule off. A push keeps reading the working tree.
-_marked() { if [ "$STAGE" = merge ]; then _adopted; else [ -f "$ROOT/docs/verification/README.md" ]; fi; }
-RULE_AT=""; [ "$STAGE" != merge ] || RULE_AT="$MBASE"
-if [ -f "$PROOF" ] && _marked && _gate_on proof_of_done proof-gate "$RULE_AT"; then
+# must not switch the rule off. Only the wrap verbs, whose checkout is the PR head, also honor one that switches
+# it on. A push keeps reading the working tree.
+_marked() {
+  [ "$STAGE" != merge ] || ! _adopted || return 0
+  [ "$MERGING" = 0 ] && [ -f "$ROOT/docs/verification/README.md" ]
+}
+_proof_on() {
+  [ "$MERGING" = 0 ] && [ -f "$ROOT/docs/verification/README.md" ] && _gate_on proof_of_done proof-gate && return 0
+  [ "$STAGE" = merge ] && _adopted && _gate_on proof_of_done proof-gate "$MBASE"
+}
+if [ -f "$PROOF" ] && _proof_on; then
   BASE="$MBASE"
   HEADSHA="$PHEAD"
   if [ -n "$BASE" ] && [ "$BASE" != "$HEADSHA" ]; then

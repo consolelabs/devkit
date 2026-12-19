@@ -48,7 +48,7 @@ hook ship-gate.sh "$R" "$PUSH"; rc=$?
 { [ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q "not applied until the file is committed"; } && pass "NC: uncommitted .kit.toml false -> still BLOCKS, with the commit hint" || fail "uncommitted opt-out applied or no hint (rc=$rc): $ERR"
 git -C "$R" add .kit.toml; git -C "$R" commit -qm "chore: gate config"
 hook ship-gate.sh "$R" "$PUSH"; rc=$?
-{ [ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q "hard path (kit-config: .kit.toml)"; } && pass "NC: opt-out committed on the branch itself is a hard-path diff -> floor BLOCKS" || fail "branch-level .kit.toml skipped the floor (rc=$rc): $ERR"
+{ [ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q "no committed proof"; } && pass "NC: opt-out committed on the branch itself does not switch off its own proof check -> BLOCKS" || fail "branch-level .kit.toml switched the proof check off (rc=$rc): $ERR"
 git -C "$R" reset -q --mixed HEAD~1; rm -f "$R/.kit.toml"; off_base "$R" proof_of_done
 hook ship-gate.sh "$R" "$PUSH"; rc=$?
 [ $rc -eq 0 ] && pass "committed proof_of_done = false -> ship-gate ALLOWS the same push" || fail "proof_of_done=false still blocked (rc=$rc): $ERR"
