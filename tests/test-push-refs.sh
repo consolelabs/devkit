@@ -138,6 +138,7 @@ want r "$D" "echo x | sh -c '@P origin main'"
 want r "$D" "ssh host 'cd repo && @P origin main'"
 want r "$D" 'git checkout main && git merge feat/y && @P'
 want r "$D" 'git checkout main; @P origin HEAD'
+want r "$D" 'git checkout -q main -- ; @P'
 want r "$D" 'git branch -M main && @P -u origin HEAD'
 want r "$D" 'cd "@T/m" && @P'
 want r "$D" 'echo hi; cd ../m && @P origin HEAD'

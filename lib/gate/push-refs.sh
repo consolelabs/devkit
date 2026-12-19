@@ -442,7 +442,7 @@ git_step() {
         case "$t" in
           -b|-B|-c|-C|--create|--force-create|--orphan) nb="${tok[$((k+1))]:-}"; new=1; break ;;
           -t|--track) track=1 ;;
-          --) paths=1 ;;
+          --) [ "$((k+1))" -ge "${#tok[@]}" ] || paths=1 ;;   # with nothing after it, it names no path
           -?*) ;;
           *) n=$((n+1)); [ -n "$nb" ] || nb="$t" ;;
         esac
