@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-board-add.sh -- `backlog.sh add`, the one verb that mints NEW board rows.
 #
 # Proves:
@@ -34,8 +35,8 @@ chk() {
   if [ "$2" -eq 0 ] 2>/dev/null; then echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1))
   else echo -e "  ${RED}FAIL${NC} $1"; FAIL=$((FAIL+1)); fi
 }
-chk_has() { chk "$1" "$(printf '%s' "$2" | grep -qF -- "$3"; echo $?)"; }
-chk_not_has() { chk "$1" "$(printf '%s' "$2" | grep -qF -- "$3"; [ $? -ne 0 ]; echo $?)"; }
+chk_has() { chk "$1" "$(grep -qF -- "$3" <<<"$2"; echo $?)"; }
+chk_not_has() { chk "$1" "$(grep -qF -- "$3" <<<"$2"; [ $? -ne 0 ]; echo $?)"; }
 
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/dk-board-add-test.XXXXXX")" || exit 1
 TMPD="$(cd "$TMPD" && pwd)"

@@ -312,7 +312,7 @@ detachedrepo  $S_DETACHED/_meta/BACKLOG.md
 SREG
 
 STALE_OUT="$(bash "$BOARD" all board --registry "$STALE_REG" 2>/dev/null)"; STALE_RC=$?
-has() { printf '%s\n' "$STALE_OUT" | grep -qF "$1"; }
+has() { grep -qF "$1" <<<"$STALE_OUT"; }
 
 assert "AC7: the render still exits 0 with an odd checkout in the registry" "$([ "$STALE_RC" -eq 0 ] && echo 0 || echo 1)"
 assert "AC7: a behind checkout is marked in its own header" \
@@ -324,7 +324,7 @@ assert "AC7: a checkout with no upstream renders an unmarked header" \
 assert "AC7: a detached HEAD renders an unmarked header" \
   "$(has '=== detachedrepo ===' && echo 0 || echo 1)"
 assert "AC7: the trailer names the behind repo and its count" \
-  "$(printf '%s\n' "$STALE_OUT" | grep -q '^STALE CHECKOUTS.*behindrepo(1 behind)' && echo 0 || echo 1)"
+  "$(grep -q '^STALE CHECKOUTS.*behindrepo(1 behind)' <<<"$STALE_OUT" && echo 0 || echo 1)"
 assert "AC7: the trailer names ONLY the behind repo" \
   "$(printf '%s\n' "$STALE_OUT" | grep '^STALE CHECKOUTS' | grep -qE 'currentrepo|nouprepo|detachedrepo' && echo 1 || echo 0)"
 assert "AC7: every repo's rows still render (the warning never replaces content)" \
@@ -340,7 +340,7 @@ assert "AC7: 'all next' leaves the current repo's line unmarked" \
 # The cross-repo pivot renders no per-repo header, so the trailer is its whole warning surface.
 STALE_MATRIX="$(bash "$BOARD" all priority matrix --registry "$STALE_REG" 2>/dev/null)"
 assert "AC7: 'all priority matrix' still warns via the trailer" \
-  "$(printf '%s\n' "$STALE_MATRIX" | grep -q '^STALE CHECKOUTS.*behindrepo(1 behind)' && echo 0 || echo 1)"
+  "$(grep -q '^STALE CHECKOUTS.*behindrepo(1 behind)' <<<"$STALE_MATRIX" && echo 0 || echo 1)"
 
 # A fully current estate must render exactly as it did before the check existed: no marker, no
 # trailer, not one added byte. This is what keeps every downstream reader of `all` safe.
@@ -351,7 +351,7 @@ nouprepo      $S_NOUP/_meta/BACKLOG.md
 CREG
 CLEAN_OUT="$(bash "$BOARD" all board --registry "$CLEAN_REG" 2>/dev/null)"
 assert "AC7: a current estate emits no trailer and no marker" \
-  "$(printf '%s\n' "$CLEAN_OUT" | grep -q 'STALE' && echo 1 || echo 0)"
+  "$(grep -q 'STALE' <<<"$CLEAN_OUT" && echo 1 || echo 0)"
 
 echo ""
 echo "=== NC-e: RENDER NON-REGRESSION against a REAL consumer cockpit ==="
@@ -433,7 +433,7 @@ NCF_OUT="$(BACKLOG_STAGE_BACKLOG="$PROMO_A/_meta/BACKLOG.md" \
   BACKLOG_STAGE_STAGING="$PROMO_A/_meta/backlog-staging.md" \
   python3 "$KIT_DIR/lib/board/bin/add-backlog" 1 --bogus 2>&1 || true)"
 assert "NC-f: unrecognised flag is named explicitly, not reported as a bad candidate number" \
-  "$(echo "$NCF_OUT" | grep -q 'unrecognised option' && echo 0 || echo 1)"
+  "$(grep -q 'unrecognised option' <<<"$NCF_OUT" && echo 0 || echo 1)"
 
 echo ""
 echo "=== Coverage delta ==="

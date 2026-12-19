@@ -118,10 +118,10 @@ done
 # --- AC7: the whole suite runs only on an explicit request (--full); the default skips it ---
 VERIFY="$KIT_DIR/commands/verify.md"
 STEP6=$(awk '/^### Step 6: /{f=1; next} /^### /{f=0} f' "$VERIFY")
-printf '%s' "$STEP6" | grep -qF 'SKIPPED: full suite runs only on request (--full)'; assert "AC7: verify.md Step 6 records SKIPPED without --full" $?
-printf '%s' "$STEP6" | grep -q 'only when the operator passed `--full`' && printf '%s' "$STEP6" | grep -q 'With `--full`, dispatch the \*\*kit:system-verifier\*\*'
+grep -qF 'SKIPPED: full suite runs only on request (--full)' <<<"$STEP6"; assert "AC7: verify.md Step 6 records SKIPPED without --full" $?
+grep -q 'only when the operator passed `--full`' <<<"$STEP6" && grep -q 'With `--full`, dispatch the \*\*kit:system-verifier\*\*' <<<"$STEP6"
 assert "AC7: verify.md Step 6 dispatches kit:system-verifier only with --full" $?
-! printf '%s' "$STEP6" | grep -qE 'kit_config_get|test\.suite'; assert "AC7: no config default stands in for the --full request" $?
+! grep -qE 'kit_config_get|test\.suite' <<<"$STEP6"; assert "AC7: no config default stands in for the --full request" $?
 for c in execute ship; do
   grep -q 'only when the operator passed `--full`' "$KIT_DIR/commands/$c.md"; assert "AC7: $c.md runs the whole suite only with --full" $?
 done

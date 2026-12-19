@@ -74,12 +74,12 @@ while IFS=$'\t' read -r name expected kind want_reason || [ -n "${name:-}" ]; do
       needle="case-$name"
       lines="$(printf '%s\n' "$br_section" | grep -F "$needle" 2>/dev/null)"
     fi
-    if printf '%s\n' "$lines" | grep -qE 'WOULD remove|\[DRY-RUN\] delete'; then
+    if grep -qE 'WOULD remove|\[DRY-RUN\] delete' <<<"$lines"; then
       observed=remove
-    elif printf '%s\n' "$lines" | grep -q 'SKIP'; then
+    elif grep -q 'SKIP' <<<"$lines"; then
       observed=keep
       if [ "$expected" = "keep" ] && [ -n "${want_reason:-}" ] && [ "$want_reason" != "-" ]; then
-        if ! printf '%s\n' "$lines" | grep -qF "$want_reason"; then
+        if ! grep -qF "$want_reason" <<<"$lines"; then
           reason_ok=0
         fi
       fi

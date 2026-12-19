@@ -116,15 +116,15 @@ printf 'historic vps-''mon grounding\n' > "$NC/docs/specs/SPEC-000-sample.md"
 
 NC_STRICT="$(tenant_strict_scan "$NC")"
 NC_VPS="$(tenant_vps_scan "$NC")"
-if printf '%s\n' "$NC_STRICT" | grep -q '^notes.md:' \
-  && printf '%s\n' "$NC_STRICT" | grep -q '^middle.md:' \
-  && printf '%s\n' "$NC_STRICT" | grep -q '^last.md:'; then
+if grep -q '^notes.md:' <<<"$NC_STRICT" \
+  && grep -q '^middle.md:' <<<"$NC_STRICT" \
+  && grep -q '^last.md:' <<<"$NC_STRICT"; then
   ok "negative control: strict scan flags planted tenant names (first, middle and last pattern)"
 else
   no "negative control: strict scan missed a planted tenant name"
 fi
-if printf '%s\n' "$NC_VPS" | grep -q '^README.md:' \
-  && ! printf '%s\n' "$NC_VPS" | grep -q 'SPEC-000-sample'; then
+if grep -q '^README.md:' <<<"$NC_VPS" \
+  && ! grep -q 'SPEC-000-sample' <<<"$NC_VPS"; then
   ok "negative control: monitor name flags in live docs, exempt in dated records"
 else
   no "negative control: monitor-name scan misfired (hits: $NC_VPS)"

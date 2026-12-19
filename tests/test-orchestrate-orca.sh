@@ -29,11 +29,11 @@ expect() {  # actual expected description
   fail_detail "$3: expected '$2' got '$1'"
 }
 expect_match() {  # text regex description
-  printf '%s' "$1" | grep -Eq -- "$2" && return 0
+  grep -Eq -- "$2" <<<"$1" && return 0
   fail_detail "$3: no match for /$2/ in: $(printf '%s' "$1" | head -c 300)"
 }
 expect_no_match() {
-  printf '%s' "$1" | grep -Eq -- "$2" || return 0
+  grep -Eq -- "$2" <<<"$1" || return 0
   fail_detail "$3: unexpected match for /$2/"
 }
 case_end() {
@@ -980,7 +980,7 @@ EOF
 # ONLY="AC4 AC8" runs just those cases; unset runs every case.
 CASES="stub-contract AC1 AC2 AC3 AC4 AC5 AC6 AC7 AC8 AC9 AC10 AC13 AC15 AC16 rule-order start-failure status-and-dry-run terminal-halts start-guard occupied-unknown gate-bang gate-per-dispatch footer-type lock-start env-validate backoff permission-pin reset-safety view-fallback mutation-check per-sg-agent fan-in backend-auto"
 for c in $CASES; do
-  if [ -z "${ONLY:-}" ] || printf ' %s ' "$ONLY" | grep -q " $c "; then "tc_${c//-/_}"; fi
+  if [ -z "${ONLY:-}" ] || grep -q " $c " <<<" $ONLY "; then "tc_${c//-/_}"; fi
 done
 
 echo "Results: $passed passed, $failed failed"

@@ -16,7 +16,7 @@ MISSING="$TMP/does-not-exist.md"
 
 # ---- 1. `board` against a missing file exits 1 and names BACKLOG_FILE ----
 out="$(BACKLOG_FILE="$MISSING" bash "$BL" board 2>&1)"; rc=$?
-if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q "BACKLOG_FILE" && printf '%s' "$out" | grep -qF "$MISSING"; then
+if [ "$rc" = 1 ] && grep -q "BACKLOG_FILE" <<<"$out" && grep -qF "$MISSING" <<<"$out"; then
   pass "board on a missing BACKLOG_FILE exits 1 and names the variable: $out"
 else
   fail "board on a missing BACKLOG_FILE: rc=$rc out=[$out]"
@@ -24,7 +24,7 @@ fi
 
 # ---- 2. `set` against a missing file exits 1 too (not just `board`) ----
 out="$(BACKLOG_FILE="$MISSING" bash "$BL" set ID-001 executing 2>&1)"; rc=$?
-if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q "BACKLOG_FILE"; then
+if [ "$rc" = 1 ] && grep -q "BACKLOG_FILE" <<<"$out"; then
   pass "set on a missing BACKLOG_FILE exits 1 and names the variable"
 else
   fail "set on a missing BACKLOG_FILE: rc=$rc out=[$out]"
@@ -32,7 +32,7 @@ fi
 
 # ---- 3. `states` needs no file and still works when BACKLOG_FILE is missing ----
 out="$(BACKLOG_FILE="$MISSING" bash "$BL" states 2>&1)"; rc=$?
-if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q "queued"; then
+if [ "$rc" = 0 ] && grep -q "queued" <<<"$out"; then
   pass "states does not need BACKLOG_FILE to exist"
 else
   fail "states should not require BACKLOG_FILE: rc=$rc out=[$out]"

@@ -118,7 +118,7 @@ mk_stale_case() {
 # merge-base makes both branches show main's three advanced files)
 mk_stale_case disj a-only.txt b-only.txt
 out=$(GH_STATE=OPEN _wave_converge "$TMP/disj/work/mega" SG-01 SG-02 2>&1 >/dev/null); rc=$?
-if [ "$rc" = 0 ] && ! printf '%s' "$out" | grep -q 'SAME-FILE'; then pass "stale run branch, disjoint sub-goals: no overlap (rc 0)"
+if [ "$rc" = 0 ] && ! grep -q 'SAME-FILE' <<<"$out"; then pass "stale run branch, disjoint sub-goals: no overlap (rc 0)"
 else fail "stale run branch, disjoint sub-goals: rc=$rc out='$(printf '%s' "$out" | tr '\n' ' ')'"; fi
 
 # 8. control: two branches that both edit one file are still flagged, and only that file

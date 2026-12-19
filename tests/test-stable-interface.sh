@@ -33,7 +33,7 @@ chk "bin/classify forwards to lane-classify (got '$_cls')" "$r"
 # `|| true`: the file runs under `set -e` and gate-ledger exits 1 when it refuses on the
 # default branch, which killed the whole suite before this assertion was ever evaluated.
 _rid="$(bash "$KIT/bin/gate" ledger rid 2>&1 || true)"
-if printf '%s' "$_rid" | grep -qE '.'; then r=0; else r=1; fi
+if grep -qE '.' <<<"$_rid"; then r=0; else r=1; fi
 chk "bin/gate forwards to gate-ledger (rid or its branch refusal)" "$r"
 
 # a consumer-shaped board call against a throwaway BACKLOG resolves through bin/board

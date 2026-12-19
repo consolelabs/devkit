@@ -33,7 +33,7 @@ rd_reject() {
   case "$RD_ERR" in *"$3"*"no exemption applies"*) ;; *) RD_BAD="$RD_BAD [$1: stderr '$RD_ERR' lacks '$3']" ;; esac
 }
 
-ere_has() { printf '%s\n' "$2" | grep -Eq -- "$1"; }
+ere_has() { grep -Eq -- "$1" <<<"$2"; }
 # AC4: glob semantics, read back through the reader's own ERE.
 
 # ---- [[gate.hard_path_exempt]] at the floor (read at the merge base only) ----
@@ -409,7 +409,7 @@ case_ship_exempt_in_pr_blocks() {
   printf '[gate]\nlane_gates = true\n%s\n' "$(ent '["scripts/login-*.sh"]' '["auth"]' '"r"')" > "$ROOT/.kit.toml"
   mkdir -p "$ROOT/scripts"; echo x > "$ROOT/$ORACLE"; _commit "chore: exemption and fixture in one PR"
   record_gates build; run_hook
-  if [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qF 'hard path (kit-config: .kit.toml'; then pass ship-exempt-in-pr-blocks
+  if [ "$HOOK_RC" = 2 ] && grep -qF 'hard path (kit-config: .kit.toml' <<<"$HOOK_ERR"; then pass ship-exempt-in-pr-blocks
   else fail ship-exempt-in-pr-blocks "rc=$HOOK_RC err=$HOOK_ERR"; fi
 }
 
@@ -432,10 +432,10 @@ case_ship_exempt_logged() {
   printf 'Lane: tiny\n' > "$ROOT/docs/specs/SPEC-001-x.md"; addfile "$ORACLE" "x"; record_gates build; run_hook
   log="$(cat "$LOGD/hooks/ship-gate.log" 2>/dev/null)"
   [ "$HOOK_RC" = 2 ] || bad="$bad [refused leg rc=$HOOK_RC]"
-  printf '%s' "$HOOK_ERR" | grep -qF 'WARNING: hard-path exemptions refused' || bad="$bad [no WARNING: $HOOK_ERR]"
-  printf '%s' "$HOOK_ERR" | grep -qF "kind 'secret' is never exemptable" || bad="$bad [no kind problem: $HOOK_ERR]"
-  printf '%s' "$log" | grep -qF 'EXEMPT-REFUSED | floor |' || bad="$bad [no EXEMPT-REFUSED: $log]"
-  ! printf '%s' "$log" | grep -qF 'EXEMPT | floor |' || bad="$bad [refused config logged as EXEMPT]"
+  grep -qF 'WARNING: hard-path exemptions refused' <<<"$HOOK_ERR" || bad="$bad [no WARNING: $HOOK_ERR]"
+  grep -qF "kind 'secret' is never exemptable" <<<"$HOOK_ERR" || bad="$bad [no kind problem: $HOOK_ERR]"
+  grep -qF 'EXEMPT-REFUSED | floor |' <<<"$log" || bad="$bad [no EXEMPT-REFUSED: $log]"
+  ! grep -qF 'EXEMPT | floor |' <<<"$log" || bad="$bad [refused config logged as EXEMPT]"
   [ -z "$bad" ] && pass ship-exempt-logged || fail ship-exempt-logged "$bad"
 }
 
@@ -495,7 +495,7 @@ case_ship_rid_folded() {
   line="$(printf '%s\n' "$log" | grep -F 'EXEMPT | floor |' | head -1)"
   [ -n "$line" ] || bad="$bad [no EXEMPT line: rc=$HOOK_RC err=$HOOK_ERR log=$log]"
   [ "$(printf '%s' "$line" | awk -F' [|] ' '{print NF}')" = 4 ] || bad="$bad [extra column: $line]"
-  printf '%s' "$line" | grep -qF 'a?b' || bad="$bad [rid not folded: $line]"
+  grep -qF 'a?b' <<<"$line" || bad="$bad [rid not folded: $line]"
   [ -z "$bad" ] && pass ship-rid-folded || fail ship-rid-folded "$bad"
 }
 
@@ -585,7 +585,7 @@ case_floor_data_loss_sqli_show_fails() {
   shim="$(_sq_shim git 'case " $* " in *" show "*:tests/*) exit 128 ;; esac')"
   mkrepo; addfile tests/t.sh "$SQ_LINE"
   out="$(PATH="$shim:$PATH" sq_out)"; err="$(PATH="$shim:$PATH" sq_err)"
-  if [ "$out" = "full data-loss: tests/t.sh" ] && printf '%s' "$err" | grep -qF "$(printf 'sqli-fallback\thead image unreadable')"
+  if [ "$out" = "full data-loss: tests/t.sh" ] && grep -qF "$(printf 'sqli-fallback\thead image unreadable')" <<<"$err"
   then pass floor-data-loss-sqli-show-fails; else fail floor-data-loss-sqli-show-fails "out='$out' err='$err'"; fi
 }
 
@@ -595,7 +595,7 @@ case_floor_data_loss_sqli_cap() {
   for i in $(seq -w 1 21); do printf '%s\n' "$SQ_LINE" > "$ROOT/tests/t$i.sh"; done; _commit "chore: many"
   out="$(sq_out)"; err="$(sq_err)"
   if [ "$out" = "full data-loss: tests/t21.sh" ] && [ "$(printf '%s\n' "$err" | grep -c 'sqli-payload')" = 20 ] \
-    && printf '%s' "$err" | grep -qF 'candidate cap'
+    && grep -qF 'candidate cap' <<<"$err"
   then pass floor-data-loss-sqli-cap; else fail floor-data-loss-sqli-cap "out='$out' err='$(printf '%s' "$err" | tail -3)'"; fi
 }
 
@@ -656,12 +656,12 @@ case_floor_data_loss_sqli_awk_fails() {
   shim="$(_sq_shim awk 'case "$*" in *sqli-allow*) exit 2 ;; esac')"
   out="$(PATH="$shim:$PATH" sq_out)"; err="$(PATH="$shim:$PATH" sq_err)"
   [ "$out" = "full data-loss: $SQ_SAMPLE_PATH" ] || bad="$bad [pass B fails: out='$out']"
-  printf '%s' "$err" | grep -qF 'rewrite failed' || bad="$bad [no rewrite-failed note: $err]"
-  ! printf '%s' "$err" | grep -qF 'sqli-payload' || bad="$bad [notice after a failed rewrite: $err]"
+  grep -qF 'rewrite failed' <<<"$err" || bad="$bad [no rewrite-failed note: $err]"
+  ! grep -qF 'sqli-payload' <<<"$err" || bad="$bad [notice after a failed rewrite: $err]"
   shim="$(_sq_shim awk 'case "$*" in *st.added*) exit 0 ;; esac')"
   out="$(PATH="$shim:$PATH" sq_out)"; err="$(PATH="$shim:$PATH" sq_err)"
   [ "$out" = "full data-loss: $SQ_SAMPLE_PATH" ] || bad="$bad [self-test fails: out='$out']"
-  printf '%s' "$err" | grep -qF 'self-test failed' || bad="$bad [no self-test note: $err]"
+  grep -qF 'self-test failed' <<<"$err" || bad="$bad [no self-test note: $err]"
   [ -z "$bad" ] && pass floor-data-loss-sqli-awk-fails || fail floor-data-loss-sqli-awk-fails "$bad"
 }
 
@@ -673,7 +673,7 @@ case_ship_sqli_skip_visible() {
   log="$(cat "$LOGD/hooks/ship-gate.log" 2>/dev/null)"
   [ "$HOOK_RC" = 0 ] || bad="$bad [rc=$HOOK_RC err=$HOOK_ERR]"
   printf '%s' "$HOOK_OUT" | jq -e --arg m "[advisory] data-loss skip: $SQ_SAMPLE_PATH (built-in sqli-payload literal, test path)" '.systemMessage | contains($m)' >/dev/null 2>&1 || bad="$bad [json: $HOOK_OUT]"
-  printf '%s' "$log" | grep -qF "(data-loss: $SQ_SAMPLE_PATH; sqli-payload literal)" || bad="$bad [log: $log]"
+  grep -qF "(data-loss: $SQ_SAMPLE_PATH; sqli-payload literal)" <<<"$log" || bad="$bad [log: $log]"
   ! printf '%s' "$log" | grep -F 'sqli' | grep -qF 'test-path default' || bad="$bad [sqli logged as test-path: $log]"
   # one test-path auth skip and one sqli skip keep their own labels
   mkrepo; new_log
@@ -699,7 +699,7 @@ case_ship_sqli_skip_visible() {
   log="$(cat "$LOGD/hooks/ship-gate.log" 2>/dev/null)"
   [ "$HOOK_RC" = 2 ] || bad="$bad [fallback rc=$HOOK_RC]"
   [ "$(printf '%s\n' "$HOOK_ERR" | grep -c 'data-loss sqli carve-out fell back to the raw scan (head image unreadable)')" = 1 ] || bad="$bad [fallback advisory: $HOOK_ERR]"
-  printf '%s' "$log" | grep -qF 'SQLI-FALLBACK | floor |' || bad="$bad [fallback log: $log]"
+  grep -qF 'SQLI-FALLBACK | floor |' <<<"$log" || bad="$bad [fallback log: $log]"
   [ -z "$bad" ] && pass ship-sqli-skip-visible || fail ship-sqli-skip-visible "$bad"
 }
 

@@ -740,7 +740,7 @@ while IFS= read -r t; do
       # of this grep silently matched the word "fail" inside PASSING assertions instead
       # ("## Failure modes", "fail-safe present") and showed no real failure at all.
       _clean="$(sed $'s/\033\[[0-9;]*m//g' "$log")"
-      if printf '%s\n' "$_clean" | grep -qE '(^|[[:space:]])FAIL([[:space:]]|:|$)'; then
+      if grep -qE '(^|[[:space:]])FAIL([[:space:]]|:|$)' <<<"$_clean"; then
         printf '%s\n' "$_clean" | grep -E '(^|[[:space:]])FAIL([[:space:]]|:|$)' | head -20 | sed 's/^/      ! /'
       fi
       sed 's/^/      | /' "$log" | tail -8

@@ -62,7 +62,7 @@ adv() { # <repo> -> stdout of the advisory with the stub on PATH; sets RC
 # --- A1: a front-door path changed without its skill WARNS, naming the path and the skill ---
 D="$WORK/a1"; mkrepo "$D"; echo b >> "$D/cli/x.go"; commit_all "$D" chg
 adv "$D"
-if printf '%s' "$OUT" | grep -q '^\[front-door\] cli/x.go' && printf '%s' "$OUT" | grep -q 'front door of foo'; then ok "A1 drifted front door warns, names cli/x.go and skill foo"; else no "A1 expected a front-door warning, got: $OUT"; fi
+if grep -q '^\[front-door\] cli/x.go' <<<"$OUT" && grep -q 'front door of foo' <<<"$OUT"; then ok "A1 drifted front door warns, names cli/x.go and skill foo"; else no "A1 expected a front-door warning, got: $OUT"; fi
 [ "$RC" = 0 ] && ok "A1 advisory exits 0" || no "A1 exit $RC"
 
 # --- A2: the skill folder changed too -> silent ---
@@ -88,7 +88,7 @@ fi
 
 # --- A5: PATH lookup works when SKILL_MANIFEST_BIN is unset ---
 OUT="$(env -u SKILL_MANIFEST_BIN PATH="$STUBDIR:/usr/bin:/bin" bash "$ADV" check "$D" 2>&1)"; RC=$?
-printf '%s' "$OUT" | grep -q '^\[front-door\] cli/x.go' && ok "A5 binary found on PATH" || no "A5 expected a warning via PATH, got: $OUT"
+grep -q '^\[front-door\] cli/x.go' <<<"$OUT" && ok "A5 binary found on PATH" || no "A5 expected a warning via PATH, got: $OUT"
 
 # --- A6: no skills dir, or skills without front_door -> silent even with the binary present ---
 D="$WORK/a6"; git init -q -b master "$D"; git -C "$D" config user.email t@t; git -C "$D" config user.name t
@@ -106,7 +106,7 @@ OUT="$(STUB_EXTRA=1 SKILL_MANIFEST_BIN="$STUBDIR/skill-manifest" bash "$ADV" che
 echo b >> "$D/cli/x.go"; commit_all "$D" chg2
 OUT="$(STUB_EXTRA=1 SKILL_MANIFEST_BIN="$STUBDIR/skill-manifest" bash "$ADV" check "$D" 2>&1)"
 n="$(printf '%s\n' "$OUT" | grep -c '^\[front-door\]')"
-if [ "$n" = 1 ] && ! printf '%s' "$OUT" | grep -q 'leak\|matches no path'; then ok "A7b only the drift line is printed beside other classes"; else no "A7b expected 1 drift line, got: $OUT"; fi
+if [ "$n" = 1 ] && ! grep -q 'leak\|matches no path' <<<"$OUT"; then ok "A7b only the drift line is printed beside other classes"; else no "A7b expected 1 drift line, got: $OUT"; fi
 
 # run_hook <repo> <command> [env...]: drive hooks/ship-gate.sh with crafted stdin; sets HRC, HOUT (stdout), HERR (stderr).
 run_hook() {
@@ -124,7 +124,7 @@ if [ "$HRC" = 0 ] && printf '%s' "$HOUT" | jq -e 'type == "object" and (.systemM
 # --- B2: the hook stays quiet on a clean diff ---
 D="$WORK/b2"; mkrepo "$D"; echo b >> "$D/README.md"; commit_all "$D" chg
 run_hook "$D" "git push -u origin HEAD"
-[ "$HRC" = 0 ] && [ -z "$HOUT" ] && ! printf '%s' "$HERR" | grep -q 'front-door' && ok "B2 hook is silent on a clean diff" || no "B2 rc=$HRC out: $HOUT err: $HERR"
+[ "$HRC" = 0 ] && [ -z "$HOUT" ] && ! grep -q 'front-door' <<<"$HERR" && ok "B2 hook is silent on a clean diff" || no "B2 rc=$HRC out: $HOUT err: $HERR"
 
 # --- B3: a hanging skill-manifest is cut at FRONT_DOOR_TIMEOUT_S; the advisory is silent, the hook still allows ---
 HANG="$WORK/hangbin"; mkdir -p "$HANG"
@@ -158,7 +158,7 @@ b4_case() { # <label> <slug> <spec body after the header>
   git -C "$D" switch -q -c "feat/$2"
   echo b >> "$D/cli/x.go"; commit_all "$D" chg
   run_hook "$D" "git push -u origin HEAD"
-  if [ "$HRC" = 2 ] && printf '%s' "$HERR" | grep -q 'BLOCKED: ship-gate' && ! printf '%s' "$HOUT$HERR" | grep -qE '\[front-door\]|front door of'; then ok "$1"; else no "$1 (rc=$HRC out: $HOUT err: $HERR)"; fi
+  if [ "$HRC" = 2 ] && grep -q 'BLOCKED: ship-gate' <<<"$HERR" && ! grep -qE '\[front-door\]|front door of' <<<"$HOUT$HERR"; then ok "$1"; else no "$1 (rc=$HRC out: $HOUT err: $HERR)"; fi
 }
 b4_case "B4 DO NOT SHIP verdict still blocks (rc=2), advisory absent" fdv 'Lane: tiny\n\n- [ ] TASK-1: x\n\n## Review\n\n### Verdict: DO NOT SHIP\n'
 b4_case "B4b missing full-lane gates still block (rc=2), advisory absent" fdl 'Lane: full\n\n- [ ] TASK-1: x\n'
@@ -182,7 +182,7 @@ REAL="${REAL_SKILL_MANIFEST:-$(command -v skill-manifest 2>/dev/null || true)}"
 if [ -n "$REAL" ] && [ -x "$REAL" ]; then
   D="$WORK/c1"; mkrepo "$D"; echo b >> "$D/cli/x.go"; commit_all "$D" chg
   OUT="$(SKILL_MANIFEST_BIN="$REAL" bash "$ADV" check "$D" 2>&1)"
-  printf '%s' "$OUT" | grep -q '^\[front-door\] cli/x.go' && ok "C1 real skill-manifest drift is warned" || no "C1 real binary: $OUT"
+  grep -q '^\[front-door\] cli/x.go' <<<"$OUT" && ok "C1 real skill-manifest drift is warned" || no "C1 real binary: $OUT"
   echo more >> "$D/skills/foo/SKILL.md"; commit_all "$D" fix
   OUT="$(SKILL_MANIFEST_BIN="$REAL" bash "$ADV" check "$D" 2>&1)"
   [ -z "$OUT" ] && ok "C1b real skill-manifest is silent once the skill moved" || no "C1b real binary: $OUT"

@@ -189,7 +189,7 @@ git rm --cached -q hooks/zzz-job-count-nc-fixture.sh
 rm -f hooks/zzz-job-count-nc-fixture.sh
 SH
 NC_OUT="$(leaves_repo_alone "$NC_REPO" "$TMP/plant.sh")"
-if printf '%s\n' "$NC_OUT" | grep -q 'git add'; then
+if grep -q 'git add' <<<"$NC_OUT"; then
   ok "NC: staging a file into the index is flagged"
 else
   no "NC: the planting stand-in went unnoticed: $NC_OUT"
@@ -198,7 +198,7 @@ fi
 # NC: pinning the mtime of a tracked file, as the old fixture setup did, is flagged.
 printf '#!/usr/bin/env bash\ntouch -t 202001010000 "%s/VERSION"\n' "$NC_REPO" >"$TMP/pin.sh"
 PIN_OUT="$(leaves_repo_alone "$NC_REPO" "$TMP/pin.sh")"
-if printf '%s\n' "$PIN_OUT" | grep -q 'mtime changed: .*VERSION'; then
+if grep -q 'mtime changed: .*VERSION' <<<"$PIN_OUT"; then
   ok "NC: a tracked file with a pinned mtime is flagged"
 else
   no "NC: the mtime pin stand-in went unnoticed: $PIN_OUT"
@@ -221,7 +221,7 @@ fi
 # NC: staging with the real git binary, past the shim, still shows in what the index holds.
 printf '#!/usr/bin/env bash\ncd "%s" || exit 1\nprintf x >zzz-staged-nc.txt\n"%s" add zzz-staged-nc.txt\n' "$NC_REPO" "$REAL_GIT" >"$TMP/stage.sh"
 STAGE_OUT="$(leaves_repo_alone "$NC_REPO" "$TMP/stage.sh")"
-if printf '%s\n' "$STAGE_OUT" | grep -q 'tree changed: .*zzz-staged-nc.txt'; then
+if grep -q 'tree changed: .*zzz-staged-nc.txt' <<<"$STAGE_OUT"; then
   ok "NC: staging past the git shim is flagged through the index contents"
 else
   no "NC: a staged file went unnoticed: $STAGE_OUT"

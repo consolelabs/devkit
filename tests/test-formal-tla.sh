@@ -117,7 +117,7 @@ echo "-- clean spec passes, every control refuted --"
 run "$R"
 assert "pass: exit 0" "$(ok "$RC" 0)" "-- rc=$RC $OUT"
 assert "pass: the clean config is PASS" "$(has "$OUT" "PASS	Counter.cfg	states=120 distinct=40")" "-- $OUT"
-assert "pass: both controls are RED" "$([ "$(printf '%s\n' "$OUT" | grep -c '^RED')" -eq 2 ] && echo 0 || echo 1)" "-- $OUT"
+assert "pass: both controls are RED" "$([ "$(grep -c '^RED' <<<"$OUT")" -eq 2 ] && echo 0 || echo 1)" "-- $OUT"
 assert "pass: the refuted property is named" "$(has "$OUT" "refuted Bounded (invariant, exit 12")" "-- $OUT"
 assert "pass: summary records timing and state counts" "$(has "$OUT" "SUMMARY	1 clean	2 controls	0 blocking	0 warnings")" "-- $OUT"
 assert "pass: summary has states and distinct" "$(has "$OUT" "states=120 distinct=40")" "-- $OUT"
@@ -136,7 +136,7 @@ assert "a control that passes: says vacuous or broken" "$(has "$OUT" "the contro
 assert "a control that passes: the other control is still RED" "$(has "$OUT" "RED	bugs/Counter_BugOverflow.cfg")" "-- $OUT"
 OUT="$(PATH="$STUBBIN:$PATH" STUB_BUG=parse bash "$TLA" check --repo "$R" 2>&1)"; RC=$?
 assert "a parse error is never a refutation: exit 1" "$(ok "$RC" 1)" "-- rc=$RC"
-assert "a parse error is never a refutation: 2 FAIL rows" "$([ "$(printf '%s\n' "$OUT" | grep -c '^FAIL')" -eq 2 ] && echo 0 || echo 1)" "-- $OUT"
+assert "a parse error is never a refutation: 2 FAIL rows" "$([ "$(grep -c '^FAIL' <<<"$OUT")" -eq 2 ] && echo 0 || echo 1)" "-- $OUT"
 OUT="$(PATH="$STUBBIN:$PATH" STUB_BUG=wrongname bash "$TLA" check --repo "$R" 2>&1)"; RC=$?
 assert "a refutation of a different property does not count: exit 1" "$(ok "$RC" 1)" "-- rc=$RC"
 mkd; NOP="$D"; mkrepo "$NOP"; printf 'SPECIFICATION Spec\nCONSTANTS\n  Bug = "jump"\nCHECK_DEADLOCK FALSE\n' > "$NOP/specs/tla/bugs/Counter_BugJump.cfg"
@@ -163,7 +163,7 @@ assert "over budget: WARN, exit 0" "$([ "$RC" -eq 0 ] && has "$OUT" "WARN	budget
 OUT="$(PATH="$STUBBIN:$PATH" STUB_SLEEP=1 bash "$TLA" check --repo "$R" --budget 0.2 --strict 2>&1)"; RC=$?
 assert "over budget with --strict: exit 1" "$(ok "$RC" 1)" "-- rc=$RC"
 OUT="$(PATH="$STUBBIN:$PATH" STUB_SLEEP=1 bash "$TLA" check --repo "$R" --budget 30 2>&1)"; RC=$?
-assert "inside a wide budget: no WARN" "$([ "$RC" -eq 0 ] && [ "$(printf '%s\n' "$OUT" | grep -c '^WARN')" -eq 0 ] && echo 0 || echo 1)" "-- rc=$RC $OUT"
+assert "inside a wide budget: no WARN" "$([ "$RC" -eq 0 ] && [ "$(grep -c '^WARN' <<<"$OUT")" -eq 0 ] && echo 0 || echo 1)" "-- rc=$RC $OUT"
 mkd; CB="$D"; mkrepo "$CB"; printf '[verify.tla]\nbudget_seconds = "0.2"\n' > "$CB/.kit.toml"
 OUT="$(PATH="$STUBBIN:$PATH" STUB_SLEEP=1 bash "$TLA" check --repo "$CB" 2>&1)"; RC=$?
 assert "budget_seconds read from .kit.toml [verify.tla]" "$(has "$OUT" "over the 0.2s budget")" "-- $OUT"
@@ -243,7 +243,7 @@ if command -v everystate >/dev/null 2>&1; then
   assert "live: clean spec passes and both controls are refuted: exit 0" "$(ok "$RC" 0)" "-- rc=$RC $OUT"
   assert "live: the clean config reports real state counts" "$(has "$OUT" "PASS	Counter.cfg	states=")" "-- $OUT"
   assert "live: the check writes nothing in the repo" "$([ -z "$(git -C "$L" status --porcelain)" ] && echo 0 || echo 1)" "-- $(git -C "$L" status --porcelain)"
-  assert "live: both controls RED on Bounded" "$([ "$(printf '%s\n' "$OUT" | grep -c 'refuted Bounded (invariant, exit 12')" -eq 2 ] && echo 0 || echo 1)" "-- $OUT"
+  assert "live: both controls RED on Bounded" "$([ "$(grep -c 'refuted Bounded (invariant, exit 12' <<<"$OUT")" -eq 2 ] && echo 0 || echo 1)" "-- $OUT"
   sed -i.bak 's/Bug = "overflow"/Bug = "none"/' "$L/specs/tla/bugs/Counter_BugOverflow.cfg"; rm -f "$L/specs/tla/bugs/Counter_BugOverflow.cfg.bak"
   OUT="$(bash "$TLA" check --repo "$L" 2>&1)"; RC=$?
   assert "live negative control: a control that no longer fails is caught (exit 1)" "$([ "$RC" -eq 1 ] && has "$OUT" "FAIL	bugs/Counter_BugOverflow.cfg" || echo 1)" "-- rc=$RC $OUT"

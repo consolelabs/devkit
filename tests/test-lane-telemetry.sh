@@ -190,13 +190,13 @@ ln -s "$FX/runs/does-not-exist" "$FX/runs/y-dangling.log"   # a dangling symlink
 legacy="$(RUNS_DIR="$FX/runs" legacy_rows)"
 new="$(rows_src "$FX" _rows)"
 [ "$new" = "$legacy" ]; ok "single-awk _rows is byte-identical to the per-file loop (fixture, incl. START-AMEND, tab scrub, empty ledger)" $?
-[ "$(printf '%s\n' "$new" | grep -c .)" -eq 10 ]; ok "_rows emits one row per regular ledger, empty ones included, the dangling symlink skipped" $?
+[ "$(grep -c . <<<"$new")" -eq 10 ]; ok "_rows emits one row per regular ledger, empty ones included, the dangling symlink skipped" $?
 printf '%s\n' "$new" | tail -n 1 | grep -q '^z-empty'; ok "_rows: a trailing empty ledger is still emitted last" $?
 NC=0; NO_COLOR=1 DWARVES_KIT_LOG_DIR="$FX" bash "$LT" misfires >/dev/null 2>&1 || NC=$?
 [ "$NC" -eq 0 ]; ok "misfires exits 0 with a dangling symlink ledger present (rc=$NC)" $?
-echo "$new" | grep -qF "$(printf 'b-amend\tr\tbug\tnormal\tb\tb\t')"; ok "_rows: last START-AMEND wins, the second plain START is ignored" $?
-echo "$new" | grep -qF "$(printf 'i-rejected\tr\tfull\tfull\tdoc\tdoc\t1\t1\t0\t')"; ok "_rows: a rejected gate counts with skipped (ran=1 skip=1 ovr=0), not as ran" $?
-echo "$new" | grep -qF "$(printf 'good | with a tab')"; ok "_rows: review text joins with ' | ' and the tab is scrubbed" $?
+grep -qF "$(printf 'b-amend\tr\tbug\tnormal\tb\tb\t')" <<<"$new"; ok "_rows: last START-AMEND wins, the second plain START is ignored" $?
+grep -qF "$(printf 'i-rejected\tr\tfull\tfull\tdoc\tdoc\t1\t1\t0\t')" <<<"$new"; ok "_rows: a rejected gate counts with skipped (ran=1 skip=1 ovr=0), not as ran" $?
+grep -qF "$(printf 'good | with a tab')" <<<"$new"; ok "_rows: review text joins with ' | ' and the tab is scrubbed" $?
 
 EXP_MIS="$(NO_COLOR=1 DWARVES_KIT_LOG_DIR="$FX" bash "$LT" misfires 2>&1)"
 for want in "routing misfires" "c-misfire: chosen=full classified=normal (type=doc repo=r2)" "b-amend: chosen=bug classified=normal (type=b repo=r)" "type misfires" "c-misfire: type=doc classified-type=eval (lane=full repo=r2)" "f-shipped (normal)" "h-amended (normal)"; do

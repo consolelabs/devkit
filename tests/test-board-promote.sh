@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-board-promote.sh -- lib/board/bin/add-backlog (operator entry: `board promote`).
 #
 # Proves the judgment-free-URL guard: a staged block whose Intent is nothing but its
@@ -20,8 +21,8 @@ chk() {
   if [ "$2" -eq 0 ] 2>/dev/null; then echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1))
   else echo -e "  ${RED}FAIL${NC} $1"; FAIL=$((FAIL+1)); fi
 }
-chk_has() { chk "$1" "$(printf '%s' "$2" | grep -qF -- "$3"; echo $?)"; }
-chk_not_has() { chk "$1" "$(printf '%s' "$2" | grep -qF -- "$3"; [ $? -ne 0 ]; echo $?)"; }
+chk_has() { chk "$1" "$(grep -qF -- "$3" <<<"$2"; echo $?)"; }
+chk_not_has() { chk "$1" "$(grep -qF -- "$3" <<<"$2"; [ $? -ne 0 ]; echo $?)"; }
 
 TODAY="$(date +%Y-%m-%d)"   # fixtures must be fresh: promote refuses a stale block
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/dk-board-promote-test.XXXXXX")" || exit 1
@@ -251,6 +252,7 @@ OUT9="$(cd "$TMPD" && env -u BACKLOG_STAGE_BACKLOG -u BACKLOG_STAGE_STAGING pyth
 chk "shim promote: exit 0" "$([ "$RC9" -eq 0 ]; echo $?)"
 chk_not_has "shim promote: no usage error" "$OUT9" "usage:"
 chk_has "shim promote: board named by the flag gained the row" "$(cat "$BOARD9")" "Honour the shim flag"
+# shellcheck disable=SC2034 # only RC9E is checked; the capture keeps the output quiet
 OUT9E="$(cd "$TMPD" && python3 "$ADD_BACKLOG" 1 --backlog-file 2>&1)"; RC9E=$?
 chk "shim promote: dangling flag is a usage error" "$([ "$RC9E" -eq 2 ]; echo $?)"
 

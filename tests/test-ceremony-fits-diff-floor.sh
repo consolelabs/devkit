@@ -329,7 +329,7 @@ case_floor_exempt_notice_survives_drops() {
   base src/auth/a.py "$PYBASE"; branch
   put scripts/login-smoke.sh 'echo hi'; printf '# note\n' >> "$ROOT/src/auth/a.py"; _commit "chore: c"
   local out err; out="$(floor_out)"; err="$(lcx floor "$ROOT" main 2>&1 >/dev/null)"
-  if [ -z "$out" ] && printf '%s' "$err" | grep -q "^floor-exempt.auth.entry 1.scripts/login-\*\.sh.smoke script.*scripts/login-smoke\.sh\$"; then pass floor-exempt-notice-survives-drops
+  if [ -z "$out" ] && grep -q "^floor-exempt.auth.entry 1.scripts/login-\*\.sh.smoke script.*scripts/login-smoke\.sh\$" <<<"$err"; then pass floor-exempt-notice-survives-drops
   else fail floor-exempt-notice-survives-drops "stdout='$out' stderr='$err'"; fi
 }
 
@@ -348,7 +348,7 @@ case_ship_rule_floor_follows_the_diff() {
   [ "$rc" = 0 ] || bad="$bad [comment-only blocked rc=$rc: $out]"
   printf 'x = 1\n' >> "$ROOT/src/auth/login.py"; _commit "fix: code"
   out="$(KIT_CONFIG_OPERATOR=/nonexistent ship_rule_floor "$ROOT" main HEAD rid-1 "" "$led" 2>&1)"; rc=$?
-  { [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'hard path (auth: src/auth/login.py)'; } || bad="$bad [code change not blocked rc=$rc: $out]"
+  { [ "$rc" = 2 ] && grep -q 'hard path (auth: src/auth/login.py)' <<<"$out"; } || bad="$bad [code change not blocked rc=$rc: $out]"
   mkrepo; branch; put docs/auth/design.md x; _commit "docs: design"
   out="$(KIT_CONFIG_OPERATOR=/nonexistent ship_rule_floor "$ROOT" main HEAD rid-1 "" "$led" 2>&1)"; rc=$?
   [ "$rc" = 0 ] || bad="$bad [docs blocked rc=$rc: $out]"
@@ -363,7 +363,7 @@ case_floor_hook_behavior_change_keeps_full() {
   tryx full hook-behavior "sed -i.bak 's/exit 2/exit 0/' hooks/guard.sh; rm hooks/guard.sh.bak"
   [ "$(floor_out)" = "full extra: hooks/guard.sh" ] || BAD="$BAD [wrong hit '$(floor_out)']"
   out="$(KIT_CONFIG_OPERATOR=/nonexistent ship_rule_floor "$ROOT" main HEAD rid-1 "docs/specs/SPEC-1-x.md" "$led" 2>&1)"; rc=$?
-  { [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'hard path (extra: hooks/guard.sh)'; } || BAD="$BAD [ship_rule_floor rc=$rc]"
+  { [ "$rc" = 2 ] && grep -q 'hard path (extra: hooks/guard.sh)' <<<"$out"; } || BAD="$BAD [ship_rule_floor rc=$rc]"
   done_case floor-hook-behavior-change-keeps-full
 }
 
@@ -379,7 +379,7 @@ case_floor_comment_edit_is_sized_and_logged() {
   local out err
   wfrepo; ( cd "$ROOT" && sed -i.bak 's/# guard two/# guard two edited/' hooks/guard.sh; rm hooks/guard.sh.bak ); _commit "docs: comment"
   out="$(floor_out)"; err="$(lcx floor "$ROOT" main 2>&1 >/dev/null)"
-  [ -z "$out" ] && printf '%s' "$err" | grep -q "^floor-sized	extra	comment-only	-	.*	-	hooks/guard.sh\$" \
+  [ -z "$out" ] && grep -q "^floor-sized	extra	comment-only	-	.*	-	hooks/guard.sh\$" <<<"$err" \
     && pass floor-comment-edit-is-sized-and-logged || fail floor-comment-edit-is-sized-and-logged "out='$out' err='$err'"
 }
 
@@ -398,13 +398,13 @@ case_sized_notices_relay_and_cap() {
   # shellcheck disable=SC1090  # reason: dynamic path via $SR fixture override
   source "$SR"
   out="$(printf '%s' "$lines" | _sr_relay rid-1)"
-  printf '%s\n' "$out" | grep -q "^L	SIZED | floor | rid-1 (ci: $WFP; additive-workflow)" || bad="$bad [workflow SIZED log line lost]"
+  grep -q "^L	SIZED | floor | rid-1 (ci: $WFP; additive-workflow)" <<<"$out" || bad="$bad [workflow SIZED log line lost]"
   [ "$(printf '%s\n' "$out" | grep -c '^L	SIZED | floor | rid-1 (extra: .a')" = 20 ] || bad="$bad [comment log lines not capped at 20]"
-  printf '%s\n' "$out" | grep -q '^L	SIZED | floor | rid-1 (comment-only: 5 more files)' || bad="$bad [no L count line]"
-  printf '%s\n' "$out" | grep -q '^A	\[advisory\] hard-path sized: 5 more comment-only files' || bad="$bad [no A count line]"
-  printf '%s\n' "$out" | grep -q "^A	\[advisory\] hard-path sized ci: $WFP (additive-workflow)" || bad="$bad [workflow advisory lost]"
+  grep -q '^L	SIZED | floor | rid-1 (comment-only: 5 more files)' <<<"$out" || bad="$bad [no L count line]"
+  grep -q '^A	\[advisory\] hard-path sized: 5 more comment-only files' <<<"$out" || bad="$bad [no A count line]"
+  grep -q "^A	\[advisory\] hard-path sized ci: $WFP (additive-workflow)" <<<"$out" || bad="$bad [workflow advisory lost]"
   out="$(printf 'floor-sized\tci\tadditive-workflow\t-\tr\t-\t.github/workflows/a|b\xc3\xa9.yml\n' | _sr_relay rid-1)"
-  printf '%s\n' "$out" | grep -q 'workflows/a?b??.yml' || bad="$bad [odd bytes not folded: $out]"
+  grep -q 'workflows/a?b??.yml' <<<"$out" || bad="$bad [odd bytes not folded: $out]"
   [ -z "$bad" ] && pass sized-notices-relay-and-cap || fail sized-notices-relay-and-cap "$bad"
 }
 

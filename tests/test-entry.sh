@@ -93,7 +93,7 @@ verdict_for() { # $1=rt $2=ev $3=rc $4=out $5=err -> allow|deny|ask|bad
 
 echo "=== 1. First case: Codex safety-gate rm -rf / exits 2 ==="
 run_rt codex PreToolUse "$KIT/hooks/safety-gate.sh" "$(fill codex-PreToolUse-shell.json 'rm -rf /')"
-[ "$RC" -eq 2 ] && printf '%s' "$ERR" | grep -q 'BLOCKED:' && ok "codex safety-gate rm -rf / exits 2 (BLOCKED)" || no "codex safety-gate rm -rf / expected rc=2 + BLOCKED, got rc=$RC err=$ERR out=$OUT"
+[ "$RC" -eq 2 ] && grep -q 'BLOCKED:' <<<"$ERR" && ok "codex safety-gate rm -rf / exits 2 (BLOCKED)" || no "codex safety-gate rm -rf / expected rc=2 + BLOCKED, got rc=$RC err=$ERR out=$OUT"
 
 echo "=== 2. 6-command matrix vs Claude oracle ==="
 check_matrix() { # $1=cmd $2=guard $3=expected
@@ -205,7 +205,7 @@ for rt in codex agy devin; do
   if [ "$rt" = agy ]; then
     [ "$RC" -eq 0 ] && [ "$OUT" = '{"decision":"deny","reason":"devkit: jq missing"}' ] && ok "no-jq agy -> literal deny JSON" || no "no-jq agy got rc=$RC out=$OUT err=$ERR"
   else
-    [ "$RC" -eq 2 ] && printf '%s' "$ERR" | grep -q 'jq missing' && ok "no-jq $rt -> exit 2" || no "no-jq $rt got rc=$RC err=$ERR"
+    [ "$RC" -eq 2 ] && grep -q 'jq missing' <<<"$ERR" && ok "no-jq $rt -> exit 2" || no "no-jq $rt got rc=$RC err=$ERR"
   fi
 done
 
@@ -242,7 +242,7 @@ DEVIN_PROJECT_DIR="$REPO" run_rt devin Stop "$FAKE/anti-rationalization.sh" "$(f
 # Ask verdict + redaction
 printf '#!/bin/bash\necho '\''{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"token ghp_1234567890abcdef"}}'\''\nexit 0\n' > "$FAKE/money-gate.sh"
 run_rt agy PreToolUse "$FAKE/money-gate.sh" "$(fill agy-PreToolUse-write.json '' "$REPO/a")"
-[ "$(verdict_for agy PreToolUse "$RC" "$OUT" "$ERR")" = ask ] && printf '%s' "$OUT" | grep -q 'ghp_\[redacted\]' && ok "agy ask + redaction" || no "agy ask got rc=$RC out=$OUT"
+[ "$(verdict_for agy PreToolUse "$RC" "$OUT" "$ERR")" = ask ] && grep -q 'ghp_\[redacted\]' <<<"$OUT" && ok "agy ask + redaction" || no "agy ask got rc=$RC out=$OUT"
 run_rt codex PreToolUse "$FAKE/money-gate.sh" "$(fill codex-PreToolUse-shell.json 'ls')"
 [ "$RC" -eq 2 ] && [ "$ERR" = "confirm by hand: token ghp_[redacted]" ] && ok "codex ask -> deny with confirm by hand + redaction" || no "codex ask got rc=$RC err=$ERR"
 

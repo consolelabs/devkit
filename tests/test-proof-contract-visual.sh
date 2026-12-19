@@ -43,9 +43,9 @@ echo "=== case 21: visual on, a ui task names its artifact ==="
 D="$(proj on true)"
 OUT="$(contract "$D" "redesign the settings page UI")"
 VLINE="$(printf '%s\n' "$OUT" | grep '^visual:' || true)"
-if printf '%s' "$VLINE" | grep -qi 'screenshot' \
-   && printf '%s' "$VLINE" | grep -q 'desktop' \
-   && printf '%s' "$VLINE" | grep -q '400px'; then
+if grep -qi 'screenshot' <<<"$VLINE" \
+   && grep -q 'desktop' <<<"$VLINE" \
+   && grep -q '400px' <<<"$VLINE"; then
   pass "visual: line names desktop and 400px screenshots ($VLINE)"
 else
   fail "want a visual: line naming desktop and 400px screenshots, got [$VLINE]"
@@ -63,7 +63,7 @@ D="$(proj on true)"
 OUT="$(contract "$D" "redesign the settings page UI")"
 CLINE="$(printf '%s\n' "$OUT" | grep '^capture:' || true)"
 VLINE="$(printf '%s\n' "$OUT" | grep '^visual:' || true)"
-printf '%s' "$CLINE" | grep -qF '$DWARVES_KIT/bin/proof-capture run page' \
+grep -qF '$DWARVES_KIT/bin/proof-capture run page' <<<"$CLINE" \
   && pass "ui page: capture: line names run page ($CLINE)" \
   || fail "ui page: want a capture: line with run page, got [$CLINE]"
 [ "$VLINE" = "visual: before + after screenshots, desktop and 400px" ] \
@@ -78,7 +78,7 @@ printf '%s\n' "$OUT" | grep '^capture:' | grep -qF 'bin/proof-capture run tape' 
   || fail "tui: want a capture: line with run tape, got [$(printf '%s\n' "$OUT" | grep '^capture:' || true)]"
 for t in "post the bot message in a test channel" "build the onboarding flow" "render the weekly report" "extract the ledger rollups into a shared helper"; do
   OUT="$(contract "$D" "$t")"
-  if printf '%s\n' "$OUT" | grep -q '^capture:'; then fail "no verb for [$t], but a capture: line printed"; else pass "no capture: line for [$t]"; fi
+  if grep -q '^capture:' <<<"$OUT"; then fail "no verb for [$t], but a capture: line printed"; else pass "no capture: line for [$t]"; fi
 done
 
 echo "=== the other verbs print what master printed, knob on and off ==="

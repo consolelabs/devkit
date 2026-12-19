@@ -395,7 +395,7 @@ fi
 
 OUT="$("$PRECEDENT_BIN" find "notion" 3 --surface records 2>&1)"; RC=$?
 LIMIT_OK=1
-printf '%s\n' "$OUT" | grep -qE '^precedent find: --limit must be a positive integer$' && LIMIT_OK=0
+grep -qE '^precedent find: --limit must be a positive integer$' <<<"$OUT" && LIMIT_OK=0
 if [ "$RC" -eq 0 ] && [ "$LIMIT_OK" -eq 1 ]; then
   assert "legacy \"desc\" 3 still sets limit 3, no error" 0
 else
@@ -1606,7 +1606,7 @@ SIGPIPE_HEAD="$(printf '%s\n' "$SIGPIPE_LAST_OUT" | sed -n '2p')"
 SIGPIPE_HEAD_TEXT="${SIGPIPE_HEAD#      }"
 if [ "$SIGPIPE_FAILS" -eq 0 ] \
    && [ "$SIGPIPE_HITS" -eq 5 ] \
-   && printf '%s' "$SIGPIPE_TOP" | grep -qE '^ *2x  docs/specs/sigpipe-top-heading\.md$' \
+   && grep -qE '^ *2x  docs/specs/sigpipe-top-heading\.md$' <<<"$SIGPIPE_TOP" \
    && [ "${#SIGPIPE_HEAD_TEXT}" -eq 100 ]; then
   assert "SIGPIPE regression: 10/10 runs exit 0 on >64 KiB records output and long headline truncates to 100 chars" 0
 else
