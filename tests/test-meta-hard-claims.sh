@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # always: a doc edit anywhere can add a HARD mark with no code behind it
 # test-meta-hard-claims.sh -- a HARD claim exists only when code enforces it.
 # Run: bash tests/test-meta-hard-claims.sh   (standalone, or via the tests/test-meta.sh runner)

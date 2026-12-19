@@ -63,8 +63,8 @@ Temp paths are shortened.
 
 Command: `bash dk-install-check.sh` (runs `install.sh` into a throwaway HOME, then the checks above)
 Exit: 0
+Verdict: PASS
 Output:
-
 ```
 install rc=0
 removed names in installed settings and manifests:
@@ -83,10 +83,10 @@ codex    9/9, 9 trusted
   [git push --force origin main] -> {"decision":"deny","reason":"BLOCKED: Force push is dangerous. ..."}
 ```
 
-Command: `bash tests/test-meta-plugin-hooks.sh` on a copy of the tree with the removed row restored
+Command: `bash tests/test-meta-plugin-hooks.sh` on a copy of the tree with the removed row restored (NEGATIVE CONTROL)
 Exit: 1
+Verdict: RED
 Output:
-
 ```
 FAIL hook count parity (settings.json == hooks.json) (expected '22', got '23')
 FAIL every hook file a manifest names exists (gone: hooks.json:hooks/slop-cleaner.sh )

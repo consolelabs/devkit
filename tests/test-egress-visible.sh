@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-egress-visible.sh -- a failed LLM call stays fail-open but leaves one line in the
 # egress-failures ledger, and /kit:start can summarize it. Also pins the per-session slop marker.
 #
