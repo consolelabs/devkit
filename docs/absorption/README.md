@@ -42,7 +42,7 @@ Pinned non-Credits extras (from the SPEC-014 survey set, repos not in the Credit
 | Repo | Watch signal | Cadence |
 |---|---|---|
 | `mattpocock/skills` | `CHANGELOG.md` MINOR version bump; also any commit subject matching `Add\|graduate\|promote\|rename .* skill\|ship.*plugin` | monthly |
-| `zvadaadam/az-skills` | closed-PR titles matching `Add * skill`, or any PR touching `scripts/install.sh` / `.githooks/` (install-mechanism changes alter how absorbing works) | quarterly |
+| `zvadaadam/az-skills` | closed-PR titles matching `Add * skill`, or any PR touching its install script or `.githooks/` (install-mechanism changes alter how absorbing works) | quarterly |
 
 Last-seen markers are maintained in the research record's watch-markers table (`history/2026-10-27:docs/research/2026-07-25-skills-repos-onboarding-absorption.md`, updated after each check), not duplicated here, so this registry never goes stale between checks. A fired signal is a REASON to read, never an auto-absorb; it still routes through the gate above.
 
@@ -50,7 +50,7 @@ Last-seen markers are maintained in the research record's watch-markers table (`
 
 **Ranking + cap.** Rank candidates by rubric total, tie-break by interest-area weight (agents/workflow > QA/UI). Surface the top <=15 prominently; every gate-passer (>=10 + all gates) still appears, capped-out ones go to the proposal's overflow appendix. The cap orders display, it never decides what passes, so a real ADOPT can never be silently dropped.
 
-When the pinned list outgrows readability here, promote it to a structured `docs/absorption/SOURCES.md` (no command-logic change). When open web-search discovery earns its keep (a real missed-source signal), add it as a third lane behind the same merge gate.
+When the pinned list outgrows readability here, promote it to a structured SOURCES file beside this one (no command-logic change). When open web-search discovery earns its keep (a real missed-source signal), add it as a third lane behind the same merge gate.
 
 ## The adoption rubric
 
