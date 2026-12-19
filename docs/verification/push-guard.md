@@ -35,7 +35,7 @@ Without a guard, every `block` case is still refused. That is the older suite, u
 Command: bash tests/test-ship-gate-bypasses.sh
 Exit: 0
 Output:
-passed 489, failed 0
+passed 492, failed 0
 ```
 
 ## NEGATIVE CONTROL 1: the guard line is gone
@@ -147,6 +147,16 @@ run-all: 104 suites (51 run, 53 cached), 0 skipped for missing tooling
 ```
 
 The lint failure was real, two `LC_ALL=C tr` prefixes in the new file, and is fixed. `test-front-door-advisory` missed a time limit in one case (B3b, 7 s) and passed in the run before that.
+
+After the merge of `master` at 02b07e09 the branch is `master` plus this diff. The covering suites ran again on that tree:
+
+```
+Command: bash tests/test-ship-gate-push-guard.sh; bash tests/test-ship-gate-bypasses.sh; and test-registry-verbs, test-hard-rules-enforcers, test-locale-temp-env-lint, test-macos-small, test-ci-test-workflow, test-codex-hooks, test-ship-gate-refs-block
+Exit: 0 (each)
+Output:
+passed 464, failed 0
+passed 492, failed 0
+```
 
 ## Accepted limits
 
