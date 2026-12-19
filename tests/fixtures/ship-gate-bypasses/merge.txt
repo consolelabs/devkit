@@ -555,3 +555,14 @@ gh api repos/o/r/pulls/12/comments -f body="fixed, ready to merge now"
 ### block feat/doc r3 own: the default branch cannot be fetched
 #PRE git remote set-url origin /nonexistent/x.git
 gh pr merge 13 --squash
+### pass feat/doc r3 own: a local branch is called origin/main
+#PRE git branch -q origin/main main
+gh pr merge 13 --squash
+### block feat/doc r3 own: api verb in a brace list
+gh api -X PUT repos/o/r/pulls/12/{merge,x}
+### block feat/doc r3 own: a built api path in a heredoc script
+P=repos/o/r/pulls/12 bash <<'EOF'
+gh api -X PUT $P/merge
+EOF
+### pass feat/doc r3 own: a review reply about the merge path
+gh api repos/o/r/pulls/12/comments/3/replies -f body="Fixed in /merge handler"

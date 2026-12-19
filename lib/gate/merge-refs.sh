@@ -42,12 +42,26 @@ if [[ $view =~ $WRITE_RE ]]; then   # without a write method or a field, the API
 fi
 [[ $view =~ $GQL_RE ]] && other="a graphql merge names no PR number"
 [[ $view =~ $VERB_RE && $view =~ (^|[^[:alnum:]_])merge([^[:alnum:]_]|$) ]] && other="the gh pr verb is only known when it runs"
+# The call as arguments: a quoted text is one word here, its spaces and signs turned to \002, and comments are gone.
+# It has no heredoc bodies. Empty when <text> and <code> do not line up.
+args="$(printf '%s\036%s' "$text" "$code" | awk '
+  BEGIN { RS = "\036" } { t[NR] = $0 }
+  END {
+    if (NR != 2 || (n = length(t[1])) != length(t[2])) exit
+    for (i = 1; i <= n; i++) {
+      c = substr(t[2], i, 1); s = substr(t[1], i, 1)
+      if (c == "\"" || c == "\047" || (c == "_" && s == "\\")) continue
+      if (c == "_" && s !~ /[A-Za-z0-9._\/:=-]/) c = "\002"; else if (c == "_") c = s
+      printf "%s", c
+    }
+  }' | env LC_ALL=C sed -E -e 's/(^|[[:space:];&|()])#.*$/\1/' -e 's/[],[]/ /g')" || args=""
 # A merge path put together in the call (`"$PR/merge"`, `pulls/$(...)/merge`, `T=merge; ... pulls/12/$T`): take out the
 # paths with a written number and every field value, and see if a pulls path and a merge part are left.
 if [ -z "$other" ] && [[ $view =~ $WRITE_RE && $view =~ (^|[^[:alnum:]_])api([^[:alnum:]_]|$) ]]; then
-  left="$(printf '%s\n' "$view" | env LC_ALL=C sed -E -e 's#pulls/[0-9]+/merge([^[:alnum:]_/-]|$)# \1#g' -e 's/(^|[[:space:]])(-[fF]|--(raw-)?field)[[:space:]=]*[^[:space:]]+/ /g')" || left="$view"
+  left="$args"; [[ -n $args && $raw != *'<<'* ]] || left="$view"
+  left="$(printf '%s\n' "$left" | env LC_ALL=C sed -E -e 's#pulls/[0-9]+/merge([^[:alnum:]_/-]|$)# \1#g' -e 's/(^|[[:space:]])(-[fF]|--(raw-)?field)[[:space:]=]*[^[:space:]]+/ /g')" || left="$view"
   if [[ $left =~ (^|[^[:alnum:]_])pulls([^[:alnum:]_]|$) ]] \
-     && [[ $left =~ [/}]merge([^[:alnum:]_-]|$) || $left =~ (^|[[:space:]\;\&\|])[A-Za-z_][A-Za-z0-9_]*=/?merge([^[:alnum:]_/-]|$) ]]; then other="the merge path is put together when it runs"; fi
+     && [[ $left =~ [/{}]merge([^[:alnum:]_-]|$) || $left =~ (^|[[:space:]\;\&\|]|$'\002')[A-Za-z_][A-Za-z0-9_]*=/?merge([^[:alnum:]_/-]|$) ]]; then other="the merge path is put together when it runs"; fi
 fi
 has_pr=0; [[ $view =~ $PR_RE ]] && has_pr=1
 [ "$has_pr$api$other" != 00 ] || { echo @@NONE; exit 0; }
@@ -170,19 +184,7 @@ scan() { printf '%s\n' "$1" | env LC_ALL=C awk '
   }'; }
 out="$(scan "$view")" || unsure "its text could not be read"
 if [[ $out =~ @@MERGE\ [0-9]+\ [^-] ]]; then
-  # A repo is named. Keep it only when the same merge names it as a real argument: quoted text becomes part of one word
-  # here, and comments go.
-  args="$(printf '%s\036%s' "$text" "$code" | awk '
-    BEGIN { RS = "\036" } { t[NR] = $0 }
-    END {
-      if (NR != 2 || (n = length(t[1])) != length(t[2])) exit
-      for (i = 1; i <= n; i++) {
-        c = substr(t[2], i, 1); s = substr(t[1], i, 1)
-        if (c == "\"" || c == "\047" || (c == "_" && s == "\\")) continue
-        if (c == "_" && s !~ /[A-Za-z0-9._\/:=-]/) c = "\002"; else if (c == "_") c = s
-        printf "%s", c
-      }
-    }' | env LC_ALL=C sed -E -e 's/(^|[[:space:];&|()])#.*$/\1/' -e 's/[],[]/ /g')" || args=""
+  # A repo is named. Keep it only when the same merge names it as a real argument.
   out="$({ scan "$args"; echo @@VIEW; printf '%s\n' "$out"; } | awk '
     $0 == "@@VIEW" { v = 1; next }
     !v { if ($1 == "@@MERGE") { na[$2]++; a[$2, $3] = 1; l[$2] = l[$2] $0 "\n" } next }

@@ -514,13 +514,13 @@ _merge_target() {
   if _other_repo "$sel" "$repo"; then _log "SKIPPED | merge of another repo's PR | $sel"; exit 0; fi   # this checkout has no rules for it
   # Read the default branch as GitHub has it. Behind an old origin/<default>, a proof that another PR already landed
   # looks like part of this one.
-  db=$(_resolve_base)
+  db=$(_resolve_base); db="${db#remotes/}"; db="${db#origin/}"   # remotes/origin/main when a local branch is called origin/main
   if git -C "$ROOT" remote get-url origin >/dev/null 2>&1 \
-     && { [ -z "$db" ] || ! GIT_TERMINAL_PROMPT=0 git -C "$ROOT" fetch -q --no-tags origin "+refs/heads/${db#origin/}:refs/remotes/$db" 2>/dev/null; }; then
+     && { [ -z "$db" ] || ! GIT_TERMINAL_PROMPT=0 git -C "$ROOT" fetch -q --no-tags origin "+refs/heads/$db:refs/remotes/origin/$db" 2>/dev/null; }; then
     _log "BLOCKED | default branch not fetched | ${db:-none}"
     _stop default-branch-not-fetched <<MSG
 The gate could not fetch the default branch, so it cannot tell which changes and which proof belong to this PR.
-Fix: git fetch origin ${db#origin/}
+Fix: git fetch origin $db
 If that fails, check the network and your access to origin, then merge again.
 MSG
   fi

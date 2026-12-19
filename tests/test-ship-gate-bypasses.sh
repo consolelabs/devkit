@@ -111,7 +111,7 @@ for f in "$T"/merge/*; do
   pre="$(sed -n 's/^#PRE //p' "$f")"; at="$(sed -n 's/^#CWD //p' "$f")"; cmd="$(sed -e 1d -e '/^#PRE /d' -e '/^#CWD /d' "$f")"
   [ -z "$pre" ] || (cd "$R" && bash -c "${pre//@T/$T}")
   at="${at//@T/$T}"; rc="$(hook "${at:-$R}" "${cmd//@T/$T}" "$T/err")"
-  git -C "$R" checkout -q -- .; git -C "$R" remote set-url origin "$T/mo.git"; git -C "$R" remote set-head origin main
+  git -C "$R" checkout -q -- .; git -C "$R" remote set-url origin "$T/mo.git"; git -C "$R" remote set-head origin main; git -C "$R" branch -qD origin/main 2>/dev/null
   verdict "m$(basename "$f")" "$want" "merge: $name" "$rc" "$T/err"
 done
 
