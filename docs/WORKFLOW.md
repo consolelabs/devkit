@@ -78,7 +78,7 @@ Pick a lane before you start. Smaller work skips ceremony.
 |--------|------|------|
 | tiny   | typo, copy, comment, one obvious edit | edit, verify, done. No spec. |
 | normal | one bounded feature or fix | /spec (+ fresh-context /spec-validate on large specs only), /execute, /review, /ship |
-| full   | touches auth, authz, hooks, data model, data loss, audit/security, an external provider, an API contract, a migration, or weakens validation | /think, /spec (+ fresh-context /spec-validate), /execute, /review-team, /docs, /ship, /retro |
+| full   | touches auth, authz, hooks, data model, data loss, audit/security, an external provider, an API contract, a migration, or weakens validation | /think, /spec (+ fresh-context /spec-validate), /execute, /review-team, /ship, /retro |
 | bug    | a defect, regression, or failing test (not a new feature) | /debug (root cause before any fix), then /review |
 | backfill | brownfield: review an existing codebase and write the operating-layer docs (AGENTS.md / CLAUDE.md / specs) | review the code, write the docs. Doc-output only; no app-behavior change, no app-code edits. /spec optional. |
 
@@ -165,7 +165,7 @@ Three precedence facts, already true in code, pinned in the suites:
 2. **bug + incident** (`fix the prod crash, alert firing`): the incident loop's
    root-cause-before-fix IS the bug lane's debug discipline; incident supplies the
    loop content + INC-NNN artifact, bug supplies the bug-lane plan (6 phases, 3 required gates: build, review, debug).
-3. **Degenerate lanes**: tiny (2 phases: build + review since SPEC-076) and backfill (5 phases) bound the ceremony
+3. **Degenerate lanes**: tiny (2 phases: build + review since SPEC-076) and backfill (4 phases) bound the ceremony
    for ANY type; a heavy type on a tiny diff stays tiny (see fact 1).
 
 A loop is right-sized or it is wrong: a research loop that feels like ceremony for a research
@@ -184,7 +184,7 @@ migration (same dry-run + rollback shape); agent-org config rides spec-feature l
 | Test plan (default for normal/full) | /kit:test-plan | `## Test plan` written into the spec, in the type's dialect (test-design-standard §5b) | advisory default (normal/full); tiny exempt |
 | Build    | /kit:execute or /kit:next | tasks checked, end verifiers PASS | verification pipeline (one builder, one end verification pass, fix; max 2) |
 | Review   | /kit:review or /kit:review-team | review verdict recorded; full lane loops per SPEC-231 | advisory (default-run + bounded loop on full: SPEC-231, docs/patterns/review-fix-loop.md) |
-| Docs     | /kit:docs | README/CHANGELOG match code | advisory |
+| Docs     | /kit:docs | README/CHANGELOG match code | not a lane gate (cut: zero catches); `repokit doc-check` and `pr-checks` enforce freshness |
 | Ship     | /kit:ship | tagged + PR | ship gate (refuses a push or PR while the spec's last `## Review` verdict is DO NOT SHIP; `[gate] review_verdict`), push-to-main blocker |
 | Reflect  | /kit:retro | docs/retro/v<version>.md written | advisory |
 | Debug (off-cycle) | /kit:debug (records the `debug` gate on a confirmed root cause only) | root cause recorded, fix verified (human-confirmed only when `debug.confirm_fix=true`) | iron law + guess-fix guard (anti-rationalization) |
@@ -385,11 +385,15 @@ that validates it):
 **Enforcement is at ship, never mid-flight (ADR-0024 + PHILOSOPHY).** Each phase's
 review RUNS and records (`bash lib/gate/gate-ledger.sh record <rid> <phase> ran`);
 mid-flight a failing review is advisory and does NOT halt the run. The only wall is at
-ship: `hooks/ship-gate.sh` refuses a push whose lane has a `measure-twice` phase with
-no `ran`/`override` entry (the lane's required set is read from the
+ship: at the merge stage `hooks/ship-gate.sh` (on a `gh pr merge`, in the wrap verbs and, as the same rules, in
+mega-merge) refuses a merge with no proof of done, or whose lane has a `measure-twice` phase with
+no `ran`/`override` entry. A push of one feature branch, as its own call (the PreToolUse hook,
+`KIT_SHIP_GATE_STAGE` unset), only prints those gaps as a notice, so a PR opens for CI and review without ceremony. A push
+to a default branch, one the parser cannot account for, a plain force push and a DO NOT SHIP review verdict still block at push. Many open gates close
+with one audited call, `gate-ledger.sh override-all <rid> "<reason>" --lane <lane>` (the lane's required set is read from the
 `[lane.<name>]` data in `kit.toml` via `lib/gate/lane-data.sh`; the lane x phase matrix is the human view).
 So the full lane inherits full-coverage review for free from bare `/kit:*`,
-with the hard gate at push and advisory records throughout.
+with the hard gate at merge and advisory records throughout.
 
 ### Pre-code cross-family spec/ADR critique
 
@@ -494,7 +498,6 @@ the V-model lens above. Every cell is one of:
 | Test plan (default) | skip | run-lite | measure-twice | run-lite | skip |
 | Build | run-lite | measure-twice | measure-twice | measure-twice | skip |
 | Review | run-lite | measure-twice | measure-twice | measure-twice | run-lite |
-| Docs | skip | run-lite | measure-twice | skip | measure-twice |
 | Ship | skip | measure-twice | measure-twice | run-lite | skip |
 | Reflect | skip | skip | measure-twice | skip | skip |
 | Debug (off-cycle) | skip | skip | skip | measure-twice | skip |
@@ -527,8 +530,9 @@ the V-model lens above. Every cell is one of:
 - **backfill / Spec = run-lite**: `/kit:spec` is optional for backfill (the lane
   table says "Doc-output only; no app-behavior change"). run-lite reflects
   "optional but encouraged for non-trivial backfills."
-- **backfill / Docs = measure-twice**: docs ARE the output of a backfill run
-  (AGENTS.md, CLAUDE.md, specs). This is the one phase that must be done fully.
+- **Docs is not a lane phase**: `stats anomalies` flagged the gate for a cut (780 runs, 0 true
+  catches), and `repokit doc-check` / `pr-checks` already enforce doc freshness
+  deterministically. `/kit:docs` still records an optional `docs` row; historical rows stay readable.
 - **backfill / Build = skip**: the lane table explicitly prohibits app-code
   edits; Build (the verification pipeline executing tasks) does not apply.
 - **Design record / normal = run-lite, not measure-twice**: a normal-lane spec is only
@@ -576,7 +580,7 @@ source for which gates a lane *requires*; `lib/gate/gate-ledger.sh` reads them t
 - **The `advisor` emit is fail-open by explicit design; every other emit site is bare.** `commands/review-team.md` Step 2b and `commands/mega.md`'s convergence-gate step both wrap their `advisor ran "mode=P5|P6 ..."` call in `|| echo "WARNING: ..." >&2` (NC2: a ledger-write failure must never fail the surrounding review/dispatch). The ~15 other call sites (`spec.md`, `design.md`, `review.md`, `docs.md`, `grill.md`, `retro.md`, `test-plan.md`, `verify.md`, `think.md`, `ship.md`, ...) stay bare -- not an oversight, but because `record()` behaves identically at every site (it prints an error and returns nonzero on a write failure, it never crashes the calling agent's turn), and none of those OTHER phases has advisor's specific NC2 contract requiring the failure be silently absorbed with a visible operator-facing warning. A future emit site that wants the same fail-open guarantee copies advisor's `||` idiom explicitly; it is not the ledger's default behavior.
 - **One append-only, redacted file per run** under `$DWARVES_KIT_LOG_DIR/runs/<slug>.log` (the existing hook-log convention; no command bodies or secret paths). It is an audit trail, never a source of state.
 - **Enforcement is at ship only.** `hooks/ship-gate.sh` refuses a feature-branch push or `gh pr create` when the active spec's lane has a `measure-twice` gate with no `ran`/`override` entry. Mid-flight phases are never blocked (Detect, don't dictate).
-- **A full-lane push also needs its implementation notes.** In an adopted repo (`docs/verification/README.md` present), `hooks/ship-gate.sh` refuses a `full`-lane push unless `docs/implementation-notes/<slug>.md` or `docs/implementation-notes/SPEC-NNN-<slug>.md` is in the pushed commit with at least one line beyond its `# ` title. A change with no deviations records one line: `No deviations; matches the spec verbatim`. The gap prints as `MISSING-NOTES`; a logged `gate-ledger.sh override <rid> impl-notes "<reason>"` clears it. A repo without the marker gets an `[advisory]` line instead. The rule lives in the hook, not in `gate-ledger.sh check`, because `check` has no repo root: subagent-run lanes never see the prompt-level notes instruction, so the push is where it is checked.
+- **A full-lane merge also needs its implementation notes.** In an adopted repo (`docs/verification/README.md` present), `hooks/ship-gate.sh` refuses to merge a `full`-lane branch unless `docs/implementation-notes/<slug>.md` or `docs/implementation-notes/SPEC-NNN-<slug>.md` is in the pushed commit with at least one line beyond its `# ` title. A change with no deviations records one line: `No deviations; matches the spec verbatim`. The gap prints as `an implementation-notes file`, as a notice at push; a logged `gate-ledger.sh override <rid> impl-notes "<reason>"` clears it. A repo without the marker gets an `[advisory]` line instead. The rule lives in the hook, not in `gate-ledger.sh check`, because `check` has no repo root: subagent-run lanes never see the prompt-level notes instruction, so the push is where it is checked.
 - **Override, logged:** to ship past a missing gate, record a reason: `bash lib/gate/gate-ledger.sh override <rid> <Phase> "<reason>"`. The override is part of the audit trail; in a fully autonomous run it is agent-writable, so the guarantee is block-by-default plus every skip and override recorded, not a hard stop.
 - **Task branches under a validated multi-task spec inherit the spec-level gates:** `bash lib/gate/gate-ledger.sh inherit <rid> full --from <spec-rid>` writes one `override` line per spec-level gate (think through test-plan) whose last state in the spec rid's ledger is `ran`, and refuses, writing nothing, otherwise. Build, review and docs stay per branch. The verb is lead-only and nothing calls it automatically; detail in `lib/gate/README.md` "Task branches under a validated spec". When the design phases ran on another host or in an approved design PR, `gate-ledger.sh record-batch <rid> <lane> <phase>=<ran|skipped|override>:<evidence> ...` records the named gates in one call (start or amend, record each, then `check`); detail in `lib/gate/README.md` "Recording many gates at once".
 - **Understanding-axis markers:** the same ledger also carries `| DEBT |` markers for

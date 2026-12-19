@@ -1,0 +1,6 @@
+- gate: `gate-ledger.sh override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases a,b]` records one audited override for every missing required gate in one call; the reason must be 10+ characters, rows carry `via=all`, and a refusal writes nothing.
+- gate: a push of one feature branch, as its own call, is no longer blocked for a missing proof of done or missing ledger steps. `hooks/ship-gate.sh` prints them as a notice and blocks on them at merge: the wrap verbs, and now `gh pr merge` and `gh api` merges in an agent's shell. What else stops a push has not changed.
+- gate: `lib/gate/merge-refs.sh` finds a PR merge anywhere in the text of a call. A merge whose PR number is not written out is refused with a message that says to run it as its own call. The proof rule and its marker are read at the merge base, so a checkout or the PR itself cannot switch them off.
+- gate: ship-gate refusals say what is missing and give one `Fix:` command; `ship-gate.sh --json` carries the rule code.
+- gate: `[gate] inert_dirs` lists directories whose text and data files owe no proof of done, read from the default branch.
+- gate: the `docs` gate leaves the normal, full and backfill lanes (780 runs, 0 catches); `repokit doc-check` keeps doc freshness, and old `docs` ledger rows still read.

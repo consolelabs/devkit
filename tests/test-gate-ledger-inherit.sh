@@ -65,11 +65,11 @@ new_log; full_parent p; gate_line p "2026-10-01T00:00:09Z" build ran "parent bui
 run inherit c full --from p
 CHK="$(env -u KIT_LEDGER_DIR DWARVES_KIT_LOG_DIR="$LOGD" bash "$GL" check full c --kit-lanes 2>&1)"; CRC=$?
 ok "AC-2 check full --kit-lanes exits 1" '[ "$CRC" -eq 1 ]'
-for ph in build review docs ship reflect; do
+for ph in build review ship reflect; do
   ok "AC-2 check lists $ph" 'printf "%s\n" "$CHK" | grep -q "^MISSING-GATE: $ph "'
 done
 ok "AC-2 check lists none of the seven" '! printf "%s\n" "$CHK" | grep -qE "^MISSING-GATE: (think|design|design-critique|spec|validate|design-record|test-plan) "'
-ok "AC-2 child holds no per-branch line" '! ledger_of c | grep -qE "\| GATE \| (build|review|docs|ship|reflect) \|"'
+ok "AC-2 child holds no per-branch line" '! ledger_of c | grep -qE "\| GATE \| (build|review|ship|reflect) \|"'
 
 # AC-3: a missing parent gate refuses and writes nothing (first and last phase in order).
 for miss in think test-plan; do
@@ -191,7 +191,7 @@ ok "USAGE string lists inherit" 'printf "%s\n" "$ERR" | grep -q "|inherit|"'
 # AC-11: hermetic positive. inherit + the per-branch gates leaves the kit-lanes floor clean.
 new_log; full_parent p
 run inherit c full --from p
-for ph in build review docs; do run record c "$ph" ran "per-branch $ph"; done
+for ph in build review; do run record c "$ph" ran "per-branch $ph"; done
 run override c ship "reviewed task branch, pushed by the lead"
 run override c reflect "reflect runs once at session close"
 env -u KIT_LEDGER_DIR DWARVES_KIT_LOG_DIR="$LOGD" bash "$GL" check full c --kit-lanes >/dev/null 2>&1; CRC=$?
@@ -204,7 +204,7 @@ for variant in malformed empty; do
   if [ "$variant" = malformed ]; then
     sed -E 's/^(phases = \["think", "design", "design-critique".*)$/phases = "not-an-array"/' "$KIT_DIR/defaults/kit.toml" > "$KC/kit.toml"
   else
-    sed -E 's/^(phases = \["think", "design", "design-critique".*)$/phases = ["build", "review", "docs", "ship", "reflect"]/' "$KIT_DIR/defaults/kit.toml" > "$KC/kit.toml"
+    sed -E 's/^(phases = \["think", "design", "design-critique".*)$/phases = ["build", "review", "ship", "reflect"]/' "$KIT_DIR/defaults/kit.toml" > "$KC/kit.toml"
   fi
   new_log; full_parent p; GLX="$KC/lib/gate/gate-ledger.sh"
   run inherit c full --from p

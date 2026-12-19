@@ -64,6 +64,7 @@ gate ledger check full "$rid"                # exit 0 iff every required gate's 
 gate ledger progress "$rid" full             # step k/n + checklist
 gate ledger inherit "$rid" full --from <spec-rid>   # a task branch carries its spec's gates
 gate ledger record-batch "$rid" full think=ran:"design PR" reflect=override:"at wrap"   # several gates, one call
+gate ledger override-all "$rid" "<reason>" --lane full --kit-lanes   # one audited reason for every missing required gate
 ```
 
 ### Recording many gates at once
@@ -103,7 +104,7 @@ TS | MUTATION| verdict=flag|clean|skip [k=v ...]
 | `skipped` | a deliberate skip, or an incomplete round | no |
 | `rejected` | a validate round closed NEEDS-REVISION | no |
 
-An `override` row ends in a `| via=<source>` field naming the writer: `hand` (the `override` verb), `plan` (`plan-record`), `batch` (`record-batch`), `inherit` (`inherit`), `lane-lower` (`start --amend --lower`). The reason stays field 5. A row written before the field existed has none and reads as `hand`. A trailing `| via=` typed into a reason is dropped, so only the verb stamps it. Readers that join fields 5 to the end strip a trailing ` | via=<token>`. The dashboard `override-rate` alert counts only `hand` overrides on required phases.
+An `override` row ends in a `| via=<source>` field naming the writer: `hand` (the `override` verb), `plan` (`plan-record`), `batch` (`record-batch`), `inherit` (`inherit`), `all` (`override-all`), `lane-lower` (`start --amend --lower`). The reason stays field 5. A row written before the field existed has none and reads as `hand`. A trailing `| via=` typed into a reason is dropped, so only the verb stamps it. Readers that join fields 5 to the end strip a trailing ` | via=<token>`. The dashboard `override-rate` alert counts `hand` and `all` overrides on required phases.
 
 `check()` decides on each required phase's LATEST `| GATE |` row, so a later `skipped` or
 `rejected` undoes an earlier `ran`, and a later `ran` clears a rejection. Ledgers written before
@@ -115,6 +116,18 @@ the ship-gate all ignore it (they key on `$2=="GATE"`). A TOKENS, DEBT, OUTCOME 
 can never fake, satisfy, or mask a gate. Keep that property when adding a marker verb.
 
 ### The review verdict rule (`ship-rules.sh`)
+
+**Stage.** `hooks/ship-gate.sh` runs the proof-of-done check and the ledger-completeness rules (required lane gates, the `Lane:` header, validate-by-size, the hard-path floor, the full-lane notes file) as blocks at merge: a PR merge in an agent's shell, or `KIT_SHIP_GATE_STAGE=merge`, set by the wrap verbs (mega-merge runs the same rules directly). A push of one feature branch that the push parser fully reads, `--force-with-lease` included, gets the same gaps as a notice and goes through, so a PR can open for CI and review. Any other push that passes the parser keeps the blocks.
+
+**How a merge is found.** `merge-refs.sh` reads the raw text of the call, not its shell meaning: `gh pr merge` or a `pulls/<n>/merge` API path anywhere in it counts, inside a function, a loop, `xargs`, `npx -c`, `tmux send-keys` or a script written in the same call. The PR number must be written out; the hook asks `gh` for that PR's head commit and checks the commit. It first fetches the default branch, so a proof that another PR already landed does not count for this one; when the fetch fails, or gives no answer in 10 seconds, the merge is refused. All network calls of one run together get 18 seconds, under the 30 seconds after which Claude Code stops a hook and lets the command run. `-R` and `--repo` count only as real arguments, never in a message or a comment. `gh pr merge` with no number passes to the check only when nothing beside it can change the branch. Every `gh api` call that writes (`PUT`, `POST`, `PATCH`, or fields with no method) must write out its whole address: with a variable, a substitution or a pattern in it the call is refused, whatever the address is for. `DELETE` and reads are free. A merge with no certain PR, a push in the same call, a graphql merge, `/merges` and a change of the default branch ref through `gh api` are refused, and the message says to run the merge as its own call. A call that only mentions a merge (a commit message, a search, `orca orchestration` text, a file it writes) passes when every command in it is on a short list of programs that never run their text. The marker and the `[gate]` switches are read at the default branch and the merge base, never in the checkout.
+
+**What the gate does not see.** A merge from the GitHub web page runs no hook. Auto-merge that was turned on for a proven head also merges a later commit that has no proof. In a checkout whose `origin` is a fork, a merge with `-R <upstream>` counts as another repo's PR and is not checked. A session that starts outside the repo can hide a push behind a later or variable `cd`. A `gh` alias or a script saved by an earlier call is not read. Branch protection on the server is the backstop for these.
+
+**What stops a push.** `push-refs.sh` names the branch a command pushes and fails closed: a push is read only when it is the whole call, with fd redirects and one pipe into `tail`, `head`, `cat` or `grep` allowed beside it. Anything else (a second step, a variable, a wrapper, `--all`, `--mirror`, a plain force push, several branches) is refused in an adopted repo with lane gates on. A push that lands on a default branch is refused in any repo.
+
+**Content directories.** `[gate] inert_dirs = ["research", "_meta"]` in a repo's committed kit config lists directories that hold notes or data. Text, data and image files there owe no proof of done; a script or a `.sql` file there still does. The list is read at the merge base, so a branch cannot add its own directory.
+
+**Messages.** A refusal says what is missing and gives one `Fix:` command. `ship-gate.sh --json` prints the same refusal as one object, `{schema: "devkit.ship-gate/1", ok, code, message, missing, fix}`; rule codes appear only there.
 
 `hooks/ship-gate.sh` refuses a `git push` or `gh pr create` while the branch spec's last review
 verdict is `DO NOT SHIP`. `ship_rule_review_verdict` finds the spec the way the lane check does
@@ -260,7 +273,9 @@ bash tests/test-ledger-durability.sh     # SPEC-097 durable root, override guard
 bash tests/test-ledger-substrate.sh      # the one append substrate
 bash tests/test-front-door-advisory.sh   # front-door drift warns, clean diff / missing binary / no front_door skill stay silent, hook relays it in the systemMessage, a hanging binary is cut, a blocking gate still wins
 bash tests/test-ship-gate-fail-closed.sh # SPEC-048
-bash tests/test-ship-gate-refs-block.sh  # a push the gate cannot account for is refused in an adopted repo
+bash tests/test-ship-gate-bypasses.sh    # commands reviews used to move the default branch or skip the merge check; `open` ones wait for the follow-up
+bash tests/test-ship-gate-feature-push.sh # a feature push is never stopped for proof or steps; a merge is
+bash tests/test-ship-gate-refs-block.sh  # past bypasses: a push that could reach the default branch is refused
 bash tests/test-ceremony-fits-diff.sh    # docs-only diffs class inert; comment-only edits skip the hard-path floor
 bash tests/test-ship-gate-review-verdict.sh # DO NOT SHIP verdict blocks; last wins; ledger cross-check; key off
 bash tests/test-gate-ledger-amend.sh        # start --amend raises freely, lowering needs --lower --reason; review-verdict reader
@@ -286,7 +301,7 @@ check, decide which one you are, and say so.
 
 **3. An override is not a skeleton key.** Two guards you will hit. A reason already used to
 override a *different* gate in the same run is rejected (exit 65), because one reason pasted
-across every gate defeats the audit trail. And a proof-of-done override does **not** excuse
+across every gate defeats the audit trail. The one sanctioned bulk form is `override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases a,b]`: it writes one `via=all` row per missing required gate with the same reason, needs a reason of 10+ characters that is not a placeholder, refuses a `--phases` entry that is not missing, writes nothing on a refusal, and counts as a hand override on the dashboard. A hard-path floor refusal prints the exact call (`--lane full --kit-lanes`). And a proof-of-done override does **not** excuse
 changed source files: it covers docs and sanctioned `deploy/` paths only. Overriding a branch
 that touches `.sh`/`.py`/`.go` still blocks, by name.
 

@@ -7,6 +7,7 @@
 
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT_DIR/tests/fixtures/gates-on"   # quality gates are opt-in; this suite exercises them ON
+export KIT_SHIP_GATE_STAGE=merge   # the ship-gate cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 
 # Isolate hook logs to a temp dir so the suite never writes into the real
 # ~/.claude/dwarves-kit/logs. The log-writing hooks honor DWARVES_KIT_LOG_DIR
@@ -1777,11 +1778,11 @@ GL record spec-p think ran "intent confirmed"
 GL record spec-p spec ran "spec written"
 GL record spec-p validate ran "APPROVED critical=0 warnings=0 fresh agent=a0"
 GL record spec-p design-record ran "obvious: <why> collapse noted (SPEC-122)"
-assert_output_contains "progress: step k/n line" "spec-p · normal · step 6/10 (test-plan)" "$(GL progress spec-p normal)"
+assert_output_contains "progress: step k/n line" "spec-p · normal · step 6/9 (test-plan)" "$(GL progress spec-p normal)"
 assert_output_contains "progress: checklist marks" "✓grill ✓think ✓spec ✓validate ✓design-record ▶test-plan" "$(GL progress spec-p normal)"
 # a skipped-with-reason phase counts as disposed (not blocking the pointer)
 GL record spec-p test-plan skipped "lite lane, matrix in spec"
-assert_output_contains "progress: skipped-with-reason advances" "step 7/10 (build)" "$(GL progress spec-p normal)"
+assert_output_contains "progress: skipped-with-reason advances" "step 7/9 (build)" "$(GL progress spec-p normal)"
 # trace: header flags + humanized lines
 TRACE_OUT="$(DWARVES_KIT_LOG_DIR="$LT2_DIR" bash "$KIT_DIR/lib/telemetry/lane-telemetry.sh" trace bug-stampede 2>/dev/null)"
 assert_output_contains "trace: escaped-from indictment flagged" "<< indicts a shipped spec test plan" "$TRACE_OUT"
@@ -1789,12 +1790,12 @@ TRACE_MIS="$(DWARVES_KIT_LOG_DIR="$LT2_DIR" bash "$KIT_DIR/lib/telemetry/lane-te
 assert_output_contains "trace: type misfire flag survives ctype strip negative? no: clean run shows no flag" "type: spec-feature (classified: ?)" "$TRACE_MIS"
 # negative control: remove the spec record -> the pointer falls back to spec
 grep -v '| spec |' "$LT2_DIR/runs/spec-p.log" > "$LT2_DIR/runs/spec-p.log.tmp" && mv -f "$LT2_DIR/runs/spec-p.log.tmp" "$LT2_DIR/runs/spec-p.log"
-assert_output_contains "progress: negative control (spec record removed -> pointer moves back)" "step 3/10 (spec)" "$(GL progress spec-p normal)"
+assert_output_contains "progress: negative control (spec record removed -> pointer moves back)" "step 3/9 (spec)" "$(GL progress spec-p normal)"
 # a bare skip (no reason) does NOT dispose: the pointer stays (spec-faithful, review F1)
 GL record spec-p spec skipped
-assert_output_contains "progress: bare skip stays a gap" "step 3/10 (spec)" "$(GL progress spec-p normal)"
+assert_output_contains "progress: bare skip stays a gap" "step 3/9 (spec)" "$(GL progress spec-p normal)"
 GL record spec-p spec skipped "matrix in spec body"
-assert_output_contains "progress: reasoned skip disposes" "step 7/10 (build)" "$(GL progress spec-p normal)"
+assert_output_contains "progress: reasoned skip disposes" "step 7/9 (build)" "$(GL progress spec-p normal)"
 # trace: first START wins + multi-start advisory (review F2)
 printf '2026-06-10T06:00:00Z | START | lane=normal classified=full type=doc repo=kitA\n2026-06-10T06:05:00Z | START | lane=tiny classified=tiny type=doc repo=kitA\n' > "$LT2_DIR/runs/spec-2s.log"
 TRACE_2S="$(DWARVES_KIT_LOG_DIR="$LT2_DIR" bash "$KIT_DIR/lib/telemetry/lane-telemetry.sh" trace spec-2s 2>/dev/null)"
@@ -2107,7 +2108,7 @@ SGR="$DWARVES_KIT_LOG_DIR/sg-repo"; mkdir -p "$SGR"
   && git add -A && git -c user.email=t@t -c user.name=t commit -qm init ) >/dev/null 2>&1
 SG_OUT=$(cd "$SGR" && echo '{"tool_input":{"command":"git push -u origin feat/sg-demo"}}' | CLAUDE_PLUGIN_ROOT="$KIT_DIR" bash "$SG" 2>&1); SG_RC=$?
 assert_exit "ship-gate blocks a feature push with missing gates" 2 "$SG_RC"
-assert_output_contains "ship-gate names the missing gate" "MISSING-GATE" "$SG_OUT"
+assert_output_contains "ship-gate names the missing step" "  - build" "$SG_OUT"
 for g in Spec Validate Build Review Ship; do bash "$GL" record sg-demo "$g" ran "x" >/dev/null 2>&1; done
 SG_RC2=$(cd "$SGR" && echo '{"tool_input":{"command":"git push -u origin feat/sg-demo"}}' | CLAUDE_PLUGIN_ROOT="$KIT_DIR" bash "$SG" >/dev/null 2>&1; echo $?)
 assert_exit "ship-gate allows the push once gates are recorded" 0 "$SG_RC2"
