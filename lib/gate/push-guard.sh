@@ -9,8 +9,9 @@
 # Git hands a pre-push hook the exact refs, so the hook needs no shell parsing. It is guarded when it is executable and
 # holds, as a whole line, either
 #   # guard: default-branch-push v1         it refuses a push onto the default branch by itself
-#   # guard-chain: default-branch-push v1   it runs the shared hook first (pre-push in the global core.hooksPath), and
-#                                           that hook holds the guard line
+#   # guard-chain: default-branch-push v1   it runs the shared hook first, and that hook holds the guard line. The
+#                                           shared hook is pre-push in repokit.chainedHooksPath of the repo when the hook
+#                                           or the repo uses that key, else in the global core.hooksPath
 # With no such line the ship-gate refuses what it cannot read, as before. Example hook: lib/gate/README.md.
 #
 # `covers` is a list of plain steps, not a parser: a call passes when every step is on the list, so nothing in it can
@@ -51,7 +52,10 @@ active() {
   esac
   has_line "$h" "$GUARD" && return 0
   has_line "$h" "$CHAIN" || return 1
-  s="$(git config --global --type=path --get core.hooksPath 2>/dev/null)" || return 1
+  [ -z "${REPOKIT_HOOK_CHAIN:-}${GUARD_CHAIN:-}" ] || return 1   # these tell a hook not to chain
+  if grep -qF repokit.chainedHooksPath "$h" || git -C "$1" config --get repokit.chainedHooksPath >/dev/null 2>&1; then
+    s="$(git -C "$1" config --local --type=path --get repokit.chainedHooksPath 2>/dev/null)" || return 1
+  else s="$(git config --global --type=path --get core.hooksPath 2>/dev/null)" || return 1; fi
   RELIED+=("$s/pre-push")
   case "$s" in /*) has_line "$s/pre-push" "$GUARD" ;; *) return 1 ;; esac
 }
@@ -71,7 +75,7 @@ off_switch() {
   local t
   t="$({ printf '%s\n' "$1"; printf '%s' "$1" | tr -d "\\\\\"'\n"; } | lower)"
   [ -n "$t" ] || return 0
-  grep -qE -- '--no-veri|hookspath|(^|[^a-z0-9])git_|home=|xdg_config|send-pack|receive-pack|upload-pack|--exec|--ext-diff|--config-env|\.git/|gitconfig' <<< "$t"
+  grep -qE -- '--no-veri|hookspath|repokit_hook_chain|guard_chain|(^|[^a-z0-9])git_|home=|xdg_config|send-pack|receive-pack|upload-pack|--exec|--ext-diff|--config-env|\.git/|gitconfig' <<< "$t"
   [ $? -ne 1 ]   # found, or grep died
 }
 

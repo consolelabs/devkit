@@ -24,7 +24,7 @@ push_template
 for r in r other; do git -C "$B/$r" update-ref refs/heads/main "$(git -C "$B/$r" commit-tree -p main -m ahead 'main^{tree}')"; done
 
 awk '/^```bash pre-push$/ { on = 1; next } /^```$/ { on = 0 } on' "$HERE/lib/gate/README.md" > "$T/hook-guard"
-printf '#!/usr/bin/env bash\n# guard-chain: default-branch-push v1\n"$HOME/hooks/pre-push" "$@" || exit 1\n' > "$T/hook-chain"
+printf '#!/usr/bin/env bash\n# guard-chain: default-branch-push v1\nd="$(git config --type=path repokit."chainedHooksPath" || echo "$HOME/hooks")"; "$d/pre-push" "$@" || exit 1\n' > "$T/hook-chain"
 put() { printf '#!/bin/sh\nmkdir -p "$1" && cp "%s" "$1/pre-push" && chmod +x "$1/pre-push"\n' "$T/hook-$1" > "$T/bin/put-$1"; chmod +x "$T/bin/put-$1"; }
 put guard; put chain
 for r in r other; do "$T/bin/put-guard" "$B/$r/.git/hooks"; done

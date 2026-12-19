@@ -144,7 +144,7 @@ done
 exit 0
 ```
 
-Put it in `.git/hooks/`, or in the folder that the global `core.hooksPath` names to cover every repo. A repo that sets its own `core.hooksPath` skips the global hook: have its `pre-push` run the shared one first, stop when that one fails, and carry the line `# guard-chain: default-branch-push v1`. The gate then checks that the shared hook, `pre-push` in the global `core.hooksPath`, holds the guard line. The line is a promise by the author of the hook: the gate checks that it is there, not what the hook does.
+Put it in `.git/hooks/`, or in the folder that the global `core.hooksPath` names to cover every repo. A repo that sets its own `core.hooksPath` skips the global hook: have its `pre-push` run the shared one first, stop when that one fails, and carry the line `# guard-chain: default-branch-push v1`. The gate then checks that the shared hook holds the guard line. It looks in the folder that `repokit.chainedHooksPath` of the repo names when the hook or the repo uses that key, else in the global `core.hooksPath`. The line is a promise by the author of the hook: the gate checks that it is there, not what the hook does.
 
 **Content directories.** `[gate] inert_dirs = ["research", "_meta"]` in a repo's committed kit config lists directories that hold notes or data. Text, data and image files there owe no proof of done; a script or a `.sql` file there still does. The list is read at the merge base, so a branch cannot add its own directory.
 

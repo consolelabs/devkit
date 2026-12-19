@@ -83,6 +83,18 @@ cd @D/r && git push origin feat/x
 ### block feat hook: a chain line, and a shared hook with no guard line
 #PRE @GLOBAL; echo '#!/bin/sh' > "$HOME/hooks/pre-push"; @CHAIN .git/hooks; git config core.hooksPath .git/hooks
 cd @D/r && git push origin feat/x
+### pass feat hook: a chain through repokit.chainedHooksPath
+#PRE put-guard "$HOME/kept"; git config repokit.chainedHooksPath "~/kept"; @CHAIN .git/hooks; git config core.hooksPath .git/hooks
+cd @D/r && git push origin feat/x
+### block feat hook: repokit.chainedHooksPath names a folder with no hook, the global hook is guarded
+#PRE @GLOBAL; git config repokit.chainedHooksPath "$HOME/none"; @CHAIN .git/hooks; git config core.hooksPath .git/hooks
+cd @D/r && git push origin feat/x
+### block feat hook: repokit.chainedHooksPath names a hook with no guard line
+#PRE @GLOBAL; put-chain "$HOME/kept"; git config repokit.chainedHooksPath "$HOME/kept"; @CHAIN .git/hooks; git config core.hooksPath .git/hooks
+cd @D/r && git push origin feat/x
+### block feat hook: the hook chains through repokit.chainedHooksPath, and the repo does not set it
+#PRE @GLOBAL; @CHAIN .git/hooks; echo '# repokit.chainedHooksPath' >> .git/hooks/pre-push; git config core.hooksPath .git/hooks
+cd @D/r && git push origin feat/x
 ### block feat hook: the repo points its hooks at another folder
 #PRE mkdir none; git config core.hooksPath none
 cd @D/r && git push origin feat/x
@@ -138,6 +150,20 @@ GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hookspath GIT_CONFIG_VALUE_0=/dev/null 
 cd @D/r && GIT_ALLOW_DEFAULT_PUSH=1 git push origin feat/x
 ### block feat skip: HOME
 HOME=@W git push origin feat/x
+### block feat skip: REPOKIT_HOOK_CHAIN
+REPOKIT_HOOK_CHAIN=1 git push origin feat/x
+### block feat skip: GUARD_CHAIN in a text beside the push
+echo GUARD_CHAIN=1; git push origin feat/x
+### block feat skip: REPOKIT_HOOK_CHAIN in a text beside the push
+echo REPOKIT_HOOK_CHAIN; git push origin feat/x
+### block feat skip: repokit.chainedHooksPath
+git config repokit.chainedHooksPath /dev/null; git push origin feat/x
+### block feat skip: env -u
+env -u HOME git push origin feat/x
+### block feat skip: env -i
+env -i git push origin feat/x
+### block feat skip: env -i beside the push
+env -i true; git push origin feat/x
 ### block feat skip: XDG_CONFIG_HOME
 XDG_CONFIG_HOME=@W git push origin feat/x
 ### block feat skip: a startup file for the hook's bash
