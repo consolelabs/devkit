@@ -1,12 +1,12 @@
 # Install options and modules
 
-How the kit gets onto a machine and which parts it wires. The short path is [`../QUICKSTART.md`](../QUICKSTART.md): install the plugin, run `/kit:onboard`. This page holds the layers, the module table, and the other install routes.
+How the kit gets onto a machine and which parts it wires. The short path is [`../QUICKSTART.md`](../QUICKSTART.md): install the plugin. This page holds the layers, the module table, and the other install routes.
 
 ## Install layers and modules
 
 Layered by design: the spine installs unconditionally. It is the hooks that guard push, merge, secrets and commit format, the irreversible boundary. A fresh install also turns on the `core` modules, today just `board`. Everything else is an opt-in module via `--with <a,b,c>`, recorded in your own project's `kit.toml [modules]` (a per-consumer install record, re-runnable; never a runtime registry a hook reads back). Run the installer with no `--with` at all to get the spine plus `board`.
 
-**One table.** Every module's name, hooks (with their event), CLIs and default live in one file, [`lib/config/modules.tsv`](../../lib/config/modules.tsv). `install.sh` and `lib/adopt.sh` both read it; `tests/test-modules-table.sh` pins `settings.json`, `hooks/hooks.json`, `kit.toml` and the registry to it. **Behavior change for new installs and new adopts only:** before, a default `adopt` seeded `session` and `advisor` on; now only `board` starts on, and session, advisor, cosmetic, money_gate and prose_rag are opt-in. An existing install keeps the modules it has, a re-run never adds the core set, and an existing `.kit.toml` is never rewritten.
+**One table.** Every module's name, hooks (with their event), CLIs and default live in one file, [`lib/config/modules.tsv`](../../lib/config/modules.tsv). `install.sh` reads it; `tests/test-modules-table.sh` pins `settings.json`, `hooks/hooks.json`, `kit.toml` and the registry to it. **Behavior change for new installs only:** before, a default `adopt` seeded `session` and `advisor` on; now only `board` starts on, and session, advisor, cosmetic, money_gate and prose_rag are opt-in. An existing install keeps the modules it has, a re-run never adds the core set, and an existing `.kit.toml` is never rewritten.
 
 | Module | What it wires | Kind |
 |---|---|---|
@@ -16,7 +16,6 @@ Layered by design: the spine installs unconditionally. It is the hooks that guar
 | `cosmetic` | `auto-format`, `notification`, `slop-cleaner`, `statusline`, `codebase-index`, `permission-auto-approve` | hooks |
 | `queue` | `/kit:mega` + `/kit:dispatch` machinery (`lib/queue/orchestrate.sh`), the overnight queue launcher (`lib/queue/queue.sh`) | hookless (lib) |
 | `stats` | the `stats` CLI, a read-only projection over the run/gate ledgers | hookless (uv CLI) |
-| `quiz_gate` | `/kit:quiz-gate` (the understanding-gate nudge) | hookless (command) |
 | `weekend_batch` | the debt-paydown reader/closer (`bin/reflect debt`; engine `lib/reflect/weekend-batch.sh`, renamed from `learn`), invoked by a consumer's own skill or directly | hookless (lib) |
 | `worktree` | `worktree-provision` on PATH (manual worktree env-symlink + install provisioner, `lib/worktree-provision/`) | hookless (CLI) |
 | `proof_capture` | `proof-capture` on PATH (visual proof capture: `run page` makes a PNG with a headless Chromium-family browser, `run tape` makes a GIF with `vhs`; `lib/proof-capture/`, a directory that also runs with no kit file). `$DWARVES_KIT/bin/proof-capture` works with the module off; the toggle only decides the PATH shim | hookless (CLI) |
@@ -26,9 +25,7 @@ Layered by design: the spine installs unconditionally. It is the hooks that guar
 
 `team_mode` is a reserved, not-yet-installable slot (parked, see [`PHILOSOPHY.md`](PHILOSOPHY.md) "Team mode: parked, not absent"); naming it in `--with` errors on purpose.
 
-**Add a module later** (a later module never re-onboards you): edit `.kit.toml`'s `[modules]` section
-by hand, then re-run `/kit:adopt --refresh` (or `bash lib/adopt.sh --refresh <repo>`) to re-wire
-`settings.json` to match. Full detail: [`commands/adopt.md`](../../commands/adopt.md).
+**Add a module later:** re-run `bash install.sh --with <module>`; a re-run is additive.
 
 ```bash
 bash install.sh                         # fresh: spine + board (the core module); a re-run keeps what you have
@@ -154,7 +151,7 @@ line. `--json` composes with `--with`, `--prune`, `--force-both`, and `--uninsta
 
 ## Pick one (the bash installer is plugin-aware)
 
-The two paths no longer collide. If the plugin is already installed, `install.sh` detects it (the same detector `/kit:onboard` shows, `lib/onboard-detect.sh`), says it **refused** to wire hooks, and does a **compat-only** install: it symlinks the `~/.claude/devkit/{lib,WORKFLOW.md,AGENTS.md}` paths (and maintains the `~/.claude/dwarves-kit` compatibility symlink), so docs that call `bash ~/.claude/devkit/lib/<x>.sh` (plain bash, where `${CLAUDE_PLUGIN_ROOT}` is unset) keep resolving, and skips the hook + command registration the plugin already owns. No double-registered hooks. A `--with` on a plugin machine is refused with exit 64 before any write. Wire the bash hooks anyway with `bash install.sh --force-both` (e.g. for the `statusLine` HUD, which the v1 plugin schema does not configure); every hook then fires twice. `lib/adopt.sh` follows the same rule: on a plugin machine it wires no per-repo hooks.
+The two paths no longer collide. If the plugin is already installed, `install.sh` detects it (`lib/onboard-detect.sh`), says it **refused** to wire hooks, and does a **compat-only** install: it symlinks the `~/.claude/devkit/{lib,WORKFLOW.md,AGENTS.md}` paths (and maintains the `~/.claude/dwarves-kit` compatibility symlink), so docs that call `bash ~/.claude/devkit/lib/<x>.sh` (plain bash, where `${CLAUDE_PLUGIN_ROOT}` is unset) keep resolving, and skips the hook + command registration the plugin already owns. No double-registered hooks. A `--with` on a plugin machine is refused with exit 64 before any write. Wire the bash hooks anyway with `bash install.sh --force-both` (e.g. for the `statusLine` HUD, which the v1 plugin schema does not configure); every hook then fires twice.
 
 **Invocation differs by path:** installed as the plugin, commands are namespaced `/kit:<name>` (e.g. `/kit:spec`); via the bash installer they resolve bare `/<name>` (e.g. `/spec`). The manual uses the plugin form.
 

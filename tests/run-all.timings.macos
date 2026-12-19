@@ -46,8 +46,6 @@ lib-stats-test-sessions-digest 36
 lib-telemetry-smoke 0
 lib-worktree-provision-smoke 1
 test-active-spec-pick 5
-test-adopt 81
-test-adopt-heading 2
 test-advisor 0
 test-agent-hooks 3
 test-agent-skills 39
@@ -212,7 +210,6 @@ test-ledger-substrate 1
 test-lint-scattered-ids 1
 test-listing-budget 1
 test-locale-temp-env-lint 1
-test-loop-engineering-contract 0
 test-mega 2
 test-mega-box 6
 test-mega-gate-head 20
@@ -258,7 +255,6 @@ test-orchestrate-tiered 34
 test-outcome-emit-sweep 3
 test-picture-section 0
 test-pipefail-sigpipe-lint 2
-test-pitch 2
 test-pr-merge-dedupe 5
 test-pr-merge-gh-stderr 16
 test-precedent 38
@@ -281,12 +277,10 @@ test-proof-verdict-hint 4
 test-proof-visual-evidence 2
 test-proof-visual-gate 25
 test-prose-rag-adapter 1
-test-prove 9
 test-prove-goal-claim-replay 1
 test-ql-verdict 0
 test-queue 18
 test-queue-board-flip 13
-test-quiz-gate 6
 test-reaper-delta 5
 test-redteam-gate 5
 test-reflect-drain 1
@@ -392,8 +386,6 @@ test-wave5-ax-ledger 38
 test-weekend-batch 13
 test-whole-spec-dispatch 6
 test-worktree-removers-ignored 13
-test-wrap-adopt 176
-test-wrap-adopt-codes 47
 test-wrap-apply 171
 test-wrap-apply-ignored 50
 test-wrap-busy-no-switch 13

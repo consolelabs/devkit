@@ -12,7 +12,6 @@ Skills have no slash command. Claude loads one when your intent matches its desc
 | repo-audit | Whole-repo decay audit (audit-loop instance, general-purpose): detectors over one checkout (unreferenced doc, stale staging drop, record parked in a control surface, log past its documented budget, large cold gitignored dir), each finding carrying its evidence inline, `git mv` the only fix it ever applies, PR-gated. Repo-scoped: the machine surface belongs to ops-toolkit `tools/disk-reclaim` |
 | repo-hygiene | Alias stub (`disable-model-invocation: true`) for `repo-audit` |
 | get-api-docs | Fetches curated API docs via Context Hub before coding |
-| loop-engineering | Designs a new bounded loop for the kit's orchestration: the gate (should this be a loop), then the anatomy (artifact / scanner / reviser / stop condition) on the generic bounded-revise engine |
 | memory-tidy | Audits a repo's `.claude/memory` store: evidence-gated verdicts, PR-gated merges/deletions, index rebuild (judgment half of `stats memory-sweep`) |
 | skill-review | Reviews + promotes skill drafts staged by skill-curator |
 | stats | Queries/renders the ledger read plane (kept out of the stats library dir so it actually installs) |

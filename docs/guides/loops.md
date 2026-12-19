@@ -18,7 +18,7 @@ _Figure: /kit:execute is the loop you meet most. The others follow the same shap
 | Goal (`/goal`) | One objective until its verification command passes | Your stated stop | Done, or a named blocker |
 | Debug (`/kit:debug`) | A root cause before any fix | 3 failed fixes is the architecture wall | An evidence ledger, then a confirmed cause, then the fix |
 | Execute (`/kit:execute`) | One builder for the whole spec, then one end verification pass | 2 fix rounds | A verdict per task; an unmet criterion is named, not retried |
-| Revise engines (`/kit:test-plan-review-team`, `/kit:gauntlet`) | One artifact until findings clear | 3 rounds | SOLID, REVISE or RECONSIDER |
+| Revise engine (`/kit:gauntlet`) | One artifact until findings clear | 3 rounds | SOLID, REVISE or RECONSIDER |
 
 ## What you do
 

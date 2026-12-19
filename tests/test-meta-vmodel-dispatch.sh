@@ -74,11 +74,11 @@ CYCLE_PHASES=$(sed -n '/^## The cycle/,/^## The V-model lens/p' "$KIT_DIR/docs/W
   | grep "^| " | grep -v "^| Phase\|^|---" \
   | sed 's/^| \([^|]*\)|.*/\1/' | sed 's/[[:space:]]*$//')
 TOTAL=$((TOTAL + 1))
-if [ "$(printf '%s\n' "$CYCLE_PHASES" | grep -c .)" -ge 13 ]; then
-  echo -e "  ${GREEN}PASS${NC} CYCLE_PHASES extracted >= 13 entries (extraction not vacuous)"
+if [ "$(printf '%s\n' "$CYCLE_PHASES" | grep -c .)" -ge 12 ]; then
+  echo -e "  ${GREEN}PASS${NC} CYCLE_PHASES extracted >= 12 entries (extraction not vacuous)"
   PASS=$((PASS + 1))
 else
-  echo -e "  ${RED}FAIL${NC} CYCLE_PHASES extracted fewer than 13 entries (heading rename or parse break?)"
+  echo -e "  ${RED}FAIL${NC} CYCLE_PHASES extracted fewer than 12 entries (heading rename or parse break?)"
   FAIL=$((FAIL + 1))
 fi
 PHASE_FAIL=0
@@ -243,17 +243,6 @@ if grep -q "not competing with agent runtimes" "$KIT_DIR/docs/reference/PHILOSOP
 else
   echo -e "  ${GREEN}PASS${NC} stale C1 ban absent from PHILOSOPHY.md (boundary reworded, ADR-0019)"
   PASS=$((PASS + 1))
-fi
-
-# (d) kit-health carries the recorded fan-out carve-out so it does not flag dispatch.
-TOTAL=$((TOTAL + 1))
-if grep -qi "cross-goal fan-out" "$KIT_DIR/commands/kit-health.md" 2>/dev/null \
-   && grep -q "parallel-execution-boundary decision" "$KIT_DIR/commands/kit-health.md" 2>/dev/null; then
-  echo -e "  ${GREEN}PASS${NC} kit-health records the cross-goal fan-out carve-out (parallel-execution-boundary decision)"
-  PASS=$((PASS + 1))
-else
-  echo -e "  ${RED}FAIL${NC} kit-health must record the cross-goal fan-out carve-out (parallel-execution-boundary decision)"
-  FAIL=$((FAIL + 1))
 fi
 
 # ============================================================
@@ -603,7 +592,6 @@ TOTAL=$((TOTAL + 1))
 if grep -qF 'What the operator sees, and when' "$KIT_DIR/docs/WORKFLOW.md" \
    && grep -qF 'escaped-from=' "$KIT_DIR/commands/debug.md" \
    && grep -qF 'gate-ledger.sh record <rid> test-plan ran' "$KIT_DIR/commands/test-plan.md" \
-   && grep -qF 'gate-ledger.sh record <rid> test-plan ran' "$KIT_DIR/commands/test-plan-review-team.md" \
    && grep -qF 'classified-type' "$KIT_DIR/lib/gate/gate-ledger.sh"; then
   echo -e "  ${GREEN}PASS${NC} telemetry closure wired: scenarios + escaped-from + test-plan records + ctype (SPEC-062)"
   PASS=$((PASS + 1))
@@ -641,13 +629,12 @@ else
   FAIL=$((FAIL + 1))
 fi
 
-# SPEC-066: the install copies (no ln -s on hook files) and stamps; kit-health probes staleness.
+# SPEC-066: the install copies (no ln -s on hook files) and stamps.
 TOTAL=$((TOTAL + 1))
 if grep -qF 'cp "$HOOK_FILE" "$LINK"' "$KIT_DIR/install.sh" \
    && ! grep -qF 'ln -s "$HOOK_FILE"' "$KIT_DIR/install.sh" \
-   && grep -qF 'INSTALL-STAMP' "$KIT_DIR/install.sh" \
-   && grep -qF 'INSTALL-STAMP' "$KIT_DIR/commands/kit-health.md"; then
-  echo -e "  ${GREEN}PASS${NC} install-by-copy + stamp + staleness probe (SPEC-066)"
+   && grep -qF 'INSTALL-STAMP' "$KIT_DIR/install.sh"; then
+  echo -e "  ${GREEN}PASS${NC} install-by-copy + stamp (SPEC-066)"
   PASS=$((PASS + 1))
 else
   echo -e "  ${RED}FAIL${NC} install-by-copy incomplete (SPEC-066)"

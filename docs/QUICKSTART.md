@@ -1,10 +1,6 @@
 # Quickstart
 
-Use this when you have never run the kit and want one full lap on your own repo: install, adopt, a tiny change, a specced change, and landing the session. Plan on about an hour.
-
-![What /kit:adopt writes into a repo: an AGENTS.md pointer, a CLAUDE.md loader block, a WORKFLOW.md pointer, the docs/verification/README.md proof marker, and .kit.toml](figures/adopt.png)
-
-_Figure: adopt adds five small files to your repo and never overwrites one you already have._
+Use this when you have never run the kit and want one full lap on your own repo: install, turn the gates on, a tiny change, a specced change, and landing the session. Plan on about an hour.
 
 ## 1. Install
 
@@ -17,28 +13,17 @@ In a Claude Code session:
 
 The plugin registers every hook, so nothing else needs wiring. Start a new session after you install, so the hooks load.
 
-## 2. Adopt your repo
+## 2. Turn the gates on in your repo
 
-Open your repo and run `/kit:onboard`. It detects how the kit is installed, previews every write, and asks before it changes anything. A decline changes nothing.
+The ship-gate engages in a repo that carries `docs/verification/README.md` (the proof marker) on its default branch. The quality gates are off until the repo's committed `.kit.toml` turns them on:
 
-Under the hood it calls the kit's `lib/adopt.sh`. This preview came from a throwaway git repo on a machine with no plugin. With the plugin installed, the last-but-one line says adopt leaves the repo's Claude settings alone, because the plugin already registers the hooks:
-
-```
-$ bash lib/adopt.sh --dry-run .
-adopt: would create AGENTS.md (pointer)
-adopt: would write WORKFLOW.md pointer
-adopt: would append the operate-contract block to ./CLAUDE.md
-adopt: would create docs/verification/README.md (proof marker)
-adopt: would seed a starter .kit.toml (modules: kit-root defaults)
-adopt: would wire ./.claude/settings.json for modules: board (hooks:backlog-stage.sh board-row-gate.sh)
-adopt: --dry-run for . (changes above)
+```toml
+[gate]
+proof_of_done = true
+lane_gates = true
 ```
 
-Run for real, adopt prints a wiring line and `adopt: . (updated)`. A second run prints `adopt: . (already adopted, no-op)`, so it is safe to repeat.
-
-What you now have:
-- Of the optional modules, only `board` is on. Session capture, advisor hints and the rest are opt-in; `/kit:onboard` lists the choices.
-- Two quality gates are on: `proof_of_done` and `lane_gates` in `.kit.toml`. To turn one off, set it to `false` there and commit.
+Commit both files. To turn one gate off later, set it to `false` and commit.
 
 ## 3. Start a session
 
@@ -104,11 +89,10 @@ Detail for every step: [`guides/wrap.md`](guides/wrap.md).
 |---|---|
 | A hook does not fire | Start a new Claude Code session; hooks load at session start |
 | `BLOCKED: ship-gate.` on push | Run the gate it names, or follow [`guides/gates-and-proof.md`](guides/gates-and-proof.md) |
-| `/kit:onboard` says the kit is not installed | Run the two `/plugin` commands in step 1, then onboard again |
 | Anything else | Turn on `DWARVES_KIT_DEBUG=1`, then read [`MANUAL.md`](MANUAL.md) "Troubleshooting and recovery" |
 
 ## Next
 
 - [`guides/spine.md`](guides/spine.md): the map from "what should I do" to shipped.
 - [`MANUAL.md`](MANUAL.md): every command, agent and recovery path.
-- [`../AGENTS.md`](../AGENTS.md): the contract an agent follows in an adopted repo.
+- [`../AGENTS.md`](../AGENTS.md): the contract an agent follows.

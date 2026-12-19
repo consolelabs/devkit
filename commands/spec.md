@@ -115,8 +115,6 @@ Lane: [tiny | normal | full | bug | backfill , from lib/classify/lane-classify.s
 plain `Lane: <lane>` form on its own line; `hooks/ship-gate.sh` reads this header to pick the
 required gate set.]
 Depth: [standard (<why nothing deeper is needed>) | research (repo: <the unknown>) | research (outside: <the unknown>) | blind-spot (failure: <the failure mode>), joined with " + ". On its own line right under `Lane:`, in the header before the first `## `; see Step 1.]
-Model: [optional , `<id>` of a `[prove.<id>]` model this change touches (its file or a `binds` path);
-`/kit:verify` Step 6c runs it. Omit the whole line when no model is declared.]
 References: [optional , one or more pointers to source code or docs that already implement the
 wanted semantics, each with one line on what to imitate (the specific behavior, interface
 shape, or algorithm , not "do it like this project" in general). Source beats a from-scratch
@@ -152,17 +150,13 @@ own gated block, so a design-bearing spec cannot ship an empty architecture hint
 
 ## Picture
 <!-- The PRE-build twin of the post-build visual-proof convention. A ticket that carries a
-     picture (a diagram or a prototype) builds better than prose alone. Required (non-empty)
+     picture builds better than prose alone. Required (non-empty)
      for a `full`-lane spec; encouraged, not required, below full; do not force it on an
      obvious normal-lane change. Checked by `/kit:spec-critique` Reviewer 4 (mechanical
      presence on full-lane, plus a lens question: does the picture agree with `## Task
      Breakdown`?). ASCII or box-drawing only, never mermaid; this section is for a human to
      glance at, not to render. -->
 An ASCII diagram of the change: the pieces it touches, and the arrows between them.
-
-UI-shaped spec (a screen, a component, a layout choice)? Point here instead of drawing ASCII:
-run `/kit:prototype`, then name the branch and the variant to look at: `prototype/<name>`,
-variant <N>: <one line on what it shows>.
 
 ## Design
 <!-- The understanding gate (BEFORE half). Required (non-empty) for any spec

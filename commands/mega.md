@@ -160,16 +160,14 @@ so the existing driver can walk it unmodified):
   "Harness routing (multi-vendor dispatch)" below. **`Model:` defaults to `sonnet`**
   (the cheap-first default); route `opus` for planning/design-dominant hard
   reasoning AND for a docs/design sub-goal that REWRITES for cohesion or
-  persuasion (not a light append) -- write those with the `/kit:pitch`
-  discipline (outcome-first, evidence-grounded; delete the stale narrative,
+  persuasion (not a light append) -- write those
+  outcome-first and evidence-grounded (delete the stale narrative,
   do not just append) so the presentation convinces; a small docs update
   stays `sonnet`. `haiku` for trivial mechanical work, DELETE the line to deliberately
   inherit the parent tier. Each sub-goal also names a **`Design:` field**
   (`bearing | obvious`: `bearing` means the executor's spec MUST
   carry a non-empty `## Design` block and `/kit:spec-critique` refuses VALIDATED
-  without it; omit to default `obvious`) and, for UI sub-goals ONLY, a
-  **`Done-mode:` line** (`proof | over-test | quiescence`, consumed as
-  a `/kit:ui-design` `$ARGUMENTS` flag; omit for non-UI work).
+  without it; omit to default `obvious`).
   **Every goal file carries a test budget** (the `docs/patterns/worker-brief.md` rule, and the
   goal file lands in the worker's prompt verbatim): checks and negative controls run on the
   affected suites only (`bin/test-affected`, `bash tests/run-all.sh --changed`), never

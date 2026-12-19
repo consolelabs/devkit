@@ -29,7 +29,7 @@ devkit/
   commands/                  Markdown `/kit:*` slash-command prompts (roster in docs/MANUAL.md)
   deploy/macos/              Optional macOS LaunchAgent dispatcher and runbook
   docs/                      Living documentation in 6 audience buckets (map in docs/README.md)
-  examples/hello-spec/       Worked consumer repo illustrating `/kit:adopt` output
+  examples/hello-spec/       Worked consumer repo
   hooks/                     Runtime hook manifests (`hooks.json`, `codex-hooks.json`, `agy-hooks.json`, `devin-hooks.json`), shared entry (`anchor-root.sh`, `entry-normalize.jq`), and hook scripts
   integrations/              Optional external surface add-ons (`agent-skills/`, `claude-code/`, `hermes/`)
   lib/                       Standalone implementation modules (full module index in lib/README.md)

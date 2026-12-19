@@ -13,7 +13,6 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | Command | Trigger | Description |
 |---|---|---|
 | `/kit:absorb` | `[H/I]` | Maintainer-only: audit the kit's upstream sources (Credits drift + seed-rescan) and draft a dated, proposal-only absorption report. Does no… |
-| `/kit:adopt` | `[H/I]` | Adopt a repo into the devkit operate-contract: write the AGENTS.md pointer (never over a repo's own file), CLAUDE.md loader, WORKFLOW point… |
 | `/kit:assign` | `[H/I]` | Turn a backlog item (ID-NNN) into a scoped goal draft and route it into the right WORKFLOW lane. Writes .claude/goals/, never executes. |
 | `/kit:battery` | `[H]` | Alias for /kit:final-review. |
 | `/kit:debug` | `[H/I]` | Systematic debug loop: root cause before any fix. Four phases, an evidence ledger, the 3-fix architecture wall. Use for any bug, defect, re… |
@@ -26,13 +25,8 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `/kit:gauntlet` | `[H/I]` | Probe-convergence engine: a bounded-revise loop that converges an ARTIFACT (docs, a runbook, a spec, an API surface) toward a FIXED OUTCOME… |
 | `/kit:greenlight` | `[H/I]` | Post-push CI-green lane: snapshots an open PR's checks via gh, classifies each failure real vs flaky, fixes real ones via the kit:fix-agent… |
 | `/kit:grill` | `[H/I]` | Universal intake interview: one type-shaped question at a time, each with a recommended answer, until the task is understood. Answers are w… |
-| `/kit:kit-health` | `[H/I]` | Run a self-assessment of the kit against its own philosophy. Checks file count, hook performance, source citations, and structural health. |
 | `/kit:mega` | `[H/I]` | Turn a multi-objective destination into a sequenced roadmap of dependent sub-goals: decompose, front-load every clarification once, set the… |
 | `/kit:next` | `[H/I]` | Pick up the next undone task from the spec. Loads context, shows acceptance criteria, lets you drive the implementation. |
-| `/kit:onboard` | `[H/I]` | Guided first-run: detect the install mode, offer /kit:adopt, pick modules, capture the consumer knobs, disclose the plugin-path gaps honest… |
-| `/kit:pitch` | `[H/I]` | Assemble an outward buy-in doc from what a gated run already produced: the spec, proof-of-done, implementation-notes, and the ledger's gril… |
-| `/kit:prototype` | `[H/I]` | Opt-in throwaway-spike beat beside /kit:design. Builds throwaway code answering ONE design question: a hand-driven logic/state model TUI, o… |
-| `/kit:quiz-gate` | `[H/I]` | The ★-tap NUDGE before merging a significant+worthy gate PR: a 5-question quiz built from the ACTUAL diff+tests, handed to the configured… |
 | `/kit:retro` | `[H/I]` | Run a retrospective after shipping. Captures what worked, what didn't, and action items for the next cycle. Outputs to docs/retro/RETRO.md. |
 | `/kit:review-team` | `[H/I]` | Parallel code review with 3 specialist lenses plus the kit-default kit:advisor extra lens: security, architecture, and test-coverage lenses… |
 | `/kit:review` | `[H/I]` | Paranoid code review. Security, architecture, regressions, missing tests, edge cases. Produces actionable TODOS. |
@@ -41,13 +35,10 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `/kit:spec-validate` | `[H]` | Alias for /kit:spec-critique. |
 | `/kit:spec` | `[H/I]` | Generate a development spec from a feature idea or decision brief. Creates docs/specs/ with structured requirements. |
 | `/kit:start` | `[H/I]` | Detect project state and suggest the right next command. The entry point for any session. |
-| `/kit:test-plan-review-team` | `[H/I]` | Parallel multi-lens adversarial critique of a spec's ## Test plan, with a bounded revise loop. Dispatches 6 test-design lenses, merges find… |
 | `/kit:test-plan` | `[H/I]` | Derive a test-case coverage matrix from a spec's acceptance criteria before /kit:execute. Writes a `## Test plan` section into the active s… |
-| `/kit:test-write` | `[H/I]` | Turn a SOLID-verdict `## Test plan critique` into real, executing test code via `kit:test-writer`, one case per matrix row. Never dispatche… |
+| `/kit:test-write` | `[H/I]` | Turn a spec's `## Test plan` matrix into real, executing test code via `kit:test-writer`, one case per matrix row. Never dispatches without… |
 | `/kit:think` | `[H/I]` | Challenge an idea before writing any spec. 6 forcing questions that reframe the product. Use when the operator brings a new idea, feature, … |
-| `/kit:ui-design` | `[H/I]` | Downstream UI-design loop: write a structured ## UI design brief, delegate generation to the external frontend-design skill, critique via /… |
 | `/kit:verify` | `[H/I]` | Re-run the test levels (kit:task-verifier + kit:integration-verifier + kit:acceptance-verifier, + kit:system-verifier with --full) on the c… |
-| `/kit:visual-team` | `[H/I]` | Parallel multi-lens critique of a visual/UI design. Dispatches 5 design lenses, merges findings, reports a verdict. Report-only, downstream… |
 | `/kit:wayfind` | `[H]` | Plan work too big for one session as a shared decision map: map.md + typed decision tickets in the mega-goal folder, resolved one per sessi… |
 | `/kit:wrap` | `[H/I]` | The session-scoped landing step after ship: flips board rows, merges green PRs, checks deploys, tidies worktrees, prints the skim-first rep… |
 
@@ -62,7 +53,7 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `break-it` | `[D]` | final-review | The adversarial prober lens -- hunts a concrete INPUT or CALL SEQUENCE the green suite does not constrain that changes behavior without fai… |
 | `brief-reviewer` | `[D]` | think | Statically reviews a design brief or requirement (DECISION-BRIEF.md, a spec's Problem/Context section, or an equivalent requirement doc) fo… |
 | `claim-verifier` | `[D]` | - | Adversarially verifies an ARBITRARY free-text claim before it is trusted -- N independent skeptics REFUTE it (default-refute, fail-closed) … |
-| `code-reviewer` | `[D]` | devs-team, final-review, review-team +more | Focused code reviewer. Dispatched with a specific lens (security, architecture, or test-coverage). Read-only. Used by /review-team for para… |
+| `code-reviewer` | `[D]` | devs-team, final-review, review-team | Focused code reviewer. Dispatched with a specific lens (security, architecture, or test-coverage). Read-only. Used by /review-team for para… |
 | `data-etl-worker` | `[D]` | - | Implements a data pipeline/transform task, extract/transform/load, parsing, dedup, normalization. Write-capable; prefers DuckDB SQL for the… |
 | `db-migration-worker` | `[D]` | execute | Implements a schema migration task, the up migration plus its reverse/rollback, backfill, and index changes. Write-capable. Dispatched by /… |
 | `devops-triage` | `[D]` | - | Triages a production error alert (service, error sample, optional deploy sha) into a bounded root-cause verdict from Cloudflare Workers Log… |
@@ -82,8 +73,8 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `slop-stripper` | `[D]` | execute, review-team, ship | Behavior-preserving AI-slop strip pass. Given a base ref, strips branch-introduced slop (redundant comments or docstrings, unused code, ove… |
 | `system-verifier` | `[D]` | verify | Runs the whole assembled project's test suite end to end as the dynamic right-arm mirror of the design phase. Fills the agent-less System-t… |
 | `task-verifier` | `[D]` | debug, dispatch, docs +more | Verifies a completed task against its spec acceptance criteria. Callers invoke it per task or, under /kit:execute, once over every task of … |
-| `test-writer` | `[D]` | test-write | Turns a reviewed test-plan coverage matrix into runnable test code, one case per row, in the repo's test framework. Write-capable. Dispatch… |
-| `ui-acceptance-verifier` | `[D]` | final-review, kit-health | Drives a PR preview through its acceptance criteria via `lib/ui-verify/run.mjs`, returning per-criterion PASS / FAIL / NO-CHECK in the `kit… |
+| `test-writer` | `[D]` | test-write | Turns a test-plan coverage matrix into runnable test code, one case per row, in the repo's test framework. Write-capable. Dispatched by /ki… |
+| `ui-acceptance-verifier` | `[D]` | final-review | Drives a PR preview through its acceptance criteria via `lib/ui-verify/run.mjs`, returning per-criterion PASS / FAIL / NO-CHECK in the `kit… |
 
 ## Skills
 
@@ -95,7 +86,6 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `doc-audit` | `[I]` | Use for the whole-estate doc audit (formerly doc-drift), "run the doc-audit loop", "audit the docs against the code", "are the docs still t… |
 | `doc-drift` | `[H]` | Alias for kit:doc-audit. |
 | `get-api-docs` | `[I]` | Fetch curated API documentation using Context Hub (chub) before coding against an external API. Use when calling a third-party API (Stripe,… |
-| `loop-engineering` | `[I]` | Use to design or add a bounded loop to the kit's SDLC orchestration ("design a new loop", "is this worth a loop"), or for Karpathy loop / a… |
 | `memory-tidy` | `[I]` | Use when auditing, consolidating, or cleaning a repo's .claude/memory store, "dọn memory", "memory tidy", the biweekly memory audit, dupl… |
 | `repo-audit` | `[I]` | Use for the whole-repo decay audit (formerly repo-hygiene), "run the repo-audit loop", "what has rotted in this repo", "is anything mis-she… |
 | `repo-hygiene` | `[H]` | Alias for kit:repo-audit. |
@@ -141,7 +131,6 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 
 | Verb | Trigger | Source | Description |
 |---|---|---|---|
-| `adopt pointer` | `[V]` | `lib/adopt.sh` | inject the small AGENTS.md pointer, proof marker and CLAUDE.md loader into a target repo, hash-safe and idempotent |
 | `board state-check` | `[V]` | `lib/board/state_check.py` | validate the stored state values of a repo's own registry file; block new drift at commit, report existing drift |
 | `board work` | `[V]` | `lib/board/work.sh` | one table of who is on what, how far along and who is stuck, joined at call time from board, git, Orca and the run ledger; read-only |
 | `check-edit` | `[V]` | `lib/gate/check-edit.sh` | check-edit signal for execute: did the build weaken the checks the spec names, from a base ref diff |
@@ -153,5 +142,4 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `push-refs` | `[V]` | `lib/gate/push-refs.sh` | fail-closed parser that names which refs a shell command pushes, used by the ship-gate |
 | `recheck-sample decide` | `[V]` | `lib/gate/recheck-sample.sh` | decide and record whether an execute run rechecks its end-verifier PASSes, keyed on the rid |
 | `spec-depth` | `[V]` | `lib/spec/spec-depth.sh` | read and check the Depth line of a spec header: level, wants and check verbs |
-| `stats ceremony` | `[V]` | `lib/stats/src/stats/ceremony.py` | ceremony lens: gate work and subagent dispatches versus progress and catches, per gate, from the run ledger |
 

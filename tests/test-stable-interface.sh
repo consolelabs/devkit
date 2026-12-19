@@ -53,15 +53,6 @@ chmod +x "$TMP/consumer/board"
 if bash "$TMP/consumer/board" | grep -q "ID-001"; then r=0; else r=1; fi
 chk "consumer drives the board through bin/board (stable)" "$r"
 
-# --- 2. the adopt-injected CLAUDE.md block references bin/, not deep lib paths ---
-block="$(sed -n '/claude_block()/,/^}/p' "$KIT_DIR/lib/adopt.sh")"
-{ trap '' PIPE; printf '%s' "$block" 2>/dev/null || :; } | grep -q '/bin/classify lane classify' && r=0 || r=1
-chk "adopt block references bin/classify (not lib/classify/*)" "$r"
-{ trap '' PIPE; printf '%s' "$block" 2>/dev/null || :; } | grep -q '/bin/gate ledger' && r=0 || r=1
-chk "adopt block references bin/gate (not lib/gate/*)" "$r"
-{ trap '' PIPE; printf '%s' "$block" 2>/dev/null || :; } | grep -q 'lib/classify/lane-classify.sh\|lib/gate/gate-ledger.sh' && r=1 || r=0
-chk "adopt block no longer reaches any deep lib path" "$r"
-
 # --- 3. NEGATIVE CONTROL: internal lib rename does NOT break the stable consumer call ---
 # 3a. baseline: stable consumer call is GREEN
 bash "$TMP/consumer/board" >/dev/null 2>&1 && r=0 || r=1

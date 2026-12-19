@@ -208,7 +208,6 @@ case_docs_rows() {
   rc=0; manual_row "$T/MANUAL.mutated.md" || rc=$?; if [ "$rc" -eq 1 ]; then check "control: a MANUAL copy without the agent row fails the row grep" 0; else check "control: a MANUAL copy without the agent row fails the row grep" 1; fi
   grep -q '^| `ui-acceptance-verifier` ' "$KIT_DIR/docs/reference/architecture.md"; check "docs/reference/architecture.md has the inventory row" $?
   grep -qF '[D] ui-acceptance-verifier' "$KIT_DIR/docs/reference/workflow-paths.md"; check "docs/reference/workflow-paths.md has the [D] line" $?
-  grep -qF 'kit:ui-acceptance-verifier' "$KIT_DIR/commands/kit-health.md"; check "commands/kit-health.md names kit:ui-acceptance-verifier" $?
   grep -qF 'kit:ui-acceptance-verifier' "$KIT_DIR/docs/reference/PHILOSOPHY.md"; check "docs/reference/PHILOSOPHY.md names kit:ui-acceptance-verifier" $?
   readme_ok() { grep -qF 'npm ci --ignore-scripts' "$1" && grep -qi 'orphan list' "$1" && grep -q '^## Writing a scenario' "$1"; }
   readme_ok "$README"; check "the README names the install command, the orphan list and Writing a scenario" $?

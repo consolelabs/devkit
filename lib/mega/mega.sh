@@ -16,7 +16,7 @@
 # `lib/gate/proof-table-gen.py` already established: bash 3.2 has no associative arrays, which
 # the phase/token/PR joins need). Same shape as `lib/board/board.sh` delegating to
 # `lib/adapters/hermes/board-mirror.sh` for its own heavier verbs. The single-verb orphans
-# (`lib/adopt.sh` / `lib/explain.sh` / `lib/pitch.sh`) stay at root as documented "deliberate
+# (`lib/explain.sh`) stay at root as documented "deliberate
 # orphans" pending their own ruling. `lib/precedent.sh` was promoted out of that set into
 # `lib/precedent/precedent.sh` (records + inventory surfaces, stable entry
 # `bin/precedent`).

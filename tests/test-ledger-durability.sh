@@ -131,15 +131,7 @@ printf '{"session_id":"s1","tool_input":{"command":"gh pr merge 7"}}' \
 [ -f "$DURABLE/merge-watch/s1.log" ] && rc=0 || rc=1; assert "hook: batch-debt-warn still appends its merge-watch line to the durable root" "$rc"
 [ ! -e "$DURABLE/runs/seed.log" ] && [ ! -e "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "hook: batch-debt-warn ran no migration (nothing copied, no sentinel)" "$rc"
 
-# --- the two callers of the one migrate entry point ---
-new_env; echo "2026 | START | x" > "$LEGACY/runs/seed.log"
-TGT="$(_mk)"; git -C "$TGT" init -q 2>/dev/null
-run "$KIT_DIR/lib/adopt.sh" "$TGT" >/dev/null 2>&1
-[ -f "$DURABLE/runs/seed.log" ] && [ -f "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "adopt: a real adopt runs the one-time migration" "$rc"
-new_env; echo "2026 | START | x" > "$LEGACY/runs/seed.log"
-TGT="$(_mk)"; git -C "$TGT" init -q 2>/dev/null
-run "$KIT_DIR/lib/adopt.sh" --dry-run "$TGT" >/dev/null 2>&1
-[ ! -e "$DURABLE/.migrated" ] && rc=0 || rc=1; assert "adopt: --dry-run migrates nothing" "$rc"
+# --- the caller of the one migrate entry point ---
 grep -q 'lib/telemetry/kit-migrate.sh' "$KIT_DIR/install.sh"; assert "install: install.sh calls the one migrate entry point" $?
 n_cp="$(grep -c 'cp -Rn\|cp -n' "$KIT_DIR/lib/ledger/ledger.sh" "$KIT_DIR/lib/telemetry/kit-log-dir.sh" "$KIT_DIR/lib/telemetry/hook-log-dir.sh" | awk -F: '{s+=$2} END{print s+0}')"
 [ "$n_cp" -eq 0 ] && rc=0 || rc=1; assert "runtime libs (ledger, kit-log-dir, hook-log-dir) contain no cp" "$rc"

@@ -154,6 +154,6 @@ Contributors and coding agents share one lightweight harness documented in [`doc
 
 ## Source
 
-The "rejection-first" framing of this document is adapted from [obra/superpowers v5.0.7 `AGENTS.md`](https://github.com/obra/superpowers/blob/main/AGENTS.md). Same source we adopted in v1.3 for `commands/kit-health.md` (see ADR-008). Specific rejection criteria here are the kit's own from `docs/reference/PHILOSOPHY.md`, not lifted verbatim.
+The "rejection-first" framing of this document is adapted from [obra/superpowers v5.0.7 `AGENTS.md`](https://github.com/obra/superpowers/blob/main/AGENTS.md). Same source we adopted in v1.3 (see ADR-008). Specific rejection criteria here are the kit's own from `docs/reference/PHILOSOPHY.md`, not lifted verbatim.
 
 This file is intentionally short. The full reasoning lives in `PHILOSOPHY.md`. If something here surprises you, read the source before pushing back.

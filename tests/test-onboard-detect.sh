@@ -113,16 +113,13 @@ after="$(find "$D" -type f | sort | xargs shasum 2>/dev/null | shasum | cut -d' 
 assert_eq "detector wrote nothing under CLAUDE_DIR (tree hash unchanged)" "$before" "$after"
 
 echo ""
-echo "=== AC8: DRIFT PIN -- install.sh and adopt.sh ask THIS detector, they keep no copy of its signals ==="
+echo "=== AC8: DRIFT PIN -- install.sh asks THIS detector, it keeps no copy of its signals ==="
 INSTALL_SH="$KIT_DIR/install.sh"
-ADOPT_SH="$KIT_DIR/lib/adopt.sh"
 RC=0; grep -q 'onboard-detect\.sh' "$INSTALL_SH" || RC=1
 assert_eq "install.sh calls lib/onboard-detect.sh" "$RC" "0"
-RC=0; grep -q 'onboard-detect\.sh' "$ADOPT_SH" || RC=1
-assert_eq "lib/adopt.sh calls lib/onboard-detect.sh" "$RC" "0"
 RC=0; grep -q 'installed_plugins\.json' "$INSTALL_SH" && RC=1
 assert_eq "install.sh no longer reads installed_plugins.json itself (one detector)" "$RC" "0"
-# Roster-only plugin (no cache dir): the detector still says plugin, so install and adopt agree.
+# Roster-only plugin (no cache dir): the detector still says plugin.
 D="$ROOT/roster"; mkdir -p "$D/plugins"
 echo '{"version":2,"plugins":{"kit@dwarves-marketplace":[{"scope":"user"}]}}' > "$D/plugins/installed_plugins.json"
 assert_eq "roster names kit@dwarves-marketplace, no cache dir -> plugin" "$(run_mode "$D")" "plugin"
@@ -155,19 +152,6 @@ echo '{"enabledPlugins":{"kit@dwarves-marketplace":false}}' > "$D/settings.json"
 assert_eq "kit plugin disabled in enabledPlugins -> none" "$(run_mode "$D")" "none"
 echo '{"enabledPlugins":{"kit@dwarves-marketplace":true}}' > "$D/settings.json"
 assert_eq "NC: the same install enabled -> plugin" "$(run_mode "$D")" "plugin"
-
-echo ""
-echo "=== AC9: NO HARDCODED ROSTER -- commands/onboard.md generates the module list from the registry ==="
-ONBOARD_MD="$KIT_DIR/commands/onboard.md"
-RC=0; grep -q 'bin/config" list' "$ONBOARD_MD" && grep -q 'modules\.' "$ONBOARD_MD" || RC=1
-assert_eq "onboard.md drives 'bin/config list' + modules.* (roster generated from the registry)" "$RC" "0"
-# A hardcoded roster would enumerate the install-only module keys. These four are module-specific
-# tokens with no reason to appear in prose; their presence is the hardcoded-roster smell.
-ROSTER_SMELL=0
-for m in quiz_gate weekend_batch worktree cosmetic; do
-  grep -qw "$m" "$ONBOARD_MD" && ROSTER_SMELL=$((ROSTER_SMELL+1))
-done
-assert_eq "onboard.md hardcodes no install-only module roster (0 of {quiz_gate,weekend_batch,worktree,cosmetic})" "$ROSTER_SMELL" "0"
 
 echo ""
 echo "=== Results ==="

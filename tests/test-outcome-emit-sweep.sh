@@ -70,8 +70,6 @@ SITES="execute.md:build
 test-plan.md:test-plan
 review.md:review
 grill.md:grill
-pitch.md:pitch
-test-plan-review-team.md:test-plan
 spec-critique.md:Validate
 spec-critique.md:design-record
 review-team.md:advisor
@@ -84,8 +82,7 @@ devs-team.md:design-critique
 spec.md:Spec
 design.md:Design
 mega.md:advisor
-think.md:Think
-ui-design.md:UI design"
+think.md:Think"
 
 SITE_COUNT=0
 while IFS=: read -r file phase; do

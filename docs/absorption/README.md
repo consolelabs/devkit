@@ -35,7 +35,7 @@ Pinned non-Credits extras (from the SPEC-014 survey set, repos not in the Credit
 - `doraemonkeys/claude-code-debug-mode` , tagged-log debug patterns
 - `EveryInc/compound-engineering-plugin` , parallel-persona review -> structured-JSON merge gate (apply-class gated_auto/manual/advisory; upstream deprecated safe_auto, drift caught 2026-06-11), QA-matrix auto-fix-until-green, screenshot/GIF PR evidence (surveyed 2026-06-08; review/test layer is the prize)
 - `cursor/plugins` (cursor-team-kit/skills) , `verify-this` falsifiable baseline-vs-treatment single-verdict evidence gate, `deslop`, `thermo-nuclear` <1k-line maintainability gate (surveyed 2026-06-08; runtime-needing UI pieces route to recommend-external per PHILOSOPHY)
-- `zvadaadam/az-skills` , dev-workflow skills repo; devs-roundtable/design-roundtable already absorbed into `/kit:devs-team` + `/kit:visual-team` lenses (SPEC-016); watched for new skill additions (see Watch signals below)
+- `zvadaadam/az-skills` , dev-workflow skills repo; devs-roundtable/design-roundtable already absorbed into `/kit:devs-team` lenses (SPEC-016); watched for new skill additions (see Watch signals below)
 
 **Watch signals (per-seed, short-circuits the rescan).** `mattpocock/skills` is already covered by the Credits-parse half of the union above; both it and `zvadaadam/az-skills` additionally carry a registered watch signal so a rescan diffs a marker instead of cold-reading the repo:
 
@@ -71,7 +71,7 @@ A candidate is ADOPT only if ALL hold:
 1. Rubric total **>= 10**.
 2. Passes the **NO-list** (PHILOSOPHY section 3): no compiled binary, no paid dep, no LLM-in-hook, readable in 30s.
 3. Passes the **reject-list** (PHILOSOPHY "What we explicitly reject").
-4. **Serves 2+ of the lifecycle phases** (this gate applies to the absorbed *candidate*, a feature; `/kit:absorb` itself is connective tissue, exempt, like `/kit-health`).
+4. **Serves 2+ of the lifecycle phases** (this gate applies to the absorbed *candidate*, a feature; `/kit:absorb` itself is connective tissue, exempt).
 5. **Does not duplicate** an existing kit component OR a recommended external tool.
 
 Fail any -> ADAPT (reimplement in kit idiom) or REJECT (with the reason, often "recommend external").

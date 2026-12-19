@@ -225,7 +225,7 @@ cmd_list() {
     if [ -z "$sig" ] || [ -z "$wor" ]; then
       # Walk-back (TIER-4 close fix): the LAST line is a thin response= line with no sig/wor.
       # Fall back to the last FAT line for display; if none exists, blank stays honest. Since
-      # `significance-classify record` was later wired into /kit:ship (before the quiz-gate tap),
+      # `significance-classify record` was later wired into /kit:ship (Step 8),
       # a live gate/gated-final rid almost always has a FAT line to walk back to; this stays the
       # fallback for a non-gate ship or a rid predating that wiring.
       fat="$(_last_fat_debt_line "$f")"
@@ -312,10 +312,10 @@ cmd_mark_paid() {
   local reason; reason="paid via weekend batch $(date -u +%Y-%m-%d)"
   [ -n "$note" ] && reason="$reason: $note"
   # Close via debt-response, NEVER the raw fat `debt` verb (TIER-4 close finding). The last debt
-  # line here CAN be a THIN response= line (from quiz-gate respond / debt-response), which
+  # line here CAN be a THIN response= line (from debt-response), which
   # carries no significance=/worthiness=/verdict= to re-emit on its own -- historically the
   # default path, since the fat `debt`-verb classifier, `significance-classify record`, had no
-  # live caller anywhere; it was later wired into /kit:ship (before the quiz-gate tap), so a live
+  # live caller anywhere; it was later wired into /kit:ship (Step 8), so a live
   # gate/gated-final rid now has a FAT line first, and this stays the fallback shape for a
   # non-gate ship or a rid predating that wiring. Re-emitting empties through the fat `debt`
   # verb's required-enum validation used to crash mark-paid with exit 64. debt-response only

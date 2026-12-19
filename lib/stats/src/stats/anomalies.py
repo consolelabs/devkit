@@ -598,9 +598,9 @@ def _detect_ceremony_share(th: dict) -> Anomaly | None:
                 f"({rec['share']:.0%}) sit in ceremony phases, and none of {cat['known']} gate rows "
                 f"with a recorded outcome caught a problem, over {full['window']['start']} to "
                 f"{full['window']['end']}."),
-        approach=("Compare against the baseline in docs/verification/ceremony-lens/baseline.md and "
-                  "run `stats ceremony` for the per-run view. Detected via `ledger anomalies`; "
-                  "the share counts gate records, never tokens or time."),
+        approach=("Compare against the baseline in docs/verification/ceremony-lens/baseline.md. "
+                  "Detected via `ledger anomalies`; the share counts gate records, never tokens "
+                  "or time."),
         tags="#u-mid #f-mid",
         home="dwarves-kit",
         metric=(f"ceremony_records={rec['ceremony']} gate_records={rec['active']} "

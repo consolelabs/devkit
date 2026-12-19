@@ -461,7 +461,7 @@ debt() {
 # LAST debt line's sig/wor/verdict through the fat `debt` verb (e.g. weekend-batch.sh mark-paid) saw
 # empty enums and crashed -- and at the time this fix landed, `significance-classify record` (the
 # fat writer) was unwired anywhere, making a thin-only debt-response the DEFAULT path, not an edge
-# case. `record` was later wired into `/kit:ship` Step 8 (before the quiz-gate tap), so a live
+# case. `record` was later wired into `/kit:ship` Step 8, so a live
 # gate/gated-final ship now writes the fat line first; this forward-carry stays load-bearing for
 # any rid predating that wiring and for non-gate ships (record's scope is gate/gated-final only,
 # unchanged since). Fix: look back at the ledger for THIS rid's last FAT line (one carrying

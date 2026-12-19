@@ -427,7 +427,7 @@ escalate() {
 # DIFF-SIZE-based and down-only, at the SHIP boundary: when the lane actually SHIPPED was
 # normal/full but the final diff stayed under a changed-lines floor, this is a NUDGE for next
 # time's classification habit, never a re-classification of the run that already shipped
-# (mirrors quiz-gate.sh's always-exit-0, never-block posture). Only an escalated lane
+# (always exit 0, never block). Only an escalated lane
 # (normal/full) can ever be found "too heavy after all" -- tiny/bug/backfill never fire,
 # mirroring lane_rank's "over-sizing is always safe" stance (nothing here ever calls a bug or
 # backfill run oversized).

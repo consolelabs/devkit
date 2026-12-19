@@ -121,7 +121,7 @@ assert "row 23: Read-only description claim + no write grant hold together" $?
 echo ""
 echo "=== Row 24: in-suite NEGATIVE CONTROL (scratch copy, never the tracked file) ==="
 
-# Mirrors tests/test-{memory-tidy,loop-engineering}-contract.sh: prove the pins
+# Mirrors tests/test-memory-tidy-contract.sh: prove the pins
 # discriminate. Substring strip, not line delete: row 16's pin and row 17's pin
 # share one physical line of the agent body (SPEC-210 coverage notes), so only
 # a substring removal keeps the blast radius at exactly one pin.

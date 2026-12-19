@@ -210,7 +210,7 @@ every output feeds a gate, a lens, or a worker slot.
                      │                    generic              reconcile|data-tool|                │
                      │                                │          spec-feature                      │
                      ▼                                │              │                             ▼
-        ┌────────────────────────┐                    │              │                    quiz-gate ★ tap
+        ┌────────────────────────┐                    │              │                    debt marker    
         │  gate-ledger required  │       ┌────────────┴───┐          ▼                    (engage/defer/wave)
         │  <lane>                │       │                │   proof-gate contract         + reflect debt row
         │  reads the lane x      │       ▼                ▼   (docs/verification/               │

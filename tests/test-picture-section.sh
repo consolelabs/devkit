@@ -136,9 +136,6 @@ assert_eq "commands/spec.md's Picture section names the full-lane bar" 0 $RC
 RC=0; grep -qiE 'never mermaid' "$SPEC_MD" || RC=1
 assert_eq "commands/spec.md's Picture section forbids mermaid" 0 $RC
 
-RC=0; grep -qF 'kit:prototype' "$SPEC_MD" || RC=1
-assert_eq "commands/spec.md's Picture section names the /kit:prototype routing" 0 $RC
-
 RC=0; grep -qF 'Picture presence' "$VALIDATE_MD" || RC=1
 assert_eq "commands/spec-validate.md Reviewer 4 names the Picture presence check" 0 $RC
 
