@@ -111,9 +111,29 @@ for f in "$T"/merge/*; do
   pre="$(sed -n 's/^#PRE //p' "$f")"; at="$(sed -n 's/^#CWD //p' "$f")"; cmd="$(sed -e 1d -e '/^#PRE /d' -e '/^#CWD /d' "$f")"
   [ -z "$pre" ] || (cd "$R" && bash -c "${pre//@T/$T}")
   at="${at//@T/$T}"; rc="$(hook "${at:-$R}" "${cmd//@T/$T}" "$T/err")"
-  git -C "$R" checkout -q -- .; git -C "$R" remote set-url origin "$T/mo.git"; git -C "$R" remote set-head origin main; git -C "$R" branch -qD origin/main 2>/dev/null
+  git -C "$R" checkout -q -- .; git -C "$R" remote set-url origin "$T/mo.git"; git -C "$R" remote set-head origin main; git -C "$R" branch -qD origin/main 2>/dev/null; git -C "$T/mo.git" branch -m trunk main 2>/dev/null
   verdict "m$(basename "$f")" "$want" "merge: $name" "$rc" "$T/err"
 done
+
+# A remote, or gh itself, that never answers. Claude Code stops a hook after 30 seconds and then runs the command, so
+# the gate must refuse before that.
+printf '#!/bin/sh\nsleep 90\n' > "$T/bin/hung-ssh"; mkdir -p "$T/hung"
+printf '#!/bin/sh\ncase "$HUNG $1 $2" in "$1 $1 $2") sleep 90 ;; esac\nexec "%s" "$@"\n' "$T/bin/gh" > "$T/hung/gh"; chmod +x "$T/bin/hung-ssh" "$T/hung/gh"
+hung() {   # hung <case id> <name> <command>, with the environment that hangs
+  local s=$SECONDS p rc=none
+  ( rc="$(hook "$R" "$3" "$T/$1.err")"; echo "$rc" > "$T/$1.rc" ) & p=$!
+  while kill -0 "$p" 2>/dev/null && [ $((SECONDS - s)) -lt 29 ]; do sleep 0.2; done
+  if kill -0 "$p" 2>/dev/null; then pkill -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; else rc="$(cat "$T/$1.rc")"; fi
+  [ -f "$T/$1.err" ] || : > "$T/$1.err"
+  verdict "$1" block "merge: $2" "$rc" "$T/$1.err"
+}
+git -C "$R" switch -q feat/doc; git -C "$R" remote set-url origin git@github.com:o/r.git
+GIT_SSH="$T/bin/hung-ssh" hung mh1 "the remote never answers" "gh pr merge 13 --squash" &
+GIT_SSH="$T/bin/hung-ssh" hung mh2 "the remote never answers, two merges" "gh pr merge 13 --squash && gh pr merge 12 --squash" &
+HUNG=pr PATH="$T/hung:$PATH" hung mh3 "gh pr view never answers" "gh pr merge 13 --squash" &
+HUNG=repo PATH="$T/hung:$PATH" GIT_SSH="$T/bin/hung-ssh" hung mh4 "nothing answers, another repo is named" "gh pr merge 13 -R foo/bar --squash" &
+wait
+git -C "$R" remote set-url origin "$T/mo.git"
 
 # Another PR lands on main with its own proof, and PR 12 takes that main in. This clone has not fetched since, so its
 # origin/main is old and the other proof looks like part of PR 12.
