@@ -31,7 +31,7 @@ VERB_RE='(^|[^[:alnum:]_])pr[[:space:]]+[$%{]'                       # `gh pr $V
 API_RE='pulls/[^[:space:]]+/merge([^[:alnum:]_/-]|$)'
 GQL_RE='mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch'
 BRANCH_RE='repos/[^[:space:]]+/merges([^[:alnum:]_/-]|$)|git/refs/heads/(main|master|production|[$]'"${def:+|$def}"')'
-WRITE_RE='(^|[^[:alnum:]])([Pp][Uu][Tt]|[Pp][Oo][Ss][Tt]|[Pp][Aa][Tt][Cc][Hh])([^[:alnum:]]|$)|(^|[[:space:]])(-[fFd]|-X[[:space:]]*[$]|--(raw-)?field|--input|--data|--method[[:space:]=]+[$])'
+WRITE_RE='(^|[^[:alnum:]]|-X)([Pp][Uu][Tt]|[Pp][Oo][Ss][Tt]|[Pp][Aa][Tt][Cc][Hh])([^[:alnum:]]|$)|(^|[[:space:]])(-[fFd]|-X[[:space:]]*[$]|--(raw-)?field|--input|--data|--method[[:space:]=]+[$])'
 
 api=0; other=""
 if [[ $view =~ $WRITE_RE ]]; then   # without a write method or a field, the API only reads
@@ -62,7 +62,10 @@ calls() {
       gsub(/[0-9]*>&[0-9-]/, " ", s); gsub(/&>/, " >", s)
       n = split(s, seg, /[;&|()`{}\n]/)
       for (i = 1; i <= n; i++) {
-        t = seg[i]; sub(/^[ \t]+/, "", t); sub(/[ \t$]+$/, "", t)
+        t = seg[i]; sub(/^[ \t]+/, "", t)
+        if (t == "\"$") exit 1               # "$(...)" as the command word
+        if (t ~ /^"([ \t]|$)/) continue     # the closing quote of a "$(...)" argument
+        sub(/[ \t$]+$/, "", t)
         while (match(t, /^(if|then|elif|else|while|until|do|!|time)[ \t]+/)) t = substr(t, RLENGTH + 1)
         while (match(t, /^[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_.\/:@%+,-]*[ \t]+/)) t = substr(t, RLENGTH + 1)
         if (t == "" || t ~ /^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*$/ || t ~ /^(then|else|do|done|fi)([ \t]|$)/ || t ~ /^for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in([ \t]|$)/) continue

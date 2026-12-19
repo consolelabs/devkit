@@ -264,3 +264,20 @@ gh pr create --fill && gh pr merge 13 --squash
 sed -n '/gh pr merge/,/x/p' NOTES.md
 ### block feat/doc own: sed runs the merge
 sed -n '1e gh pr merge 12 --squash' NOTES.md
+### pass feat/doc own: mention in the usual heredoc commit
+git add -A && git commit -q -m "$(cat <<'EOF'
+docs: x
+
+gh pr merge 12 waits.
+EOF
+)"
+### block feat/doc own: a substitution names the shell
+"$(echo bash)" -c 'gh pr merge 12'
+### block feat/doc own: gh api -XPUT
+gh api -XPUT repos/o/r/pulls/12/merge
+### block feat/doc own: node argument list
+node -e 'spawn("gh",["pr","merge","12"])'
+### block feat/doc own: a checkout by PR number, then a merge
+gh pr checkout 12 && gh pr merge --squash
+### block feat/doc own: a saved alias
+git -c alias.m='!gh pr merge 12' m
