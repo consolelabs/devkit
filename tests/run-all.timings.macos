@@ -3,7 +3,7 @@
 # Format: <suite_id> <seconds> (whitespace-separated; # comments and blank lines ignored).
 # A suite absent from this file still lands in a shard with a default weight of 10s.
 # Source: the median `ok (Ns)` time per suite over 28 macos-latest shard jobs of 11 full-matrix
-# test.yml runs (nightly and master push, 2026-12-15 to 2026-12-18). Refresh the same way.
+# test.yml runs (nightly and master push, 2026-12-15 to 2026-12-18). Refresh from nightly runs.
 lib-adapters-test-adapters 30
 lib-goal-test-megagoals 1
 lib-plugin-check-smoke 2
@@ -208,6 +208,7 @@ test-ledger-substrate 1
 test-lint-scattered-ids 1
 test-listing-budget 1
 test-locale-temp-env-lint 1
+test-macos-small 2
 test-mega 2
 test-mega-box 6
 test-mega-gate-head 20

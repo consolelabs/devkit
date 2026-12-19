@@ -570,7 +570,6 @@ _merge_unsure() {   # _merge_unsure <reason>
 The gate cannot tell if this call merges a PR without proof: $1.
 Fix: gh api -X <method> repos/<owner>/<repo>/<path>
 Write the whole address out, with no variable or substitution in it. The fields and the jq filter can hold any.
-A commit status is the one exception: SHA=<commit id>; gh api repos/<owner>/<repo>/statuses/\$SHA -f state=<state>
 MSG
   ;; esac
   _stop merge-target-unreadable <<MSG

@@ -12,7 +12,7 @@
           },
           {
             "type": "command",
-            "command": "hash_file() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 \"$1\"; elif command -v sha256sum >/dev/null 2>&1; then sha256sum \"$1\"; else return 2; fi; }; hash_file \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" | /usr/bin/grep -q '^ec2194aaeaf186397f1d1d32fca3b7059166be3160babf8a044e5adb2ecb4e2a ' && hash_file \"${PLUGIN_ROOT}/hooks/entry-normalize.jq\" | /usr/bin/grep -q '^edfd3b00160779d1449dabaf9df1bf8255087699efd96455f1d517a8841672dc ' && hash_file \"${PLUGIN_ROOT}/hooks/ship-gate.sh\" | /usr/bin/grep -q '^baa2491d9552d5c81fa83bf2199dd2d3bc5b9bc4c194593aca8a22ece66d44a8 ' || { echo 'dwarves-kit: trusted hook content changed' >&2; exit 2; }; exec bash \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" --runtime codex --event PreToolUse \"${PLUGIN_ROOT}/hooks/ship-gate.sh\"",
+            "command": "hash_file() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 \"$1\"; elif command -v sha256sum >/dev/null 2>&1; then sha256sum \"$1\"; else return 2; fi; }; hash_file \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" | /usr/bin/grep -q '^ec2194aaeaf186397f1d1d32fca3b7059166be3160babf8a044e5adb2ecb4e2a ' && hash_file \"${PLUGIN_ROOT}/hooks/entry-normalize.jq\" | /usr/bin/grep -q '^edfd3b00160779d1449dabaf9df1bf8255087699efd96455f1d517a8841672dc ' && hash_file \"${PLUGIN_ROOT}/hooks/ship-gate.sh\" | /usr/bin/grep -q '^cf09ea60ac46c9fda2502cb3c667599d3523b9a32d9d85659b2f5fba443b573d ' || { echo 'dwarves-kit: trusted hook content changed' >&2; exit 2; }; exec bash \"${PLUGIN_ROOT}/hooks/anchor-root.sh\" --runtime codex --event PreToolUse \"${PLUGIN_ROOT}/hooks/ship-gate.sh\"",
             "timeout": 30
           },
           {

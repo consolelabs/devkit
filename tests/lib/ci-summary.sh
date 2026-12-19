@@ -28,6 +28,7 @@ SHARDED_MATRIX="${SHARDED_MATRIX:-}"
 FAST_MATRIX="${FAST_MATRIX:-}"
 MACOS_LANE="${MACOS_LANE:-}"
 MACOS_REASON="${MACOS_REASON:-}"
+SMALL_RESULT="${SMALL_RESULT:-}"
 
 echo "changes: ${CHANGES_RESULT:-none} (docs_only=${DOCS_ONLY:-none})"
 echo "plan: ${PLAN_RESULT:-none} (mode=${LANE_MODE:-none}, os=${MATRIX_OS:-none}, fast_shards=${FAST_SHARD_TOTAL:-none})"
@@ -36,9 +37,10 @@ echo "test-docs: ${DOCS_RESULT:-none}"
 echo "test-fast: ${FAST_RESULT:-none}"
 echo "test (sharded): ${SHARD_RESULT:-none}"
 echo "macos: ${MACOS_LANE:-none} (${MACOS_REASON:-no plan})"
+echo "test (macos small): ${SMALL_RESULT:-none}"
 
 if [ "$MACOS_LANE" = "skip" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  echo "macOS skipped on purpose: ${MACOS_REASON:-unknown}. It runs on master push and nightly." >> "$GITHUB_STEP_SUMMARY"
+  echo "macOS skipped on purpose: ${MACOS_REASON:-unknown}. The full suite runs nightly and on v* tags." >> "$GITHUB_STEP_SUMMARY"
 fi
 
 if [ "$CHANGES_RESULT" != "success" ]; then
@@ -50,6 +52,17 @@ if [ "$LINT_RESULT" != "success" ]; then
   echo "summary: FAIL (lint=${LINT_RESULT:-empty})" >&2
   exit 1
 fi
+
+# The small macOS job is a plain job, not a matrix entry: it must pass when planned, and no
+# failure or cancel of it passes.
+if [ "$MACOS_LANE" = "small" ] && [ "$SMALL_RESULT" != "success" ]; then
+  echo "summary: FAIL (test (macos small)=${SMALL_RESULT:-empty})" >&2
+  exit 1
+fi
+case "$SMALL_RESULT" in
+  ""|skipped|success) ;;
+  *) echo "summary: FAIL (test (macos small)=$SMALL_RESULT)" >&2; exit 1 ;;
+esac
 
 if [ "$DOCS_ONLY" = "true" ]; then
   if [ "$DOCS_RESULT" = "success" ] \
@@ -101,7 +114,7 @@ if [ "$active_result" != "cancelled" ] && [ "$active_result" != "abandoned" ] \
   exit 1
 fi
 
-if [ "$active_result" != "success" ] && [ "$MACOS_LANE" != "run" ]; then
+if [ "$active_result" != "success" ] && [ "$MACOS_LANE" != "full" ]; then
   echo "summary: FAIL (active ${LANE_MODE} lane is ${active_result} with macos=${MACOS_LANE:-empty}; ubuntu cancels never pass)" >&2
   exit 1
 fi

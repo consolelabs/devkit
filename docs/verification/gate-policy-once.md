@@ -6,6 +6,8 @@
 | 2 | light full-lane rows; the hard-path floor owes build, review and proof; plain messages | `defaults/kit.toml`, `lib/gate/ship-rules.sh`, `hooks/ship-gate.sh` |
 | 3 | the order before the PR and the template link in both workflow files | `docs/WORKFLOW.md` |
 | 4 | `gh api` commit status writes pass when the repo is written out and the commit id is certain | `lib/gate/merge-refs.sh` |
+
+Item 4 was cut before merge. Review kept finding forms that turned such a write into a merge address, so `lib/gate/merge-refs.sh` is `master`'s again and every status write needs its address written out. The status-write runs below describe the cut rule.
 | 5 | `wrap merge` fetches the default branch before it checks proof | `lib/wrap/wrap-merge.sh` |
 | 6 | the bypass suite fits the macOS time limit | `tests/test-ship-gate-bypasses*.sh`, `tests/lib/ship-gate-bypasses.sh` |
 
