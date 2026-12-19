@@ -6,39 +6,48 @@ Three changes to the ship gate, from the 2026-12-17 profiling (7 of 7 hard-path 
 gate-ledger.sh override-all <rid> "<reason>"   one audited row per missing required gate, via=all, reason 10+ chars
 hooks/ship-gate.sh  a feature push             missing proof and missing ledger steps print as a notice, the push goes through
 hooks/ship-gate.sh  gh pr merge, wrap verbs    the same gaps block, with one Fix: command
-lib/gate/push-refs.sh                          a push is refused only when it lands, or could land, on a default branch
+lib/gate/push-refs.sh                          a push passes only when every place it could land is known and none is a default branch
 docs gate                                      gone from normal, full, backfill; stays a known phase name; old rows parse
 ```
 
-Still blocking at the push stage: a push onto a default branch, a push whose branch name cannot be read and could be the default branch, a step that can re-point a push (git config, `.git`, `GIT_DIR`, `HOME`), `--all`, `--mirror`, a plain force push, a DO NOT SHIP review verdict, a fixture identity. `lib/goal/mega-merge.sh` runs the same ledger rules directly; its refusal text changed with the shared messages.
+Still blocking at the push stage: a push onto a default branch, a push whose branch, directory or shell text cannot be read and could reach the default branch, a step that can re-point a push (git config, a new upstream, `.git`, `GIT_DIR`, `HOME`), `--all`, `--mirror`, a plain force push, a DO NOT SHIP review verdict, a fixture identity. `lib/goal/mega-merge.sh` runs the same ledger rules directly; its refusal text changed with the shared messages.
 
 ## Feature pushes
 
 ```
-Command: bash tests/test-push-refs.sh; bash tests/test-ship-gate-feature-push.sh; bash tests/test-ship-gate-refs-block.sh; bash tests/test-ship-gate-cd-var.sh
+Command: bash tests/test-push-refs.sh; bash tests/test-ship-gate-bypasses.sh; bash tests/test-ship-gate-feature-push.sh; bash tests/test-ship-gate-refs-block.sh; bash tests/test-ship-gate-cd-var.sh; bash tests/test-ship-gate-command-words.sh
 Exit: 0
 Output:
-test-push-refs               passed 140, failed 0
-test-ship-gate-feature-push  passed 56, failed 0   (fixtures F1, F1b, F4, F8 to F15, F18, F19 pass; N1 to N8 block)
-test-ship-gate-refs-block    Results: 124 passed, 0 failed   (every bypass past reviews found)
-test-ship-gate-cd-var        PASS=125 FAIL=0
+test-push-refs                passed 152, failed 0
+test-ship-gate-bypasses       passed 348, failed 0   (every command the independent review ran)
+test-ship-gate-feature-push   passed 56, failed 0
+test-ship-gate-refs-block     Results: 124 passed, 0 failed
+test-ship-gate-cd-var         PASS=125 FAIL=0
+test-ship-gate-command-words  PASS=145 FAIL=0
 Verdict: PASS
 ```
 
-Replay of the 30-day audit corpus: every blocked ship-gate command the audit kept (2,959 with command text), run through the hook in a fixture repo on a feature branch. The audit had labelled 2,951 of them false and 8 true.
+The review ran 62 commands that moved `main`, that master blocks and the first version of this change let through. Their exact text sits in `tests/fixtures/ship-gate-bypasses/`, with the merge cases. Exit codes were compared case by case against master's hook: no case that master blocks passes here.
+
+- `block` cases moved the default branch, or skipped the merge check. `any` cases moved nothing when they were run. `pass` cases must go through.
+- Three `open` cases pass here and on master: a Python heredoc that runs the push, and a script written by a heredoc and then run. The gate does not read programs or script files; branch protection is the backstop.
+
+Two replays, each command run through the hook in a fixture repo on a feature branch. The first is the 30-day audit corpus: every blocked ship-gate command the audit kept (2,959 with command text, 2,951 labelled false and 8 true). The second is 1,500 commands picked at random from 8,297 recent ones that hold push or merge words and were never blocked.
 
 ```
-Command: replay.py <kit tree> (the audit's corpus, one hook run per command)
+Command: replay.py <kit tree> (one hook run per command)
 Exit: 0
 Output:
-master:       2491 of 2951 false blocks still block (other exits: 0)
-this branch:  42 of 2951 false blocks still block (other exits: 0)
+audit corpus, master:          2491 of 2951 false blocks still block (other exits: 0)
+audit corpus, this branch:     46 of 2951 false blocks still block (other exits: 0)
+never-blocked set, master:     119 of 1500 blocked
+never-blocked set, this branch: 3 of 1500 blocked
 Verdict: PASS
 ```
 
 - The fixture repo carries no proof or ledger gaps, so the policy blocks (552 in the audit) are proven by the fixtures above, not by the replay.
 - Of the 8 true blocks, 5 are pushes to a default branch. All 5 are refused when the fixture sits on the branch the command ran from. The other 3 are drift checks on generated files, which need the real diff; those checks are unchanged.
-- What still blocks from the false set: a changed `HOME` or `GIT_CONFIG_GLOBAL` beside a push, a branch or directory name held in an unreadable variable, text that names a default branch handed to an unknown program, and a `gh pr merge` of a PR the replay host could not read.
+- What still blocks from the false set: a push by name to a default branch (12), a changed `HOME` or `GIT_CONFIG_GLOBAL` beside a push (14), a branch, directory or word only known when the command runs (11), and single cases of unreadable shell text or a merge with no certain PR.
 
 ## Override-all, docs cut, stage split
 
@@ -170,21 +179,26 @@ Other suites touched by the docs cut and the stage split, run on the final tree:
 
 ## NEGATIVE CONTROL: feature pushes
 
-The new suites on the code before this change, then one mutant per throwaway copy of the tree.
+The new suites on older code, then one mutant per throwaway copy of the tree.
 
 ```
-Command: PUSH_REFS_UNDER_TEST=<old parser> bash tests/test-push-refs.sh; KIT_UNDER_TEST=<origin/master> bash tests/test-ship-gate-feature-push.sh; mut.sh
+Command: PUSH_REFS_UNDER_TEST=<old parser> bash tests/test-push-refs.sh; KIT_UNDER_TEST=<tree> bash tests/<suite>; mut.sh
 Exit: 1
 Output:
-old parser  -> test-push-refs.sh: passed 35, failed 104
+master's parser -> test-push-refs.sh: passed 40, failed 112
 master's kit -> test-ship-gate-feature-push.sh: passed 16, failed 40
-mutant unknown-name-passes (lib/gate/push-refs.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
-mutant re-point-step-ignored (lib/gate/push-refs.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
-mutant proof-blocks-at-push (hooks/ship-gate.sh) -> test-ship-gate-feature-push.sh: 5 failing | passed 51, failed 5
-mutant merge-not-engaged (hooks/ship-gate.sh) -> test-ship-gate-feature-push.sh: 11 failing | passed 45, failed 11
-mutant inert-list-read-at-head (lib/gate/proof-ledger.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
-mutant scratch-ignores-remote (lib/gate/scratch-repo.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
+master's kit -> test-ship-gate-bypasses.sh: passed 258, failed 90
+the reviewed version of this change -> test-ship-gate-bypasses.sh: passed 228, failed 120
 mutant block-scope-ignored (lib/gate/push-refs.sh) -> test-ship-gate-cd-var.sh: 9 failing | PASS=116 FAIL=9
+mutant inert-list-read-at-head (lib/gate/proof-ledger.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
+mutant merge-head-not-read (hooks/ship-gate.sh) -> test-ship-gate-bypasses.sh: 30 failing | passed 318, failed 30
+mutant merge-not-engaged (hooks/ship-gate.sh) -> test-ship-gate-feature-push.sh: 11 failing | passed 45, failed 11
+mutant old-place-forgotten (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 11 failing | passed 337, failed 11
+mutant proof-blocks-at-push (hooks/ship-gate.sh) -> test-ship-gate-feature-push.sh: 5 failing | passed 51, failed 5
+mutant re-point-step-ignored (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 17 failing | passed 331, failed 17
+mutant scratch-ignores-remote (lib/gate/scratch-repo.sh) -> test-ship-gate-feature-push.sh: 1 failing | passed 55, failed 1
+mutant unknown-name-passes (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 15 failing | passed 333, failed 15
+mutant unread-shell-text-passes (lib/gate/push-refs.sh) -> test-ship-gate-bypasses.sh: 4 failing | passed 344, failed 4
 Result: RED as expected
 ```
 
