@@ -53,7 +53,6 @@ yes_if "the caller's directory stays empty" test -z "$(ls -A "$A/cwd")"
 yes_if "no temp file is left in TMPDIR" test -z "$(ls -A "$A/tmp")"
 yes_if "no temp file is left beside settings.json" test -z "$(find "$A/.claude" -maxdepth 2 \( -name '.settings.json.*' -o -name 'INSTALL-MANIFEST.*' \))"
 yes_if "settings.json keeps its mode" test "$(stat -c '%a' "$S" 2>/dev/null || stat -f '%Lp' "$S")" = 640
-yes_if "positive control: statusLine is set" jq -e '.statusLine.command' "$S"
 yes_if "positive control: a kit deny rule is merged" jq -e '.permissions.deny | index("Read(~/.ssh/**)")' "$S"
 yes_if "positive control: CLI shims exist" grep -rlF "exec \"$A/.claude/devkit/bin/" "$A/.local/bin"
 yes_if "positive control: a kit agent is copied" test -f "$A/.claude/agents/$AGENT2"
@@ -64,7 +63,6 @@ run "$A" --uninstall; is_rc "uninstall exits 0" $? 0
 no_if "the kit's CLI shims are gone" grep -rlF "exec \"$A/.claude/dwarves-kit/bin/" "$A/.local/bin"
 yes_if "a user's own ~/.local/bin script survives" test -f "$A/.local/bin/mytool"
 yes_if "a shim of another install survives" test -f "$A/.local/bin/other-install"
-no_if "statusLine is gone" jq -e '.statusLine' "$S"
 yes_if "settings.json is the user's original again" test "$(jq -S . "$S")" = "$(jq -S . "$A/settings.orig")"
 yes_if "custom.md survives" grep -qx "my own agent" "$A/.claude/agents/custom.md"
 yes_if "the user's agent under a kit name survives" grep -qx "my own reviewer, kit name" "$A/.claude/agents/$AGENT"
@@ -74,6 +72,16 @@ yes_if "a foreign symlink under its own name survives" test -L "$A/.claude/comma
 yes_if "a user's command file survives" grep -qx "my review command" "$A/.claude/commands/review.md"
 no_if "the kit's command links are gone" test -L "$A/.claude/commands/spec.md"
 no_if "the manifest is gone" test -e "$A/.claude/dwarves-kit/INSTALL-MANIFEST"
+
+echo "== a statusLine an older kit wrote is dropped on re-install; the user's own stays =="
+L="$(mk oldsl)"
+printf '%s\n' '{"statusLine":{"command":"bash $HOME/.claude/devkit/hooks/statusline.sh"}}' > "$L/.claude/settings.json"
+run "$L" --no-mods
+no_if "the old kit statusLine is gone" jq -e '.statusLine' "$L/.claude/settings.json"
+M="$(mk mysl)"
+printf '%s\n' '{"statusLine":{"command":"my-statusline.sh"}}' > "$M/.claude/settings.json"
+run "$M" --no-mods
+yes_if "a user's own statusLine survives" jq -e '.statusLine.command == "my-statusline.sh"' "$M/.claude/settings.json"
 
 echo "== an agent copy edited after install stays; an older kit version is still the kit's =="
 B="$(mk b)"; run "$B" --no-mods

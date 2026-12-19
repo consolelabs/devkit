@@ -17,7 +17,7 @@ trap 'rm -rf "$WORK"' EXIT
 export HOME="$WORK/home"; mkdir -p "$HOME/.claude/plugins"
 export CC_PLUGINS_DIR="$HOME/.claude/plugins"
 PROJ="$WORK/proj"; mkdir -p "$PROJ/.claude" "$PROJ/scripts"
-touch "$PROJ/scripts/live.sh"; mkdir -p "$HOME/devkit/hooks"; touch "$HOME/devkit/hooks/citation-guard.sh"
+touch "$PROJ/scripts/live.sh"; mkdir -p "$HOME/devkit/hooks"; touch "$HOME/devkit/hooks/anti-rationalization.sh"
 
 settings() { # settings <file> <command>
   jq -n --arg c "$2" '{hooks:{Stop:[{hooks:[{type:"command",command:$c}]}]}}' > "$1"
@@ -42,7 +42,7 @@ echo "== negative control: live path exits 0 =="
 settings "$PROJ/.claude/settings.json" 'bash "$CLAUDE_PROJECT_DIR/scripts/live.sh"'
 run "$PROJ/.claude/settings.json"
 [ "$rc" = 0 ] && ok "live \$CLAUDE_PROJECT_DIR path exits 0" || no "live path exit was $rc: $out"
-settings "$PROJ/.claude/settings.json" "bash \"\$HOME/devkit/hooks/citation-guard.sh\""
+settings "$PROJ/.claude/settings.json" "bash \"\$HOME/devkit/hooks/anti-rationalization.sh\""
 run "$PROJ/.claude/settings.json"
 [ "$rc" = 0 ] && ok "live \$HOME path exits 0 when the kit plugin is not installed" || no "live \$HOME path exit was $rc: $out"
 
@@ -53,9 +53,9 @@ run "$PROJ/.claude/settings.json"
 
 echo "== doubled kit hook =="
 jq -n '{plugins:{"kit@devkit":[{version:"2.4.0"}]}}' > "$CC_PLUGINS_DIR/installed_plugins.json"
-settings "$PROJ/.claude/settings.json" "bash \"\$HOME/devkit/hooks/citation-guard.sh\""
+settings "$PROJ/.claude/settings.json" "bash \"\$HOME/devkit/hooks/anti-rationalization.sh\""
 run "$PROJ/.claude/settings.json"
-[ "$rc" = 1 ] && grep -q "DOUBLED" <<<"$out" && grep -q "citation-guard.sh" <<<"$out" && grep -q "$PROJ/.claude/settings.json" <<<"$out" \
+[ "$rc" = 1 ] && grep -q "DOUBLED" <<<"$out" && grep -q "anti-rationalization.sh" <<<"$out" && grep -q "$PROJ/.claude/settings.json" <<<"$out" \
   && ok "kit hook wired by settings and plugin exits 1, names file and hook" || no "doubled hook not flagged: rc=$rc $out"
 
 echo "== negative control: a non-kit hook next to the plugin exits 0 =="

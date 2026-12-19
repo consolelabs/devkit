@@ -90,9 +90,8 @@ assert "the understanding-axis section names ADR-0031" $RC
 RC=0
 SECTION="$AXIS"
 grep -qiE 'design record'   <<<"$SECTION" || RC=1
-grep -qiE 'explain'         <<<"$SECTION" || RC=1
 grep -qiE 'weekend.?batch'  <<<"$SECTION" || RC=1
-assert "section covers design-record + explain + weekend-batch (BEFORE + AFTER + debt-budget model)" $RC
+assert "section covers design-record + weekend-batch (BEFORE + AFTER + debt-budget model)" $RC
 
 RC=0; grep -qiE 'ADR-0031' "$AGENTS" && grep -qiE 'advisory' "$AGENTS" || RC=1
 assert "AGENTS.md notes the axis as advisory (ADR-0031)" $RC
