@@ -7,7 +7,7 @@
 set -euo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
-KIT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+KIT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
 chk() { if [ "$2" -eq 0 ]; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 
@@ -18,7 +18,7 @@ cp -R "$KIT_DIR/lib" "$KIT/lib"
 
 # --- 1. every bin/ shim exists, is executable, and forwards ---
 for c in board classify gate; do
-  [ -x "$KIT/bin/$c" ]; chk "bin/$c is executable" $?
+  chk "bin/$c is executable" "$([ -x "$KIT/bin/$c" ] && echo 0 || echo 1)"
 done
 # The row is about FORWARDING, not about which lane a sample task earns. Pinning the verdict
 # made a legitimate classifier change look like a broken forwarder. Assert the forwarder

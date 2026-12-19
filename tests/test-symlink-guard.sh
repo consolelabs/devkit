@@ -34,10 +34,10 @@ P="$W/pcb-link"; newrepo "$P"; mkdir -p "$P/.claude" "$W/backups-out"
 ln -s "$W/backups-out" "$P/.claude/backups"
 ( cd "$P" && echo '{"session_id":"s"}' | bash "$KIT_DIR/hooks/pre-compact-backup.sh" >/dev/null 2>&1 ); rc=$?
 chk "pre-compact-backup: exits 0 when the backup dir is a symlink" $rc
-chk "pre-compact-backup: nothing is written through the link" $([ -z "$(ls "$W/backups-out")" ]; echo $?)
+chk "pre-compact-backup: nothing is written through the link" "$([ -z "$(ls "$W/backups-out")" ] && echo 0 || echo 1)"
 P2="$W/pcb-clean"; newrepo "$P2"
 ( cd "$P2" && echo '{"session_id":"s"}' | bash "$KIT_DIR/hooks/pre-compact-backup.sh" >/dev/null 2>&1 )
-chk "pre-compact-backup: a clean repo still gets its backup" $([ -n "$(ls "$P2"/.claude/backups/*-backup-*.md 2>/dev/null)" ]; echo $?)
+chk "pre-compact-backup: a clean repo still gets its backup" "$([ -n "$(ls "$P2"/.claude/backups/*-backup-*.md 2>/dev/null)" ] && echo 0 || echo 1)"
 
 # --- harvest: _meta links outside the project --------------------------------
 cat > "$W/ext.sh" <<'EXT'
@@ -54,19 +54,19 @@ harvest_run() { # <repo>
 H="$W/hv-link"; newrepo "$H"; mkdir -p "$W/meta-out"
 ln -s "$W/meta-out" "$H/_meta"
 harvest_run "$H"
-chk "harvest: nothing is staged through a symlinked _meta" $([ -z "$(ls "$W/meta-out")" ]; echo $?)
+chk "harvest: nothing is staged through a symlinked _meta" "$([ -z "$(ls "$W/meta-out")" ] && echo 0 || echo 1)"
 H2="$W/hv-clean"; newrepo "$H2"
 harvest_run "$H2"
-chk "harvest: a clean repo still stages its ledger" $([ -s "$H2/_meta/learned-ledger.md" ]; echo $?)
+chk "harvest: a clean repo still stages its ledger" "$([ -s "$H2/_meta/learned-ledger.md" ] && echo 0 || echo 1)"
 
 # --- staging-format.py append: a symlinked staging file ----------------------
 echo "keep" > "$W/outside/staging-target"
 ln -s "$W/outside/staging-target" "$W/staging.md"
 printf 'block\n' | python3 "$KIT_DIR/lib/reflect/staging-format.py" append "$W/staging.md" >/dev/null 2>&1; rc=$?
-chk "staging append: refuses a symlinked staging file (non-zero exit)" $([ "$rc" -ne 0 ]; echo $?)
-chk "staging append: the linked file is unchanged" $([ "$(cat "$W/outside/staging-target")" = "keep" ]; echo $?)
+chk "staging append: refuses a symlinked staging file (non-zero exit)" "$([ "$rc" -ne 0 ] && echo 0 || echo 1)"
+chk "staging append: the linked file is unchanged" "$([ "$(cat "$W/outside/staging-target")" = "keep" ] && echo 0 || echo 1)"
 printf 'block\n' | python3 "$KIT_DIR/lib/reflect/staging-format.py" append "$W/plain.md" >/dev/null 2>&1
-chk "staging append: a plain file still appends" $([ -s "$W/plain.md" ]; echo $?)
+chk "staging append: a plain file still appends" "$([ -s "$W/plain.md" ] && echo 0 || echo 1)"
 
 mv -f "$W" "$W.discard" 2>/dev/null
 echo "---"

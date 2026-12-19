@@ -24,7 +24,7 @@ assert() { TOTAL=$((TOTAL+1)); if [ "$2" -eq 0 ]; then echo -e "  ${GREEN}PASS${
 
 echo "=== AC1: agents/test-writer.md grants no bare Bash, only scoped test-runner patterns ==="
 
-[ -f "$AGENT" ]; assert "agents/test-writer.md exists" $?
+assert "agents/test-writer.md exists" "$([ -f "$AGENT" ] && echo 0 || echo 1)"
 
 # frontmatter = the block between the first and second '---' line
 FRONTMATTER="$(awk '/^---$/{c++; next} c==1' "$AGENT")"
@@ -81,11 +81,11 @@ EOF
 # Reimplementation of test-write.md Step 2: a `## Test plan` section must be present.
 would_dispatch() { grep -qxF '## Test plan' "$1" && echo yes || echo no; }
 
-[ "$(would_dispatch "$FIXTURE_DIR/spec-no-plan.md")" = "no" ]
-assert "no-plan fixture trips the stop check (would NOT dispatch)" $?
+[ "$(would_dispatch "$FIXTURE_DIR/spec-no-plan.md")" = "no" ] && RC=0 || RC=1
+assert "no-plan fixture trips the stop check (would NOT dispatch)" $RC
 
-[ "$(would_dispatch "$FIXTURE_DIR/spec-plan.md")" = "yes" ]
-assert "plan fixture passes the same check (would dispatch) -- proves it discriminates" $?
+[ "$(would_dispatch "$FIXTURE_DIR/spec-plan.md")" = "yes" ] && RC=0 || RC=1
+assert "plan fixture passes the same check (would dispatch) -- proves it discriminates" $RC
 
 echo ""
 echo "=== Results ==="

@@ -39,7 +39,6 @@ assert() {
 WORKFLOW="$KIT_DIR/docs/WORKFLOW.md"  # bulk lives in docs/ (SPEC-185); root WORKFLOW.md is a thin stub
 AGENTS="$KIT_DIR/AGENTS.md"
 README="$KIT_DIR/README.md"
-MANUAL="$KIT_DIR/docs/MANUAL.md"
 
 # ---------------------------------------------------------------------------
 # The sweep mechanism: claim_wired <doc> <claim_regex> <caller_regex> <search_paths...>

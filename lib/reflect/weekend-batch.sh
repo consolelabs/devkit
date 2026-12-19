@@ -181,7 +181,7 @@ _collectible_files() {
     disp="$(_disposition "$last")"
     case "$disp" in logged|accepted|deferred) ;; *) continue ;; esac
     ts="$(printf '%s' "$last" | awk -F' [|] ' '{print $1}')"
-    [ -n "$ts" ] && [ "$ts" '>' "$SINCE" -o "$ts" = "$SINCE" ] || continue
+    [ -n "$ts" ] && { [ "$ts" '>' "$SINCE" ] || [ "$ts" = "$SINCE" ]; } || continue
     if [ "$ALL_REPOS" -eq 0 ] && [ -n "$REPO_FILTER" ]; then
       repo="$(_file_repo "$f")"
       [ "$repo" = "$REPO_FILTER" ] || continue

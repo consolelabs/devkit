@@ -22,7 +22,7 @@ assert() { TOTAL=$((TOTAL+1)); if [ "$2" -eq 0 ]; then echo -e "  ${GREEN}PASS${
 
 echo "=== AC-1: identity ==="
 
-[ -f "$A" ] && [ -f "$C" ]; assert "agent file + dispatcher file exist" $?
+assert "agent file + dispatcher file exist" "$([ -f "$A" ] && [ -f "$C" ] && echo 0 || echo 1)"
 
 awk '/^---$/{c++; next} c==1' "$A" | grep -qx 'name: research-architecture'
 assert "row 1: frontmatter name is research-architecture" $?

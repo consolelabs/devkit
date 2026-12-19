@@ -289,16 +289,15 @@ else
 fi
 
 # Review issue 5: devs-team keeps the verdict vocabulary.
-for VERDICTFILE in "commands/devs-team.md"; do
-  TOTAL=$((TOTAL + 1))
-  if grep -qF "SOLID / REVISE / RECONSIDER" "$KIT_DIR/$VERDICTFILE" 2>/dev/null; then
-    echo -e "  ${GREEN}PASS${NC} $VERDICTFILE carries the shared verdict vocabulary (SOLID / REVISE / RECONSIDER)"
-    PASS=$((PASS + 1))
-  else
-    echo -e "  ${RED}FAIL${NC} $VERDICTFILE missing the shared verdict vocabulary (SOLID / REVISE / RECONSIDER)"
-    FAIL=$((FAIL + 1))
-  fi
-done
+VERDICTFILE="commands/devs-team.md"
+TOTAL=$((TOTAL + 1))
+if grep -qF "SOLID / REVISE / RECONSIDER" "$KIT_DIR/$VERDICTFILE" 2>/dev/null; then
+  echo -e "  ${GREEN}PASS${NC} $VERDICTFILE carries the shared verdict vocabulary (SOLID / REVISE / RECONSIDER)"
+  PASS=$((PASS + 1))
+else
+  echo -e "  ${RED}FAIL${NC} $VERDICTFILE missing the shared verdict vocabulary (SOLID / REVISE / RECONSIDER)"
+  FAIL=$((FAIL + 1))
+fi
 
 VALIDATE_CMD="$KIT_DIR/commands/spec-critique.md"
 TOTAL=$((TOTAL + 1))

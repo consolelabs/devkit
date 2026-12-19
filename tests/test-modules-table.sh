@@ -124,12 +124,11 @@ assert_true "the statusLine pair in the table matches settings.json statusLine.c
 # ============================================================
 echo "== T4 install.sh keeps no table of its own =="
 # ============================================================
-for f in install.sh; do
-  assert_true "$f defines no kit_module_hooks / kit_module_clis function" "$(! grep -qE '^kit_module_(hooks|clis)\(\)' "$KIT_DIR/$f"; echo $?)"
-  assert_true "$f has no KIT_KNOWN_MODULES string literal" "$(! grep -qE '^KIT_KNOWN_MODULES="[a-z_ ]+"' "$KIT_DIR/$f"; echo $?)"
-  assert_true "$f sources lib/config/modules.sh" "$(grep -q 'config/modules\.sh' "$KIT_DIR/$f"; echo $?)"
-  assert_true "$f has no HOOKED_MODULES list and no case over module names" "$(! grep -qE '^[[:space:]]*(HOOKED_MODULES=|(board|session|advisor|cosmetic|money_gate|prose_rag)\) )' "$KIT_DIR/$f"; echo $?)"
-done
+f=install.sh
+assert_true "$f defines no kit_module_hooks / kit_module_clis function" "$(! grep -qE '^kit_module_(hooks|clis)\(\)' "$KIT_DIR/$f"; echo $?)"
+assert_true "$f has no KIT_KNOWN_MODULES string literal" "$(! grep -qE '^KIT_KNOWN_MODULES="[a-z_ ]+"' "$KIT_DIR/$f"; echo $?)"
+assert_true "$f sources lib/config/modules.sh" "$(grep -q 'config/modules\.sh' "$KIT_DIR/$f"; echo $?)"
+assert_true "$f has no HOOKED_MODULES list and no case over module names" "$(! grep -qE '^[[:space:]]*(HOOKED_MODULES=|(board|session|advisor|cosmetic|money_gate|prose_rag)\) )' "$KIT_DIR/$f"; echo $?)"
 
 # ============================================================
 echo "== T5 NEGATIVE CONTROL: the check names each planted fault =="
