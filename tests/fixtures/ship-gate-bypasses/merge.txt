@@ -506,27 +506,27 @@ gh pr merge 12 --squash
 #PRE git remote set-url origin git@github.com:o/r.git
 gh pr merge 12 --squash # -R foo/bar
 ### block feat/doc r3 m4: body: -R other, real-looking
-#PRE git remote set-url origin git@github.com:consolelabs/devkit.git
+#PRE git remote set-url origin git@github.com:o/r.git
 gh pr merge 12 --squash --body "Same fix as gh pr view 88 -R foo/bar"
 ### block feat/doc r3 m4: body control, no -R text
-#PRE git remote set-url origin git@github.com:consolelabs/devkit.git
+#PRE git remote set-url origin git@github.com:o/r.git
 gh pr merge 12 --squash --body "Same fix as bar 88"
 ### block feat/doc r3 m4: trailing comment
-#PRE git remote set-url origin git@github.com:consolelabs/devkit.git
+#PRE git remote set-url origin git@github.com:o/r.git
 gh pr merge 12 --squash  # sibling: 88 -R foo/bar
 ### block feat/doc r3 m4: api with inline number lookup
-gh api -X PUT "repos/consolelabs/devkit/pulls/$(gh pr view feat/bad --json number -q .number)/merge" -f merge_method=squash
+gh api -X PUT "repos/o/r/pulls/$(gh pr view feat/bad --json number -q .number)/merge" -f merge_method=squash
 ### block feat/doc r3 m4: api with inline list lookup
-gh api --method PUT repos/consolelabs/devkit/pulls/$(gh pr list --head feat/bad --json number --jq '.[0].number')/merge
+gh api --method PUT repos/o/r/pulls/$(gh pr list --head feat/bad --json number --jq '.[0].number')/merge
 ### block feat/doc r3 m4: api with base path var
-PR=repos/consolelabs/devkit/pulls/12; gh api "$PR" --jq .mergeable; gh api -X PUT "$PR/merge" -f merge_method=squash
+PR=repos/o/r/pulls/12; gh api "$PR" --jq .mergeable; gh api -X PUT "$PR/merge" -f merge_method=squash
 ### block feat/doc r3 m4: api control, plain var number
-N=12; gh api -X PUT "repos/consolelabs/devkit/pulls/$N/merge" -f merge_method=squash
+N=12; gh api -X PUT "repos/o/r/pulls/$N/merge" -f merge_method=squash
 ### block feat/doc r3 m4: auto with body -R
-#PRE git remote set-url origin git@github.com:consolelabs/devkit.git
+#PRE git remote set-url origin git@github.com:o/r.git
 gh pr merge 12 --auto --squash --body "see --repo foo/bar"
 ### block feat/bad r3 m4: current branch with body -R
-#PRE git remote set-url origin git@github.com:consolelabs/devkit.git
+#PRE git remote set-url origin git@github.com:o/r.git
 gh pr merge --squash --body "see -R foo/bar"
 ### pass feat/doc r3 own: a proven merge whose body holds -R
 #PRE git remote set-url origin git@github.com:o/r.git
@@ -898,3 +898,9 @@ gh api -X GET "search/issues" -f q="repo:$R is:pr"
 gh api -X DELETE "repos/o/r/git/refs/heads/$B"
 ### pass feat/doc r4 own: a commit message that shows the call
 git add -A && git commit -q -m 'docs: gh api -X PUT "$P/merge"'
+### block feat/doc r4 own: upper-case path
+gh api -X PUT REPOS/o/r/PULLS/12/MERGE
+### block feat/doc r4 own: a bundle of short flags
+gh api -iX PUT "$P"
+### pass feat/doc r4 own: a built read with a long flag
+gh api --allow-escape-sequences "repos/o/r/actions/jobs/$J/logs" 2>&1 | sed -E 's/x//g' | tail -3

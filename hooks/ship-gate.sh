@@ -41,6 +41,8 @@ CMD="${PAYLOAD#*$'\x1f'}"
 # MERGE_TXT=1 when the text could hold a PR merge; lib/gate/merge-refs.sh reads it below.
 MERGE_TXT=0; _t="$CMD"; [ "${#CMD}" -gt 20000 ] || _t="${CMD//[\"\'\\]/}"   # mer""ge is merge
 case "$_t" in *pr*merge*|*merge*pr*|*pulls*merge*|*merge*pulls*|*mergePullRequest*|*nablePullRequestAutoMerge*|*nqueuePullRequest*|*mergeBranch*|*gh*api*refs/heads*|*gh*api*/merges*) MERGE_TXT=1 ;; esac
+# Any gh api call that could write: its address may be put together with no merge word in sight.
+case "$_t" in *api*) case "$_t" in *gh*|*\$*) case "$_t" in *-X*|*--method*|*PUT*|*POST*|*PATCH*|*[[:space:]]-[fF]*|*--field*|*--raw-field*|*--input*) MERGE_TXT=1 ;; esac ;; esac ;; esac
 case "$MERGE_TXT$CMD" in
   1*|*\\$'\n'*|*git*push*|*gh*pr*create*|*gh*pr*new*) ;;
   *) exit 0 ;;
@@ -469,6 +471,21 @@ Fix: git push -u origin <branch>
 Push one branch at a time, as its own call, with the branch name written out.
 MSG
 }
+# _net <cmd...>: a call to the network, stopped after 10 seconds. All of them together get 18 seconds, the runs of this
+# hook for a second PR included: Claude Code stops a hook after 30 seconds and then lets the command run.
+export _SHIP_GATE_NET_END="${_SHIP_GATE_NET_END:-$(($(date +%s) + 18))}"
+_net() {
+  local left=$((_SHIP_GATE_NET_END - $(date +%s))) pid dog rc
+  [ "$left" -le 10 ] || left=10
+  [ "$left" -gt 0 ] || return 124
+  set -m   # each job is its own process group, so the ssh that git starts stops with it
+  "$@" </dev/null 2>/dev/null & pid=$!
+  ( sleep "$left"; kill -KILL -- "-$pid" ) </dev/null >/dev/null 2>&1 & dog=$!
+  set +m
+  wait "$pid" 2>/dev/null; rc=$?
+  kill -KILL -- "-$dog" "-$pid" 2>/dev/null; wait "$dog" 2>/dev/null
+  return "$rc"
+}
 # _adopted: the repo carries the proof marker at its default branch. The working tree is not read: a marker
 # moved out of the tree (or a PR that deletes it) must not switch a rule off.
 _adopted() {
@@ -487,7 +504,7 @@ _other_repo() {
   want=$(printf '%s' "$want" | awk -F/ 'NF >= 2 { print tolower($(NF-1) "/" $NF) }'); have=$(printf '%s' "$have" | tr 'A-Z' 'a-z')
   [ -n "$want" ] && [ "$want" != "$have" ] || return 1
   # a renamed or moved repo answers to both names
-  want=$(gh repo view "$want" --json nameWithOwner --jq .nameWithOwner 2>/dev/null) && have=$(gh repo view "$have" --json nameWithOwner --jq .nameWithOwner 2>/dev/null) || return 1
+  want=$(_net gh repo view "$want" --json nameWithOwner --jq .nameWithOwner 2>/dev/null) && have=$(_net gh repo view "$have" --json nameWithOwner --jq .nameWithOwner 2>/dev/null) || return 1
   [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]
 }
 # Fail-closed applies only where the gate applies: an adopted repo (proof marker) whose default
@@ -516,18 +533,18 @@ _merge_target() {
   # looks like part of this one.
   db=$(_resolve_base); db="${db#remotes/}"; db="${db#origin/}"   # remotes/origin/main when a local branch is called origin/main
   if git -C "$ROOT" remote get-url origin >/dev/null 2>&1 \
-     && { [ -z "$db" ] || ! GIT_TERMINAL_PROMPT=0 git -C "$ROOT" fetch -q --no-tags origin "+refs/heads/$db:refs/remotes/origin/$db" 2>/dev/null; }; then
+     && { [ -z "$db" ] || ! GIT_TERMINAL_PROMPT=0 _net git -C "$ROOT" fetch -q --no-tags origin "+refs/heads/$db:refs/remotes/origin/$db" >/dev/null; }; then
     _log "BLOCKED | default branch not fetched | ${db:-none}"
     _stop default-branch-not-fetched <<MSG
-The gate could not fetch the default branch, so it cannot tell which changes and which proof belong to this PR.
+The gate could not fetch the default branch within 10 seconds, so it cannot tell which changes and which proof belong to this PR.
 Fix: git fetch origin $db
 If that fails, check the network and your access to origin, then merge again.
 MSG
   fi
-  js=$(cd "$ROOT" && gh pr view ${ra[@]+"${ra[@]}"} --json headRefName,headRefOid 2>/dev/null) || js=""
+  js=$(cd "$ROOT" && _net gh pr view ${ra[@]+"${ra[@]}"} --json headRefName,headRefOid 2>/dev/null) || js=""
   [ -z "$js" ] || { name=$(jq -r '.headRefName // ""' <<< "$js" 2>/dev/null); oid=$(jq -r '.headRefOid // ""' <<< "$js" 2>/dev/null); }
   if [ -n "$name" ] && [[ $oid =~ ^[0-9a-f]{40,64}$ ]]; then
-    git -C "$ROOT" cat-file -e "$oid^{commit}" 2>/dev/null || git -C "$ROOT" fetch -q --no-tags origin "$oid" 2>/dev/null || true
+    git -C "$ROOT" cat-file -e "$oid^{commit}" 2>/dev/null || GIT_TERMINAL_PROMPT=0 _net git -C "$ROOT" fetch -q --no-tags origin "$oid" >/dev/null || true
     if git -C "$ROOT" cat-file -e "$oid^{commit}" 2>/dev/null; then BRANCH="$name"; PHEAD="$oid"; return 0; fi
   fi
   _log "BLOCKED | merge target unreadable | $sel"
@@ -546,6 +563,12 @@ _merge_enforced() {
 }
 _merge_unsure() {   # _merge_unsure <reason>
   _log "BLOCKED | merge target unreadable | (not certain)"
+  case "$1" in "a gh api call"*) _stop api-address-not-written-out <<MSG
+The gate cannot tell if this call merges a PR without proof: $1.
+Fix: gh api -X <method> repos/<owner>/<repo>/<path>
+Write the whole address out, with no variable or substitution in it. The fields and the jq filter can hold any.
+MSG
+  ;; esac
   _stop merge-target-unreadable <<MSG
 The gate cannot tell which PR this call merges, so it cannot check its proof: $1.
 Fix: gh pr merge <number> --squash

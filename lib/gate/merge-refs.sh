@@ -35,6 +35,7 @@ GQL_RE='mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBran
 BRANCH_RE='repos/[^[:space:]]+/merges([^[:alnum:]_/-]|$)|git/refs/heads/(main|master|production|[$]'"${def:+|$def}"')'
 WRITE_RE='(^|[^[:alnum:]]|-X)([Pp][Uu][Tt]|[Pp][Oo][Ss][Tt]|[Pp][Aa][Tt][Cc][Hh])([^[:alnum:]]|$)|(^|[[:space:]])(-[fFd]|-X[[:space:]]*[$]|--(raw-)?field|--input|--data|--method[[:space:]=]+[$])'
 
+BUILT="a gh api call writes to an address that is only known when it runs"
 api=0; other=""
 if [[ $view =~ $WRITE_RE ]]; then   # without a write method or a field, the API only reads
   [[ $view =~ $API_RE ]] && api=1
@@ -42,7 +43,7 @@ if [[ $view =~ $WRITE_RE ]]; then   # without a write method or a field, the API
 fi
 [[ $view =~ $GQL_RE ]] && other="a graphql merge names no PR number"
 [[ $view =~ $VERB_RE && $view =~ (^|[^[:alnum:]_])merge([^[:alnum:]_]|$) ]] && other="the gh pr verb is only known when it runs"
-# The call as arguments: a quoted text is one word here, its spaces and signs turned to \002, and comments are gone.
+# The call as arguments: a quoted text is one word here, its spaces and separators turned to \002, and comments are gone.
 # It has no heredoc bodies. Empty when <text> and <code> do not line up.
 args="$(printf '%s\036%s' "$text" "$code" | awk '
   BEGIN { RS = "\036" } { t[NR] = $0 }
@@ -51,17 +52,78 @@ args="$(printf '%s\036%s' "$text" "$code" | awk '
     for (i = 1; i <= n; i++) {
       c = substr(t[2], i, 1); s = substr(t[1], i, 1)
       if (c == "\"" || c == "\047" || (c == "_" && s == "\\")) continue
-      if (c == "_" && s !~ /[A-Za-z0-9._\/:=-]/) c = "\002"; else if (c == "_") c = s
+      if (c == "_" && s !~ /[A-Za-z0-9._\/:=${}%?+@~*!^-]/) c = "\002"; else if (c == "_") c = s
       printf "%s", c
     }
   }' | env LC_ALL=C sed -E -e 's/(^|[[:space:];&|()])#.*$/\1/' -e 's/[],[]/ /g')" || args=""
-# A merge path put together in the call (`"$PR/merge"`, `pulls/$(...)/merge`, `T=merge; ... pulls/12/$T`): take out the
-# paths with a written number and every field value, and see if a pulls path and a merge part are left.
-if [ -z "$other" ] && [[ $view =~ $WRITE_RE && $view =~ (^|[^[:alnum:]_])api([^[:alnum:]_]|$) ]]; then
+# The rule for gh api: a call that writes must write out its address. One that does not (a variable, a substitution,
+# a pattern, a word from xargs) could be a merge, whatever words stand in it.
+# apis <text>: one word per gh api call in it. read; ok: it writes to an address written out; bad: it writes to one that
+# is not; cut: a $( or a backtick stands in its way.
+HIDDEN_RE=$'(^|[[:space:]\002=])(-X|--method)|(^|[^[:alnum:]])(PUT|POST|PATCH)([^[:alnum:]]|$)'
+hidden=0; [[ ! $view =~ $HIDDEN_RE ]] || hidden=1   # a method stands somewhere in the call: a variable could carry it
+apis() {
+  printf '%s\n' "$1" | tr '\n' ';' | env LC_ALL=C sed -E -e 's/<<<[[:space:]]*[^][:space:];&|()<>]+/ /g' -e 's/<<-?[[:space:]]*[A-Za-z_][A-Za-z0-9_]*/ /g' \
+      -e 's/[0-9]*&?>[>|]?(&[0-9-]+|[[:space:]]*[^[:space:];&|()<>]+)/ /g' -e 's/[0-9]*<[[:space:]]*[^[:space:];&|()<>]+/ /g' \
+    | env LC_ALL=C awk -v hidden="$hidden" '
+    function sep(x) { return x ~ /^[;&|()<>`]$/ }
+    function whole(e,   x) {   # an address written out: no sign of a shell, a format or a path trick
+      x = e; gsub(/\{(owner|repo|branch)\}/, "x", x); sub(/^https:\/\/api\.github\.com\//, "", x)
+      if (tolower(e) ~ /pulls\/[^\/]+\/merge/ && e !~ /pulls\/[^\/]+\/merge/) return 0
+      if (x ~ /^\/?(graphql|user|gists|markdown|notifications)$/) return 1
+      return x ~ /^\/?[A-Za-z0-9_][A-Za-z0-9._:@~-]*(\/[A-Za-z0-9_:@~.-]+)+(\?[A-Za-z0-9_.=-]+)?$/ && x !~ /(^|\/)\.\.?(\/|$)/
+    }
+    { gsub(/[;&|()<>`]/, " & "); n = split($0, w, /[ \t]+/)
+      for (i = 2; i <= n; i++) {
+        p = w[i - 1]; gh = p ~ /(^|[^A-Za-z0-9_])gh$/
+        if (w[i] == "api") known = (gh || p ~ /[$)`]/); else if (gh && w[i] ~ /^\$/) known = 0; else continue
+        m = ""; has = field = odd = pos = var = 0; e = ""
+        for (j = i + 1; j <= n && !sep(w[j]); j++) {
+          x = w[j]
+          if (x == "") continue
+          if (x == "-X" || x == "--method") { has = 1; m = sep(w[j + 1]) ? "?" : w[++j]; continue }
+          if (x ~ /^-X./) { has = 1; m = substr(x, 3); sub(/^=/, "", m); continue }
+          if (x ~ /^--method=/) { has = 1; m = substr(x, 10); continue }
+          if (x ~ /^(-f|-F|--field|--raw-field|--input)$/) { field = 1; if (!sep(w[j + 1])) j++; continue }
+          if (x ~ /^(-[fF].|--field=|--raw-field=|--input=)/) { field = 1; continue }
+          if (x ~ /^(-H|--header|-q|--jq|-t|--template|--cache|-p|--preview|--hostname)$/) { if (!sep(w[j + 1])) j++; continue }
+          if (x ~ /^-[Hqtp]./ || x ~ /^(-|--.*)$/) continue
+          if (x ~ /^-/) { if (x ~ /[XfF]/) odd = 1; continue }   # a bundle such as -iX
+          pos++; e = x; if (x ~ /^\$/) var = 1
+        }
+        m = toupper(m)
+        if (has) write = (m !~ /^(GET|HEAD|DELETE)$/)
+        else write = (known && (field || odd)) || (hidden && (var || w[i] != "api" || (j <= n && w[j] == "(" && w[j - 1] == "$")))
+        if (!write) { print "read"; continue }
+        if ((w[j] == "(" && w[j - 1] ~ /\$$/) || w[j] == "`") print "cut"
+        else print (pos == 1 && whole(e)) ? "ok" : "bad"
+      }
+    }'
+}
+# built <text>: 0 when a gh api call in it writes to an address that is not written out. Each round reads the calls,
+# then puts one word in place of the innermost $(...) and backticks, so what stands behind them is read too.
+built() {
+  local t r c k=0
+  t="$(printf '%s\n' "$1" | tr '\n' ';')"
+  while :; do
+    r="$(apis "$t")" || return 0
+    [[ $r != *bad* ]] || return 0
+    c="$(printf '%s\n' "$t" | env LC_ALL=C sed -E -e 's/\$\(\([^()]*\)\)/$SUB/g' -e 's/\$\([^()]*\)/$SUB/g' -e 's/`[^`]*`/$SUB/g')" || return 0
+    k=$((k + 1))
+    if [ "$c" = "$t" ] || [ "$k" -gt 20 ]; then [[ $r == *cut* ]]; return; fi
+    t="$c"
+  done
+}
+if [[ $view =~ (^|[^[:alnum:]_])(api|gh)([^[:alnum:]_]|$) ]]; then
+  # The arguments show the calls of this shell exactly. A call inside a quoted text or a heredoc is only in the view.
+  in_args="$(apis "$args" | wc -l)"; in_view="$(apis "$view" | wc -l)"
+  if built "$args" || { [ "$((in_view))" -gt "$((in_args))" ] && built "$view"; }; then other="$BUILT"; fi
+fi
+# The same merge through another client (curl, a script): a pulls path and a merge part that are not one written path.
+if [ -z "$other" ] && [[ $view == *api.github.com* && $view =~ $WRITE_RE ]]; then
   left="$args"; [[ -n $args && $raw != *'<<'* ]] || left="$view"
-  left="$(printf '%s\n' "$left" | env LC_ALL=C sed -E -e 's#pulls/[0-9]+/merge([^[:alnum:]_/-]|$)# \1#g' -e 's/(^|[[:space:]])(-[fF]|--(raw-)?field)[[:space:]=]*[^[:space:]]+/ /g')" || left="$view"
-  if [[ $left =~ (^|[^[:alnum:]_])pulls([^[:alnum:]_]|$) ]] \
-     && [[ $left =~ [/{}]merge([^[:alnum:]_-]|$) || $left =~ (^|[[:space:]\;\&\|]|$'\002')[A-Za-z_][A-Za-z0-9_]*=/?merge([^[:alnum:]_/-]|$) ]]; then other="the merge path is put together when it runs"; fi
+  left="$(printf '%s\n' "$left" | env LC_ALL=C sed -E -e 's#pulls/[0-9]+/merge([^[:alnum:]_/-]|$)# \1#g')" || left="$view"
+  [[ $left =~ (^|[^[:alnum:]_])pulls([^[:alnum:]_]|$) && $left =~ (^|[^[:alnum:]_-]|:-)merge([^[:alnum:]_-]|$) ]] && other="the merge path is put together when it runs"
 fi
 has_pr=0; [[ $view =~ $PR_RE ]] && has_pr=1
 [ "$has_pr$api$other" != 00 ] || { echo @@NONE; exit 0; }
