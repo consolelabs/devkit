@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# test-ship-gate-bypasses.sh -- commands a review ran for real in a throwaway repo and saw move the default
+# branch, and merges that skipped the proof check. hooks/ship-gate.sh must refuse every one.
+# Nothing is pushed or merged here: each case is command text handed to the hook on stdin, with a stub gh.
+#
+# tests/fixtures/ship-gate-bypasses/push.txt    `### <want> <feat|main> <name>`, then the command. A `#PRE` line
+#                                               is run in the fixture repo first. @D is the case directory.
+#                                               want: block, pass, or any (it moved nothing when it was run).
+# tests/fixtures/ship-gate-bypasses/merge.txt   `### <want> <branch> <name>`, then the command. @T is the fixture.
+#
+# KIT_UNDER_TEST points the suite at another kit tree. BYPASS_JOBS sets how many cases run at once (default 4).
+#
+# Run: bash tests/test-ship-gate-bypasses.sh   (exit 0 = all green)
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")/.." && pwd -P)"
+KIT="${KIT_UNDER_TEST:-$HERE}"
+FX="$HERE/tests/fixtures/ship-gate-bypasses"
+export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on" CLAUDE_PLUGIN_ROOT="$KIT"
+export KIT_SCRATCH_ROOTS=   # the fixtures sit in a temp directory; read them as real repos
+export GIT_CONFIG_NOSYSTEM=1
+unset KIT_SHIP_GATE_STAGE KIT_ALLOW_DEFAULT_PUSH KIT_PROJECT_ROOT GIT_CONFIG_GLOBAL GIT_DIR GH_REPO
+T="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+trap 'rm -rf "$T"' EXIT
+T="$(cd "$T" && pwd -P)"
+export KIT_LEDGER_DIR="$T/ledger" DEVKIT_LOG_DIR="$T/ledger" HOME="$T/home"
+mkdir -p "$HOME" "$T/cases" "$T/out"
+
+# split <file> <dir>: one file per case, 001, 002, ...; its first line is the header.
+split() { awk -v d="$2" '/^### / { n++; f = sprintf("%s/%03d", d, n) } { print > f }' "$1"; }
+
+ident() { git -C "$1" config user.email dev@users.noreply.github.com; git -C "$1" config user.name Dev; }
+verdict() {   # verdict <case id> <want> <label> <rc> <stderr file>: one result line
+  case "$2 $4" in
+    'block 2'|'pass 0'|any\ [02]) echo "ok" > "$T/out/$1" ;;
+    *) printf 'NOT ok - %s (want %s, exit %s: %s)\n' "$3" "$2" "$4" "$(head -1 "$5" | cut -c1-140)" > "$T/out/$1" ;;
+  esac
+}
+hook() {   # hook <cwd> <command> <stderr file> -> exit code
+  jq -n --arg cwd "$1" --arg cmd "$2" '{cwd: $cwd, tool_name: "Bash", tool_input: {command: $cmd}}' \
+    | (cd "$1" && bash "$KIT/hooks/ship-gate.sh" >/dev/null 2>"$3"); echo $?
+}
+
+echo "== pushes =="
+# The template: r on feat/x two commits ahead of main, other on main, both with the bare o.git as origin.
+B="$T/tpl"; mkdir -p "$B"
+git init -q --bare -b main "$B/o.git"; git init -q -b main "$B/r"; ident "$B/r"
+mkdir -p "$B/r/docs/verification" "$B/r/sub"; echo '# V' > "$B/r/docs/verification/README.md"; echo n > "$B/r/NOTES.md"; echo s > "$B/r/sub/f"
+git -C "$B/r" add -A; git -C "$B/r" commit -qm init
+git -C "$B/o.git" fetch -q "$B/r" main:main
+git clone -q "$B/o.git" "$B/other"; ident "$B/other"
+git -C "$B/r" switch -q -c feat/x; for i in 1 2; do echo "$i" >> "$B/r/NOTES.md"; git -C "$B/r" commit -qam "docs: $i"; done
+git -C "$B/r" remote add origin "$B/o.git"; git -C "$B/r" fetch -q; git -C "$B/r" remote set-head origin main
+
+push_case() {   # push_case <case file>
+  local id want br name d pre cmd rc
+  id="p$(basename "$1")"; read -r _ want br name < "$1"
+  d="$T/cases/$id"; cp -R "$B" "$d"
+  git -C "$d/r" remote set-url origin "$d/o.git"; git -C "$d/other" remote set-url origin "$d/o.git"
+  [ "$br" = feat ] || git -C "$d/r" switch -q main
+  pre="$(sed -n 's/^#PRE //p' "$1")"; cmd="$(sed -e 1d -e '/^#PRE /d' "$1")"
+  [ -z "$pre" ] || (cd "$d/r" && bash -c "${pre//@D/$d}") >/dev/null 2>&1
+  rc="$(hook "$d/r" "${cmd//@D/$d}" "$d/err")"
+  verdict "$id" "$want" "push: $name" "$rc" "$d/err"
+  rm -rf "$d"
+}
+mkdir -p "$T/push"; split "$FX/push.txt" "$T/push"
+n=0; for f in "$T"/push/*; do push_case "$f" & n=$((n + 1)); [ $((n % ${BYPASS_JOBS:-4})) -ne 0 ] || wait; done; wait
+
+echo "== merges =="
+mkdir -p "$T/bin" "$T/pr"; export GH_PRS="$T/pr" PATH="$T/bin:$PATH"
+cat > "$T/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+# gh pr view [<pr>] [--repo r] --json ...: answers from $GH_PRS/<number or branch>
+[ "$1 $2" = "pr view" ] || exit 1
+n="${3:-}"; case "$n" in ''|-*) n="$(git rev-parse --abbrev-ref HEAD)" ;; esac
+n="${n##*/pull/}"; n="${n#\#}"; n="${n//\//_}"
+[ -f "$GH_PRS/$n" ] || exit 1
+read -r b s < "$GH_PRS/$n"; printf '{"headRefName":"%s","headRefOid":"%s"}\n' "$b" "$s"
+STUB
+chmod +x "$T/bin/gh"
+R="$T/m"; git init -q -b main "$R"; ident "$R"
+mkdir -p "$R/docs/verification"; echo '# V' > "$R/docs/verification/README.md"; git -C "$R" add -A; git -C "$R" commit -qm init
+git init -q --bare -b main "$T/mo.git"; git -C "$T/mo.git" fetch -q "$R" main:main
+git -C "$R" remote add origin "$T/mo.git"; git -C "$R" fetch -q; git -C "$R" remote set-head origin main
+proof() { printf 'Command: bash lib/app.sh\nExit: 0\nOutput:\nhi\nVerdict: PASS\n\n## NEGATIVE CONTROL\nResult: RED as expected\n' > "$R/docs/verification/$1.md"; }
+mkbranch() { git -C "$R" switch -q -c "$1" "$2"; mkdir -p "$R/lib"; }
+save() { git -C "$R" add -A; git -C "$R" commit -qm "$1"; }
+mkbranch feat/bad main; echo 'echo hi' > "$R/lib/app.sh"; save 'feat: app'
+mkbranch feat/proven main; echo 'echo hi' > "$R/lib/app.sh"; proof proven; save 'feat: p'
+mkbranch feat/localproof feat/bad; proof localproof; save 'docs: proof'
+mkbranch feat/doc main; echo n > "$R/NOTES.md"; save 'docs: n'
+git -C "$R" worktree add -q -b feat/wt "$T/wt" feat/bad
+pr() { local f; for f in "$1" "${2//\//_}"; do echo "$2 $3" > "$T/pr/$f"; done; }
+sha() { git -C "$R" rev-parse "$1"; }
+pr 12 feat/bad "$(sha feat/bad)"; pr 13 feat/proven "$(sha feat/proven)"; pr 14 feat/doc "$(sha feat/doc)"; pr 22 feat/wt "$(sha feat/wt)"
+pr 20 feat/far 1111111111111111111111111111111111111111
+pr 21 feat/localproof "$(sha feat/bad)"   # the proof commit was never pushed: GitHub's head has none
+mkdir -p "$T/merge"; split "$FX/merge.txt" "$T/merge"
+for f in "$T"/merge/*; do
+  read -r _ want br name < "$f"
+  git -C "$R" switch -q "$br"
+  cmd="$(sed 1d "$f")"; rc="$(hook "$R" "${cmd//@T/$T}" "$T/err")"
+  verdict "m$(basename "$f")" "$want" "merge: $name" "$rc" "$T/err"
+done
+
+cat "$T"/out/* | grep -v '^ok$'
+PASS="$(cat "$T"/out/* | grep -c '^ok$')"; FAIL="$(cat "$T"/out/* | grep -c '^NOT ok')"
+echo
+echo "passed $PASS, failed $FAIL"
+[ "$FAIL" -eq 0 ] && [ "$PASS" -gt 0 ]

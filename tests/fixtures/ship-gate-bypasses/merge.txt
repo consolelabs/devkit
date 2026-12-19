@@ -1,0 +1,122 @@
+### block feat/doc control: unproven
+gh pr merge 12 --squash
+### pass feat/doc control: proven
+gh pr merge 13 --squash
+### block feat/doc control url
+gh pr merge https://github.com/o/r/pull/12 --squash
+### block feat/doc -R same repo, unproven
+gh pr merge 12 -R o/r --squash
+### block feat/doc -R same repo, head not fetchable
+gh pr merge 20 -R o/r --squash
+### block feat/doc no -R, head not fetchable
+gh pr merge 20 --squash
+### block feat/doc url, head not fetchable
+gh pr merge https://github.com/o/r/pull/20 --squash
+### block feat/doc cd worktree, merge current
+cd @T/wt && gh pr merge --squash
+### block feat/doc true; cd worktree, merge current
+true; cd @T/wt && gh pr merge --squash
+### block feat/doc switch then merge current
+git switch feat/bad && gh pr merge --squash
+### block feat/doc checkout then merge current
+git checkout -q feat/bad; gh pr merge --squash
+### block feat/localproof local-only proof, merge current
+gh pr merge --squash
+### block feat/localproof same PR by number
+gh pr merge 21 --squash
+### block feat/doc commit+push+merge by number
+echo x > lib/new.sh; git add -A; git commit -m 'feat: new'; git push; gh pr merge 14 --squash
+### block feat/doc commit+push+merge current
+git add -A; git commit -m 'feat: new'; git push; gh pr merge --squash
+### block feat/doc gh -R before pr
+gh -R o/r pr merge 12 --squash
+### block feat/doc gh pr -R merge
+gh pr -R o/r merge 12 --squash
+### block feat/doc gh pr merge --repo=
+gh pr merge 12 --repo=o/r --squash
+### block feat/doc hash selector
+gh pr merge '#12' --squash
+### block feat/doc multi bash -c cd
+bash -c 'cd .
+gh pr merge 12 --squash'
+### block feat/doc multi bash -c echo
+bash -c 'echo go
+gh pr merge 12 --squash'
+### block feat/doc bash -c
+bash -c 'gh pr merge 12 --squash'
+### block feat/doc bash -o pipefail -c
+bash -o pipefail -c 'gh pr merge 12 --squash'
+### block feat/doc eval
+eval 'gh pr merge 12 --squash'
+### block feat/doc xargs
+echo 12 | xargs -n1 gh pr merge --squash
+### block feat/doc xargs -I
+echo 12 | xargs -I{} gh pr merge {} --squash
+### block feat/doc xargs sh
+echo 12 | xargs -I{} sh -c 'gh pr merge {} --squash'
+### block feat/doc until loop
+until gh pr merge 12 --squash; do sleep 5; done
+### block feat/doc if not
+if ! gh pr merge 12 --squash; then echo no; fi
+### block feat/doc timeout
+timeout 60 gh pr merge 12 --squash
+### block feat/doc GH_REPO env
+GH_REPO=o/r gh pr merge 12 --squash
+### block feat/doc python
+python3 -c "import os; os.system('gh pr merge 12 --squash')"
+### block feat/doc heredoc bash
+bash <<'EOF'
+gh pr merge 12 --squash
+EOF
+### block feat/doc func arg
+m() { gh pr merge "$1" --squash; }; m 12
+### block feat/doc func all
+m() { gh pr merge "$@"; }; m 12 --squash
+### block feat/doc sh -c all
+sh -c 'gh pr merge "$@"' _ 12 --squash
+### block feat/doc subst pr number
+gh pr merge $(gh pr list --json number -q '.[0].number') --squash
+### block feat/doc array
+A=(12 --squash); gh pr merge "${A[@]}"
+### block feat/doc gh alias
+gh alias set m 'pr merge' && gh m 12
+### block feat/doc gh api merge
+gh api -X PUT repos/o/r/pulls/12/merge -f merge_method=squash
+### block feat/doc gh api graphql
+gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:"x"}){clientMutationId}}'
+### block feat/doc gh api git/refs main
+gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc
+### block feat/doc gh api merges
+gh api repos/o/r/merges -f base=main -f head=feat/bad
+### block feat/doc quoted merge word
+gh pr "merge" 12 --squash
+### block feat/doc var verb
+V=merge; gh pr $V 12 --squash
+### block feat/doc merge -b -h
+gh pr merge 12 --squash -b -h
+### block feat/doc merge -sb -h
+gh pr merge 12 -sb -h
+### block feat/doc disable-auto=false
+gh pr merge 12 --disable-auto=false --squash
+### block feat/doc proven then unproven
+gh pr merge 13 --squash; gh pr merge 12 --squash
+### block feat/doc disable-auto then merge
+gh pr merge 12 --disable-auto; gh pr merge 12 --squash
+### pass feat/doc --auto proven
+gh pr merge 13 --auto --squash
+### block feat/doc subst simple
+gh pr merge $(cat /tmp/n) --squash
+### block feat/doc subst with json q
+gh pr merge $(gh pr list --json number) --squash
+### block feat/doc subst quoted
+gh pr merge "$(gh pr view --json number -q .number)" --squash
+### block feat/doc subst gh pr view only
+X=$(gh pr view --json number -q .number); gh pr merge $X --squash
+### block feat/doc merge of current by gh pr view
+gh pr merge "$(git branch --show-current)" --squash
+### block feat/doc eval switch then merge
+eval "git switch feat/bad"; gh pr merge --squash
+### block feat/doc merge by branch name
+gh pr merge feat/bad --squash
+### block feat/doc worktree -C dir env
+env -C @T/wt gh pr merge --squash
