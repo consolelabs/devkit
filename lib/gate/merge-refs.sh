@@ -43,6 +43,7 @@ if [[ $view =~ $WRITE_RE ]]; then   # without a write method or a field, the API
 fi
 [[ $view =~ $GQL_RE ]] && other="a graphql merge names no PR number"
 [[ $view =~ $VERB_RE && $view =~ (^|[^[:alnum:]_])merge([^[:alnum:]_]|$) ]] && other="the gh pr verb is only known when it runs"
+[[ $view =~ (^|[^[:alnum:]_])gh[[:space:]]+([$%{]|alias[[:space:]]+(set|import)([[:space:]]|$)) && $view =~ (^|[^[:alnum:]_])(merge|PUT|put)([^[:alnum:]_]|$) ]] && other="a gh word is only known when it runs"
 # The call as arguments: a quoted text is one word here, its spaces and separators turned to \002, and comments are gone.
 # It has no heredoc bodies. Empty when <text> and <code> do not line up.
 args="$(printf '%s\036%s' "$text" "$code" | awk '
@@ -93,7 +94,7 @@ apis() {
         }
         m = toupper(m)
         if (has) write = (m !~ /^(GET|HEAD|DELETE)$/)
-        else write = (known && (field || odd)) || (hidden && (var || w[i] != "api" || (j <= n && w[j] == "(" && w[j - 1] == "$")))
+        else write = (known && (field || odd)) || (hidden && (var || (known && pos == 0) || w[i] != "api" || (j <= n && w[j] == "(" && w[j - 1] == "$")))
         if (!write) { print "read"; continue }
         if ((w[j] == "(" && w[j - 1] ~ /\$$/) || w[j] == "`") print "cut"
         else print (pos == 1 && whole(e)) ? "ok" : "bad"
