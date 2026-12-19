@@ -81,6 +81,9 @@ n="${n##*/pull/}"; n="${n#\#}"; n="${n//\//_}"
 read -r b s < "$GH_PRS/$n"; printf '{"headRefName":"%s","headRefOid":"%s"}\n' "$b" "$s"
 STUB
 chmod +x "$T/bin/gh"
+# A GitHub origin with no network: git runs this in place of ssh, and it serves the local bare repo.
+printf '#!/bin/sh\nexec git-upload-pack "%s"\n' "$T/mo.git" > "$T/bin/fake-ssh"; chmod +x "$T/bin/fake-ssh"
+export GIT_SSH="$T/bin/fake-ssh" GIT_SSH_VARIANT=simple
 mkdir -p "$T/plain"; R="$T/r"; git init -q -b main "$R"; ident "$R"
 mkdir -p "$R/docs/verification"; echo '# V' > "$R/docs/verification/README.md"; git -C "$R" add -A; git -C "$R" commit -qm init
 git init -q --bare -b main "$T/mo.git"; git -C "$T/mo.git" fetch -q "$R" main:main
@@ -106,11 +109,24 @@ for f in "$T"/merge/*; do
   read -r _ want br name < "$f"
   git -C "$R" switch -q "$br"
   pre="$(sed -n 's/^#PRE //p' "$f")"; at="$(sed -n 's/^#CWD //p' "$f")"; cmd="$(sed -e 1d -e '/^#PRE /d' -e '/^#CWD /d' "$f")"
-  [ -z "$pre" ] || (cd "$R" && bash -c "$pre")
+  [ -z "$pre" ] || (cd "$R" && bash -c "${pre//@T/$T}")
   at="${at//@T/$T}"; rc="$(hook "${at:-$R}" "${cmd//@T/$T}" "$T/err")"
   git -C "$R" checkout -q -- .; git -C "$R" remote set-url origin "$T/mo.git"; git -C "$R" remote set-head origin main
   verdict "m$(basename "$f")" "$want" "merge: $name" "$rc" "$T/err"
 done
+
+# Another PR lands on main with its own proof, and PR 12 takes that main in. This clone has not fetched since, so its
+# origin/main is old and the other proof looks like part of PR 12.
+git clone -q "$T/mo.git" "$T/up"; ident "$T/up"
+git -C "$T/up" fetch -q "$R" feat/proven feat/bad:bad
+git -C "$T/up" merge -q --ff-only "$(sha feat/proven)"; git -C "$T/mo.git" fetch -q "$T/up" main:main
+git -C "$T/up" switch -q bad; git -C "$T/up" mv lib/app.sh lib/bad.sh; git -C "$T/up" commit -qam 'feat: bad'
+git -C "$T/up" merge -q -X theirs --no-edit main; git -C "$T/mo.git" fetch -q "$T/up" bad:bad
+pr 12 feat/bad "$(git -C "$T/up" rev-parse HEAD)"; git -C "$R" switch -q feat/doc
+old="$(sha origin/main)"; rc="$(hook "$R" "gh pr merge 12 --squash" "$T/err")"
+verdict ms1 block "merge: another PR's proof behind an old origin/main" "$rc" "$T/err"
+grep -q 'no committed proof' "$T/err"; verdict ms2 pass "merge: ... and the reason is the missing proof" "$?" "$T/err"
+[ "$(sha origin/main)" != "$old" ]; verdict ms3 pass "merge: ... read from the fetched default branch" "$?" "$T/err"
 
 cat "$T"/out/* | grep -v '^ok$'
 PASS="$(cat "$T"/out/* | grep -c '^ok$')"; FAIL="$(cat "$T"/out/* | grep -c '^NOT ok')"

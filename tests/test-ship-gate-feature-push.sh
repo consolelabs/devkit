@@ -55,7 +55,8 @@ mkdir -p "$R/docs/verification" "$R/lib"; echo '# Verification' > "$R/docs/verif
 printf '[gate]\ninert_dirs = ["research", ".claude/memory", "/etc", "../x", "."]\n' > "$R/.kit.toml"
 commit() { git -C "$R" add -A; git -C "$R" commit -qm "$1"; }
 commit "chore: init"
-git -C "$R" remote add origin https://example.invalid/o/r.git
+git init -q --bare -b main "$T/o.git"; git -C "$T/o.git" fetch -q "$R" main:main   # a merge fetches the default branch
+git -C "$R" remote add origin "$T/o.git"
 git -C "$R" update-ref refs/remotes/origin/main HEAD
 git -C "$R" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 branch() { git -C "$R" switch -q -c "$1" main; }
