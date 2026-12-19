@@ -48,7 +48,7 @@ prose, prefer the plain word.
 | stage | one of the five loop stages: Shape / Build / Watch / Check / Reflect |
 | wayfind | plan a big chunk of work as a shared decision map before splitting it |
 | doc-drift | the docs no longer match the code (sibling of spec-drift; audit skill: `kit:doc-audit`) |
-| diff floor | the check at push that gives a diff touching a hard path (migration, auth, secrets, CI, kit config, data loss) the full lane's gates |
+| diff floor | the check at merge that makes a diff touching a hard path (migration, auth, secrets, CI, kit config, data loss) owe a recorded build and review, beside its proof |
 | audit-scanner | the shared read-only evidence gatherer (reports findings, never fixes) |
 | -team (suffix) | a command that runs a panel of review lenses in parallel |
 

@@ -53,6 +53,13 @@ else
     *) bad "control: failed, but did not name the renamed file: $out" ;; esac
 fi
 
+# The order before the PR and the link to this template stand in both workflow files, word for word.
+order_section() { awk '/^## /{on = ($0 == "## Order before the PR" || $0 == "## Worker specs")} on' "$1" | sed 's|](docs/|](|'; }
+check "docs/WORKFLOW.md carries the order before the PR and the template link of WORKFLOW.md" \
+  test "$(order_section "$KIT_DIR/WORKFLOW.md")" = "$(order_section "$KIT_DIR/docs/WORKFLOW.md")"
+check "both name the strip before the cross-family check and link the template" \
+  test "$(order_section "$KIT_DIR/docs/WORKFLOW.md" | grep -cE 'kit:slop-stripper -> battery|\]\(reference/worker-spec-template\.md\)')" -eq 2
+
 # The kit-root line: resolves K with the kit's bin/ on PATH, and fails closed without it.
 KLINE="$(sed -n 's/^Kit root: //p' "$KIT_DIR/$TEMPLATE_REL")"
 resolve_k() { # <PATH value> -> prints K, or the failure message

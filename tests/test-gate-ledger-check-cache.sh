@@ -90,9 +90,9 @@ done
 chk full p-full-all-ran; { [ "$RC" -eq 0 ] && [ -z "$OUT" ]; }; ok "P2 all gates ran: exit 0, silent" $?
 chk full p-full-all-override; { [ "$RC" -eq 0 ] && [ -z "$OUT" ]; }; ok "P2 all gates overridden: exit 0, silent" $?
 chk full p-full-all-skipped; { [ "$RC" -eq 1 ] && [ "$(printf '%s\n' "$OUT" | grep -c '^MISSING-GATE: ')" -eq "$(req full | grep -c .)" ]; }; ok "P2 skipped gates still fail: one MISSING-GATE per required phase" $?
-chk full p-full-missing-last; { [ "$RC" -eq 1 ] && [ "$OUT" = "MISSING-GATE: reflect (required for lane 'full'; no ran/override entry in the ledger)" ]; }; ok "P2 one missing gate: exact message, exit 1" $?
+chk full p-full-missing-last; { [ "$RC" -eq 1 ] && [ "$OUT" = "MISSING-GATE: ship (required for lane 'full'; no ran/override entry in the ledger)" ]; }; ok "P2 one missing gate: exact message, exit 1" $?
 chk tiny p-tiny-none; { [ "$RC" -eq 0 ] && [ -z "$OUT" ]; }; ok "P2 tiny lane has no required gate: exit 0" $?
-chk full no-such-ledger; { [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -q '^MISSING-GATE: think'; }; ok "P2 absent ledger fails every gate" $?
+chk full no-such-ledger; { [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -q '^MISSING-GATE: spec'; }; ok "P2 absent ledger fails every gate" $?
 n_before="$(cache_lines)"; chk full no-such-ledger; chk full no-such-ledger
 [ "$(cache_lines)" -eq "$n_before" ]; ok "P2 an absent ledger is never cached" $?
 chk mega p-full-all-ran; M1="$RC|$OUT"; chk mega p-full-all-ran
@@ -106,7 +106,7 @@ chk full; { [ "$RC" -eq 64 ] && printf '%s' "$OUT" | grep -q '^usage: check'; };
 # N1: append a ledger line
 mk n1 full missing-last; settle
 chk full n1; chk full n1; B="$RC"
-printf '2026-01-01T00:00:09Z | GATE | reflect | ran | late\n' >> "$LOGD/runs/n1.log"; ageit "$LOGD/runs/n1.log"
+printf '2026-01-01T00:00:09Z | GATE | ship | ran | late\n' >> "$LOGD/runs/n1.log"; ageit "$LOGD/runs/n1.log"
 chk full n1
 { [ "$B" -eq 1 ] && [ "$RC" -eq 0 ] && [ -z "$OUT" ]; }; ok "N1 appending the missing gate flips fail -> pass" $?
 
@@ -126,13 +126,13 @@ command cp -f "$GLS" "$TD/gate-ledger.saved"
 sed -E "s/MISSING-GATE: \\\$phase \\(required for lane '\\\$lane'; no ran/GATE-GAP: \$phase (required for lane '\$lane'; no ran/" "$GLS" > "$GLS.new" && command mv -f "$GLS.new" "$GLS"
 chmod +x "$GLS"
 chk full n3
-{ [ "$RC" -eq 1 ] && [ "$OUT" != "$B_OUT" ] && printf '%s' "$OUT" | grep -q '^GATE-GAP: reflect'; }; ok "N3 editing gate-ledger.sh changes the result (cached message not replayed)" $?
+{ [ "$RC" -eq 1 ] && [ "$OUT" != "$B_OUT" ] && printf '%s' "$OUT" | grep -q '^GATE-GAP: ship'; }; ok "N3 editing gate-ledger.sh changes the result (cached message not replayed)" $?
 command cp -f "$TD/gate-ledger.saved" "$GLS"
 chk full n3; [ "$OUT" = "$B_OUT" ]; ok "N3 restoring gate-ledger.sh restores the original result" $?
 
 # N4: same size, same mtime, new inode
 mk n4 full missing-last
-printf '2026-01-01T00:00:09Z | GATE | reflect | skipped | xx\n' >> "$LOGD/runs/n4.log"; ageit "$LOGD/runs/n4.log"; settle
+printf '2026-01-01T00:00:09Z | GATE | ship | skipped | xx\n' >> "$LOGD/runs/n4.log"; ageit "$LOGD/runs/n4.log"; settle
 chk full n4; chk full n4; B="$RC"
 L="$LOGD/runs/n4.log"
 sed 's/| skipped | xx/| override | x/' "$L" > "$L.new"      # 7+2 chars -> 8+1 chars: same byte count
@@ -147,7 +147,7 @@ chk full n4
 
 # N5: a fresh ledger (ctime inside the 2 s guard) is not cached, so an in-place same-size rewrite shows
 mk n5 full missing-last
-printf '2026-01-01T00:00:09Z | GATE | reflect | skipped | xx\n' >> "$LOGD/runs/n5.log"
+printf '2026-01-01T00:00:09Z | GATE | ship | skipped | xx\n' >> "$LOGD/runs/n5.log"
 touch "$LOGD/runs/n5.log"
 n_before="$(cache_lines)"
 chk full n5; B="$RC"
@@ -170,7 +170,7 @@ chk normal n6; { [ "$RC" -eq 1 ]; }; ok "N6 removing the operator overlay invali
 # N7: a same-size in-place rewrite that restores the old mtime (cp -p / touch -r): size, mtime and inode all
 # match the cached entry, only ctime moved
 mk n7 full missing-last
-printf '2026-01-01T00:00:09Z | GATE | reflect | skipped | xx\n' >> "$LOGD/runs/n7.log"; ageit "$LOGD/runs/n7.log"; settle
+printf '2026-01-01T00:00:09Z | GATE | ship | skipped | xx\n' >> "$LOGD/runs/n7.log"; ageit "$LOGD/runs/n7.log"; settle
 chk full n7; chk full n7; B="$RC"
 L="$LOGD/runs/n7.log"
 command cp -p "$L" "$TD/n7.ref"
@@ -192,7 +192,7 @@ else
   settle
   n_before="$(cache_lines)"
   chk full n8; U_RC="$RC"
-  { [ "$B" -eq 0 ] && [ "$U_RC" -eq 1 ] && printf '%s' "$OUT" | grep -q '^MISSING-GATE: think'; }; ok "N8 an unreadable ledger fails every gate, as master does" $?
+  { [ "$B" -eq 0 ] && [ "$U_RC" -eq 1 ] && printf '%s' "$OUT" | grep -q '^MISSING-GATE: spec'; }; ok "N8 an unreadable ledger fails every gate, as master does" $?
   [ "$(cache_lines)" -eq "$n_before" ]; ok "N8 an unreadable ledger is not cached, even once its ctime is old" $?
   chmod 644 "$LOGD/runs/n8.log"
   chk full n8; R1="$RC"; settle; chk full n8; R2="$RC"

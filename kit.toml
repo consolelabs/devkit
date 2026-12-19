@@ -40,8 +40,8 @@ id = "BLD-05"
 reason = ".agents/skills/ is the kit's shipped skill set: install.sh links each SKILL.md into every user's home, so a repokit ship-pr there would ship to all users beside /kit:ship, which this repo ships through; .claude/skills/ is gitignored."
 expires = "2027-06-01"
 
-# The kit's own enforcement code counts as a hard path, so an edit to it needs the full lane's
-# gates at push. Adds to the built-in hard paths; nothing here can remove one.
+# The kit's own enforcement code counts as a hard path, so an edit to it needs a recorded build
+# and review at merge. Adds to the built-in hard paths; nothing here can remove one.
 [dev.lanes]
 extra_hard_paths = "^hooks/|^lib/gate/|^lib/classify/|^lib/config/|^(defaults/)?kit[.]toml$"
 

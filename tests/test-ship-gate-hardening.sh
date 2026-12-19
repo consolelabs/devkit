@@ -50,7 +50,7 @@ N="$WORK/plain"; mkrepo "$N" plain nomarker
 for flag in --force -f -uf --force-with-lease; do
   eq "adopted repo, missing gates, $flag blocks" "$(hook hooks/ship-gate.sh "$F" "git push $flag origin feat/force")" 2
   eq "unadopted repo, missing gates, $flag blocks" "$(hook hooks/ship-gate.sh "$N" "git push $flag origin feat/plain")" 2
-  eq "unadopted repo, $flag names the missing steps" "$(said 'no record of these steps')" yes
+  eq "unadopted repo, $flag names the missing steps" "$(said 'steps are not on record yet')" yes
 done
 
 echo "== agent-guard =="

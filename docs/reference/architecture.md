@@ -259,7 +259,7 @@ message it prints, its env knobs, and its module:
 | `anchor-root` | infrastructure | none (single entry: cds to the resolved root and checks `[modules]` for Claude Code, and normalizes payloads via `hooks/entry-normalize.jq` + translates verdicts under `--runtime <codex\|agy\|devin> --event <PreToolUse\|Stop>`; owns no allow or deny rule of its own) |
 | `safety-gate` | hard | destructive deletes, push-to-main, force-push under deadline pressure |
 | `secrets-guard` | hard | reading secret files "just to check"; transcript is plaintext |
-| `ship-gate` | hard | shipping without proof of done / recorded gates (ADR-0024 boundary); a hard-path diff owes the full lane's gates whatever the spec's `Lane:` says (when `[gate] lane_gates` is on at the merge base) |
+| `ship-gate` | hard | shipping without proof of done / recorded gates (ADR-0024 boundary); a hard-path diff owes a recorded build and review whatever the spec's `Lane:` says (when `[gate] lane_gates` is on at the merge base) |
 | `commit-format` | hard | drifting commit subjects (type, length, ticket-tag leakage) |
 | `board-row-gate` | hard | a session filing a board row for a follow-up it should do or drop; a new row needs a `board-row-ok: <reason>` line in the commit message; one of three `[gate]` keys that default on (`board_row_gate`, `fixture_identities`, `review_verdict`; every other key defaults off, see `kit.toml`) |
 | `anti-rationalization` | hard | declaring work complete while rationalizing known-incomplete work |

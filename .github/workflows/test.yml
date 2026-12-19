@@ -6,11 +6,12 @@ name: test
 #   181..400s  -> test-fast (2 shards ubuntu, 2 shards macOS if selected)
 #   401..600s  -> test-fast (3 shards ubuntu, 2 shards macOS if selected)
 #   > 600s     -> full sharded matrix (5 shards ubuntu, 2 shards macOS if selected)
-# macOS runs on master pushes, v* tags, the nightly schedule (04:00 ICT / 21:00 UTC), and
-# workflow_dispatch. A ready PR runs macOS only when it has the `macos` label or touches a
-# macOS-sensitive path (install.sh, deploy/macos/, the CI lane files; list in
-# tests/lib/ci-plan.sh). Every other PR and every draft runs ubuntu-latest only, and
-# `test (summary)` names why macOS was skipped. `labeled` re-plans a PR when the label is added.
+# A push to master runs ubuntu-latest only. The full macOS suite runs on the nightly schedule
+# (04:00 ICT / 21:00 UTC), v* tags, workflow_dispatch, and a ready PR with the `macos` label. A
+# ready PR that touches a macOS-sensitive path (install.sh, deploy/macos/, the CI lane files, the
+# bypass suites; list in tests/lib/ci-plan.sh) runs `test (macos small)` (tests/lib/macos-small.sh).
+# Every other PR and every draft runs ubuntu-latest only, and `test (summary)` names why macOS was
+# skipped. `labeled` re-plans a PR when the label is added.
 # Docs-only PRs (the `changes` job below) skip plan and the whole test matrix. Lint and one
 # ubuntu job for the always-on tree-wide lints still run, and `test (summary)` still reports,
 # so branch protection keeps working. `test (summary)` delegates to `tests/lib/ci-summary.sh`
@@ -233,12 +234,6 @@ jobs:
       - name: Verify jq available
         run: jq --version
 
-      - name: Install a modern bash (macOS ships 3.2)
-        if: matrix.os == 'macos-latest'
-        run: |
-          brew install bash
-          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
-
       - name: Verify bash 4+ is first on PATH
         run: |
           bash --version | head -1
@@ -252,7 +247,6 @@ jobs:
       # shell injection via expressions is impossible.
       - name: Run affected tests shard ${{ matrix.shard }}/${{ matrix.shard_total }} (tests/run-all.sh --changed)
         env:
-          RUN_ALL_TIMEOUT_FLOOR_SECS: ${{ matrix.os == 'macos-latest' && '300' || '' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           RUN_ALL_SHARD: ${{ matrix.shard }}/${{ matrix.shard_total }}
         run: bash tests/run-all.sh --changed "$PR_BASE_SHA" --shard "${RUN_ALL_SHARD:-1/1}" --time
@@ -266,7 +260,7 @@ jobs:
       fail-fast: false
       matrix:
         # 5 ubuntu shards (~6m each) + 2 macOS shards (~32-38m each, balanced 50/50 by
-        # tests/run-all.timings, well below GitHub Actions' 360m job timeout) cut hosted
+        # tests/run-all.timings.macos, well below GitHub Actions' 360m job timeout) cut hosted
         # macOS concurrency from 5 to 2 while keeping 100% suite coverage on macOS.
         include: ${{ fromJson(needs.plan.outputs.sharded_matrix) }}
     steps:
@@ -325,6 +319,41 @@ jobs:
           RUN_ALL_SHARD: ${{ matrix.shard }}/${{ matrix.shard_total }}
         run: bash tests/run-all.sh --all --shard "${RUN_ALL_SHARD:-1/1}" --time
 
+  # A plain job, not a matrix entry. Its name stays outside the `test (<os>, ...)` shape that
+  # ci-summary.sh matches against the planned matrix.
+  test-macos-small:
+    name: test (macos small)
+    needs: [plan]
+    if: needs.plan.outputs.macos == 'small'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      # Pinned to release SHA to defend against tag-replay supply-chain attack.
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11  # v4.1.1
+        with:
+          fetch-depth: 0   # the bypass suites join by diffing against the base sha
+          persist-credentials: false
+
+      - name: Verify jq available
+        run: jq --version
+
+      - name: Install a modern bash (macOS ships 3.2)
+        run: |
+          brew install bash
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+
+      - name: Verify bash 4+ is first on PATH
+        run: |
+          bash --version | head -1
+          major="$(bash -c 'echo ${BASH_VERSINFO[0]}')"
+          [ "$major" -ge 4 ] || { echo "bash $major is too old; the kit needs 4+"; exit 1; }
+
+      - name: Run the small macOS suite list (tests/lib/macos-small.sh)
+        env:
+          RUN_ALL_TIMEOUT_FLOOR_SECS: '300'
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash tests/lib/macos-small.sh
+
   test-docs:
     name: test (docs-only, always-on lints)
     needs: [changes]
@@ -349,7 +378,7 @@ jobs:
 
   test-summary:
     name: test (summary)
-    needs: [changes, plan, lint, test-docs, test-fast, test]
+    needs: [changes, plan, lint, test-docs, test-fast, test, test-macos-small]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -370,6 +399,7 @@ jobs:
           DOCS_RESULT: ${{ needs.test-docs.result }}
           FAST_RESULT: ${{ needs.test-fast.result }}
           SHARD_RESULT: ${{ needs.test.result }}
+          SMALL_RESULT: ${{ needs.test-macos-small.result }}
           MATRIX_OS: ${{ needs.plan.outputs.matrix_os }}
           FAST_SHARD_TOTAL: ${{ needs.plan.outputs.fast_shard_total }}
           SHARDED_MATRIX: ${{ needs.plan.outputs.sharded_matrix }}

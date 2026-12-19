@@ -135,7 +135,8 @@ gate() {
   # shellcheck source=lib/gate/ship-rules.sh
   if ! { [ -f "$SHIP_RULES" ] && source "$SHIP_RULES" 2>/dev/null; }; then
     echo "$(now) | FAIL-OPEN | ship-rules unavailable | $SHIP_RULES" >&2
-    echo "BLOCKED: ship-gate. lib/gate/ship-rules.sh failed to load; reinstall or fix the kit" >&2
+    echo "BLOCKED: ship-gate. A part of the kit is missing or broken, so the gate cannot check this merge." >&2
+    echo "Fix: bash install.sh in your kit checkout, or update the plugin (lib/gate/ship-rules.sh failed to load)" >&2
     return 1
   fi
   if [ "$head_mode" -eq 1 ]; then

@@ -311,15 +311,21 @@ _merge_ship_gate_sig() {
   kill -s "$1" $$
 }
 
-# _merge_ship_gate <repo> <n> <branch> <head-oid> -- run the ship-gate on PR <n>'s head before
-# it merges. The head is <head-oid> itself (the head the gates read, fetched by sha when the
+# _merge_ship_gate <repo> <n> <branch> <head-oid> <def> -- run the ship-gate on PR <n>'s head before
+# it merges. origin/<def> is fetched first: the gate reads from it which changes and which proof
+# belong to the PR, and behind an old one a proof that another PR landed looks like part of this PR.
+# A fetch that fails refuses the merge. The head is <head-oid> itself (the head the gates read, fetched by sha when the
 # checkout lacks it), checked out detached in a scratch worktree removed on every path; the
 # repo's own worktrees are never touched. 0 when the gate passes; 2 (reason on stderr) when it
 # refuses or the head cannot be read, so the caller leaves the PR open.
 _merge_ship_gate() {
-  local repo="$1" n="$2" branch="$3" head_oid="$4" scratch rc
+  local repo="$1" n="$2" branch="$3" head_oid="$4" def="$5" scratch rc
   if [ -z "$branch" ]; then
     echo "FAILED merge #${n}: MERGE REFUSED: the PR head branch is unknown, so the ship-gate cannot run; left open" >&2
+    return 2
+  fi
+  if ! git -C "$repo" fetch -q origin "+refs/heads/${def}:refs/remotes/origin/${def}" 2>/dev/null; then
+    echo "FAILED merge #${n}: MERGE REFUSED: could not fetch origin/${def}, so the ship-gate cannot tell which proof belongs to this PR; left open" >&2
     return 2
   fi
   if ! git -C "$repo" cat-file -e "${head_oid}^{commit}" 2>/dev/null \
@@ -1403,7 +1409,7 @@ _merge_go() {
   if [ -n "$slug" ]; then
     echo "note: ship-gate skipped for #${first_eligible}: --repo has no local checkout to read the head in"
   else
-    _merge_ship_gate "$repo" "$first_eligible" "$gate_branch" "$head_oid" || return 2
+    _merge_ship_gate "$repo" "$first_eligible" "$gate_branch" "$head_oid" "$def" || return 2
   fi
 
   # Squash only, one PR per call, never --delete-branch (a worktree may hold the branch)

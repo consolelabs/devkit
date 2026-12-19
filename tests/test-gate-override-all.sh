@@ -31,7 +31,7 @@ check "exit 0" '[ "$RC" -eq 0 ]'
 check "check full passes afterwards" 'gl check full oa1 >/dev/null 2>&1'
 check "build keeps its ran row, no override for it" '! log oa1 | grep -q "| GATE | build | override |"'
 check "every other required gate has an override row" '[ "$(log oa1 | grep -c "| override | $REASON | via=all$")" -eq "$(gl required full | grep -vc "^build$")" ]'
-check "output names the phases written" 'printf "%s" "$OUT" | grep -q "think" && printf "%s" "$OUT" | grep -q "reflect"'
+check "output names the phases written" 'printf "%s" "$OUT" | grep -q "spec" && printf "%s" "$OUT" | grep -q "ship"'
 check "docs is not one of the written phases" '! log oa1 | grep -q "| GATE | docs |"'
 check "re-run writes nothing" 'B="$(nrows oa1)"; gl override-all oa1 "$REASON" >/dev/null 2>&1; [ "$(nrows oa1)" = "$B" ]'
 
@@ -54,8 +54,8 @@ check "the gates stay unmet after every refusal" '[ "$RC" -eq 1 ]'
 echo "override-all: --phases limits the set and refuses a gate that is not missing"
 gl start oa3 full full spec-feature >/dev/null 2>&1
 gl record oa3 build ran "built" >/dev/null 2>&1
-gl override-all oa3 "$REASON" --phases think,design >/dev/null 2>&1; RC=$?
-check "subset written" '[ "$RC" -eq 0 ] && log oa3 | grep -q "| GATE | think | override |" && log oa3 | grep -q "| GATE | design | override |" && ! log oa3 | grep -q "| GATE | review | override |"'
+gl override-all oa3 "$REASON" --phases spec,validate >/dev/null 2>&1; RC=$?
+check "subset written" '[ "$RC" -eq 0 ] && log oa3 | grep -q "| GATE | spec | override |" && log oa3 | grep -q "| GATE | validate | override |" && ! log oa3 | grep -q "| GATE | review | override |"'
 B="$(nrows oa3)"
 gl override-all oa3 "$REASON" --phases review,build >/dev/null 2>&1; RC=$?
 check "a phase that already ran is refused (64), nothing written" '[ "$RC" -eq 64 ] && [ "$(nrows oa3)" = "$B" ]'
@@ -67,8 +67,8 @@ for emptyp in "" "," " , " ",,"; do
   check "RED: --phases '$emptyp' names nothing: refused (64), never 'all'" '[ "$RC" -eq 64 ] && [ "$(nrows oa3)" = "$B" ]'
 done
 gl start oa5 full full spec-feature >/dev/null 2>&1
-gl override-all oa5 "$REASON" --phases think,think,think >/dev/null 2>&1; RC=$?
-check "a repeated phase writes one row" '[ "$RC" -eq 0 ] && [ "$(log oa5 | grep -c "| GATE | think | override |")" -eq 1 ]'
+gl override-all oa5 "$REASON" --phases spec,spec,spec >/dev/null 2>&1; RC=$?
+check "a repeated phase writes one row" '[ "$RC" -eq 0 ] && [ "$(log oa5 | grep -c "| GATE | spec | override |")" -eq 1 ]'
 gl start oa6 full full spec-feature >/dev/null 2>&1
 gl override-all oa6 "$REASON" --phases "*" >/dev/null 2>&1; RC=$?
 check "a glob in --phases is a plain name, refused (64), nothing expanded" '[ "$RC" -eq 64 ] && [ "$(nrows oa6)" -eq "$(nrows oa6)" ] && ! log oa6 | grep -q "| override |"'
@@ -128,9 +128,9 @@ R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R"; mkspec "$R
 OUT="$(gate "$R" "")"
 check "feature push with the stage env UNSET (the real hook) passes (rc=0)" 'printf "%s" "$OUT" | grep -q "rc=0"'
 OUT="$(gate "$R" push)"
-check "feature push with 12 unrun gates passes (rc=0)" 'printf "%s" "$OUT" | grep -q "rc=0"'
+check "feature push with unrun gates passes (rc=0)" 'printf "%s" "$OUT" | grep -q "rc=0"'
 check "the push notice (JSON) says what the merge still needs and names override-all" 'jq -r .systemMessage "$LOGD/json.out" | grep -q "Before this branch can merge" && jq -r .systemMessage "$LOGD/json.out" | grep -q "override-all oashipgate"'
-check "the notice lists the missing gates, never docs" 'jq -r .systemMessage "$LOGD/json.out" | grep -q "^  - think$" && ! jq -r .systemMessage "$LOGD/json.out" | grep -q "^  - docs$"'
+check "the notice lists the missing gates, never docs" 'jq -r .systemMessage "$LOGD/json.out" | grep -q "^  - validate$" && ! jq -r .systemMessage "$LOGD/json.out" | grep -q "^  - docs$"'
 OUT="$(gate "$R" merge)"
 check "RED: the same branch at the merge stage is blocked (rc=2)" 'printf "%s" "$OUT" | grep -q "rc=2"'
 check "merge block lists several steps" '[ "$(printf "%s" "$OUT" | grep -c "^  - ")" -gt 1 ]'

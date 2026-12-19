@@ -23,6 +23,8 @@ test-orchestrate 72
 test-lanes-data-ship 69
 test-goal-registry-race 66
 test-install-state-machine 65
+test-ship-gate-bypasses-merge 65
+test-ship-gate-bypasses 65
 test-ceremony-fits-diff-floor 64
 test-flick 63
 test-lane-telemetry 59

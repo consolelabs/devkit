@@ -405,10 +405,10 @@ case_classify_files_exempt() {
 
 case_ship_exempt_in_pr_blocks() {
   mkrepo; new_log
-  printf 'Lane: normal\n' > "$ROOT/docs/specs/SPEC-001-x.md"
+  printf 'Lane: tiny\n' > "$ROOT/docs/specs/SPEC-001-x.md"
   printf '[gate]\nlane_gates = true\n%s\n' "$(ent '["scripts/login-*.sh"]' '["auth"]' '"r"')" > "$ROOT/.kit.toml"
   mkdir -p "$ROOT/scripts"; echo x > "$ROOT/$ORACLE"; _commit "chore: exemption and fixture in one PR"
-  record_gates $NORMAL_GATES; run_hook
+  record_gates build; run_hook
   if [ "$HOOK_RC" = 2 ] && printf '%s' "$HOOK_ERR" | grep -qF 'hard path (kit-config: .kit.toml'; then pass ship-exempt-in-pr-blocks
   else fail ship-exempt-in-pr-blocks "rc=$HOOK_RC err=$HOOK_ERR"; fi
 }
@@ -429,7 +429,7 @@ case_ship_exempt_logged() {
   mkrepo; _git checkout -q main >/dev/null 2>&1
   printf '[gate]\nlane_gates = true\n%s\n%s\n' "$(ent '["scripts/login-*.sh"]' '["auth"]' '"r"')" "$(ent '["a/b.sh"]' '["secret"]' '"r"')" > "$ROOT/.kit.toml"; _commit "chore: bad entry"
   _git checkout -q -B feat/x >/dev/null 2>&1; new_log
-  printf 'Lane: normal\n' > "$ROOT/docs/specs/SPEC-001-x.md"; addfile "$ORACLE" "x"; record_gates $NORMAL_GATES; run_hook
+  printf 'Lane: tiny\n' > "$ROOT/docs/specs/SPEC-001-x.md"; addfile "$ORACLE" "x"; record_gates build; run_hook
   log="$(cat "$LOGD/hooks/ship-gate.log" 2>/dev/null)"
   [ "$HOOK_RC" = 2 ] || bad="$bad [refused leg rc=$HOOK_RC]"
   printf '%s' "$HOOK_ERR" | grep -qF 'WARNING: hard-path exemptions refused' || bad="$bad [no WARNING: $HOOK_ERR]"
@@ -692,8 +692,8 @@ case_ship_sqli_skip_visible() {
     and (.systemMessage | contains("1 more sqli-payload literals"))' >/dev/null 2>&1 || bad="$bad [cap: rc=$HOOK_RC $HOOK_OUT]"
   # a fallback blocks, with one advisory line and a log line
   mkrepo; new_log
-  printf 'Lane: normal\n' > "$ROOT/docs/specs/SPEC-001-x.md"; addfile tests/t.sh "$SQ_LINE"
-  record_gates $NORMAL_GATES
+  printf 'Lane: tiny\n' > "$ROOT/docs/specs/SPEC-001-x.md"; addfile tests/t.sh "$SQ_LINE"
+  record_gates build
   shim="$(_sq_shim git 'case " $* " in *" show "*:tests/*) exit 128 ;; esac')"
   PATH="$shim:$PATH" run_hook
   log="$(cat "$LOGD/hooks/ship-gate.log" 2>/dev/null)"

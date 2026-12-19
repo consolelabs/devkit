@@ -95,8 +95,9 @@ run_case() {
       FAST_SHARD_TOTAL=1 \
       SHARDED_MATRIX="$SHARDED_5_2" \
       FAST_MATRIX='[{"os":"ubuntu-latest","shard":1,"shard_total":1},{"os":"macos-latest","shard":1,"shard_total":1}]' \
-      MACOS_LANE=run \
-      MACOS_REASON="push event" \
+      MACOS_LANE=full \
+      SMALL_RESULT=skipped \
+      MACOS_REASON="schedule event" \
       GITHUB_STEP_SUMMARY="$step_sum" \
       CI_SUMMARY_API_RETRIES=1 \
       CI_SUMMARY_API_RETRY_DELAY=0 \

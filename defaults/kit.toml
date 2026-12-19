@@ -188,7 +188,7 @@ light  = ["think", "validate", "design-record", "test-plan"]
 
 [lane.full]                     # [impl] lib/gate/lane-data.sh
 phases = ["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "ship", "reflect"]
-light  = ["ui-design"]
+light  = ["think", "design", "design-critique", "ui-design", "design-record", "reflect"]
 
 [lane.bug]                      # [impl] lib/gate/lane-data.sh
 phases = ["test-plan", "build", "review", "ship", "debug"]
