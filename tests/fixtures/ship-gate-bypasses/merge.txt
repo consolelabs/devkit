@@ -217,7 +217,7 @@ EOF
 ### pass feat/doc own: mention in agent mail
 orca orchestration send --to d --subject "x" --body "run gh pr merge 12 --squash after review" 2>&1 | tail -2
 ### pass feat/doc own: mention in a search
-rg -n "gh pr merge" docs | head -5
+grep -rn "gh pr merge" docs | head -5
 ### pass feat/doc own: mention written to a file
 cat > body.md <<'EOF'
 Then gh pr merge 12 --squash
