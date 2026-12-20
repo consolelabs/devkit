@@ -264,8 +264,8 @@ review worker, other family: re-run proof + negative control on headRefOid
 bot: wrap land  (merge needs the check on the live head)
 ```
 
-- A new commit voids an independent-check pass ("pushing a new commit invalidates any prior pass on an older SHA", `ops-toolkit/tools/independent-check/MANUAL.md`). So every step that edits code (strip, battery fixes, greenlight fixes) runs before it.
-- One exception: a clean merge of the base branch into an approved head keeps the pass through `repokit pr keep-approval` (formerly `independent-check clean-merge`), with no LLM.
+- A new commit voids an independent-check pass: `repokit pr record-review` posts on one exact head, and `repokit pr check-review` judges the live head (`repokit pr --help`; repokit `docs/manual/reference.md`, "Recording an independent review"). So every step that edits code (strip, battery fixes, greenlight fixes) runs before it.
+- One exception: a clean merge of the base branch into an approved head keeps the pass through `repokit pr keep-approval`, with no LLM (repokit `docs/manual/reference.md`, "Reusing an approval after a base merge").
 - If CI goes red after approval, the fix voids the pass; the bot requests a new review on the new head. The template tells the builder never to request it early.
 
 ### No double work across families
@@ -429,7 +429,7 @@ Each wave runs after PRs 2 to 8. Each cut PR deletes the file, its registry row,
 | `lib/queue/README.md`, `harness.sh`, `orca-backend.sh`, `orchestrate.sh` | section 2 evidence |
 | `hooks/agy-hooks.json`, `hooks/codex-hooks.json`, `lib/codex/README.md`, `docs/reference/agent-runtimes.md` | section 4 |
 | `commands/battery.md`, `agents/advisor.md`, `agents/slop-stripper.md`, `commands/greenlight.md`, `commands/verify.md` | section 5 |
-| `ops-toolkit/tools/independent-check/` (README, MANUAL, docs/proof-of-done.md), `repokit pr --help` (v0.10.0) | head binding, verb names |
+| `repokit pr --help` (v0.12.2: `run-check`, `record-review`, `keep-approval`), repokit `docs/manual/reference.md` | head binding, verb names |
 | `ops-toolkit/research/2026-12-18-deslop-unslop-survey.md` | slop-stripper eval and safety rules |
 | Kit usage audit, 2026-12-18 (Orca chat scratch, not in git) | fit table, wire list, counts |
 | Spike worker `ctx_98a3ca534c66` | section 3 |
