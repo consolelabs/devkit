@@ -212,7 +212,7 @@ test-routing 60
 test-run-all-changed 60
 test-run-all-time 60
 test-run-all-timeout 60
-test-run-lock 120
+test-run-lock 150
 test-runs-dashboard 60
 test-security-hardening 60
 test-self-grill-watcher 60

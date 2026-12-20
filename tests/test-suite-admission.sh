@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-suite-admission.sh -- tests/run-all.sh waits its turn on a shared host: the host lock
 # (tests/lib/run-lock.sh) is taken for a multi-suite run and released on pass, failure, INT and TERM; a
-# second run waits; a one-suite run takes no lock; a loaded host does not hold a run back; short swap does,
+# second run waits; a one-suite run takes no lock; a loaded host does not hold a run back; high swap does,
 # and a timeout exits 75; KIT_SUITE_LOCK=off and CI skip it. Negative control: with the lock off, two
 # parallel runs overlap; with it on, they serialize. Tiny stub suites in a fixture kit, never the real suites.
 # modules under test: tests/run-all.sh tests/lib/run-lock.sh
@@ -17,7 +17,7 @@ trap 'rm -rf "$TMP"' EXIT
 LOCK="$TMP/host.lock"
 LOG="$TMP/suites.log"
 export KIT_SUITE_SWAPUSAGE='total = 0.00M  used = 0.00M  free = 0.00M'  # a swapping host cannot change a result
-SHORT_SWAP='total = 8192.00M  used = 7000.00M  free = 1192.00M'
+HIGH_SWAP='total = 28672.00M  used = 27648.00M  free = 1024.00M'
 
 mkkit() {  # $1 = dir: a kit-shaped tree with the REAL run-all.sh, run-lock.sh and load-warn.sh
   mkdir -p "$1/tests/lib" "$1/lib/host" "$1/bin"
@@ -84,9 +84,9 @@ if [ "$RC" -eq 0 ] && grep -q 'start alpha' "$LOG" && ! grep -q 'waiting' <<<"$O
 else no "rc=$RC out=$OUT"; fi
 rm -rf "$LOCK"
 
-echo "[4] SIGINT and SIGTERM to the run (whole process group, as Ctrl-C does) release the lock"
+echo "[4] INT, TERM and HUP to the run (whole process group, as Ctrl-C does) release the lock, in a suite run and in the swap wait"
 set -m
-for sig in INT TERM; do
+for sig in INT TERM HUP; do
   : >"$LOG"
   stub_suite "$K" alpha 20 0; stub_suite "$K" beta 20 0
   ra -- --all >/dev/null 2>&1 &
@@ -99,6 +99,16 @@ for sig in INT TERM; do
     kill -KILL -- "-$RP" 2>/dev/null; wait "$RP" 2>/dev/null
     no "SIG$sig: run never reached its suites (log=$(cat "$LOG"))"
   fi
+  rm -rf "$LOCK"
+done
+for sig in INT TERM HUP; do
+  : >"$LOG"; : >"$TMP/o1"
+  ra KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=15 -- --all >"$TMP/o1" 2>&1 &
+  RP=$!
+  wait_for 10 grep -q 'waiting on swap' "$TMP/o1"
+  kill -"$sig" -- "-$RP" 2>/dev/null
+  wait "$RP" 2>/dev/null; RC=$?
+  if [ "$RC" -ne 0 ] && [ "$RC" -ne 75 ] && [ ! -e "$LOCK" ] && [ ! -s "$LOG" ]; then ok "SIG$sig during the swap wait: run ended (rc=$RC), lock released"; else no "SIG$sig swap wait rc=$RC lock=$([ -e "$LOCK" ] && echo present || echo gone) o1=$(cat "$TMP/o1")"; fi
   rm -rf "$LOCK"
 done
 set +m
@@ -140,24 +150,24 @@ echo "[8] a loaded host (load 99) does not hold a run back"
 OUT="$(ra KIT_LOAD_STUB=99 KIT_TEST_LOCK_WAIT=1 -- --all 2>&1)"; RC=$?
 if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ] && ! grep -q 'waiting' <<<"$OUT"; then ok "both suites ran at once, no wait line"; else no "rc=$RC log=$(cat "$LOG") out=$OUT"; fi
 
-echo "[9] swap stays short: exit 75, no suite ran, the lock is released"
+echo "[9] swap stays high: exit 75, no suite ran, the lock is released"
 : >"$LOG"
-OUT="$(ra KIT_SUITE_SWAPUSAGE="$SHORT_SWAP" KIT_TEST_LOCK_WAIT=2 -- --all 2>&1)"; RC=$?
-if [ "$RC" -eq 75 ] && [ ! -s "$LOG" ] && [ ! -d "$LOCK" ] && grep -q 'gave up after 2s waiting on swap: swap has 1.16 GB free of 8.00 GB' <<<"$OUT"; then ok "exit 75, nothing ran, lock released, swap figures named"
+OUT="$(ra KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=2 -- --all 2>&1)"; RC=$?
+if [ "$RC" -eq 75 ] && [ ! -s "$LOG" ] && [ ! -d "$LOCK" ] && grep -q 'gave up after 2s waiting on swap: 27.00 GB of swap in use, limit 16 GB' <<<"$OUT"; then ok "exit 75, nothing ran, lock released, used swap and limit named"
 else no "rc=$RC log=$(cat "$LOG") out=$OUT"; fi
-OUT="$(ra KIT_SUITE_SWAPUSAGE="$SHORT_SWAP" -- --list 2>&1)"; RC=$?
-[ "$RC" -eq 0 ] && ok "--list ignores short swap and takes no lock" || no "--list rc=$RC out=$OUT"
+OUT="$(ra KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" -- --list 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok "--list ignores high swap and takes no lock" || no "--list rc=$RC out=$OUT"
 
 echo "[10] opt-outs: KIT_SUITE_LOCK=off and CI skip the lock and the gate"
 mkdir "$LOCK"; printf '%s\nother run\n2026-01-01 00:00:00\n' "$$" >"$LOCK/info"
 : >"$LOG"
-OUT="$(ra KIT_SUITE_LOCK=off KIT_SUITE_SWAPUSAGE="$SHORT_SWAP" KIT_TEST_LOCK_WAIT=2 -- --all 2>&1)"; RC=$?
-if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ]; then ok "KIT_SUITE_LOCK=off ran with short swap beside a held lock"; else no "rc=$RC out=$OUT"; fi
+OUT="$(ra KIT_SUITE_LOCK=off KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=2 -- --all 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ]; then ok "KIT_SUITE_LOCK=off ran with high swap beside a held lock"; else no "rc=$RC out=$OUT"; fi
 rm -rf "$LOCK"
 H="$TMP/home"; mkdir -p "$H/.local/state/mini-suite.lock"; printf '%s\nother run\n2026-01-01 00:00:00\n' "$$" >"$H/.local/state/mini-suite.lock/info"
 : >"$LOG"
-OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD HOME="$H" CI=true RUN_ALL_JOBS=4 KIT_SUITE_SWAPUSAGE="$SHORT_SWAP" KIT_TEST_LOCK_WAIT=2 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
-if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ] && ! grep -q 'waiting' <<<"$OUT"; then ok "CI=true ran with short swap beside a held default lock"; else no "rc=$RC out=$OUT"; fi
+OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD HOME="$H" CI=true RUN_ALL_JOBS=4 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=2 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ] && ! grep -q 'waiting' <<<"$OUT"; then ok "CI=true ran with high swap beside a held default lock"; else no "rc=$RC out=$OUT"; fi
 : >"$LOG"
 OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD -u CI HOME="$H" KIT_RUN_ALL=1 RUN_ALL_JOBS=4 KIT_TEST_LOCK_WAIT=1 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
 if [ "$RC" -eq 75 ] && [ ! -s "$LOG" ]; then ok "without CI the same default lock holds the run back (exit 75)"; else no "rc=$RC out=$OUT"; fi

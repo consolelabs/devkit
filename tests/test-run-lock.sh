@@ -20,7 +20,7 @@ trap 'rm -rf "$TMPD"' EXIT
 LOCK="$TMPD/lock"
 # Every case starts with a healthy swap reading, so a host that is swapping cannot change a result.
 export KIT_SUITE_SWAPUSAGE='total = 0.00M  used = 0.00M  free = 0.00M'
-SHORT_SWAP='total = 8192.00M  used = 7000.00M  free = 1192.00M  (encrypted)'
+HIGH_SWAP='total = 28672.00M  used = 27648.00M  free = 1024.00M  (encrypted)'
 
 # job.sh locks (run_lock_exec), then reports what it saw. hold.sh does the same and then holds for 2s.
 for j in job hold; do
@@ -103,7 +103,7 @@ chk_no "the nested run did not wait" "$(cat "$TMPD/err")" "waiting for test lock
 out="$(run_job KIT_TEST_LOCK=0 KIT_TEST_LOCK_WAIT=1)"; rc=$?
 chk_rc "the old KIT_TEST_LOCK=0 no longer skips the lock (exit 75)" "$rc" 75
 chk_has "and the run says who it waited for" "$(cat "$TMPD/err")" "waiting for test lock held by pid $$"
-out="$(run_job KIT_SUITE_LOCK=off KIT_TEST_LOCK_WAIT=30 KIT_SUITE_SWAPUSAGE="$SHORT_SWAP")"; rc=$?
+out="$(run_job KIT_SUITE_LOCK=off KIT_TEST_LOCK_WAIT=30 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP")"; rc=$?
 chk "KIT_SUITE_LOCK=off skips locking" "$rc"
 chk_has "KIT_SUITE_LOCK=off ran inline" "$out" "ran held=unset"
 chk_no "KIT_SUITE_LOCK=off skips the swap check too" "$(cat "$TMPD/err")" "swap"
@@ -111,7 +111,7 @@ chk "a skipped run leaves the other holder's lock alone" "$([ "$(sed -n 1p "$LOC
 # CI with no explicit lock path is skipped. The default path is under HOME, so HOME is private here.
 rm -rf "${TMPD:?}/home"; mkdir -p "$TMPD/home/.local/state/mini-suite.lock"
 printf '%s\nci probe\n2026-01-01 00:00:00\n' "$$" >"$TMPD/home/.local/state/mini-suite.lock/info"
-out="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD CI=1 HOME="$TMPD/home" KIT_TEST_LOCK_WAIT=30 KIT_SUITE_SWAPUSAGE="$SHORT_SWAP" bash "$TMPD/job.sh" 2>"$TMPD/err")"; rc=$?
+out="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD CI=1 HOME="$TMPD/home" KIT_TEST_LOCK_WAIT=30 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" bash "$TMPD/job.sh" 2>"$TMPD/err")"; rc=$?
 chk "CI skips locking" "$rc"
 chk_has "CI ran inline" "$out" "ran held=unset"
 chk_no "CI did not wait" "$(cat "$TMPD/err")" "waiting"
@@ -137,26 +137,99 @@ chk_rc "in-process acquire gives up with 75 too" "$rc" 75
 chk "and leaves the holder's lock alone" "$([ "$(sed -n 1p "$LOCK/info")" = "$$" ]; echo $?)"
 
 echo
-echo "=== a lock with no holder info ==="
-# Every holder writes info. A lock without it is waited on while young (its holder may be about to write) and
-# reclaimed once it is over 2 minutes old. A bare `mkdir` holder is not supported.
+echo "=== an empty lock directory ==="
+# A holder that died between mkdir and its info write leaves an empty directory. It is waited on while young
+# and reclaimed once it is over 2 minutes old.
 rm -rf "$LOCK"; mkdir "$LOCK"
 out="$(run_job KIT_TEST_LOCK_WAIT=2)"; rc=$?
-chk_rc "a fresh lock with no info file holds the run back (exit 75)" "$rc" 75
-chk_has "the wait line says it has no holder info" "$(cat "$TMPD/err")" "waiting for test lock held by $LOCK, which has no holder info"
+chk_rc "a fresh empty lock holds the run back (exit 75)" "$rc" 75
+chk_has "the wait line names the path" "$(cat "$TMPD/err")" "waiting for test lock held by $LOCK, which is not a lock with a holder pid"
 chk "the fresh lock is left alone" "$([ -d "$LOCK" ]; echo $?)"
-for kind in "no info file" "an empty info file"; do
-  rm -rf "$LOCK"; mkdir "$LOCK"; [ "$kind" = "no info file" ] || : >"$LOCK/info"
-  touch -t 202001010000 "$LOCK"
-  out="$(run_job KIT_TEST_LOCK_WAIT=2)"; rc=$?
-  chk "an old lock with $kind is reclaimed (exit 0)" "$rc"
-  chk_has "and the run holds the lock ($kind)" "$out" "ran held=1 lock=present"
-  chk_rc "with exactly one log line ($kind)" "$(grep -c 'reclaimed a stale lock, it has no holder info' "$TMPD/err")" 1
-done
-rm -rf "$LOCK"; mkdir "$LOCK"; echo keep >"$LOCK/somebody-elses-file"; touch -t 202001010000 "$LOCK"
+touch -t 202001010000 "$LOCK"
 out="$(run_job KIT_TEST_LOCK_WAIT=2)"; rc=$?
-chk_rc "an old directory that is not a lock holds the run back (exit 75)" "$rc" 75
-chk "and nothing in it is deleted" "$([ -f "$LOCK/somebody-elses-file" ]; echo $?)"
+chk "an old empty lock is reclaimed (exit 0)" "$rc"
+chk_has "and the run holds the lock" "$out" "ran held=1 lock=present"
+chk_rc "with exactly one log line" "$(grep -c 'reclaimed a stale lock, it is empty' "$TMPD/err")" 1
+
+echo
+echo "=== a path this script did not make is never touched ==="
+F="$TMPD/foreign"
+# snap: every file, link and directory under F with the content of each file.
+snap() { (cd "$F" && find . \( -type f -o -type l -o -type d \) | sort && find . -type f | sort | xargs cat); }
+foreign() { # foreign <label>: the run waits on $FL, names it, gives up with 75, and nothing under F changes
+  local before after
+  before="$(snap)"
+  out="$(run_job KIT_SUITE_LOCK="$FL" KIT_TEST_LOCK_WAIT=1)"; rc=$?
+  after="$(snap)"
+  chk_rc "$1: gives up (exit 75)" "$rc" 75
+  chk_has "$1: the wait line names the path" "$(cat "$TMPD/err")" "held by $FL, which is not a lock with a holder pid"
+  chk "$1: nothing changed" "$([ "$before" = "$after" ]; echo $?)"
+}
+FL="$F/l"
+rm -rf "$F"; mkdir -p "$FL"; echo "My notes" >"$FL/info"; touch -t 202001010000 "$FL"
+foreign "a folder with only a text file named info"
+rm -rf "$F"; mkdir -p "$FL"; : >"$FL/info"; touch -t 202001010000 "$FL"
+foreign "a folder with only an empty info file"
+rm -rf "$F"; mkdir -p "$FL"; echo "$deadpid" >"$FL/info"; echo keep >"$FL/other"; touch -t 202001010000 "$FL"
+foreign "a dead-pid info beside another file"
+rm -rf "$F"; mkdir -p "$F/real"; echo "$deadpid" >"$F/real/info"; ln -s "$F/real" "$FL"
+foreign "a symlink to a folder"
+rm -rf "$F"; mkdir -p "$FL"; echo "$deadpid" >"$F/target"; ln -s "$F/target" "$FL/info"
+foreign "an info that is a symlink"
+rm -rf "$F"; mkdir -p "$F"; echo data >"$FL"
+foreign "a plain file"
+
+echo
+echo "=== KIT_SUITE_LOCK values ==="
+H="$TMPD/vhome"; D="$H/.local/state/mini-suite.lock"
+for bad in relative/lock -lock / . ..; do
+  rm -rf "$H"; mkdir -p "$D"; printf '%s\ndefault holder\nx\n' "$$" >"$D/info"
+  out="$(cd "$TMPD" && run_job HOME="$H" KIT_SUITE_LOCK="$bad" KIT_TEST_LOCK_WAIT=1)"; rc=$?
+  chk_rc "'$bad': the default lock is used, so its holder blocks (exit 75)" "$rc" 75
+  chk_rc "'$bad': one warning line" "$(grep -c 'is not .off. or a usable absolute path' "$TMPD/err")" 1
+done
+rm -rf "$H"
+out="$(run_job HOME="$H" KIT_SUITE_LOCK="/dev/null/x/lock" KIT_TEST_LOCK_WAIT=1)"; rc=$?
+chk_has "a path under a file still runs under a lock" "$out" "ran held=1"
+fake_holder "$deadpid"
+out="$(run_job KIT_SUITE_LOCK="$LOCK//" KIT_TEST_LOCK_WAIT=2)"; rc=$?
+chk "trailing slashes: a dead lock is still reclaimed (exit 0)" "$rc"
+chk "and nothing is left inside or at the lock path" "$([ ! -e "$LOCK" ]; echo $?)"
+
+echo
+echo "=== signals release the lock ==="
+# signalled <signal> <target: group|pid> <script> [env...]: start the script waiting on high swap, signal it.
+signalled() {
+  local sig="$1" target="$2" script="$3" p n=0; shift 3
+  rm -rf "$LOCK"; : >"$TMPD/serr"
+  set -m
+  env -u CI -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK" KIT_SUITE_GATE_POLL=1 KIT_TEST_LOCK_WAIT=15 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" "$@" \
+    perl -e '$SIG{$_} = "DEFAULT" for qw(INT TERM HUP); exec @ARGV' bash "$script" >/dev/null 2>"$TMPD/serr" &
+  p=$!
+  set +m
+  while ! grep -q 'waiting on swap' "$TMPD/serr" && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  if [ "$target" = group ]; then kill -"$sig" -- "-$p" 2>/dev/null; else kill -"$sig" "$p" 2>/dev/null; fi
+  wait "$p" 2>/dev/null; rc=$?
+  chk "$sig to the $target during the swap wait: it was waiting" "$(grep -q 'waiting on swap' "$TMPD/serr"; echo $?)"
+  chk "$sig to the $target: the run ended (rc=$rc) and the lock is gone" "$([ "$rc" -ne 0 ] && [ "$rc" -ne 75 ] && [ ! -e "$LOCK" ]; echo $?)"
+}
+for s in INT TERM HUP; do signalled "$s" group "$TMPD/job.sh"; done
+signalled TERM pid "$TMPD/job.sh"
+# A signal that lands after mkdir and before the info write: date runs exactly there.
+cat >"$TMPD/early.sh" <<EOF
+#!/usr/bin/env bash
+source "$KIT_DIR/tests/lib/run-lock.sh"
+trap 'run_lock_release' EXIT
+date() { kill -"\$SIG" \$\$; command date "\$@"; }
+run_lock_acquire
+echo survived
+EOF
+for s in INT TERM HUP; do
+  rm -rf "$LOCK"
+  out="$(env -u CI -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK" SIG="$s" perl -e '$SIG{$_} = "DEFAULT" for qw(INT TERM HUP); exec @ARGV' bash "$TMPD/early.sh" 2>"$TMPD/err")"; rc=$?
+  chk "$s between mkdir and the info write: the run ends and leaves no lock (rc=$rc)" "$([ "$rc" -ne 0 ] && [ ! -e "$LOCK" ]; echo $?)"
+  chk_no "$s: it did not carry on" "$out" "survived"
+done
 rm -rf "$LOCK"
 
 echo
@@ -180,7 +253,7 @@ out="$(bounded KIT_TEST_LOCK_POLL=0 KIT_TEST_LOCK_WAIT=3)"; rc=$?
 chk_rc "a lock poll of 0 does not spin: the wait still ends (exit 75)" "$rc" 75
 chk_has "and says it used the default" "$(cat "$TMPD/err")" "KIT_TEST_LOCK_POLL=0 is not a usable number of seconds, using 2"
 rm -rf "$LOCK"
-out="$(bounded KIT_SUITE_GATE_POLL=0 KIT_TEST_LOCK_WAIT=3 KIT_SUITE_SWAPUSAGE="$SHORT_SWAP")"; rc=$?
+out="$(bounded KIT_SUITE_GATE_POLL=0 KIT_TEST_LOCK_WAIT=3 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP")"; rc=$?
 chk_rc "a swap poll of 0 does not spin, and the default 30 s poll still keeps a 3 s budget (exit 75)" "$rc" 75
 chk_has "it gave up after the budget" "$(cat "$TMPD/err")" "gave up after 3s waiting on swap"
 
@@ -225,24 +298,40 @@ chk_has "under the lock" "$out" "ran held=1 lock=present"
 chk_no "and prints no wait line" "$(cat "$TMPD/err")" "waiting"
 
 echo
-echo "=== the swap gate (macOS vm.swapusage) ==="
-out="$(run_job KIT_SUITE_SWAPUSAGE='total = 8192.00M  used = 7000.00M  free = 1192.00M  (encrypted)' KIT_TEST_LOCK_WAIT=1)"; rc=$?
-chk_rc "an 8 GB swap file with 1.2 GB free is busy: exit 75" "$rc" 75
-chk_has "the wait line gives the swap figures" "$(cat "$TMPD/err")" "waiting on swap: swap has 1.16 GB free of 8.00 GB, under the 4 GB floor"
-chk_has "the give-up line gives them too" "$(cat "$TMPD/err")" "gave up after 1s waiting on swap: swap has 1.16 GB free of 8.00 GB"
+echo "=== the swap gate (macOS vm.swapusage): swap in use ==="
+swap_job() { out="$(run_job KIT_SUITE_SWAPUSAGE="$1" KIT_TEST_LOCK_WAIT=1 "${@:2}")"; rc=$?; }
+swap_job 'total = 3072.00M  used = 1740.80M  free = 1331.20M  (encrypted)'
+chk "total 3 GB, used 1.7: runs at once" "$([ "$rc" = 0 ] && ! grep -q waiting "$TMPD/err"; echo $?)"
+swap_job 'total = 10240.00M  used = 8908.80M  free = 1331.20M  (encrypted)'
+chk "total 10 GB, used 8.7: runs at once" "$([ "$rc" = 0 ] && ! grep -q waiting "$TMPD/err"; echo $?)"
+swap_job "$HIGH_SWAP"
+chk_rc "total 28 GB, used 27: waits, then exit 75" "$rc" 75
+chk_has "the wait line shows used swap and the limit" "$(cat "$TMPD/err")" "waiting on swap: 27.00 GB of swap in use, limit 16 GB"
+chk_has "the give-up line shows them too" "$(cat "$TMPD/err")" "gave up after 1s waiting on swap: 27.00 GB of swap in use, limit 16 GB"
 chk "a swap give-up releases the lock it took" "$([ ! -d "$LOCK" ]; echo $?)"
-out="$(run_job KIT_SUITE_SWAPUSAGE='total = 10240.00M  used = 2048.00M  free = 8192.00M  (encrypted)' KIT_TEST_LOCK_WAIT=1)"; rc=$?
-chk "8 GB of free swap passes" "$rc"
-out="$(run_job KIT_SUITE_SWAPUSAGE='total = 1024.00M  used = 900.00M  free = 124.00M  (encrypted)' KIT_TEST_LOCK_WAIT=1)"; rc=$?
-chk "a small swap file (1 GB total) is not pressure: passes" "$rc"
-out="$(run_job KIT_SUITE_SWAPUSAGE='total = 0.00M  used = 0.00M  free = 0.00M' KIT_TEST_LOCK_WAIT=1)"; rc=$?
-chk "no swap file at all passes" "$rc"
-out="$(run_job KIT_SUITE_SWAPUSAGE='total = 8.00G  used = 7.50G  free = 0.50G' KIT_TEST_LOCK_WAIT=1)"; rc=$?
-chk_rc "a G-suffixed reading is parsed (8 GB total, 0.5 GB free): exit 75" "$rc" 75
-out="$(run_job KIT_SUITE_SWAPUSAGE='garbled' KIT_TEST_LOCK_WAIT=1)"; rc=$?
+swap_job 'total = 20.00G  used = 16.00G  free = 4.00G'
+chk_rc "used exactly 16 GB waits" "$rc" 75
+swap_job "$HIGH_SWAP" KIT_SUITE_MAX_SWAP_USED_GB=30
+chk "KIT_SUITE_MAX_SWAP_USED_GB=30 lets 27 GB through" "$rc"
+swap_job 'garbled'
 chk "an unparseable swap line does not block" "$rc"
-out="$(run_job KIT_SUITE_SWAPUSAGE='total = 8192.00M  used = 7000.00M  free = 1192.00M' KIT_SUITE_MIN_SWAP_GB=1 KIT_TEST_LOCK_WAIT=1)"; rc=$?
-chk "KIT_SUITE_MIN_SWAP_GB=1 lets 1.2 GB free through" "$rc"
+# Used swap drops while the run waits. uname and sysctl are replaced, so the case is the same on Linux.
+echo 'total = 28672.00M  used = 27648.00M  free = 1024.00M' >"$TMPD/swapfile"
+cat >"$TMPD/drop.sh" <<EOF
+#!/usr/bin/env bash
+source "$KIT_DIR/tests/lib/run-lock.sh"
+uname() { echo Darwin; }
+sysctl() { cat "$TMPD/swapfile"; }
+trap 'run_lock_release' EXIT
+run_lock_acquire || exit \$?
+echo started
+EOF
+( sleep 2; echo 'total = 28672.00M  used = 15360.00M  free = 13312.00M' >"$TMPD/swapfile" ) &
+dropper=$!
+out="$(env -u CI -u KIT_TEST_LOCK_HELD -u KIT_SUITE_SWAPUSAGE KIT_SUITE_LOCK="$LOCK" KIT_SUITE_GATE_POLL=1 KIT_TEST_LOCK_WAIT=30 bash "$TMPD/drop.sh" 2>"$TMPD/err")"; rc=$?
+wait "$dropper"
+chk "used swap drops below 16 while waiting: the run starts (exit 0)" "$([ "$rc" = 0 ] && [ "$out" = started ]; echo $?)"
+chk_has "it had been waiting on swap" "$(cat "$TMPD/err")" "waiting on swap: 27.00 GB of swap in use"
 
 echo
 echo "=== the locked child gets default INT and QUIT ==="
