@@ -968,18 +968,36 @@ fi
 SPEC=""
 SACTIVE="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/spec/spec-active.sh"
 SFIND="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/spec/spec-find.sh"
+# The spec is the one of the commit being shipped. When that is not the checked-out commit (a merge by number), its
+# specs are written to a temp dir and looked up there; the checkout holds none, or an old copy.
+SPEC_ROOT="$ROOT"; SPECTMP=""
+if [ -n "${PHEAD:-}" ] && [ "$PHEAD" != "$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)" ]; then
+  trap '[ -z "${PINTMP:-}" ] || rm -rf "$PINTMP"; [ -z "$SPECTMP" ] || rm -rf "$SPECTMP"' EXIT
+  SPECTMP=$(mktemp -d "${TMPDIR:-/tmp}/kit-spec.XXXXXX" 2>/dev/null || true)
+  # shellcheck disable=SC1090  # install path, known only at run time
+  if [ -z "$SPECTMP" ] || ! source "$SFIND" 2>/dev/null || ! spec_extract "$ROOT" "$PHEAD" "$SLUG" "$SPECTMP" 2>/dev/null; then
+    _log "BLOCKED | spec of the head unreadable | $SLUG"
+    _stop merge-target-unreadable <<MSG
+The gate could not read the spec in the head commit of '$BRANCH' (${PHEAD:0:10}), so it cannot check its review, its lane and its notes.
+Fix: git fetch origin $BRANCH
+If that does not help, update the kit: bash install.sh in its checkout. Then try again.
+MSG
+  fi
+  SPEC_ROOT="$SPECTMP"
+fi
 # shellcheck disable=SC1090  # install paths, known only at run time
 if [ -r "$SACTIVE" ] && source "$SACTIVE" 2>/dev/null; then
-  SPEC=$(spec_active --slug "$SLUG" "$ROOT" 2>/dev/null | awk 'index($0, "name\t") == 1 { print substr($0, 6); exit }')
+  SPEC=$(spec_active --slug "$SLUG" "$SPEC_ROOT" 2>/dev/null | awk 'index($0, "name\t") == 1 { print substr($0, 6); exit }')
   # an answer emptier than master's is never taken: spec_for_slug, when defined, is the same pick as before
   if [ -z "$SPEC" ] && type spec_for_slug >/dev/null 2>&1; then
-    SPEC=$(spec_for_slug "$ROOT" "$SLUG") # spec-active-ok: spec_active answered nothing, the enforcement name pick as on master
+    SPEC=$(spec_for_slug "$SPEC_ROOT" "$SLUG") # spec-active-ok: spec_active answered nothing, the enforcement name pick as on master
   fi
 elif [ -r "$SFIND" ] && source "$SFIND" 2>/dev/null; then
-  SPEC=$(spec_for_slug "$ROOT" "$SLUG") # spec-active-ok: spec-find.sh without spec-active.sh, the enforcement name pick as before
+  SPEC=$(spec_for_slug "$SPEC_ROOT" "$SLUG") # spec-active-ok: spec-find.sh without spec-active.sh, the enforcement name pick as before
 else
-  SPEC=$(ls "$ROOT"/docs/specs/SPEC-*-"$SLUG".md 2>/dev/null | head -1 || true) # spec-active-ok: stale-install fallback
+  SPEC=$(ls "$SPEC_ROOT"/docs/specs/SPEC-*-"$SLUG".md 2>/dev/null | head -1 || true) # spec-active-ok: stale-install fallback
 fi
+SPEC_SHOWN="$SPEC"; [ -z "$SPECTMP" ] || SPEC_SHOWN="${SPEC#"$SPECTMP"/}"   # the path a message names
 # Build-ran advisory (never blocks): a run that recorded real build work but
 # ships no committable verification record dies with the session (the run ledger is
 # gitignored by design). The proof-gate BLOCKS behavioral diffs in adopted repos; this
@@ -1026,14 +1044,15 @@ fi
 # Review-verdict rule (ship-rules.sh): a spec whose last '## Review' verdict is DO NOT SHIP, or differs from
 # the last verdict the run ledger recorded for this slug, refuses the push. It needs no lane, so it runs
 # before the lane checks and whatever the lane or lane_gates say.
-_must review-verdict ship_rule_review_verdict "$ROOT" "$MBASE" "$PHEAD" "$SPEC" "$SLUG" "$LEDGER62" || exit 2
+_must review-verdict ship_rule_review_verdict "$ROOT" "$MBASE" "$PHEAD" "$SPEC" "$SLUG" "$LEDGER62" "$SPEC_SHOWN" || exit 2
 
 # Test-plan coverage advisory (never blocks): the spec carries a ## Test plan, so the proof-of-done owes
 # a ## Test plan coverage map -- each matrix row mapped to the run that exercised it, or an
 # explicit skip reason (shape: docs/verification/README.md "Test plan coverage map"). WARNS
-# on a missing map or unmapped rows; no test plan in the spec = no new requirement.
+# on a missing map or unmapped rows; no test plan in the spec = no new requirement. It reads the proof files of
+# the checkout, so it runs only when the spec is from there too.
 PGATE="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/proof-gate.sh"
-if [ -f "$PGATE" ] && grep -qE '^## Test plan[[:space:]]*$' "$SPEC" 2>/dev/null; then
+if [ -z "$SPECTMP" ] && [ -f "$PGATE" ] && grep -qE '^## Test plan[[:space:]]*$' "$SPEC" 2>/dev/null; then
   # repo-root proof homes for this slug (flat file, dir layout, runs/); co-located
   # tools/*/docs/proof-of-done.md has no slug linkage, deliberately not scanned.
   PFILES=$(ls "$ROOT/docs/verification/$SLUG.md" "$ROOT/docs/verification/$SLUG"/*.md \
@@ -1066,7 +1085,7 @@ if [ -z "$LANE" ]; then
       [ "$DEFER" = 1 ] || _log "BLOCKED | ship-gate | $SLUG (no-lane)"
       {
         echo "BLOCKED: ship-gate. The spec of this branch does not say how big the change is, so the gate cannot tell which steps it needs."
-        echo "Fix: add a line such as 'Lane: normal' to $SPEC"
+        echo "Fix: add a line such as 'Lane: normal' to $SPEC_SHOWN"
         echo "To pick the lane: bash \"${CLAUDE_PLUGIN_ROOT:-\$HOME/.claude/devkit}/lib/classify/lane-classify.sh\" classify \"<task>\""
         echo "(rule: spec '$SLUG' has no 'Lane:' header)"
         echo "$LANE_OFF"
@@ -1157,7 +1176,7 @@ if ! _rule lane-steps-missing _lane_rule; then
   exit 2
 fi
 # Validate by size (ship-rules.sh): a large normal-lane spec needs a validate ran/override record.
-if ! _rule large-spec-not-validated ship_rule_large_spec "$SPEC" "$SLUG" "$LANE" "$LEDGER" "$SPEC" "${RLED:-}"; then
+if ! _rule large-spec-not-validated ship_rule_large_spec "$SPEC" "$SLUG" "$LANE" "$LEDGER" "$SPEC_SHOWN" "${RLED:-}"; then
   bash "$LEDGER" outcome "$SLUG" ship end caught=true >/dev/null 2>&1 || true
   exit 2
 fi

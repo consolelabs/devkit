@@ -21,7 +21,7 @@
 #                                                  <rows> is the `show` output of a caller that has read it
 #   ship_rule_identities <root> <base> <head>      a push whose new commits carry a fixture git identity (x@x, t@t.dev,
 #                                                  example.com, .local) is refused; [gate] fixture_identities = false opts out
-#   ship_rule_review_verdict <root> <base> <head> <spec> <rid> [ledger]
+#   ship_rule_review_verdict <root> <base> <head> <spec> <rid> [ledger] [<shown-spec>]
 #                                                  a spec whose last `## Review` verdict is DO NOT SHIP refuses the
 #                                                  push; no section or no verdict passes; [gate] review_verdict = false opts out
 #   ship_rule_floor <root> <base> <head> <rid> <spec> <ledger> [<cfg-rev>]
@@ -309,7 +309,7 @@ ship_rule_identities() {
   return 2
 }
 
-# ship_rule_review_verdict <root> <base> <head> <spec> <rid> [ledger]: refuse a push whose spec records
+# ship_rule_review_verdict <root> <base> <head> <spec> <rid> [ledger] [<shown-spec>]: refuse a push whose spec records
 # DO NOT SHIP, or whose spec verdict differs from the last one the review recorded in the run ledger.
 # /kit:review and /kit:review-team write a `### Verdict: SHIP | FIX THEN SHIP | DO NOT SHIP` line inside
 # a `## Review` section of the spec, replacing the prior section. The LAST canonical verdict line inside
@@ -347,7 +347,7 @@ _sr_review_last_verdict() {  # reads a spec on stdin: prints SHIP, FIX THEN SHIP
   ' 2>/dev/null
 }
 ship_rule_review_verdict() {
-  local root="$1" base="$2" head="$3" spec="$4" rid="$5" ledger="${6:-}" rel verdict recorded shown_spec shown_rid
+  local root="$1" base="$2" head="$3" spec="$4" rid="$5" ledger="${6:-}" rel verdict recorded shown_spec="${7:-$4}" shown_rid
   [ -n "$spec" ] && [ -f "$spec" ] && [ -r "$spec" ] || return 0
   if ! ship_rules_switch_on review_verdict "$root" "$base"; then
     _sr_log "OFF-BY-CONFIG | review-verdict | $(printf '%s' "$rid" | tr -d '[:cntrl:]')"
@@ -359,7 +359,7 @@ ship_rule_review_verdict() {
   else
     verdict=$(head -c 2097152 "$spec" 2>/dev/null | _sr_review_last_verdict) || true
   fi
-  shown_spec=$(printf '%s' "$spec" | tr -d '[:cntrl:]'); shown_rid=$(printf '%s' "$rid" | tr -d '[:cntrl:]')
+  shown_spec=$(printf '%s' "$shown_spec" | tr -d '[:cntrl:]'); shown_rid=$(printf '%s' "$rid" | tr -d '[:cntrl:]')
   if [ "$verdict" != "DO NOT SHIP" ]; then
     # Cross-check against the run ledger: the ledger is session-local and not part of the branch, so a
     # branch cannot soften its recorded verdict by editing the spec. No ledger verdict = spec only.
