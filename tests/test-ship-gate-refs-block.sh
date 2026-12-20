@@ -4,6 +4,10 @@
 # a push, or several branches go at once) is refused with "pushes refs the gate cannot account
 # for" in an adopted repo, and passes in a repo that never adopted the kit. Drives the hook with
 # crafted stdin, the same harness as test-ship-gate-fail-closed.sh.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"

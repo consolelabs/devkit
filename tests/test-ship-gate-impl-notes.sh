@@ -3,6 +3,10 @@
 # A full-lane push in an adopted repo needs docs/implementation-notes/<slug>.md or
 # <spec-basename>.md in the pushed commit, with at least one non-title line. Drives
 # hooks/ship-gate.sh with crafted stdin (same harness as test-ship-gate-coverage-map.sh).
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT="$(cd "$(dirname "$0")/.." && pwd)"

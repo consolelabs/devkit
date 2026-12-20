@@ -10,6 +10,9 @@
 #
 # Run: bash tests/test-mega-merge.sh   (exit 0 = all green)
 
+# Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
@@ -25,7 +28,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 # Host state: lib/ code logs under ${XDG_STATE_HOME:-$HOME/.local/state}; keep that in a throwaway home (tests/test-host-state-guard.sh).
 ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 export HOME="$ISO_HOME" XDG_STATE_HOME="$ISO_HOME/.local/state" XDG_CACHE_HOME="$ISO_HOME/.cache" XDG_CONFIG_HOME="$ISO_HOME/.config"
-trap 'rm -rf "$ISO_HOME"' EXIT
+trap 'rm -rf "$ISO_HOME"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 # injected gate-ledger stubs: one that passes, one that fails
 printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/gl-pass"; chmod +x "$TMP/gl-pass"
 printf '#!/usr/bin/env bash\necho "MISSING-GATE: build" >&2\nexit 1\n' > "$TMP/gl-fail"; chmod +x "$TMP/gl-fail"

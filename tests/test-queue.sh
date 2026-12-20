@@ -10,6 +10,10 @@
 # dependency, so run-all.sh and CI never ran it. Each case is now a plain function run by the small
 # harness below, one subshell per case with `set -e` (a failed `[ ]` fails the case, as in bats).
 # `run` keeps the bats contract: it sets $status and $output and never aborts the case.
+# Every temp dir this suite makes lives under one root, removed on exit (teardown only renames its work dir to .done).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

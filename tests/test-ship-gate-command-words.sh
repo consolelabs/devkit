@@ -4,6 +4,10 @@
 # an inert command (echo, printf, a git commit message) do not. Any quoting the gate cannot read
 # with certainty engages. Observable: the fixture repo is adopted and its spec has no Lane header,
 # so an engaged gate exits 2 and a gate that stays out of the way exits 0.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"

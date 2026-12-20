@@ -4,6 +4,10 @@
 # first 40 lines (`refs` output carries the Specs and Tests columns the cases read). Cases 1-6, 8, 9 drive a COPY of the generator in a throwaway tree (a handful of
 # stub files, well under a second); case 7 pins the real kit: every declared verb has one line
 # in docs/reference/workflow-paths.md and vice versa.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0

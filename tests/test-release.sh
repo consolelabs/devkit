@@ -4,6 +4,9 @@
 # header uses a hyphen separator (not a stray comma), the third version
 # surface tool.toml moves with VERSION/plugin.json, and --dry-run restores
 # every touched file leaving the tree clean.
+# Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
@@ -14,7 +17,7 @@ no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; }
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
 FIX="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-trap 'rm -rf "$FIX"' EXIT
+trap 'rm -rf "$FIX"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 
 mkdir -p "$FIX/bin" "$FIX/.claude-plugin"
 cp "$KIT_DIR/bin/release" "$FIX/bin/release"
