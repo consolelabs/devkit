@@ -3,6 +3,8 @@
 # push-refs.sh -- which refs does a shell command push? The ship-gate's fail-closed parser.
 #
 # Usage: push-refs.sh <repo-root> <command> <current-branch> <default-branch-name>
+#        push-refs.sh @segments <command>   only the steps of the command, one line each (split_segments has the
+#                                           format); nothing when a quote or a redirect cannot be read
 #
 # This is a best-effort reader of a shell string from a PreToolUse hook. It cannot see the truth:
 # a native git pre-push hook receives the exact refs on stdin and is the structural fix. Until
@@ -17,9 +19,7 @@
 #   @@DELETE <branch> <remote>         a push deletes one plain-named remote branch (sends no commit)
 #   @@BLOCK <reason>                   the command cannot be accounted for
 #   @@NO-VERIFY                        a git push carries --no-verify, which skips git's pre-push hook
-#   @@SEG\037<text>\037<masked>\037<words>\037<files>\037<separator>   before the one-command @@BLOCK, one line
-#                                      per step, for push-guard.sh: every push in the call was read, and only the steps
-#                                      beside it were not. None for a force push or a +refspec.
+# After the one-command @@BLOCK the refs still follow: the push was read, and only the steps beside it were not.
 # Every line starts with @@ and a ref name appears only after a marker word, so a branch called
 # DEFAULT or FORCE cannot be mistaken for a marker when the caller matches the line start.
 # No output at all means the parser could not decide; the ship-gate refuses that ("no answer").
@@ -188,6 +188,11 @@ split_segments() {
       if (!failed) emit("end")
     }'
 }
+
+if [ "$root" = @segments ]; then
+  SEGS="$(printf '%s\n' "$cmd" | split_segments)" && [ "$SEGS" != "@@UNPARSED" ] && printf '%s\n' "$SEGS"
+  exit 0
+fi
 
 # `git push` / `gh pr create` text in a segment, quoted or not.
 GITPUSH_TXT='(^|[^[:alnum:]_-])git[^[:alnum:]_-](.*[^[:alnum:]_-])?push([^[:alnum:]_-]|$)'
@@ -380,10 +385,7 @@ while read -r rem scur r; do
   if [ "$d" != HEAD ] && is_default "$d" "$rem"; then printf '@@DEFAULT-PUSH %s %s\n' "$d" "$rem"; exit 0; fi
 done <<< "$specs"
 [ -z "$pend" ] || block "$pend"
-if [ "$one_ok" = 0 ] && [ "$parsed" = 1 ] && [ "$force" = 0 ] && ! grep -qE '^[^ ]+ [^ ]+ [+]' <<< "$specs"; then
-  while IFS= read -r seg; do [ -z "$seg" ] || printf '@@SEG\037%s\n' "$seg"; done <<< "$SEGS"
-fi
-[ "$one_ok" = 1 ] || block "a push must be the only command in the call (allowed beside it: 2>&1 or >/dev/null, and one pipe into tail, head, cat or grep)"
+[ "$one_ok" = 1 ] || printf '@@BLOCK %s\n' "a push must be the only command in the call (allowed beside it: 2>&1 or >/dev/null, and one pipe into tail, head, cat or grep)"
 if [ "$force" = 1 ]; then printf '@@FORCE\n'; exit 0; fi
 
 resolve() {   # resolve <src> <dst> [remote]: print REF or DELETE, or block

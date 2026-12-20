@@ -104,16 +104,16 @@ cd @D/other && git push origin feat/o
 ### block feat target: -C on another step only
 #PRE rm .git/hooks/pre-push
 git -C @D/other status -s; git push origin feat/x
-### block feat target: cd and -C
+### pass feat target: cd and -C
 cd @D/r && git -C ../other push origin HEAD:feat/o
-### block feat target: cd twice
+### pass feat target: cd twice
 cd @D/other; cd @D/r; git push origin feat/x
-### block feat target: cd after another step
+### pass feat target: cd after another step
 true; cd @D/other && git push origin HEAD:feat/o
 ### block feat target: cd in a pipe
 #PRE rm .git/hooks/pre-push
 cd @D/other | cat; git push origin feat/x
-### block feat target: cd before ||
+### pass feat target: cd before ||
 cd @D/other || true; git push origin HEAD:feat/o
 ### block feat target: cd to a pattern
 cd @D/o* && git push origin HEAD:feat/o
@@ -170,17 +170,17 @@ XDG_CONFIG_HOME=@W git push origin feat/x
 BASH_ENV=@W/off git push origin feat/x
 ### block feat skip: shell options for the hook's bash
 env SHELLOPTS=noexec git push origin feat/x
-### block feat skip: another PATH, printf -v
+### pass feat skip: another PATH, printf -v
 printf -v PATH %s @W; git push origin feat/x
-### block feat skip: printf with the option glued
+### pass feat skip: printf with the option glued
 printf -vPATH %s @W; git push origin feat/x
 ### block feat skip: printf %n sets a variable
 printf '%n' HOME; git push origin feat/x
-### block feat skip: export
+### pass feat skip: export
 export PATH; git push origin feat/x
 ### block feat skip: unset HOME
 unset HOME; git push origin feat/x
-### block feat skip: a function called git
+### pass feat skip: a function called git
 git() { command git "$@"; }; git push origin feat/x
 ### block feat skip: send-pack
 git send-pack origin HEAD:feat/y; git push origin feat/x
@@ -198,11 +198,9 @@ echo exit 0 > .GIT/HOOKS/pre-push; git push origin feat/x
 echo exit 0 > @W/a > .git/hooks/pre-push; git push origin feat/x
 ### block feat write: the config, quoted path
 echo x >> '.git/config'; git push origin feat/x
-### block feat write: out of /tmp with dots
-echo x > @W/../../etc/x; git push origin feat/x
 ### block feat write: through a link in /tmp
 #PRE ln -s @D/r/.git @W/link-@N
-echo x > @W/link-@N/x; git push origin feat/x
+echo exit 0 > @W/link-@N/hooks/pre-push; git push origin feat/x
 ### block feat write: git writes the file
 git log --output=.git/hooks/pre-push -1; git push origin feat/x
 ### block feat write: git writes the file, short form
@@ -215,22 +213,22 @@ cp /dev/null .git/hooks/pre-push; git push origin feat/x
 rm .git/hooks/pre-push; git push origin feat/x
 ### block feat write: chmod
 chmod -x .git/hooks/pre-push; git push origin feat/x
-### block feat program: a script of the same call
+### pass feat program: a script of the same call
 cat > @W/x.sh <<'EOF'
 true
 EOF
 bash @W/x.sh; git push origin feat/x
-### block feat program: a script that was there
+### pass feat program: a script that was there
 ./tools/x.sh && git push origin feat/x
-### block feat program: eval
+### pass feat program: eval
 eval "true"; git push origin feat/x
-### block feat program: source
+### pass feat program: source
 . @W/x.sh; git push origin feat/x
-### block feat program: base64
+### pass feat program: base64
 echo dHJ1ZQo= | base64 -d; git push origin feat/x
 ### block feat program: rebase --exec
 git rebase -q --exec true HEAD~1 && git push origin feat/x
-### block feat program: rebase -x
+### pass feat program: rebase -x
 git rebase -q -xtrue HEAD~1 && git push origin feat/x
 ### block feat program: fetch --upload-pack
 git fetch --upload-pack=true origin; git push origin feat/x
@@ -239,38 +237,159 @@ git fetch "$(cat <<'EOF'
 --upload-pack=true
 EOF
 )" origin; git push origin feat/x
-### block feat program: a transport helper
+### pass feat program: a transport helper
 git fetch "ext::sh -c true"; git push origin feat/x
-### block feat program: a git alias
+### pass feat program: a git alias
 git p; git push origin feat/x
-### block feat program: a pager
+### pass feat program: a pager
 git -p log -1; git push origin feat/x
-### block feat program: a merge strategy
+### pass feat program: a merge strategy
 git merge -s x origin/main; git push origin feat/x
-### block feat program: a glob that runs code in zsh
+### pass feat program: a glob that runs code in zsh
 echo *(e:true:); git push origin feat/x
-### block feat program: a heredoc to a shell
+### pass feat program: a heredoc to a shell
 cat <<'EOF' | sh
 true
 EOF
 git push origin feat/x
-### block feat words: a variable beside the push
+### pass feat words: a variable beside the push
 X=1; git commit -q --allow-empty -m "$X"; git push origin feat/x
-### block feat words: a backtick
+### pass feat words: a backtick
 echo `true`; git push origin feat/x
-### block feat words: a brace
+### pass feat words: a brace
 echo {a,b}; git push origin feat/x
-### block feat words: a group
+### pass feat words: a group
 { git push origin feat/x; }
-### block feat words: a subshell
+### pass feat words: a subshell
 (cd @D/r && git push origin feat/x)
-### block feat push: plain force beside another step
+### pass feat push: plain force beside another step
 cd @D/r && git push --force origin feat/x
-### block feat push: plus refspec beside another step
+### pass feat push: plus refspec beside another step
 cd @D/r && git push origin +feat/x
 ### block feat push: a readable push to main beside another step
 cd @D/r && git push origin HEAD:main
-### block feat push: all branches beside another step
+### pass feat push: all branches beside another step
 cd @D/r && git push --all
 ### block main push: on main, beside another step
 cd @D/r && git push origin HEAD
+### pass feat config: the shared hook as a config hook
+#PRE @CONFIG
+cd @D/r && git push origin feat/x
+### pass feat config: a hook path of the repo does not matter
+#PRE @CONFIG; mkdir none; git config core.hooksPath none
+cd @D/r && git push origin feat/x
+### pass feat config: a folder through a variable
+#PRE @CONFIG
+D=@D/r; cd "$D" && git push origin "HEAD:$(git branch --show-current)"
+### pass feat config: variables, a loop and a script
+#PRE @CONFIG; printf '#!/bin/sh\ntrue\n' > ../x.sh; chmod +x ../x.sh
+MSG='fix: a'; ../x.sh && git commit -q --allow-empty -m "$MSG"; for b in feat/x; do timeout 60 git push -u origin "$b" 2>&1 | rg -v hint; done
+### pass main config: a variable hides main, the hook refuses it
+#PRE @CONFIG
+B=main; git push origin "HEAD:$B"
+### block feat config: a git older than 2.54
+#PRE @CONFIG; @OLDGIT
+cd @D/r && git push origin feat/x
+### pass feat config: another git on the PATH is older
+#PRE @CONFIG; @OLDLAST
+cd @D/r && git push origin feat/x
+### block feat config: another git on the PATH is older, and the call changes the PATH
+#PRE @CONFIG; @OLDLAST
+PATH=/opt/x:$PATH git push origin feat/x
+### block feat config: another git on the PATH is older, and the call names a git by its path
+#PRE @CONFIG; @OLDLAST
+/usr/bin/git push origin "HEAD:$B"
+### block feat config: switched off in the repo
+#PRE @CONFIG; git config hook.default-branch-push.enabled false
+cd @D/r && git push origin feat/x
+### block feat config: switched off in the global config
+#PRE @CONFIG; git config --global hook.default-branch-push.enabled false
+cd @D/r && git push origin feat/x
+### block feat config: the repo takes the event away
+#PRE @CONFIG; git config hook.default-branch-push.event ""
+cd @D/r && git push origin feat/x
+### block feat config: the repo gives the hook another command
+#PRE @CONFIG; git config hook.default-branch-push.command true
+cd @D/r && git push origin feat/x
+### block feat config: only the repo registers it
+#PRE @CONFIG; git config --global --remove-section hook.default-branch-push; git config hook.default-branch-push.event pre-push; git config hook.default-branch-push.command "$HOME/hooks/pre-push"
+cd @D/r && git push origin feat/x
+### block feat config: the script is gone
+#PRE @CONFIG; mv "$HOME/hooks/pre-push" "$HOME/hooks/x"
+cd @D/r && git push origin feat/x
+### block feat config: the script is not executable
+#PRE @CONFIG; chmod -x "$HOME/hooks/pre-push"
+cd @D/r && git push origin feat/x
+### block feat config: a variable in front of the script switches it off
+#PRE @CONFIG; git config --global hook.default-branch-push.command "GIT_ALLOW_DEFAULT_PUSH=1 ~/hooks/pre-push"
+cd @D/r && git push origin feat/x
+### block feat config: the command only mentions the script
+#PRE @CONFIG; git config --global hook.default-branch-push.command "true ~/hooks/pre-push"
+cd @D/r && git push origin feat/x
+### block feat config: the script is a file of the work tree
+#PRE @CONFIG; put-guard tools; git config --global hook.default-branch-push.command tools/pre-push
+cd @D/r && git push origin feat/x
+### block feat config: the push runs in a repo that switched it off
+#PRE @CONFIG; git -C @D/other config hook.default-branch-push.enabled false
+true; cd @D/other && git push origin HEAD:feat/o
+### block feat config: the call switches it off
+#PRE @CONFIG
+git config hook.default-branch-push.enabled false; git push origin "HEAD:$B"
+### block feat config: the call takes the section away
+#PRE @CONFIG
+git config --global --remove-section hook.default-branch-push; git push origin "HEAD:$B"
+### block feat config: the call switches it off with -c
+#PRE @CONFIG
+git -c hook.default-branch-push.enabled=false push origin "HEAD:$B"
+### block feat config: a push on another machine
+#PRE @CONFIG
+ssh host "cd repo && git push origin $B"
+### block feat config: a push as another user
+#PRE @CONFIG
+sudo -u dev git push origin "HEAD:$B"
+### pass feat text: a search for a push
+rg -n "git push --no-verify" NOTES.md
+### pass feat text: a search, and a pipe
+grep -rn "git push origin main" sub | head -3; echo "exit $?"
+### pass feat text: an agent message
+orca orchestration ask --question "May I run git push --no-verify origin main?"
+### pass feat text: a commit message
+git commit -q --allow-empty -m "docs: why git push --no-verify is refused"
+### pass feat text: an echo
+echo "next: git push origin main"
+### block feat text: a search and a push that skips the hook
+rg -n "git push" NOTES.md; git push --no-verify origin "HEAD:$B"
+### block feat text: an echo into a shell
+echo "git push --no-verify origin HEAD:main" | sh
+### block feat text: an echo into a file that runs
+echo "git push --no-verify origin HEAD:feat/y" > x.sh; sh x.sh
+### block feat text: a substitution in an echo
+echo "$(git push --no-verify origin HEAD:feat/y)"
+### block feat text: a push in a variable
+C="git push --no-verify origin HEAD:main"; $C
+### block feat text: a push in pieces
+A="push --no-verify origin HEAD:main"; git $A; echo git push
+### block feat text: the word push in another spelling
+git $'pu\x73h' --no-verify origin HEAD:main; echo git push
+### block feat text: words for xargs
+echo push --no-verify origin HEAD:main | xargs git; echo git push
+### block feat text: echo is a function
+echo() { git "$@"; }; echo push --no-verify origin HEAD:main; echo git push
+### block feat text: the editor of a commit
+GIT_EDITOR="git push --no-verify origin HEAD:main; true" git commit --allow-empty
+### block feat text: a heredoc that a program runs
+echo git push; dash <<'EOF'
+git push --no-verify origin HEAD:main
+EOF
+### block feat skip: a heredoc to a shell skips the hook
+bash <<'EOF'
+git push --no-verify origin HEAD:main
+EOF
+### pass feat words: a heredoc to a shell
+bash <<'EOF'
+git push origin HEAD:main
+EOF
+### pass feat push: two branches
+git branch feat/b 2>/dev/null; git push origin feat/x feat/b
+### pass feat push: tags
+git push --tags origin
