@@ -137,6 +137,70 @@ pr 16 data/script; pr 17 data/self
 blocks "RED: a script in a listed directory still does" "$R" '@M 16 --squash' "no committed proof"
 blocks "RED: a branch cannot list its own directory" "$R" '@M 17 --squash' "no committed proof"
 
+echo "== the spec is read at the head of the PR, not in the checkout =="
+# Each merge runs from a checkout of main. The `stale-*` specs are on main too, in another shape.
+spec() {   # spec <slug> <Lane line or -> [<verdict>]: write the spec of <slug> into the checkout
+  mkdir -p "$R/docs/specs"
+  { printf '# %s\n' "$1"; [ "$2" = - ] || echo "$2"; [ -z "${3:-}" ] || printf '\n## Review\n\n### Verdict: %s\n' "$3"; } > "$R/docs/specs/SPEC-001-$1.md"
+}
+proof() { printf 'Command: bash lib/app.sh\nExit: 0\nOutput:\nhi\nVerdict: PASS\n%b' "${2:-}" > "$R/docs/verification/$1.md"; }
+steps() { local s; for s in "$@"; do bash "$KIT/lib/gate/gate-ledger.sh" override-all "$s" "the steps are not the subject here" --lane full >/dev/null 2>&1; done; }
+git -C "$R" switch -q main
+spec stale-good "Lane: full" SHIP; spec stale-lane "Lane: full" SHIP; spec stale-bad - SHIP
+mkdir -p "$R/docs/implementation-notes"; for s in stale-good stale-lane stale-bad; do echo "No deviations" > "$R/docs/implementation-notes/$s.md"; done
+printf '[gate]\ninert_dirs = ["research"]\nnegative_control = "full"\n' > "$R/.kit.toml"; commit "chore: specs on main"
+git -C "$T/o.git" fetch -q "$R" main:main; git -C "$R" update-ref refs/remotes/origin/main main
+branch feat/dns; spec dns "Lane: full" "DO NOT SHIP"; commit "docs: spec"
+branch feat/nolane; spec nolane - SHIP; commit "docs: spec"
+branch feat/nonotes; spec nonotes "Lane: full" SHIP; commit "docs: spec"
+branch feat/good; spec good "Lane: full" SHIP; mkdir -p "$R/docs/implementation-notes"; echo "No deviations" > "$R/docs/implementation-notes/good.md"; commit "docs: spec"
+branch feat/stale-good; spec stale-good "Lane: full" "DO NOT SHIP"; commit "docs: spec"
+branch feat/stale-lane; spec stale-lane - SHIP; commit "docs: spec"
+branch feat/stale-bad; spec stale-bad "Lane: full" SHIP; commit "docs: spec"
+branch feat/hidden; spec hidden "Lane: full" "DO NOT SHIP"; echo 'docs/specs export-ignore' > "$R/.gitattributes"; proof hidden '\n## NEGATIVE CONTROL\nResult: RED as expected\n'; commit "docs: spec"
+branch feat/deep; mkdir -p "$R/tools/x/docs/specs"; spec deep - SHIP; mv "$R/docs/specs/SPEC-001-deep.md" "$R/tools/x/docs/specs/"; commit "docs: spec"
+branch feat/control; mkdir -p "$R/lib"; echo 'echo hi' > "$R/lib/app.sh"; spec control "Lane: full" SHIP
+proof control; commit "feat: proof with no control"
+branch feat/lost; spec lost "Lane: full" SHIP; mkdir -p "$R/docs/implementation-notes"; echo "No deviations" > "$R/docs/implementation-notes/lost.md"; commit "docs: spec"
+steps dns nonotes good stale-good stale-lane stale-bad hidden control lost
+pr 30 feat/dns; pr 31 feat/nolane; pr 32 feat/nonotes; pr 33 feat/good; pr 34 feat/stale-good; pr 35 feat/stale-bad; pr 36 feat/hidden; pr 37 feat/deep; pr 38 feat/control; pr 39 feat/lost; pr 40 feat/stale-lane
+mkdir -p "$T/tmp"; _tmp="${TMPDIR:-}"; export TMPDIR="$T/tmp"
+same() {   # same <label> <pr> <branch> <stderr text, or - for a pass>: from main, and from the branch of the PR
+  local at
+  for at in main "$3"; do
+    git -C "$R" switch -q "$at"
+    if [ "$4" = - ]; then passes "$1, from ${at%%/*}" "$R" "@M $2 --squash"; else blocks "$1, from ${at%%/*}" "$R" "@M $2 --squash" "$4"; fi
+  done
+  git -C "$R" switch -q main
+}
+same "RED: a DO NOT SHIP spec" 30 feat/dns "says DO NOT SHIP"
+same "RED: a spec with no Lane header" 31 feat/nolane "does not say how big the change is"
+same "RED: a full lane with no notes" 32 feat/nonotes "docs/implementation-notes/nonotes.md"
+same "a good spec" 33 feat/good -
+same "RED: SHIP on main, DO NOT SHIP on the PR" 34 feat/stale-good "says DO NOT SHIP"
+same "RED: a Lane header on main, none on the PR" 40 feat/stale-lane "does not say how big the change is"
+same "no Lane header on main, a good spec on the PR" 35 feat/stale-bad -
+same "RED: a spec that git archive would leave out" 36 feat/hidden "says DO NOT SHIP"
+same "RED: a spec beside a tool, no Lane header" 37 feat/deep "does not say how big the change is"
+same "RED: a full lane whose proof has no negative control" 38 feat/control "no committed proof"
+same "no spec at all" 14 feat/y -
+hook "$R" '@M 31 --squash' >/dev/null
+if grep -q " to docs/specs/SPEC-001-nolane.md$" "$T/err"; then ok "the message names the spec by its path in the repo"; else no "the message names the spec by its path in the repo ($(head -c 300 "$T/err"))"; fi
+git -C "$R" switch -q feat/nolane; spec nolane "Lane: full" "SHIP"; echo n > "$R/docs/implementation-notes/nolane.md"
+blocks "on the branch, an uncommitted Lane line is read as before" "$R" '@M 31 --squash' "steps are not on record"
+git -C "$R" checkout -q -- .; git -C "$R" switch -q main
+gone() {   # gone <label> <object>: the gate refuses while git cannot read the object
+  local o="$R/.git/objects/${2:0:2}/${2:2}" rc; mv "$o" "$T/object"
+  rc="$(hook "$R" '@M 39 --squash' --json)"; mv "$T/object" "$o"
+  if [ "$rc" = 2 ] && jq -e '.code == "merge-target-unreadable"' "$T/out" >/dev/null; then ok "$1"; else no "$1 (rc $rc: $(head -c 300 "$T/out" "$T/err"))"; fi
+}
+passes "the control of the next two: nothing is missing" "$R" '@M 39 --squash'
+gone "RED: the spec of the PR cannot be read" "$(git -C "$R" rev-parse feat/lost:docs/specs/SPEC-001-lost.md)"
+gone "RED: the tree of the PR cannot be read" "$(git -C "$R" rev-parse feat/lost:docs/specs)"
+if [ -z "$(find "$T/tmp" -mindepth 1)" ]; then ok "no temp file or dir is left behind"; else no "no temp file or dir is left behind ($(find "$T/tmp" -mindepth 1 | head -5 | tr '\n' ' '))"; fi
+if [ -n "$_tmp" ]; then export TMPDIR="$_tmp"; else unset TMPDIR; fi
+git -C "$R" switch -q feat/y
+
 echo "== messages =="
 hook "$R" '@M 12 --squash' >/dev/null
 if [ "$(grep -c '^Fix: ' "$T/err")" = 1 ] && ! grep -qE 'MISSING-|proof-missing' "$T/err"; then ok "a refusal names one fix and no rule code"

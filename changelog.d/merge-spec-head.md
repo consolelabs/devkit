@@ -1,0 +1,1 @@
+- gate: `gh pr merge` from another checkout now judges the PR by the spec on its own head. A `DO NOT SHIP` verdict, a missing `Lane:` header, missing notes or missing lane steps refuse the merge there too. Before, they passed when the checkout did not hold the spec, and an old copy in the checkout counted. The `[gate] negative_control = "full"` lookup reads the same head.

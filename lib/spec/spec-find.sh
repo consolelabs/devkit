@@ -15,9 +15,12 @@
 #   spec_path_matches <rel> <s>  0 when the repo-relative path <rel> is the spec <s> would pick under
 #                              the same name rules (root glob, or a co-located docs/specs/ with a
 #                              digit id), for a caller that lists a commit's tree, not a checkout
+#   spec_extract <root> <rev> <s> <dir>  write the specs of commit <rev> that <s> could pick into <dir>; with
+#                              <dir> as the root, spec_for_slug then answers for that commit. Returns 1 when
+#                              git cannot read one of them
 #
 # Pruned from the walk: every dot-dir (.git, .claude/worktrees/<other branch>), node_modules,
-# vendor, target, dist, build. Both functions exit 0 always and set no shell options.
+# vendor, target, dist, build. spec_files and spec_for_slug exit 0 always. No function sets a shell option.
 
 SPEC_FIND_MAXDEPTH=7
 
@@ -66,5 +69,17 @@ spec_path_matches() {
   num="${base#SPEC-}"; num="${num%-"$slug".md}"
   case "$num" in ''|*[!0-9]*) return 1 ;; esac
   case "/${rel%/*}/" in */.[!/]*|*/node_modules/*|*/vendor/*|*/target/*|*/dist/*|*/build/*) return 1 ;; esac
+  return 0
+}
+
+# It reads the git objects, not `git archive`: an export-ignore line in the commit cannot hide a spec, and a
+# symlink lands as a plain file. Dot-dirs are skipped, as in the walk above, and so is a `..`.
+spec_extract() {
+  local root="$1" rev="$2" slug="$3" dir="$4" p
+  git -C "$root" ls-tree -r -z --full-tree --name-only "$rev" > "$dir/.tree" 2>/dev/null || return 1
+  while IFS= read -r -d '' p; do
+    case "/$p" in */.*|*$'\n'*) continue ;; */docs/specs/SPEC-*-"$slug".md) ;; *) continue ;; esac
+    mkdir -p "$dir/${p%/*}" && git -C "$root" cat-file blob "$rev:$p" > "$dir/$p" 2>/dev/null || return 1
+  done < "$dir/.tree"
   return 0
 }

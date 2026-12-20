@@ -499,6 +499,7 @@ _green_marks() {
 # clean; the operator and kit-root layers apply as-is. Anything unreadable or unknown means yes.
 _negctl_required() {
   local root="$1" base="$2" slug="$3" head="${4:-}" mode pv pfile="" hit spec lane changed
+  stmp=""   # not local: the EXIT trap below runs after this function is gone
   mode="$(KIT_PROJECT_ROOT=/nonexistent kit_config_get gate.negative_control always 2>/dev/null)" || mode=always
   hit="$(_kit_project_get_with_file "$root" gate negative_control)"
   if [ -n "$hit" ]; then
@@ -512,7 +513,13 @@ _negctl_required() {
     full) [ -n "$pfile" ] && kit_config_tracked_clean "$pfile" && mode=full ;;
   esac
   [ "$mode" = full ] || { echo yes; return 0; }
-  [ -z "$slug" ] || spec="$(spec_for_slug "$root" "$slug")" # spec-active-ok: the enforcement name pick, the answer spec_active returns by default
+  # The spec is the one of <head>: when that is not the checked-out commit, it is looked up in a copy of its specs.
+  if [ -n "$slug" ] && [ -n "$head" ] && [ "$(git -C "$root" rev-parse "$head" 2>/dev/null)" != "$(git -C "$root" rev-parse HEAD 2>/dev/null)" ]; then
+    stmp="$(mktemp -d "${TMPDIR:-/tmp}/kit-spec.XXXXXX" 2>/dev/null)" || { echo yes; return 0; }
+    trap 'rm -rf "$stmp"' EXIT   # every caller runs this function in a subshell
+    spec_extract "$root" "$head" "$slug" "$stmp" 2>/dev/null || { echo yes; return 0; }
+  fi
+  [ -z "$slug" ] || spec="$(spec_for_slug "${stmp:-$root}" "$slug")" # spec-active-ok: the enforcement name pick, the answer spec_active returns by default
   if [ -n "${spec:-}" ]; then
     lane="$(grep -m1 -iE '^(\*\*)?Lane(\*\*)?:' "$spec" 2>/dev/null | sed -E 's/^(\*\*)?[Ll]ane(\*\*)?:(\*\*)?[[:space:]]*//; s/[[:space:]].*$//')"
     [ "$lane" = full ] && { echo yes; return 0; }
