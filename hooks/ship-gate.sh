@@ -971,7 +971,7 @@ SFIND="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/spec/spec-find.sh"
 # The spec is the one of the commit being shipped. When that is not the checked-out commit (a merge by number), its
 # specs are written to a temp dir and looked up there; the checkout holds none, or an old copy.
 SPEC_ROOT="$ROOT"; SPECTMP=""
-if [ "${PHEAD:-}" != "$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)" ]; then
+if [ -n "${PHEAD:-}" ] && [ "$PHEAD" != "$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)" ]; then
   trap '[ -z "${PINTMP:-}" ] || rm -rf "$PINTMP"; [ -z "$SPECTMP" ] || rm -rf "$SPECTMP"' EXIT
   SPECTMP=$(mktemp -d "${TMPDIR:-/tmp}/kit-spec.XXXXXX" 2>/dev/null || true)
   # shellcheck disable=SC1090  # install path, known only at run time
