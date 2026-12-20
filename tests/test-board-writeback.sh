@@ -204,7 +204,7 @@ jq -nc --arg i1 "$ID001" --arg i2 "$ID002" --arg i3 "$ID003" \
 : > "$CALLS"
 DIFF1="$(STUB_CALL_LOG="$CALLS" STUB_LIST_JSON="$LIST1" HERMES_BIN="$STUB" bash "$BOARD_WRITEBACK" diff --registry "$REGISTRY" --snapshot "$SNAP" 2>"$TMPDIR_T/diff1.err")"
 assert "changeset has exactly 2 entries (ID-001, ID-003 moved; ID-002 did not)" \
-  "$([ "$(printf '%s\n' "$DIFF1" | grep -c .)" -eq 2 ] && echo 0 || echo 1)"
+  "$([ "$(grep -c . <<<"$DIFF1")" -eq 2 ] && echo 0 || echo 1)"
 assert "ID-001's changeset entry: queued -> claimed" \
   "$(printf '%s\n' "$DIFF1" | jq -e 'select(.origin=="fixR:ID-001") | .current_status=="queued" and .target_status=="claimed"' >/dev/null 2>&1 && echo 0 || echo 1)"
 assert "ID-003's changeset entry: parked -> shipped" \
@@ -227,7 +227,7 @@ printf '%s\tready\n%s\tblocked\n' "$ID001" "$ID003" > "$SHOWMAP"
 DIFF_CS="$(STUB_CALL_LOG="$CALLS" STUB_LIST_JSON="$LIST1" STUB_SHOW_MAP="$SHOWMAP" HERMES_BIN="$STUB" \
   bash "$BOARD_WRITEBACK" diff --registry "$REGISTRY" --snapshot "$SNAP" 2>"$TMPDIR_T/diff-cs.err")"
 assert "AC6: exactly ONE changeset entry (the moved card only)" \
-  "$([ "$(printf '%s\n' "$DIFF_CS" | grep -c .)" -eq 1 ] && echo 0 || echo 1)"
+  "$([ "$(grep -c . <<<"$DIFF_CS")" -eq 1 ] && echo 0 || echo 1)"
 assert "AC6: the card in its create column (ID-001) produces ZERO changeset entries" \
   "$({ trap '' PIPE; printf '%s\n' "$DIFF_CS" 2>/dev/null || :; } | grep -q 'ID-001' && echo 1 || echo 0)"
 assert "AC6: the create-state skip is reported by name, with the column" \
@@ -252,7 +252,7 @@ printf '%s\ttriage\n%s\tblocked\n' "$ID001" "$ID003" > "$SHOWMAP_BLK"
 DIFF_BLK="$(STUB_CALL_LOG="$CALLS" STUB_LIST_JSON="$LIST_BLK" STUB_SHOW_MAP="$SHOWMAP_BLK" HERMES_BIN="$STUB" \
   bash "$BOARD_WRITEBACK" diff --registry "$REGISTRY" --snapshot "$SNAP" 2>"$TMPDIR_T/diff-blk.err")"
 assert "AC7: exactly ONE changeset entry (the card moved to a mapped column only)" \
-  "$([ "$(printf '%s\n' "$DIFF_BLK" | grep -c .)" -eq 1 ] && echo 0 || echo 1)"
+  "$([ "$(grep -c . <<<"$DIFF_BLK")" -eq 1 ] && echo 0 || echo 1)"
 assert "AC7: the blocked card (ID-001) produces ZERO changeset entries" \
   "$({ trap '' PIPE; printf '%s\n' "$DIFF_BLK" 2>/dev/null || :; } | grep -q 'ID-001' && echo 1 || echo 0)"
 assert "AC7: no row is ever written back to 'parked' from a blocked card" \
@@ -285,7 +285,7 @@ printf '%s\tboard-mirror: origin removed from fixR board\n%s\tfinished by the hu
 DIFF_MT="$(STUB_CALL_LOG="$CALLS" STUB_LIST_JSON="$LIST_MT" STUB_SHOW_MAP="$SHOWMAP_MT" STUB_RESULT_MAP="$RESULTMAP_MT" HERMES_BIN="$STUB" \
   bash "$BOARD_WRITEBACK" diff --registry "$REGISTRY" --snapshot "$SNAP" 2>"$TMPDIR_T/diff-mt.err")"
 assert "AC8: exactly ONE changeset entry (the human-completed card only)" \
-  "$([ "$(printf '%s\n' "$DIFF_MT" | grep -c .)" -eq 1 ] && echo 0 || echo 1)"
+  "$([ "$(grep -c . <<<"$DIFF_MT")" -eq 1 ] && echo 0 || echo 1)"
 assert "AC8: the mirror-completed cards (ID-001, ID-003) produce ZERO changeset entries" \
   "$({ trap '' PIPE; printf '%s\n' "$DIFF_MT" 2>/dev/null || :; } | grep -qE 'ID-001|ID-003' && echo 1 || echo 0)"
 assert "AC8: the mirror-terminal skip is reported by name for BOTH mirror-completed cards" \

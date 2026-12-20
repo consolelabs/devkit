@@ -155,7 +155,7 @@ assert "AC3d --all-repos INCLUDES the other-repo item" \
 
 echo ""
 echo "=== TIER-4 regression: respond -> collect -> mark-paid via the REAL codepaths (thin response, no prior classifier) ==="
-# This is the bug: SG-02's classifier writes a FAT line; SG-04's quiz-gate/debt-response wrote a
+# This is the bug: SG-02's classifier writes a FAT line; SG-04's debt-response wrote a
 # THIN line (response= only). The old mark-paid re-emitted the last line's sig/wor/verdict through
 # the fat `debt` verb and crashed (exit 64) on the empty enums -- and because `significance-classify
 # record` (the fat writer) is unwired today, EVERY live debt-response is thin, making this the
@@ -280,7 +280,7 @@ echo ""
 echo "=== AC6 (SPEC-136): the silent-wave path -- REAL record produces wave, no response ever follows ==="
 # ADR-0031 Refinement's whole point: a significant-but-low-worthiness change is fine to wave
 # WITHOUT a human ever responding, as long as it is a RECORDED (not silently dropped) choice. Before
-# SPEC-136, nothing ever called record, so this case was never logged at all unless quiz-gate.sh
+# SPEC-136, nothing ever called record, so this case was never logged at all unless a debt response
 # tap happened to run (and even then, tap itself never writes the ledger -- record does). This is
 # the newly-live logged-wave path.
 RID_WAVE="ug-31-record-wave-$$"
@@ -339,7 +339,7 @@ assert "AC7k the stored legacy row is untouched (ledger is append-only)" \
 assert "AC7l an unknown verdict is still rejected (exit 64)" "$([ $? -eq 64 ] && echo 0 || echo 1)"
 COLLECT_AC7="$(cd "$KIT_DIR" && bash "$WB" collect --repo fixture-repo --repo-root "$FIXREPO")"
 assert "AC7g collect header counts accepted, logged and deferred separately" \
-  "$(printf '%s\n' "$COLLECT_AC7" | grep -qE '^Items: [0-9]+ \([0-9]+ accepted, [0-9]+ logged, [0-9]+ deferred\)$' && echo 0 || echo 1)"
+  "$(grep -qE '^Items: [0-9]+ \([0-9]+ accepted, [0-9]+ logged, [0-9]+ deferred\)$' <<<"$COLLECT_AC7" && echo 0 || echo 1)"
 
 # Capture the fixture-A collect digest as a scratch sample (the old committed sample lives at
 # tag history/2026-10-27). The digest's timestamps are all derived from $NOW (captured at script

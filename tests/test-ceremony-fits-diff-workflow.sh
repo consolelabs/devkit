@@ -12,7 +12,7 @@ source "$KIT/tests/lib/ceremony-fits-diff-stub.sh"
 case_floor_additive_workflow_is_sized() {
   wfrepo; put "$WFP" "$WF_OK"; _commit "ci: add lint"
   local out err; out="$(floor_out)"; err="$(lcx floor "$ROOT" main 2>&1 >/dev/null)"
-  [ -z "$out" ] && printf '%s' "$err" | grep -q "^floor-sized	ci	additive-workflow	-	.*	-	$WFP\$" \
+  [ -z "$out" ] && grep -q "^floor-sized	ci	additive-workflow	-	.*	-	$WFP\$" <<<"$err" \
     && pass floor-additive-workflow-is-sized || fail floor-additive-workflow-is-sized "out='$out' err='$err'"
 }
 
@@ -24,7 +24,7 @@ case_ship_rule_floor_sizes_workflow_add() {
   wfrepo; put "$WFP" "$WF_OK"; _commit "ci: add lint"
   out="$(SHIP_RULES_LOG=1 SHIP_RULES_LOG_DIR="$logd" KIT_CONFIG_OPERATOR=/nonexistent ship_rule_floor "$ROOT" main HEAD rid-1 "" "$led" 2>&1)"; rc=$?
   [ "$rc" = 0 ] && grep -q "SIZED | floor | rid-1 (ci: $WFP; additive-workflow)" "$logd/ship-gate.log" \
-    && printf '%s' "$out" | grep -q "hard-path sized ci: $WFP" && ! grep -q BLOCKED "$logd/ship-gate.log" 2>/dev/null \
+    && grep -q "hard-path sized ci: $WFP" <<<"$out" && ! grep -q BLOCKED "$logd/ship-gate.log" 2>/dev/null \
     && pass ship-rule-floor-sizes-workflow-add || fail ship-rule-floor-sizes-workflow-add "rc=$rc out=$out log=$(cat "$logd/ship-gate.log" 2>/dev/null)"
 }
 

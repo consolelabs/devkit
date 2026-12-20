@@ -79,7 +79,7 @@ $ DWARVES_KIT_LOG_DIR=$(mktemp -d) bash lib/gate-ledger.sh debt sample-rid signi
 
 **`GATE` writer tag.** An `override` row ends in an optional ` | via=<source>` field naming its
 writer: `hand` (the `override` verb), `plan` (`plan-record`), `batch` (`record-batch`), `inherit`
-(`inherit`), `lane-lower` (`start --amend --lower`). `ran`, `skipped` and `rejected` rows carry none.
+(`inherit`), `all` (`override-all`), `lane-lower` (`start --amend --lower`). `ran`, `skipped` and `rejected` rows carry none.
 A row written before the field existed has none and reads as `hand`. The reason is field 5 and the
 tag is field 6, so a parser that takes only field 5 never sees it; a parser that joins fields 5 to
 the end (the reason may hold ` | `) strips a trailing ` | via=<[a-z-]+>`. The producer drops a
@@ -107,7 +107,7 @@ wait for them to exist" (ROADMAP) means concretely.
 ## Tier B: kit context/hook logs (loose envelope only, informational)
 
 8 standalone files, each written by one script. The hook logs (`commit-format`,
-`safety-gate`, `ship-gate`, `slop-cleaner`, `spec-drift-guard`) live under
+`safety-gate`, `ship-gate`, `spec-drift-guard`, plus the retired `slop-cleaner`) live under
 `~/.local/state/dwarves-kit/logs/hooks/`; the other files (`completeness`, `mega-merge`,
 `proof-overrides`) sit in `~/.local/state/dwarves-kit/logs/*.log`, siblings of the
 `runs/` directory. `KIT_LEDGER_DIR` and `DWARVES_KIT_LOG_DIR` move both, since the
@@ -128,7 +128,7 @@ logs on this machine):
 | `proof-overrides.log` | `... \| ~/work/repo \| drop-projects-dir \| OVERRIDE \| docs/layout-only: fold net-research...` | repo-scoped: 2nd field is the repo root path, 3rd the slug, 4th the verb-like `OVERRIDE`; pre-ID-299 entries omit the repo field; an entry written inside a git repo ends ` \| head=<HEAD>`, binding it to that commit (covers the commit, its ancestors, and a later commit whose diff from it is inert; a rewritten branch or a behavioral/stateful commit after it fails closed; an entry with no `head=` covers the slug as before) |
 | `safety-gate.log` | `... \| BLOCKED \| rm-rf \| ~/work/monorepo \| cd /tmp && export ...` | verb-like (`BLOCKED`), trailing field can embed a raw shell command (may itself contain `\|`) |
 | `ship-gate.log` | `... \| BLOCKED \| proof-gate \| rtk-611-update` | verb-like (`BLOCKED`), 3 total fields |
-| `slop-cleaner.log` | `... \| SLOP \| 7 files \| ~/work/monorepo` | verb-like (`SLOP`), 3 total fields |
+| `slop-cleaner.log` (retired hook, old rows only) | `... \| SLOP \| 7 files \| ~/work/monorepo` | verb-like (`SLOP`), 3 total fields |
 | `spec-drift-guard.log` | `... \| DRIFT \| /path/one \| /path/two` | verb-like (`DRIFT`), 3 total fields |
 
 Honest count: **9 kit log stores** identified by direct inventory (8 standalone +

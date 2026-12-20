@@ -3,7 +3,7 @@
 # Format: <suite_id> <seconds> (whitespace-separated; # comments and blank lines ignored).
 # A suite absent from this file still lands in a shard with a default weight of 10s.
 # Source: the median `ok (Ns)` time per suite over 28 macos-latest shard jobs of 11 full-matrix
-# test.yml runs (nightly and master push, 2026-12-15 to 2026-12-18). Refresh the same way.
+# test.yml runs (nightly and master push, 2026-12-15 to 2026-12-18). Refresh from nightly runs.
 lib-adapters-test-adapters 30
 lib-goal-test-megagoals 1
 lib-plugin-check-smoke 2
@@ -46,10 +46,7 @@ lib-stats-test-sessions-digest 36
 lib-telemetry-smoke 0
 lib-worktree-provision-smoke 1
 test-active-spec-pick 5
-test-adopt 81
-test-adopt-heading 2
 test-advisor 0
-test-agent-effectiveness 0
 test-agent-hooks 3
 test-agent-skills 39
 test-agent-text-links 1
@@ -63,7 +60,6 @@ test-backlog-stage-parity 92
 test-bash32-parse 3
 test-batch-debt-warn 1
 test-battery-gate 4
-test-bench 7
 test-bin-forwarders 2
 test-board 4
 test-board-add 5
@@ -104,7 +100,6 @@ test-ceremony-fits-diff-workflow 176
 test-cheap-guards 19
 test-ci-summary 3
 test-ci-test-workflow 23
-test-citation-guard-parity 13
 test-classify-md-inert 5
 test-clean-room 27
 test-codex-approve 26
@@ -140,7 +135,6 @@ test-egress-visible 2
 test-entry 15
 test-entry-manifests 0
 test-every-step-review 2
-test-explain 1
 test-flick 61
 test-formal-tla 15
 test-fragments-rollup 1
@@ -161,7 +155,6 @@ test-gate-outcome 9
 test-gate-validate-round 50
 test-gate-vocab-recording 7
 test-gauntlet-consumer 20
-test-gauntlet-proof-audit 1
 test-gauntlet-remote-key 0
 test-gitattributes-union 4
 test-goal-dispatch 2
@@ -212,11 +205,10 @@ test-lanes-data-exempt-sqli 157
 test-lanes-data-ship 110
 test-ledger-durability 8
 test-ledger-substrate 1
-test-lens-eval 12
 test-lint-scattered-ids 1
 test-listing-budget 1
 test-locale-temp-env-lint 1
-test-loop-engineering-contract 0
+test-macos-small 2
 test-mega 2
 test-mega-box 6
 test-mega-gate-head 20
@@ -229,7 +221,6 @@ test-mega-review 3
 test-mega-tick 40
 test-memory-tidy-contract 0
 test-merge-command 54
-test-meta-agent 0
 test-meta-agents-commands 2
 test-meta-contract 4
 test-meta-docs-registry 9
@@ -263,7 +254,6 @@ test-orchestrate-tiered 34
 test-outcome-emit-sweep 3
 test-picture-section 0
 test-pipefail-sigpipe-lint 2
-test-pitch 2
 test-pr-merge-dedupe 5
 test-pr-merge-gh-stderr 16
 test-precedent 38
@@ -286,12 +276,10 @@ test-proof-verdict-hint 4
 test-proof-visual-evidence 2
 test-proof-visual-gate 25
 test-prose-rag-adapter 1
-test-prove 9
 test-prove-goal-claim-replay 1
 test-ql-verdict 0
 test-queue 18
 test-queue-board-flip 13
-test-quiz-gate 6
 test-reaper-delta 5
 test-redteam-gate 5
 test-reflect-drain 1
@@ -327,6 +315,9 @@ test-self-grill-watcher 2
 test-session-recall 8
 test-settings-parity 0
 test-shared-lookups 2
+test-ship-gate-bypasses 130
+test-ship-gate-push-guard 150
+test-ship-gate-bypasses-merge 130
 test-ship-gate-cd-var 21
 test-ship-gate-command-words 56
 test-ship-gate-coverage-map 17
@@ -380,7 +371,6 @@ test-test-writer-contract 0
 test-tier4-close 19
 test-tmp-registry-subshell 0
 test-token-capture 8
-test-tool-policy-guard 1
 test-turn-cap 20
 test-ui-acceptance-verifier 43
 test-understanding-wiring 2
@@ -394,13 +384,9 @@ test-wave-rid-check 7
 test-wave-rolling 61
 test-wave-token-capture 7
 test-wave5-ax-ledger 38
-test-web-drift-refusal-guard 0
-test-webcheck 2
 test-weekend-batch 13
 test-whole-spec-dispatch 6
 test-worktree-removers-ignored 13
-test-wrap-adopt 176
-test-wrap-adopt-codes 47
 test-wrap-apply 171
 test-wrap-apply-ignored 50
 test-wrap-busy-no-switch 13

@@ -220,7 +220,7 @@ _resolve() {
   if [ "$tomlkey" != "env-only" ] && [ "$tomlkey" != "-" ]; then
     section="${tomlkey%.*}"; key="${tomlkey##*.}"
     # Root-only keys never consult the project layer: a project config rides inside an
-    # untrusted PR, and a row like understand.teach names code a command runs. Same fence
+    # untrusted PR, and a row like wrap.after names code a command runs. Same fence
     # kit_config_get_root applies; kit_config_get_root's own layer order (operator, then
     # kit-root) is what this branch reproduces for a root-only row.
     if _is_root_only "$row"; then

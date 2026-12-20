@@ -132,5 +132,4 @@ A real `ROUNDS.md` from a campaign over the kit's onboarding surface ends its ve
 ## Related
 
 - [loops.md](loops.md) explains the round cap, honest halts, and the verdict words.
-- [adopt.md](adopt.md) covers the adoption step the onboarding preset exercises.
 - `commands/gauntlet.md` is the engine contract; `tests/gauntlet/README.md` holds the kit's own instance files.

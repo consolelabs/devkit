@@ -22,7 +22,7 @@ assert() { TOTAL=$((TOTAL+1)); if [ "$2" -eq 0 ]; then echo -e "  ${GREEN}PASS${
 
 echo "=== AC-1: identity ==="
 
-[ -f "$A" ] && [ -f "$C" ]; assert "agent file + dispatcher file exist" $?
+assert "agent file + dispatcher file exist" "$([ -f "$A" ] && [ -f "$C" ] && echo 0 || echo 1)"
 
 awk '/^---$/{c++; next} c==1' "$A" | grep -qx 'name: research-architecture'
 assert "row 1: frontmatter name is research-architecture" $?
@@ -121,7 +121,7 @@ assert "row 23: Read-only description claim + no write grant hold together" $?
 echo ""
 echo "=== Row 24: in-suite NEGATIVE CONTROL (scratch copy, never the tracked file) ==="
 
-# Mirrors tests/test-{memory-tidy,loop-engineering}-contract.sh: prove the pins
+# Mirrors tests/test-memory-tidy-contract.sh: prove the pins
 # discriminate. Substring strip, not line delete: row 16's pin and row 17's pin
 # share one physical line of the agent body (SPEC-210 coverage notes), so only
 # a substring removal keeps the blast radius at exactly one pin.

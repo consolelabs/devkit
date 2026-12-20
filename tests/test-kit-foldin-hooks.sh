@@ -1,6 +1,6 @@
 #!/bin/bash
 # test-kit-foldin-hooks.sh -- fixture tests for the 4 kit-foldin hooks (kit-foldin
-# sub-goal 02): backlog-stage, citation-guard, context-hints, harvest. Each is a
+# sub-goal 02): backlog-stage, context-hints, harvest. Each is a
 # function-named port of an ops-toolkit cc-* tool (design note
 # research/2026-07-05-cc-elevation-kit-foldin-design.md); this pins the ported
 # behavior + fail-open/fail-closed posture + the two-manifest registration.
@@ -146,38 +146,6 @@ OUT=$(CONTEXT_HINTS_STATE="$NUDGE_STATE" CONTEXT_HINTS_NOW=$((3000 + NUDGE_THRES
   bash -c "echo '{\"prompt\":\"hi\",\"session_id\":\"nudge-just-over\"}' | bash '$KIT_DIR/hooks/context-hints.sh'")
 assert_contains "row 5c: 5s over threshold, nudge fires" \
   "consider /clear or /dcompact (cache-hygiene rule)" "$OUT"
-
-# ============================================================
-echo ""
-echo "=== citation-guard.sh (Stop) ==="
-# ============================================================
-mkdir -p "$TD/cg-repo"
-printf 'line1\nline2\nline3\n' > "$TD/cg-repo/foo.txt"
-CG_TRANS="$TD/cg-transcript.jsonl"
-cat > "$CG_TRANS" <<'EOF'
-{"type":"assistant","message":{"content":[{"type":"text","text":"See foo.txt:2 for the good ref and foo.txt:99 for the bad ref."}]}}
-EOF
-
-RC=0
-echo "{\"transcript_path\":\"$CG_TRANS\",\"cwd\":\"$TD/cg-repo\"}" \
-  | bash "$KIT_DIR/hooks/citation-guard.sh" >/dev/null 2>&1 || RC=$?
-assert_exit "row 2: log-only default never blocks on a bad ref" 0 $RC
-
-CG_LOG="$TD/cg.log"
-STRICT_OUT=$(CITATION_GUARD_STRICT=1 CITATION_GUARD_LOG="$CG_LOG" bash -c \
-  "echo '{\"transcript_path\":\"$CG_TRANS\",\"cwd\":\"$TD/cg-repo\"}' | bash '$KIT_DIR/hooks/citation-guard.sh'" 2>&1)
-RC=$?
-assert_exit "row 2b: strict mode blocks (exit 2) on the bad ref" 2 $RC
-assert_contains "row 2b: strict mode names the bad ref" "foo.txt:99" "$STRICT_OUT"
-assert_contains "row 2b: bad ref logged" "foo.txt:99" "$(cat "$CG_LOG" 2>/dev/null)"
-
-# NC: empty stdin never crashes.
-RC=0; echo '' | bash "$KIT_DIR/hooks/citation-guard.sh" >/dev/null 2>&1 || RC=$?
-assert_exit "NC: empty stdin exits 0" 0 $RC
-
-# NC: malformed JSON never crashes.
-RC=0; echo 'not json' | bash "$KIT_DIR/hooks/citation-guard.sh" >/dev/null 2>&1 || RC=$?
-assert_exit "NC: malformed JSON exits 0" 0 $RC
 
 # ============================================================
 echo ""
@@ -691,7 +659,7 @@ assert_exit "NC: --cleanup on missing ledger dir exits 0" 0 $RC
 echo ""
 echo "=== Registration parity: settings.json AND hooks/hooks.json ==="
 # ============================================================
-for NAME in backlog-stage citation-guard context-hints harvest; do
+for NAME in backlog-stage context-hints harvest; do
   RC=0; grep -q "devkit/hooks/${NAME}.sh" "$KIT_DIR/settings.json" || RC=1
   assert_exit "settings.json registers $NAME" 0 $RC
   RC=0; grep -q "hooks/${NAME}.sh" "$KIT_DIR/hooks/hooks.json" || RC=1
@@ -700,22 +668,22 @@ done
 
 # ============================================================
 echo ""
-echo "=== Installer materializes all 4 hooks + companions into a temp HOME ==="
+echo "=== Installer materializes all 3 hooks + companions into a temp HOME ==="
 # ============================================================
-# ID-277 SG-04: these 4 hooks are optional modules now (backlog-stage -> board,
-# citation-guard/harvest -> session, context-hints -> advisor), so the settings.json
+# ID-277 SG-04: these 3 hooks are optional modules now (backlog-stage -> board,
+# harvest -> session, context-hints -> advisor), so the settings.json
 # wiring check below needs an explicit --with; the physical-file materialization
 # (hooks/, lib/, etc.) is unconditional regardless of module selection.
 INSTALL_HOME="$TD/install-home"
 if HOME="$INSTALL_HOME" bash "$KIT_DIR/install.sh" --with board,session,advisor >/dev/null 2>&1; then
   DEST="$INSTALL_HOME/.claude/dwarves-kit/hooks"
-  for NAME in backlog-stage citation-guard context-hints harvest; do
+  for NAME in backlog-stage context-hints harvest; do
     RC=0; [ -f "$DEST/${NAME}.sh" ] || RC=1
     assert_exit "install.sh materializes hooks/${NAME}.sh" 0 $RC
     RC=0; [ -x "$DEST/${NAME}.sh" ] || RC=1
     assert_exit "install.sh materializes hooks/${NAME}.sh executable" 0 $RC
   done
-  # citation-guard.sh, context-hints.sh, backlog-stage.sh, and harvest.sh are pure bash+jq ports with no
+  # context-hints.sh, backlog-stage.sh, and harvest.sh are pure bash+jq ports with no
   # same-named .py; harvest.sh ships the sweep's Python library and the sweep beside it.
   for NAME in harvest_lib harvest_sweep; do
     RC=0; [ -f "$DEST/${NAME}.py" ] || RC=1
@@ -723,8 +691,6 @@ if HOME="$INSTALL_HOME" bash "$KIT_DIR/install.sh" --with board,session,advisor 
   done
   RC=0; [ -f "$DEST/harvest.py" ] && RC=1
   assert_exit "install.sh does NOT materialize a harvest.py" 0 $RC
-  RC=0; [ -f "$DEST/citation-guard.py" ] && RC=1
-  assert_exit "install.sh does NOT materialize a citation-guard.py" 0 $RC
   RC=0; [ -f "$DEST/context-hints.py" ] && RC=1
   assert_exit "install.sh does NOT materialize a context-hints.py" 0 $RC
   RC=0; [ -f "$DEST/backlog-stage.py" ] && RC=1
@@ -732,8 +698,8 @@ if HOME="$INSTALL_HOME" bash "$KIT_DIR/install.sh" --with board,session,advisor 
   RC=0; [ -f "$DEST/context-hints-skills-map.json" ] || RC=1
   assert_exit "install.sh materializes context-hints-skills-map.json (companion)" 0 $RC
 
-  # jq the merged settings.json in the temp HOME to confirm all 4 paths are wired.
-  for NAME in backlog-stage citation-guard context-hints harvest; do
+  # jq the merged settings.json in the temp HOME to confirm all 3 paths are wired.
+  for NAME in backlog-stage context-hints harvest; do
     RC=0
     jq -e --arg n "$NAME" \
       '[.hooks | to_entries[] | .value[] | .hooks[].command] | any(contains("devkit/hooks/" + $n + ".sh"))' \
@@ -748,7 +714,7 @@ fi
 echo ""
 echo "=== Skill-copy loop generalization (install.sh) ==="
 # ============================================================
-# Fabricate a SECOND skill dir the kit ships alongside get-api-docs, so the loop
+# Fabricate a SECOND skill dir the kit ships alongside memory-tidy, so the loop
 # is proven to copy every skills/*/SKILL.md, not just the one hardcoded name.
 FAKE_KIT="$TD/fake-kit"
 cp -R "$KIT_DIR" "$FAKE_KIT"
@@ -757,8 +723,8 @@ printf '# fake-second-skill\n\nA fixture skill to prove the install.sh copy loop
   > "$FAKE_KIT/skills/fake-second-skill/SKILL.md"
 SKILL_HOME="$TD/skill-home"
 if HOME="$SKILL_HOME" bash "$FAKE_KIT/install.sh" >/dev/null 2>&1; then
-  RC=0; [ -f "$SKILL_HOME/.claude/skills/get-api-docs/SKILL.md" ] || RC=1
-  assert_exit "skill-copy loop still installs get-api-docs" 0 $RC
+  RC=0; [ -f "$SKILL_HOME/.claude/skills/memory-tidy/SKILL.md" ] || RC=1
+  assert_exit "skill-copy loop still installs memory-tidy" 0 $RC
   RC=0; [ -f "$SKILL_HOME/.claude/skills/fake-second-skill/SKILL.md" ] || RC=1
   assert_exit "skill-copy loop installs a SECOND, non-hardcoded skill (glob proof)" 0 $RC
 else
@@ -772,7 +738,6 @@ echo "=== Done gate: no operator workspace path leaked into the new files ==="
 OPERATOR_HANDLE="tie""ubao"
 LEAK=$(grep -rln "workspace/$OPERATOR_HANDLE" \
   "$KIT_DIR/hooks/backlog-stage.sh" \
-  "$KIT_DIR/hooks/citation-guard.sh" \
   "$KIT_DIR/hooks/context-hints.sh" \
   "$KIT_DIR/hooks/context-hints-skills-map.json" \
   "$KIT_DIR/hooks/harvest.sh" "$KIT_DIR/hooks/harvest_lib.py" 2>/dev/null || true)

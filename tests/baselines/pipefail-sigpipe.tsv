@@ -3,7 +3,6 @@
 # (use a here-string, capture + case, or add `# pipefail-ok: <reason>`); lower counts as debt is paid down.
 hooks/batch-debt-warn.sh	1
 hooks/context-readiness.sh	1
-lib/adopt.sh	2
 lib/audit/audit.sh	1
 lib/board/backlog.sh	1
 lib/classify/lane-classify.sh	2
@@ -21,7 +20,6 @@ lib/skill-curator/tests/test-staging-gate.sh	1
 lib/spec/spec-status.sh	1
 scripts/check-owners.sh	1
 scripts/pr-shape.sh	1
-tests/fixtures/citation-guard-parity/run-case.sh	1
 tests/fixtures/money-gate-parity/run-case.sh	1
 tests/gauntlet/check-submission-contributor.sh	6
 tests/gauntlet/check-submission-user-J10.sh	2
@@ -36,7 +34,6 @@ tests/gauntlet/check-submission-user-J9.sh	1
 tests/gauntlet/check-submission-user.sh	3
 tests/lib/land-sections.sh	1
 tests/run-all.sh	1
-tests/test-adopt.sh	13
 tests/test-advisor.sh	4
 tests/test-board-atomic-mint.sh	6
 tests/test-board-digest.sh	5
@@ -54,7 +51,6 @@ tests/test-deployable-done.sh	2
 tests/test-devkit-rename-compat.sh	3
 tests/test-docdrift-refcheck.sh	2
 tests/test-every-step-review.sh	1
-tests/test-explain.sh	1
 tests/test-flick.sh	1
 tests/test-gate-ledger-amend.sh	5
 tests/test-gate-ledger-inherit.sh	19
@@ -71,7 +67,6 @@ tests/test-lane-deescalate.sh	1
 tests/test-lane-effective.sh	3
 tests/test-lane-telemetry.sh	1
 tests/test-lanes-data-exempt-sqli.sh	3
-tests/test-loop-engineering-contract.sh	1
 tests/test-mega-gate-head.sh	1
 tests/test-mega-reconcile.sh	1
 tests/test-memory-tidy-contract.sh	2
@@ -79,7 +74,6 @@ tests/test-model-routing.sh	1
 tests/test-orchestrate-gate-dispatch.sh	1
 tests/test-orchestrate.sh	2
 tests/test-pipefail-sigpipe-lint.sh	8
-tests/test-pitch.sh	1
 tests/test-precedent.sh	2
 tests/test-premerge.sh	1
 tests/test-proof-asset.sh	4

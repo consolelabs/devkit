@@ -20,7 +20,6 @@ INTERPRETATION layer: "your data is free forever; our reading of it is the produ
 | Lane classifier (evidence tiers) + 12 work-type loops | classify | shipped |
 | Kanban board + pull flow (`board`, states, next) | board | shipped |
 | Session doctor `/start` (state + one next action, always-on onboarding) | onboard | shipped |
-| Guided first-run `/onboard` (previews every write, decline = no-op) | onboard/adopt | shipped |
 | Portable repo adopt (pointer files, machine-independent) | adopt | shipped (ID-408) |
 | Workflow gallery (generated ASCII flows per work type) | onboard | dropped ID-407 |
 | Intake interview `/grill` (one question at a time, facts vs decisions) | grill | shipped (+ID-404) |
@@ -28,7 +27,7 @@ INTERPRETATION layer: "your data is free forever; our reading of it is the produ
 | Verifier chain: task, integration, acceptance, system + recheck (fresh-context re-audit) | gate/agents | shipped |
 | Review teams (security / architecture / test-coverage lenses) + advisor extra lens | agents | shipped |
 | Debug loop (root cause before any fix) | commands | shipped |
-| Test-plan matrices + adversarial test-plan review team | test-plan | shipped; default-flip dropped (ID-406) |
+| Test-plan matrices | test-plan | shipped; default-flip dropped (ID-406) |
 | Decision briefs (brief-on-file at intake) | assign/briefs | shipped, partial (ID-409) |
 | Worktree isolation per parallel writer + disjointness gate | queue/gate | shipped |
 | Mega-goal roadmaps + wavefront orchestration + overnight queue | queue | shipped (ADR-0030) |
@@ -38,7 +37,6 @@ INTERPRETATION layer: "your data is free forever; our reading of it is the produ
 | Lane-misfire detection | telemetry | shipped |
 | Docs sync `/docs` + doc-verifier | commands | shipped |
 | Retro engine + gate ledger audit trail | commands/gate | shipped |
-| Understanding axis: explain, quiz gates, debt ledger, weekend paydown | quiz_gate/weekend_batch | shipped |
 | Upstream absorb machinery + seed watch | absorb | shipped (+ID-403) |
 | Tool-selection ladders, BASIC set (browser use, memory, computer use, rendering, model routing: which tool when) | ladders (new) | dropped ID-418 |
 | North-star alignment lens (proposals state the criterion they serve) | advisor | shipped (+ID-397) |

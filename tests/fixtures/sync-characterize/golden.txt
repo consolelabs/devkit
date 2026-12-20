@@ -315,7 +315,7 @@ stub calls:
     env	HERMES_HOME=UNSET	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
   board	sync	--backlog-file	<W>/s4/solo/BACKLOG.md
     env	HERMES_HOME=UNSET	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
-  board	mirror	--repo-root	<W>/s4/crew	--registry	<W>/tmp/board-mirror-registry.<RAND>	--snapshot	<W>/s4/snap.jsonl
+  board	mirror	--repo-root	<W>/s4/crew	--registry	<W>/tmp/board-mirror.<RAND>/registry	--snapshot	<W>/s4/snap.jsonl
     env	HERMES_HOME=<W>/s4/hermes-home	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
   board	mirror-cleanup	--expire-only	--hermes-home	<W>/s4/hermes-home	--kinds-file	<W>/s4/kinds.json	--apply
     env	HERMES_HOME=<W>/s4/hermes-home	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
@@ -340,7 +340,7 @@ stub calls:
     env	HERMES_HOME=UNSET	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
   board	sync	--backlog-file	<W>/s4/solo/BACKLOG.md	--dry-run
     env	HERMES_HOME=UNSET	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
-  board	mirror	--repo-root	<W>/s4/crew	--registry	<W>/tmp/board-mirror-registry.<RAND>	--snapshot	<W>/s4/snap.jsonl	--dry-run
+  board	mirror	--repo-root	<W>/s4/crew	--registry	<W>/tmp/board-mirror.<RAND>/registry	--snapshot	<W>/s4/snap.jsonl	--dry-run
     env	HERMES_HOME=<W>/s4/hermes-home	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
   board	mirror-cleanup	--expire-only	--hermes-home	<W>/s4/hermes-home	--kinds-file	<W>/s4/kinds.json
     env	HERMES_HOME=<W>/s4/hermes-home	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
@@ -376,7 +376,7 @@ stub calls:
     env	HERMES_HOME=UNSET	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
   board	sync	--backlog-file	<W>/s4/solo/BACKLOG.md
     env	HERMES_HOME=UNSET	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
-  board	mirror	--repo-root	<W>/s4/crew	--registry	<W>/tmp/board-mirror-registry.<RAND>	--snapshot	<W>/s4/snap.jsonl
+  board	mirror	--repo-root	<W>/s4/crew	--registry	<W>/tmp/board-mirror.<RAND>/registry	--snapshot	<W>/s4/snap.jsonl
     env	HERMES_HOME=<W>/s4/hermes-home	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET
   board	mirror-cleanup	--expire-only	--hermes-home	<W>/s4/hermes-home	--kinds-file	<W>/s4/kinds.json	--apply
     env	HERMES_HOME=<W>/s4/hermes-home	GH_TOKEN=UNSET	GIT_ASKPASS=UNSET

@@ -210,9 +210,10 @@ run_plan_case \
   "mode=fast suite_count=1 total_weight=210 fast_shard_total=1" \
   EVENT_NAME=pull_request BASE_SHA="$BASE_SHA" PR_DRAFT=false
 
-echo "[3] macOS lane: off the PR lane unless labelled or a macOS-sensitive path changes"
+echo "[3] macOS lane: full on tag, nightly, dispatch and label; small on macOS paths; else off"
 UBU='matrix_os=["ubuntu-latest"] macos=skip'
-BOTH='matrix_os=["ubuntu-latest","macos-latest"] macos=run'
+BOTH='matrix_os=["ubuntu-latest","macos-latest"] macos=full'
+SMALL='matrix_os=["ubuntu-latest"] macos=small'
 
 run_plan_case \
   "plain PR (README only) runs ubuntu-latest only" \
@@ -221,15 +222,15 @@ run_plan_case \
   EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=false
 
 run_plan_case \
-  "PR touching install.sh runs ubuntu-latest and macos-latest" \
+  "PR touching install.sh runs ubuntu-latest and the small macOS job" \
   $'tests/test-tiny-a.sh\n' \
-  "mode=fast $BOTH" \
+  "mode=fast $SMALL" \
   EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false PR_MACOS_LABEL=false
 
 run_plan_case \
-  "plain PR with the macos label runs both OSes" \
+  "plain PR with the macos label runs the full suite on both OSes" \
   $'tests/test-tiny-a.sh\n' \
-  "mode=fast $BOTH" \
+  "mode=sharded $BOTH" \
   EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=true
 
 run_plan_case \
@@ -245,12 +246,23 @@ run_plan_case \
   EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=true PR_MACOS_LABEL=true
 
 run_plan_case \
-  "unreadable PR diff fails safe to both OSes" \
+  "unreadable PR diff fails safe to the small macOS job" \
   $'tests/test-tiny-a.sh\n' \
-  "mode=sharded $BOTH" \
+  "mode=sharded $SMALL" \
   EVENT_NAME=pull_request BASE_SHA="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" PR_DRAFT=false
 
-for ev in push schedule workflow_dispatch; do
+run_plan_case \
+  "push to master runs ubuntu-latest only" \
+  "" \
+  "mode=sharded $UBU" \
+  EVENT_NAME=push GITHUB_REF=refs/heads/master
+run_plan_case \
+  "push of a v* tag runs the full suite on both OSes" \
+  "" \
+  "mode=sharded $BOTH" \
+  EVENT_NAME=push GITHUB_REF=refs/tags/v9.9.9
+
+for ev in schedule workflow_dispatch; do
   run_plan_case \
     "non-PR event ($ev) runs sharded on both OSes even if PR_DRAFT=true" \
     "" \
@@ -282,8 +294,9 @@ macos_path_case() {
     no "PR touching $path -> want macos=$want, got '${got}'"
   fi
 }
-for p in $'deploy/macos/tab\tname' install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml; do
-  macos_path_case "$p" run
+for p in $'deploy/macos/tab\tname' install.sh deploy/macos/a.plist tests/run-all.sh tests/lib/ci-plan.sh .github/workflows/test.yml \
+  tests/test-ship-gate-bypasses.sh tests/test-ship-gate-bypasses-merge.sh tests/fixtures/ship-gate-bypasses/merge.txt; do
+  macos_path_case "$p" small
 done
 # A rename out of deploy/macos/ still counts the deleted deploy/macos/ side.
 rbase="$(git -C "$MREPO" rev-parse HEAD)"
@@ -291,7 +304,7 @@ git -C "$MREPO" mv deploy/macos/a.plist other-a.plist
 git -C "$MREPO" commit -q -m "refactor: move plist out of deploy"
 rn_out="$(env CI_PLAN_REPO_ROOT="$MREPO" CI_PLAN_RUN_ALL="$TMP/no-runner" \
   EVENT_NAME=pull_request BASE_SHA="$rbase" PR_DRAFT=false bash "$PLANNER" 2>/dev/null)"
-if grep -qx 'macos=run' <<<"$rn_out" && grep -qx 'macos_reason=PR touches deploy/macos/a.plist' <<<"$rn_out"; then
+if grep -qx 'macos=small' <<<"$rn_out" && grep -qx 'macos_reason=PR touches deploy/macos/a.plist' <<<"$rn_out"; then
   ok "rename out of deploy/macos/ runs macOS and names deploy/macos/a.plist"
 else
   no "rename out of deploy/macos/ did not run macOS ($(tr '\n' ' ' <<<"$rn_out"))"
@@ -309,11 +322,13 @@ reason_case() {
     no "macos_reason: want '$want', got '$(awk -F= '$1=="macos_reason"{print $2}' <<<"$out")'"
   fi
 }
-reason_case "push event" EVENT_NAME=push
+reason_case "push to a branch" EVENT_NAME=push GITHUB_REF=refs/heads/master
+reason_case "push of refs/tags/v9.9.9" EVENT_NAME=push GITHUB_REF=refs/tags/v9.9.9
+reason_case "schedule event" EVENT_NAME=schedule
 reason_case "draft PR" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=true
 reason_case "PR has the macos label" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false PR_MACOS_LABEL=true
 reason_case "PR touches install.sh" EVENT_NAME=pull_request BASE_SHA="$STUB_SHA" PR_DRAFT=false
-reason_case "PR touches no macOS-sensitive path (add the macos label to run it)" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false
+reason_case "PR touches no macOS-sensitive path (add the macos label for the full run)" EVENT_NAME=pull_request BASE_SHA="$PLAIN_BASE" PR_DRAFT=false
 reason_case "PR diff unreadable" EVENT_NAME=pull_request BASE_SHA="--all" PR_DRAFT=false
 
 # hooks/ and bin/ no longer pull macOS onto a PR (the negative control is install.sh above, still run).
@@ -324,9 +339,9 @@ done
 echo "[4] Negative controls: malformed/unresolvable base and runner errors fall back to sharded"
 for b in "" "--all" "$(git -C "$REPO" rev-parse HEAD)"; do
   run_plan_case \
-    "macOS fails safe to run on base '${b:-empty}' (empty, flag-like, or empty diff)" \
+    "macOS fails safe to the small job on base '${b:-empty}' (empty, flag-like, or empty diff)" \
     $'tests/test-tiny-a.sh\n' \
-    "$BOTH" \
+    "$SMALL" \
     EVENT_NAME=pull_request BASE_SHA="$b" PR_DRAFT=false PR_MACOS_LABEL=false
 done
 run_plan_case \
@@ -378,6 +393,7 @@ env \
   EVENT_NAME=pull_request \
   BASE_SHA="$BASE_SHA" \
   PR_DRAFT=false \
+  PR_MACOS_LABEL=true \
   GITHUB_OUTPUT="$GH_OUT" \
   bash "$PLANNER" > "$TMP/gh.stdout"
 gh_rc=$?
@@ -386,13 +402,13 @@ os_val="$(awk -F= '$1=="matrix_os"{print $2}' "$GH_OUT")"
 sharded_mat_val="$(awk -F= '$1=="sharded_matrix"{print $2}' "$GH_OUT")"
 fast_mat_val="$(awk -F= '$1=="fast_matrix"{print $2}' "$GH_OUT")"
 if [ "$gh_rc" -eq 0 ] \
-   && [ "$shards_val" = "[1, 2, 3]" ] \
+   && [ "$shards_val" = "[1]" ] \
    && [ "$os_val" = '["ubuntu-latest","macos-latest"]' ] \
-   && jq -e 'type == "array" and length == 3' <<<"$shards_val" >/dev/null \
+   && jq -e 'type == "array" and length == 1' <<<"$shards_val" >/dev/null \
    && jq -e 'type == "array" and length == 2' <<<"$os_val" >/dev/null \
    && jq -e 'type == "array" and ([.[] | select(.os == "ubuntu-latest")] | length) == 5 and ([.[] | select(.os == "macos-latest")] | length) == 2' <<<"$sharded_mat_val" >/dev/null \
-   && jq -e 'type == "array" and ([.[] | select(.os == "ubuntu-latest")] | length) == 3 and ([.[] | select(.os == "macos-latest")] | length) == 2' <<<"$fast_mat_val" >/dev/null; then
-  ok "GITHUB_OUTPUT emits valid JSON arrays for fast_shards, matrix_os, sharded_matrix (5 ubuntu + 2 macOS), and fast_matrix (3 ubuntu + 2 macOS)"
+   && jq -e 'type == "array" and ([.[] | select(.os == "ubuntu-latest")] | length) == 1 and ([.[] | select(.os == "macos-latest")] | length) == 0' <<<"$fast_mat_val" >/dev/null; then
+  ok "GITHUB_OUTPUT emits valid JSON arrays for fast_shards, matrix_os, sharded_matrix (5 ubuntu + 2 macOS), and fast_matrix (ubuntu only)"
 else
   no "GITHUB_OUTPUT contract failed (rc=$gh_rc shards=$shards_val os=$os_val sharded_mat=$sharded_mat_val fast_mat=$fast_mat_val)"
 fi
@@ -529,6 +545,16 @@ check_workflow() {
   grep -qE '^  test-fast:' "$wf" || add_err "missing test-fast job"
   grep -qE '^  test:' "$wf" || add_err "missing test job"
   grep -qE '^  test-summary:' "$wf" || add_err "missing test-summary job"
+  local small_body
+  small_body="$(awk '
+    /^  test-macos-small:/ { inj=1; next }
+    /^  [a-zA-Z0-9_-]+:/ { inj=0 }
+    inj && !/^[[:space:]]*#/ { print }
+  ' "$wf")"
+  grep -qE "^    if: needs\.plan\.outputs\.macos == 'small'$" <<<"$small_body" || add_err "test-macos-small must run only when macos=small"
+  grep -qF 'runs-on: macos-latest' <<<"$small_body" || add_err "test-macos-small not on macos-latest"
+  grep -qF 'bash tests/lib/macos-small.sh' <<<"$small_body" || add_err "test-macos-small does not run the small list"
+  grep -qF 'PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}' <<<"$small_body" || add_err "test-macos-small does not pass the base sha"
   grep -qF 'name: test (summary)' "$wf" || add_err "missing test (summary) name"
 
   local req_lint
@@ -602,7 +628,8 @@ check_workflow() {
     /^  [a-zA-Z0-9_-]+:/ { in_sum=0 }
     in_sum && !/^[[:space:]]*#/ { print }
   ' "$wf")"
-  grep -qF 'needs: [changes, plan, lint, test-docs, test-fast, test]' <<<"$sum_body" || add_err "test-summary needs missing changes/plan/lint/test-docs/test-fast/test"
+  grep -qF 'needs: [changes, plan, lint, test-docs, test-fast, test, test-macos-small]' <<<"$sum_body" || add_err "test-summary needs missing changes/plan/lint/test-docs/test-fast/test/test-macos-small"
+  grep -qF 'SMALL_RESULT: ${{ needs.test-macos-small.result }}' <<<"$sum_body" || add_err "test-summary missing SMALL_RESULT"
   grep -qF 'actions/checkout@' <<<"$sum_body" || add_err "test-summary missing checkout"
   grep -qF 'CHANGES_RESULT: ${{ needs.changes.result }}' <<<"$sum_body" || add_err "test-summary missing CHANGES_RESULT"
   grep -qF 'DOCS_RESULT: ${{ needs.test-docs.result }}' <<<"$sum_body" || add_err "test-summary missing DOCS_RESULT"
@@ -728,7 +755,7 @@ grep -v -E 'schedule:|cron:' "$WF" > "$M3"
 neg_mut "missing nightly schedule" "$M3"
 
 M4="$TMP/mut-summary-no-lint.yml"
-sed 's/needs: \[changes, plan, lint, test-docs, test-fast, test\]/needs: [changes, plan, test-docs, test-fast, test]/' "$WF" > "$M4"
+sed 's/needs: \[changes, plan, lint, /needs: [changes, plan, /' "$WF" > "$M4"
 neg_mut "test-summary missing lint gate" "$M4"
 
 M5="$TMP/mut-expr-inject.yml"
@@ -915,7 +942,7 @@ M24="$TMP/mut-label-docs-only.yml"
 sed 's/if \[ "\$PR_MACOS_LABEL" = "true" \] && \[ "\$PR_DRAFT" != "true" \]; then/if false; then/' "$WF" > "$M24"
 neg_mut "changes filter ignores the macos label" "$M24"
 
-for k in '      macos: ' '      macos_reason: ' '          MACOS_LANE: '; do
+for k in '      macos: ' '      macos_reason: ' '          MACOS_LANE: ' '          SMALL_RESULT: '; do
   mk="$TMP/mut-drop-$(tr -dc 'a-zA-Z_' <<<"$k").yml"
   grep -vF -- "$k" "$WF" > "$mk"
   neg_mut "workflow drops '${k# *}'" "$mk"
@@ -1025,6 +1052,24 @@ run_summary_case "docs-only but fast ran" 1 "skipped" "success" ""     "success"
 run_summary_case "docs-only but plan ran" 1 "success" "success" "fast" "skipped" "skipped" "success" "true" "success"
 run_summary_case "plan skipped, not docs-only" 1 "skipped" "success" "" "skipped" "skipped" "success" "false" "skipped"
 
+# The small macOS job must succeed when planned; any other result of it fails the summary.
+small_summary() {
+  env CHANGES_RESULT=success DOCS_ONLY=false DOCS_RESULT=skipped PLAN_RESULT=success \
+    LINT_RESULT=success LANE_MODE=fast FAST_RESULT=success SHARD_RESULT=skipped \
+    MATRIX_OS='["ubuntu-latest"]' FAST_SHARD_TOTAL=1 MACOS_LANE="$1" SMALL_RESULT="$2" \
+    bash -uo pipefail "$SUM_SCRIPT" >/dev/null 2>&1
+}
+for c in small:success:0 small:failure:1 small:cancelled:1 small:skipped:1 small::1 skip:skipped:0 skip:failure:1; do
+  IFS=: read -r lane res want <<<"$c"
+  small_summary "$lane" "$res"
+  got=$?
+  if [ "$got" -eq "$want" ]; then
+    ok "summary macos=$lane small=${res:-empty} -> exit $got"
+  else
+    no "summary macos=$lane small=${res:-empty}: want exit $want, got $got"
+  fi
+done
+
 # A PR that skips macOS on purpose passes and says why; a macOS run writes no skip note.
 macos_summary() {
   local lane="$1" step="$TMP/step-summary-$1.md"
@@ -1047,23 +1092,23 @@ if ! mf_out="$(FAST_OVERRIDE=failure macos_summary skip)"; then
 else
   no "summary passed a macOS-skipped PR with a failed ubuntu job ($mf_out)"
 fi
-if mr_out="$(macos_summary run)" && grep -qF "macos: run (fixture reason)" <<<"$mr_out" \
-  && [ ! -s "$TMP/step-summary-run.md" ]; then
+if mr_out="$(macos_summary full)" && grep -qF "macos: full (fixture reason)" <<<"$mr_out" \
+  && [ ! -s "$TMP/step-summary-full.md" ]; then
   ok "summary on a macOS run writes no skip note"
 else
   no "summary on macOS run: unexpected note or rc ($mr_out)"
 fi
 
-echo "[8] Planned matrix (5 ubuntu / 2 macOS) and 100% real-repo shard coverage"
-push_plan="$(env CI_PLAN_REPO_ROOT="$DIR" EVENT_NAME=push bash "$PLANNER" 2>/dev/null)"
+echo "[8] Planned nightly matrix (5 ubuntu / 2 macOS) and 100% real-repo shard coverage"
+push_plan="$(env CI_PLAN_REPO_ROOT="$DIR" EVENT_NAME=schedule bash "$PLANNER" 2>/dev/null)"
 push_sharded="$(awk -F= '$1=="sharded_matrix"{print $2}' <<<"$push_plan")"
 if jq -e '
   ([.[] | select(.os == "ubuntu-latest")] | map("\(.shard)/\(.shard_total)") == ["1/5","2/5","3/5","4/5","5/5"])
   and ([.[] | select(.os == "macos-latest")] | map("\(.shard)/\(.shard_total)") == ["1/2","2/2"])
 ' >/dev/null 2>&1 <<<"$push_sharded"; then
-  ok "push event plans 5 ubuntu shards (1/5..5/5) and 2 macOS shards (1/2..2/2)"
+  ok "schedule event plans 5 ubuntu shards (1/5..5/5) and 2 macOS shards (1/2..2/2)"
 else
-  no "push event sharded_matrix wrong: $push_sharded"
+  no "schedule event sharded_matrix wrong: $push_sharded"
 fi
 
 skip_suites="$TMP/skip-suites.txt"
@@ -1082,7 +1127,7 @@ else
   no "macos=skip matrices wrong: sharded=$skip_sharded fast=$skip_fast"
 fi
 
-# Verify macOS fast shards are capped at 2 even when weight selects 3 ubuntu shards.
+# The fast lane never carries macOS, even on a macOS-path diff; ubuntu still scales to 3 shards.
 heavy_fast_suites="$TMP/heavy-fast.txt"
 printf 'tests/test-heavy-b.sh\ntests/test-heavy-a.sh\ntests/test-tiny-b.sh\ntests/test-tiny-a.sh\n' > "$heavy_fast_suites"
 cap_plan="$(env CI_PLAN_REPO_ROOT="$REPO" CI_PLAN_RUN_ALL="$REPO/tests/run-all.sh" \
@@ -1093,11 +1138,11 @@ cap_plan="$(env CI_PLAN_REPO_ROOT="$REPO" CI_PLAN_RUN_ALL="$REPO/tests/run-all.s
 cap_fast="$(awk -F= '$1=="fast_matrix"{print $2}' <<<"$cap_plan")"
 if jq -e '
   ([.[] | select(.os == "ubuntu-latest")] | map("\(.shard)/\(.shard_total)") == ["1/3","2/3","3/3"])
-  and ([.[] | select(.os == "macos-latest")] | map("\(.shard)/\(.shard_total)") == ["1/2","2/2"])
+  and ([.[] | select(.os == "macos-latest")] | length) == 0
 ' >/dev/null 2>&1 <<<"$cap_fast"; then
-  ok "fast lane caps macOS at 2 shards while ubuntu scales to 3 shards"
+  ok "fast lane stays ubuntu only while it scales to 3 shards"
 else
-  no "fast_matrix macOS cap wrong: $cap_fast"
+  no "fast_matrix wrong: $cap_fast"
 fi
 
 # Verify the planned macOS (2) and ubuntu (5) shards each cover 100% of real repo suites with zero overlap.

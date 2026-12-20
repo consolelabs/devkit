@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-spec-depth.sh: the spec header `Depth:` line (helper, command wiring, review routing).
 # Run: bash tests/test-spec-depth.sh [section]
-# Sections: level check inverse missing-line wants size spec-md-wiring validate-wiring review-routing docs
+# Sections: level check inverse missing-line wants size spec-md-wiring validate-wiring docs
 # No section runs all. Exit 0 = every assert green.
 set -uo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
@@ -190,28 +190,10 @@ if want validate-wiring; then
   assert_eq "the check sits inside Reviewer 4" 1 "$(printf '%s' "$R4" | grep -c 'spec-depth.sh check' | awk '{print ($1>=1)?1:0}')"
 fi
 
-if want review-routing; then
-  echo "=== review-routing (AC6) ==="
-  P="$KIT_DIR/commands/test-plan.md"; T="$KIT_DIR/commands/test-plan-review-team.md"
-  STEP4=$(sed -n '/^### Step 4: Hand off/,/^## Source/p' "$P")
-  assert_eq "test-plan step 4 names --light" 1 "$(printf '%s' "$STEP4" | grep -c -- '--light' | awk '{print ($1>=1)?1:0}')"
-  assert_eq "test-plan step 4 routes blind-spot to the full team" 1 "$(printf '%s' "$STEP4" | grep -c 'spec-depth.sh wants <spec> blind-spot' | awk '{print ($1>=1)?1:0}')"
-  assert_eq "team doc documents --light as lenses 1 and 2, one pass" 0 "$(has "$T" 'lens 1 (Coverage completeness) and lens 2 (Oracle & falsifiability) to the plan in one pass')"
-  assert_eq "team doc writes the Scope: light line" 0 "$(has "$T" 'Scope: light (coverage + oracle)')"
-  assert_eq "team doc runs no revise loop under --light" 0 "$(has "$T" 'no revise round')"
-  assert_eq "light pass keeps lens 6 when a Tier column exists" 0 "$(has "$T" 'also applies lens 6 (Tiering & floor)')"
-  assert_eq "light pass is SOLID with no CRITICAL" 0 "$(has "$T" 'SOLID when the pass finds no CRITICAL finding')"
-  assert_eq "light pass treats HIGH as advisory with a one-line why-not" 0 "$(has "$T" 'HIGH findings are advisory')"
-  assert_eq "no stale floor-mode naming" 0 "$(grep -c -- '--floor' "$T" "$P" "$KIT_DIR/docs/WORKFLOW.md" | awk -F: '{n+=$2} END{print n}')"
-  assert_eq "6-lens framing intact" 0 "$(has "$T" 'Dispatch 6 lenses')"
-fi
-
 if want docs; then
   echo "=== docs (TASK-5) ==="
   W="$KIT_DIR/docs/WORKFLOW.md"
   assert_eq "WORKFLOW has a Depth paragraph" 0 "$(has "$W" '**Depth.**')"
-  assert_eq "WORKFLOW says light pass at every depth" 0 "$(has "$W" 'the light pass at every depth, the full team at blind-spot')"
-  assert_eq "WORKFLOW command row names --light" 0 "$(has "$W" '/kit:test-plan-review-team --light')"
 fi
 
 echo

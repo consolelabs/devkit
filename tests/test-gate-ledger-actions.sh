@@ -33,7 +33,7 @@ eq "actions --count: unknown rid is 0" "$(gl actions nope greenlight-retry --cou
 eq "actions: unknown rid prints nothing" "$(gl actions nope greenlight-retry)" ""
 gl actions r1 >/dev/null 2>&1; eq "actions without a prefix exits 64" "$?" "64"
 USAGE="$(gl 2>&1)"
-printf '%s\n' "$USAGE" | grep -qF 'actions <rid> <prefix> [--count]' && pass "usage lists the actions verb" || fail "usage does not list actions"
+grep -qF 'actions <rid> <prefix> [--count]' <<<"$USAGE" && pass "usage lists the actions verb" || fail "usage does not list actions"
 
 echo ""
 [ "$FAILED" -eq 0 ] && echo "gate-ledger actions: all passed" || echo "gate-ledger actions: $FAILED failed"

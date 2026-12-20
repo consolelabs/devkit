@@ -91,7 +91,7 @@ near_miss_block > "$F/docs/verification/case1.md"
 git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case1 2>&1 1>/dev/null)"; rc=$?
 if [ "$rc" -eq 1 ]; then pass "case1: still BLOCKED (exit 1)"; else fail "case1: expected exit 1, got $rc"; fi
-if printf '%s' "$out" | grep -qF "docs/verification/case1.md" && printf '%s' "$out" | grep -qF "$HINT_PROSE" && printf '%s' "$out" | grep -qF "$HINT_FIX"; then
+if grep -qF "docs/verification/case1.md" <<<"$out" && grep -qF "$HINT_PROSE" <<<"$out" && grep -qF "$HINT_FIX" <<<"$out"; then
   pass "case1: Hint names the file and states the fix"
 else
   fail "case1: no Hint line naming docs/verification/case1.md -- got: $out"
@@ -118,7 +118,7 @@ git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case2a 2>&1 1>/dev/null)"; rc=$?
 if [ "$rc" -eq 1 ]; then pass "case2a: still BLOCKED (exit 1)"; else fail "case2a: expected exit 1, got $rc"; fi
 hints="$(printf '%s' "$out" | grep -c 'Hint:')"
-if [ "$hints" -eq 1 ] && printf '%s' "$out" | grep -qF "docs/verification/case2a/"; then
+if [ "$hints" -eq 1 ] && grep -qF "docs/verification/case2a/" <<<"$out"; then
   pass "case2a: exactly one Hint, identified by the group prefix"
 else
   fail "case2a: expected exactly one group-prefixed Hint, got $hints -- $out"
@@ -134,7 +134,7 @@ git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case2b 2>&1 1>/dev/null)"; rc=$?
 if [ "$rc" -eq 1 ]; then pass "case2b: still BLOCKED (exit 1)"; else fail "case2b: expected exit 1, got $rc"; fi
 hints="$(printf '%s' "$out" | grep -c 'Hint:')"
-if [ "$hints" -eq 1 ] && printf '%s' "$out" | grep -qF "docs/verification/case2b/run.md"; then
+if [ "$hints" -eq 1 ] && grep -qF "docs/verification/case2b/run.md" <<<"$out"; then
   pass "case2b: exactly one Hint (per-file wins, group rollup deduped)"
 else
   fail "case2b: expected exactly one Hint naming run.md, got $hints -- $out"
@@ -156,7 +156,7 @@ fi
 make_fixture "$F"
 BASE="$(base "$F")"
 out="$(bash "$LIB" check "$F" "$BASE" case4 2>&1 1>/dev/null)"; rc=$?
-if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -qF 'Need:' && ! printf '%s' "$out" | grep -q 'Hint:'; then
+if [ "$rc" -eq 1 ] && grep -qF 'Need:' <<<"$out" && ! grep -q 'Hint:' <<<"$out"; then
   pass "case4: no proof file -> generic message, no Hint"
 else
   fail "case4: expected exit 1, generic Need:, no Hint -- got rc=$rc out=$out"
@@ -168,7 +168,7 @@ BASE="$(base "$F")"
 unrelated_fail_block > "$F/docs/verification/case5.md"
 git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case5 2>&1 1>/dev/null)"; rc=$?
-if [ "$rc" -eq 1 ] && ! printf '%s' "$out" | grep -q 'Hint:'; then
+if [ "$rc" -eq 1 ] && ! grep -q 'Hint:' <<<"$out"; then
   pass "case5: a plain FAIL with no control never gets a Hint"
 else
   fail "case5: expected exit 1 with no Hint -- got rc=$rc out=$out"
@@ -182,7 +182,7 @@ unrelated_fail_block > "$F/docs/verification/unrelated-slug.md"
 git -C "$F" add -A; git -C "$F" commit -qm proof
 out="$(bash "$LIB" check "$F" "$BASE" case6 2>&1 1>/dev/null)"; rc=$?
 hints="$(printf '%s' "$out" | grep -c 'Hint:')"
-if [ "$rc" -eq 1 ] && [ "$hints" -eq 1 ] && printf '%s' "$out" | grep -qF "near-miss-slug.md" && ! printf '%s' "$out" | grep -qF "unrelated-slug.md"; then
+if [ "$rc" -eq 1 ] && [ "$hints" -eq 1 ] && grep -qF "near-miss-slug.md" <<<"$out" && ! grep -qF "unrelated-slug.md" <<<"$out"; then
   pass "case6: exactly one Hint, naming only the near-miss file"
 else
   fail "case6: expected exactly one Hint naming near-miss-slug.md only, got $hints -- $out"

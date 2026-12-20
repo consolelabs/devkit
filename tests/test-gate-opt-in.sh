@@ -7,6 +7,7 @@
 # operator overlay naming them still wins), the rest resolve from the kit default or the overlay.
 # An existing .kit.toml is never touched. Sibling: test-gate-opt-out.sh runs the same hooks with the gates ON.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-ship-gate-feature-push.sh)
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMP"' EXIT
 export CLAUDE_PLUGIN_ROOT="$KIT_DIR" KIT_CONFIG_ROOT="$KIT_DIR" KIT_CONFIG_OPERATOR="$TMP/no-operator"
@@ -47,32 +48,11 @@ hook ship-gate.sh "$R" "$PUSH"; rc=$?
 git -C "$R" add .kit.toml; git -C "$R" commit -qm "chore: gates on"
 hook ship-gate.sh "$R" "$PUSH"; rc=$?
 [ $rc -eq 2 ] && pass "committed proof_of_done = true -> ship-gate BLOCKS, message names the key" || fail "committed true ignored (rc=$rc)"
-printf '%s' "$ERR" | grep -q "proof_of_done = false" && pass "BLOCKED text still shows the opt-out pointer" || fail "no pointer in BLOCKED text"
+grep -q "proof_of_done = false" <<<"$ERR" && pass "BLOCKED text still shows the opt-out pointer" || fail "no pointer in BLOCKED text"
 printf '[gate]\nunderstanding_gate = true\n' > "$U/.kit.toml"; hook anti-rationalization.sh "$U" "$STOP"; rc=$?
 [ $rc -eq 2 ] && pass "understanding_gate = true -> Stop hook BLOCKS" || fail "Stop hook stayed off (rc=$rc)"
 printf '[gate]\ncommit_format = true\n' > "$C/.kit.toml"; hook commit-format.sh "$C" "$BAD"; rc=$?
 [ $rc -eq 2 ] && pass "commit_format = true -> commit-format BLOCKS" || fail "commit-format stayed off (rc=$rc)"
-
-echo "== adopt seeds explicit values =="
-A="$TMP/adopt-default"; bare "$A"; bash "$KIT_DIR/lib/adopt.sh" "$A" >/dev/null 2>&1
-{ grep -q '^\[dev\.gate\]' "$A/kit.toml" && grep -q '^proof_of_done = true$' "$A/kit.toml" && grep -q '^lane_gates = true$' "$A/kit.toml" \
-  && grep -q '^commit_format = false$' "$A/kit.toml" && grep -q '^understanding_gate = false$' "$A/kit.toml" && grep -q 'understanding_gate .*Stop hook' "$A/kit.toml"; } \
-  && pass "no overlay: adopt seeds proof_of_done and lane_gates true, the other opt-in keys false, each explained" || fail "default seed wrong: $(grep -n 'gate\|_gate\|proof' "$A/kit.toml" | head -4)"
-grep -q 'proof_of_done = false' "$A/kit.toml" && grep -q 'lane_gates = false' "$A/kit.toml" \
-  && pass "the seed says how to turn each seeded gate off" || fail "no turn-off line in the seed"
-bash "$KIT_DIR/lib/gate/gate-policy.sh" enabled proof_of_done "$A" && bash "$KIT_DIR/lib/gate/gate-policy.sh" enabled lane_gates "$A" \
-  && pass "the seeded repo resolves both gates on" || fail "seeded repo did not resolve on"
-B="$TMP/adopt-on"; bare "$B"; KIT_CONFIG_OPERATOR="$KIT_DIR/tests/fixtures/gates-on" bash "$KIT_DIR/lib/adopt.sh" "$B" >/dev/null 2>&1
-grep -q '^proof_of_done = true$' "$B/kit.toml" && grep -q '^commit_format = true$' "$B/kit.toml" && pass "gates-on overlay: adopt seeds true (the preset follows the operator)" || fail "overlay not reflected in seed"
-OFF="$TMP/operator-off"; mkdir -p "$OFF"; printf '[gate]\nproof_of_done = false\n' > "$OFF/kit.toml"
-D="$TMP/adopt-op-off"; bare "$D"; KIT_CONFIG_OPERATOR="$OFF" bash "$KIT_DIR/lib/adopt.sh" "$D" >/dev/null 2>&1
-{ grep -q '^proof_of_done = false$' "$D/kit.toml" && grep -q '^lane_gates = true$' "$D/kit.toml"; } \
-  && pass "an operator overlay that names proof_of_done = false wins over the adopt default" || fail "operator false not honored in seed"
-E="$TMP/adopt-existing"; bare "$E"; printf '[dev.gate]\nlane_gates = false\n' > "$E/kit.toml"; cp "$E/kit.toml" "$TMP/existing.before"
-bash "$KIT_DIR/lib/adopt.sh" "$E" >/dev/null 2>&1; bash "$KIT_DIR/lib/adopt.sh" --refresh "$E" >/dev/null 2>&1
-cmp -s "$E/kit.toml" "$TMP/existing.before" && pass "an existing kit.toml is byte-identical after adopt and --refresh (no key added or flipped)" || fail "existing kit.toml was changed"
-F="$TMP/adopt-twice"; bare "$F"; bash "$KIT_DIR/lib/adopt.sh" "$F" >/dev/null 2>&1; cp "$F/kit.toml" "$TMP/twice.before"; bash "$KIT_DIR/lib/adopt.sh" "$F" >/dev/null 2>&1
-cmp -s "$F/kit.toml" "$TMP/twice.before" && pass "re-running adopt leaves the seeded kit.toml unchanged (idempotent)" || fail "second adopt changed the seed"
 
 echo "== install prints the how-to =="
 grep -q "OFF by default. Turn one on per repo" "$KIT_DIR/install.sh" && pass "install.sh ends with the gates how-to tip" || fail "install tip missing"

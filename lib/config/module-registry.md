@@ -25,7 +25,7 @@ Authoritative assignment per ADR-0034 decision 3, renamed by the 2026-07-18 amen
 stage; Specify/Execute/Observe/Govern -> Shape/Build/Watch/Check, Learn kept) and by ADR-0036
 (Learn -> Reflect, the subsystem `learn` -> `reflect`). Old names shown parenthetically for one
 release. Every toggleable module in `lib/config/modules.tsv` (the one module table that
-`install.sh` and `lib/adopt.sh` both read, 14 modules) has exactly one row. `team_mode` is not in that
+`install.sh` reads, 13 modules) has exactly one row. `team_mode` is not in that
 table (install.sh hard-rejects it until team-mode ships), and neither is `spine` (always wired, never a
 toggle), so neither is a row here , the completeness rule is scoped to the table's
 toggleable modules, not to every `[modules]` line in `kit.toml`.
@@ -35,11 +35,10 @@ toggleable modules, not to every `[modules]` line in `kit.toml`.
 | board | Shape (Specify) | spanner: input side (Shape) + staging/promote (Learn) |
 | session | Watch (Observe) | spanner: capture side (Watch) + harvest (Learn); `session audit` is the deep Watch pass (LLM audit, `run`) + a Learn-stage proposer (`triage`) |
 | advisor | Check (Govern) | |
-| cosmetic | (none) | orthogonal to the loop; statusline |
+| cosmetic | (none) | orthogonal to the loop; desktop notice and auto-approve |
 | update_check | (none) | orthogonal to the loop; SessionStart notice that a newer kit release exists (`hooks/kit-update-notice.sh`) |
 | queue | Build (Execute) | |
 | stats | Watch (Observe) | |
-| quiz_gate | Build (Execute) | |
 | weekend_batch | Reflect (Learn) | |
 | sync | Shape (Specify) | spanner: spoke intake -> board rows (Shape input side) + outward mirror to Reminders/Notion/Hermes (Watch, presentation). Engine lib/sync/, verb `board sync`, per-repo `[sync]` config. ABSORBED `bridge` 2026-07-16 (same engine surface, zero live consumers at fold time: no `bridge=on` rows, no snapshot, module off): the SPEC-147 cockpit mirror + SPEC-149 writeback become a sync EDGE in the SPEC-002 P2 port. The `board mirror --engine sync` dry-run slice was removed (it had no caller); `lib/sync/cockpit.py` stays for the helpers the adapters `lib/adapters/hermes/hermes.py` and `lib/adapters/notion/notion_taskboard_pull.py` and `lib/mega/runs-dashboard.py` import. Connectors are adapters (`lib/adapters/<name>/`, one manifest and one entry module each; SPEC-429): core `lib/board` and `lib/sync` name no app. The legacy `mirror`/`status`/`writeback` verbs + lib/adapters/hermes/board-mirror.sh + board-writeback.sh stay the DEFAULT and runnable, serving the still-deferred live LOAD leg, two-way writeback, snapshot migration, and eventual verb-retirement. |
 | worktree | Build (Execute) | |
@@ -79,7 +78,6 @@ real reader consumes it today (all rows below are, except where noted).
 | DEVKIT_DEBUG | env-only | `0` | [impl] | (none) | Preferred name for `DWARVES_KIT_DEBUG`; it wins when both are set. |
 | DWARVES_KIT_LICENSE | env-only | `$HOME/.config/devkit/license` | [impl] | config | `bin/activate`: path to the license keyfile the activation check reads. |
 | DEVKIT_LICENSE | env-only | `$HOME/.config/devkit/license` | [impl] | config | Preferred name for `DWARVES_KIT_LICENSE`; it wins when both are set. |
-| KIT_TOOL_POLICY | env-only | `config data path config tool-policy.json` | [impl] | config | `hooks/tool-policy-guard.sh`: path to the tool-policy JSON the guard enforces. |
 | DWARVES_KIT_LANES_D | env-only | `$HOME/.config/devkit/lanes.d` | [impl] | config | `lib/gate/gate-ledger.sh`: dropin dir for per-lane `.plan` files. |
 | DEVKIT_LANES_D | env-only | `$HOME/.config/devkit/lanes.d` | [impl] | config | Preferred name for `DWARVES_KIT_LANES_D`; it wins when both are set. |
 
@@ -155,6 +153,7 @@ real reader consumes it today (all rows below are, except where noted).
 | KIT_LANE_PROJECT_AT | env-only | (unset) | [impl] | gate | A git rev; when set, `lane-data.sh` reads the project `.kit.toml` lanes from the blob committed at that rev. The ship gate and `mega-merge.sh gate` set it to the merge base so a PR cannot switch its own lane gates. |
 | KIT_FLOOR_CONFIG_AT | env-only | (unset) | [impl] | gate | A git rev; set only by `ship_rule_floor` from its optional 7th argument (the mega gate's PR-head mode passes the base-branch tip). `lane-classify.sh floor` then reads hard-path exemptions and `lane-data.sh` adds the `extra_hard_paths` committed at that rev, so a PR cannot pick an old base to loosen the floor. The hook path passes it empty. |
 | KIT_FLOOR_SQLI_CARVEOUT | env-only | (unset) | [impl] | gate | `1` turns on the data-loss scan's canonical SQL injection literal carve-out in `lane-classify.sh floor`. Set only by `ship_rule_floor`; `battery-gate.sh` and `proof-ledger.sh` pass `0` so they stay on the raw scan. |
+| KIT_SHIP_GATE_STAGE | env-only | `push` | [impl] | gate | Which stage `hooks/ship-gate.sh` runs as. `push` (the default, the PreToolUse hook on a push of one feature branch that the parser fully reads) reports the proof-of-done check and the ledger-completeness rules (required lane gates, the `Lane:` header, validate-by-size, the hard-path floor, the full-lane notes file) as a notice and lets the push through; `merge` makes them block. `lib/wrap/wrap-common.sh` sets `merge` for the wrap verbs, a `gh pr merge` is always run as `merge`, and `lib/goal/mega-merge.sh` runs the same rules as blocks. The default-branch refusal, the plain force-push refusal and the review-verdict rule block at both stages. |
 | DWARVES_KIT_SKIP_REGISTRY_FRESHNESS | env-only | `0` | [impl] | gate | `1` skips the ship-gate's `docs/reference/FEATURES.md` freshness arm, which regenerates the projection when a push edits one of its inputs; an escape hatch, never a default. |
 | DEVKIT_SKIP_REGISTRY_FRESHNESS | env-only | `0` | [impl] | gate | Preferred name for `DWARVES_KIT_SKIP_REGISTRY_FRESHNESS`; it wins when both are set. |
 | DWARVES_KIT_SKIP_CODEX_PIN | env-only | `0` | [impl] | gate | `1` skips the ship-gate's Codex hook-pin arm: a push that moves a hook script or `hooks/codex-hooks.json` runs `lib/codex/repin.sh check` against the pushed commit and blocks on a stale pin. |
@@ -312,6 +311,7 @@ single-reader fence). One env var, `KIT_ADAPTERS_DIR`; per-repo values live in `
 | Env var | kit.toml key | Default | Status | Module | Doc |
 |---|---|---|---|---|---|
 | - | gate.proof_of_done | `false` | [impl] | gate | `hooks/ship-gate.sh` proof-of-done check (ADR-0025), read through `lib/gate/gate-policy.sh`. Opt-in: on only when the key resolves to `true` (project `.kit.toml` > operator overlay > kit root). Off, the hook logs `OFF-BY-CONFIG` and passes. The `docs/verification/README.md` marker still has to exist for the gate to engage at all. A project `false` over an operator `true` applies once `.kit.toml` is committed and clean. |
+| - | gate.inert_dirs | (unset) | [impl] | gate | Project kit config only (`kit.toml` `[dev.gate]` or `.kit.toml` `[gate]`), read by `lib/gate/proof-ledger.sh` at the merge base. An array of directories whose text, data and image files owe no proof of done. Code, `.sql` and secret-shaped paths in them keep their class; an absolute path, `..`, a glob or `.` is ignored. |
 | - | gate.lane_gates | `false` | [impl] | gate | `hooks/ship-gate.sh` lane x phase required-gate check and the no-`Lane:` refusal in adopted repos (ADR-0024), same resolver and opt-in rule as `gate.proof_of_done`. Advisories keep printing. |
 | - | gate.understanding_gate | `false` | [impl] | gate | `hooks/anti-rationalization.sh` (ADR-0031). Off, the Stop hook logs `OFF-BY-CONFIG` and exits 0 before matching; resolved through `lib/gate/gate-policy.sh` against the session repo root. |
 | - | gate.commit_format | `false` | [impl] | gate | `hooks/commit-format.sh` commit-subject lint. Off, the hook logs `OFF-BY-CONFIG` and exits 0 before linting; resolved through `lib/gate/gate-policy.sh` against the session repo root. |
@@ -319,13 +319,13 @@ single-reader fence). One env var, `KIT_ADAPTERS_DIR`; per-repo values live in `
 | - | gate.review_verdict | `true` | [impl] | gate | `hooks/ship-gate.sh` review-verdict rule (`ship_rule_review_verdict` in `lib/gate/ship-rules.sh`). Reads the LAST canonical verdict line (`SHIP`, `FIX THEN SHIP`, `DO NOT SHIP`, as `### Verdict: ...`) inside the branch spec's `## Review` section(s); `DO NOT SHIP` refuses the push or `gh pr create` with exit 2, and re-running `/kit:review` replaces the section and clears it. No `## Review` section, no verdict, or an unreadable spec passes. Defaults ON (`DEFAULT_ON` in `lib/gate/gate-policy.sh`, plus the kit-root `kit.toml`); a repo opts out with `false` in a committed `.kit.toml`, read at the merge base so a push cannot switch off its own check; off, the hook logs `OFF-BY-CONFIG` and passes. |
 | - | lane.tiny.phases | `["build", "review"]` | [impl] | gate | Phases the `tiny` lane plans, in plan order, read by `lib/gate/lane-data.sh`. One-line array; a malformed value makes the lane unknown (fail closed). A committed project `.kit.toml` may override it; an unknown phase name is ignored with a stderr line. |
 | - | lane.tiny.light | `["build", "review"]` | [impl] | gate | Phases of `tiny` that run light instead of required. A phase in `phases` and not in `light` is required. An override that sets `phases` without `light` has no light phases. |
-| - | lane.normal.phases | `["think", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship"]` | [impl] | gate | Phases the `normal` lane plans, in plan order, read by `lib/gate/lane-data.sh`. One-line array; a malformed value makes the lane unknown (fail closed). A committed project `.kit.toml` may override it; an unknown phase name is ignored with a stderr line. |
-| - | lane.normal.light | `["think", "design-record", "test-plan", "docs"]` | [impl] | gate | Phases of `normal` that run light instead of required. A phase in `phases` and not in `light` is required. An override that sets `phases` without `light` has no light phases. |
-| - | lane.full.phases | `["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship", "reflect"]` | [impl] | gate | Phases the `full` lane plans, in plan order, read by `lib/gate/lane-data.sh`. One-line array; a malformed value makes the lane unknown (fail closed). A committed project `.kit.toml` may override it; an unknown phase name is ignored with a stderr line. |
-| - | lane.full.light | `["ui-design"]` | [impl] | gate | Phases of `full` that run light instead of required. A phase in `phases` and not in `light` is required. An override that sets `phases` without `light` has no light phases. |
+| - | lane.normal.phases | `["think", "spec", "validate", "design-record", "test-plan", "build", "review", "ship"]` | [impl] | gate | Phases the `normal` lane plans, in plan order, read by `lib/gate/lane-data.sh`. One-line array; a malformed value makes the lane unknown (fail closed). A committed project `.kit.toml` may override it; an unknown phase name is ignored with a stderr line. |
+| - | lane.normal.light | `["think", "validate", "design-record", "test-plan"]` | [impl] | gate | Phases of `normal` that run light instead of required. A phase in `phases` and not in `light` is required. An override that sets `phases` without `light` has no light phases. |
+| - | lane.full.phases | `["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "ship", "reflect"]` | [impl] | gate | Phases the `full` lane plans, in plan order, read by `lib/gate/lane-data.sh`. One-line array; a malformed value makes the lane unknown (fail closed). A committed project `.kit.toml` may override it; an unknown phase name is ignored with a stderr line. |
+| - | lane.full.light | `["think", "design", "design-critique", "ui-design", "design-record", "reflect"]` | [impl] | gate | Phases of `full` that run light instead of required. A phase in `phases` and not in `light` is required. An override that sets `phases` without `light` has no light phases. |
 | - | lane.bug.phases | `["test-plan", "build", "review", "ship", "debug"]` | [impl] | gate | Phases the `bug` lane plans, in plan order, read by `lib/gate/lane-data.sh`. One-line array; a malformed value makes the lane unknown (fail closed). A committed project `.kit.toml` may override it; an unknown phase name is ignored with a stderr line. |
 | - | lane.bug.light | `["test-plan", "ship"]` | [impl] | gate | Phases of `bug` that run light instead of required. A phase in `phases` and not in `light` is required. An override that sets `phases` without `light` has no light phases. |
-| - | lane.backfill.phases | `["think", "spec", "validate", "review", "docs"]` | [impl] | gate | Phases the `backfill` lane plans, in plan order, read by `lib/gate/lane-data.sh`. One-line array; a malformed value makes the lane unknown (fail closed). A committed project `.kit.toml` may override it; an unknown phase name is ignored with a stderr line. |
+| - | lane.backfill.phases | `["think", "spec", "validate", "review"]` | [impl] | gate | Phases the `backfill` lane plans, in plan order, read by `lib/gate/lane-data.sh`. One-line array; a malformed value makes the lane unknown (fail closed). A committed project `.kit.toml` may override it; an unknown phase name is ignored with a stderr line. |
 | - | lane.backfill.light | `["think", "spec", "validate", "review"]` | [impl] | gate | Phases of `backfill` that run light instead of required. A phase in `phases` and not in `light` is required. An override that sets `phases` without `light` has no light phases. |
 | - | lanes.default | `"normal"` | [impl] | gate | The lane `lib/classify/lane-classify.sh` returns when no rule picks another. A project value applies only when `.kit.toml` is committed and clean. |
 | - | lanes.extra_hard_paths | `""` | [impl] | gate | ERE over changed paths that ADDS to the built-in hard paths the ship-gate floor checks; never removes one. Read as the union of every layer, including the HEAD copy of the project file. |
@@ -341,7 +341,6 @@ single-reader fence). One env var, `KIT_ADAPTERS_DIR`; per-repo values live in `
 
 | Env var | kit.toml key | Default | Status | Module | Doc |
 |---|---|---|---|---|---|
-| PROSE_RAG_INJECT | env-only | unset (hook inert) | [impl] | prose_rag | The engine's own opt-in master switch for the recall-inject hook , deliberately NOT `modules.prose_rag` (that toggle only gates hook *install*, this gates whether the installed hook actually fires). |
 | PROSE_RAG_CORPUS | env-only | unset (index skips clean) | [impl] | prose_rag | Colon-separated corpus dirs/files for `prose-rag index` (adapter-default invariant: no personal path in the kit). Unset with no `--corpus` = unconfigured consumer -> `index` exits 0, db untouched (the shipped kit-weekly `prose-rag-index` job stays silent-green). Under launchd, supplied via `~/.config/kit-weekly/env`. |
 | MONEY_GATE_REPOS | env-only | (unset) | [impl] | money_gate | Colon-separated list of repo names the guard treats as financial; hook is inert (exits 0) without it. |
 | MONEY_GATE_STRICT | env-only | (unset) | [impl] | money_gate | A truthy spelling (`1`/`true`/`yes`/`on`, trimmed, case-insensitive) upgrades the guard from log-only to a PreToolUse `ask`; anything else stays log-only. |
@@ -408,13 +407,6 @@ never turns the step off.
 | - | review.apply_findings | `true` | [impl] | (none) | `commands/review-team.md` step 5. `true` applies the `gated_auto` findings that `responding-to-review` VERIFIED, via `fix-agent`, leaving the PR as the review surface; `false` proposes them for the operator to apply. A finding that agent pushed back on is never applied at either setting; `manual` and `advisory` findings never route here. |
 | - | execute.recheck_sample | `5` | [impl] | (none) | `commands/execute.md` Step 3, read by `lib/gate/recheck-sample.sh decide`. One in N runs rechecks every end-verifier PASS with `kit:recheck-verifier`; the run is sampled when `cksum` of the rid has a first field divisible by N. `0` turns sampling off, `1` rechecks every PASS. A `Lane: full` run is always sampled (N=1). `(self-attested)` rows are rechecked on every run regardless. Resolved with `kit_config_get_root`: a project `.kit.toml` rides inside an untrusted PR and must not lower verification. |
 
-### adopt (`lib/adopt.sh`, no install module)
-
-| Env var | kit.toml key | Default | Status | Module | Doc |
-|---|---|---|---|---|---|
-| - | adopt.single_source | `false` | [impl] | (none) | Default for `--single-source` when neither that flag nor `--no-single-source` is passed on the `adopt.sh` invocation: folds an existing `CLAUDE.md` into `AGENTS.md` and targets the operate-contract block at `AGENTS.md` instead of `CLAUDE.md`. An explicit `--single-source`/`--no-single-source` flag always wins over the knob; whichever turned single-source mode on, `adopt.sh` prints one line naming it. Resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because it changes what adopt writes into the target and a project toml rides inside an untrusted PR, `kit-config.sh:75-90`). |
-| - | adopt.agents_only | `false` | [impl] | (none) | `true` makes `AGENTS.md` the repo's one instruction file: `adopt.sh` (fresh or `--refresh`) never creates, restores or edits `CLAUDE.md`, an existing `CLAUDE.md` is left as found, the operate-contract block lands in `AGENTS.md`, and `adopt --check`, `wrap adopt` (collision, ignored-path and path-guard checks) stop expecting `CLAUDE.md`. Wins over `--single-source` and `adopt.single_source`. Resolved with `kit_config_get` (project > operator > kit-root): a project `.kit.toml` may set it, because it only picks which file adopt writes inside the repo being adopted. Needs Claude Code v2.1.277 or later (reads `AGENTS.md` directly when no `CLAUDE.md` exists in the working directory or above; before v2.1.281 some sessions, such as Bedrock or telemetry off, read only `CLAUDE.md`). |
-
 ### merge (the project's own PR merge command, no install module)
 
 | Env var | kit.toml key | Default | Status | Module | Doc |
@@ -431,7 +423,7 @@ never turns the step off.
 | - | wrap.roots | `""` | [impl] | wrap | Space-separated list of directories (no TOML array support in the resolver's line-oriented parser, same shape as `wrap.build_lanes`) a bare `bin/wrap scan\|apply --under` (no directory follows it) expands to, tilde-expanded, listed order. Each root is scanned exactly like an explicit `--under <root>`: every immediate child holding a `.git` file or directory, in sorted order, via `_add_under`/`_expand_bare_under` in `lib/wrap/wrap.sh`. Empty means a bare `--under` exits 64 naming this key; `--under <root>` with a path is unaffected either way. Resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because it decides what a bare flag sweeps across every project on the machine, `kit-config.sh:75-90`). |
 | - | wrap.sweep_roots | `""` | [impl] | wrap | Space-separated list of root directories `wrap sweep` scans when no `<root>` argument is passed, tilde-expanded. Each root is a git repo or a directory holding repos at depth 1 or 2 (`<root>/*/` and `<root>/*/*/`). Empty means `wrap sweep` with no `<root>` exits 1 naming this key. Resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key). |
 | - | wrap.workspace_rm | `""` | [consumer] | wrap | Optional command run after `wrap apply --apply --worktrees`, `wrap sweep --apply --worktrees`, or `wrap land` removes a linked worktree: `<cmd> <worktree_path> <repo_path>` with a 20s timeout (`WRAP_WORKSPACE_RM_TIMEOUT` overrides in tests). Empty by default; a failure or timeout records `failed` or `timeout` in the sweep JSON row (`workspace_rm`) and never undoes removal or changes the exit code. Resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY). |
-| - | wrap.land_ignored_allow | `""` | [impl] | wrap | Space-separated allow entries for the ignored-file guard in `wrap land` (and `wrap adopt`, which calls it). The guard refuses a land when the worktree holds a gitignored file under a directory the branch touches, because a clean checkout will not have it. A built-in list (build output, caches, local config) always applies in code; this key adds to it. Entry forms: no `/` globs the last path component; a trailing `/` allows that directory's subtree at any depth; any other entry with a `/` globs the repo-relative path. A value cannot contain `#`. Resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because it loosens a refusal and a project file rides inside a PR, `kit-config.sh:75-90`). |
+| - | wrap.land_ignored_allow | `""` | [impl] | wrap | Space-separated allow entries for the ignored-file guard in `wrap land`. The guard refuses a land when the worktree holds a gitignored file under a directory the branch touches, because a clean checkout will not have it. A built-in list (build output, caches, local config) always applies in code; this key adds to it. Entry forms: no `/` globs the last path component; a trailing `/` allows that directory's subtree at any depth; any other entry with a `/` globs the repo-relative path. A value cannot contain `#`. Resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because it loosens a refusal and a project file rides inside a PR, `kit-config.sh:75-90`). |
 | - | wrap.distill | `true` | [impl] | wrap | The distill switch. `true` runs both halves on every wrap: the landing half (steps 0 to 6, 8, 9: board rows, commit, merge, deploy check, tidy, pull, activity line, retro, report) plus the distill half (the pre-step-0 candidate scan, both step -1 seams, all of step 7 including the drain). Ships on because operators asked for it every session; a plain `/kit:wrap` still lands the session either way, the knob only decides whether the distill half also runs. `false` (set in the operator `kit.toml` for landing-only) skips the distill half, reporting `**Built:** SKIPPED: distill off` and `**Seam:** SKIPPED: distill off`. The argument `distill` on the invocation (`/kit:wrap distill [repo...]`), or an ask that says to distill, turns the distill half on for that one run regardless of the knob. While the half is off, `wrap.before`, `wrap.after`, `wrap.build_candidates`, `wrap.build_lanes`, and `wrap.drain_staged` have nothing to govern. Resolved with `kit_config_get_root`, same fence as the autonomy knobs below: the distill half writes to home repos. |
 | - | wrap.merge_own_prs | `true` | [impl] | wrap | Step 3 autonomy. `true` merges the operator's own green PRs, one per `wrap merge --apply` call, base default branch only; `false` leaves them open and reports each as `OPEN`. Resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because it authorizes a write to the default branch and a project toml rides inside an untrusted PR, `kit-config.sh:75-90`). Neither setting merges a PR the operator did not open. |
 | - | wrap.tidy_worktrees | `true` | [impl] | wrap | Step 5 autonomy. `true` passes `--worktrees` to `wrap apply`, removing clean secondary worktrees and freeing the branches they hold; `false` leaves them and reports them under `Left alone`. Resolved with `kit_config_get_root`, same fence and reason as the row above. Neither setting touches a dirty, detached, or checked-out worktree; `apply` refuses those on its own. |
@@ -474,18 +466,6 @@ never turns the step off.
 |---|---|---|---|---|---|
 | - | knowledge.root | `""` | [consumer] | wrap | Absolute or `~`-prefixed path to the context tree root (context-kit fills this), resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because it names a tree outside the repo, `kit-config.sh:75-90`). Empty means repo-local: knowledge notes stay under `<repo>/.claude/memory/`. Filled, repo knowledge files land under `<root>/projects/<repo-basename>/`. |
 
-### understand (teacher seam, no install module)
-
-| Env var | kit.toml key | Default | Status | Module | Doc |
-|---|---|---|---|---|---|
-| - | understand.teach | `""` | [consumer] | gate | Name of a skill that pays the understanding debt the gate recorded (ADR-0036): an explainer, a quiz, a weekend paydown session. Resolved with `kit_config_get_root` (the operator `kit.toml` or the kit-root `kit.toml` ONLY; a project `.kit.toml` is never read for this key because it names code `commands/wrap.md` Step 7a/7c, `commands/explain.md`, and `commands/quiz-gate.md` run, `kit-config.sh:75-90`). Empty means no teacher: the gate still records the debt; the commands print `skipped: no teacher` and hand over the gathered material instead of teaching badly. Filled by learning-kit's `understand` lane, or the operator directly. |
-
-### web_drift (skill knob, no install module)
-
-| Env var | kit.toml key | Default | Status | Module | Doc |
-|---|---|---|---|---|---|
-| WEB_DRIFT_SITES | env-only | (unset) | [impl] | (none) | Sites the `kit:web-drift` audit loop enumerates, read by `lib/webcheck/webcheck.py sites` (adapter-default invariant: the kit ships no hostname). Separator is COMMA or WHITESPACE, never colon, because every `https://` URL carries a colon. Unset means no sites are declared: the skill reports that and stops, which is a clean result, not an error. |
-
 ### modules (install-time manifest, `lib/config/modules.tsv`, one row per entry)
 
 Defaults mirror the `default` column of `lib/config/modules.tsv`: `core` is `true`, `opt-in` is `false`
@@ -496,19 +476,18 @@ COMMAND invocation via `kit_config_get modules.<name>`.
 
 | Env var | kit.toml key | Default | Status | Module | Doc |
 |---|---|---|---|---|---|
-| - | modules.board | `true` | [impl] | board | Enables board's hooks + CLI. Core: on in a fresh install and a fresh adopt. |
+| - | modules.board | `true` | [impl] | board | Enables board's hooks + CLI. Core: on in a fresh install. |
 | - | modules.update_check | `true` | [impl] | update_check | `kit-update-notice.sh` SessionStart (startup) notice when a newer release exists; never installs. Core. `KIT_UPDATE_CHECK=0` also disables it. |
 | - | modules.session | `false` | [impl] | session | Enables session's hooks + CLI. |
 | - | modules.advisor | `false` | [impl] | advisor | Enables the advisor's hook-bearing surface. |
-| - | modules.cosmetic | `false` | [impl] | cosmetic | Statusline; orthogonal to the loop. |
+| - | modules.cosmetic | `false` | [impl] | cosmetic | Desktop notice and read-only auto-approve; orthogonal to the loop. |
 | - | modules.queue | `false` | [impl] | queue | Hookless; orchestrate/dispatch are commands. |
 | - | modules.stats | `false` | [impl] | stats | Hookless read-plane projection. |
-| - | modules.quiz_gate | `false` | [impl] | quiz_gate | Hookless; backs `commands/quiz-gate.md`. |
 | - | modules.weekend_batch | `false` | [impl] | weekend_batch | Hookless; backs `lib/queue/weekend-batch.sh`. |
 | - | modules.worktree | `false` | [impl] | worktree | Hookless; exposes the `worktree-provision` CLI. |
 | - | modules.proof_capture | `false` | [impl] | proof_capture | Hookless; exposes the `proof-capture` CLI. The kit path `$DWARVES_KIT/bin/proof-capture` works whether or not this is on; the toggle only decides whether `install.sh` puts a shim on `PATH`. |
 | - | modules.money_gate | `false` | [impl] | money_gate | `money-gate.sh` PreToolUse guard; inert without `MONEY_GATE_REPOS`. |
-| - | modules.prose_rag | `false` | [impl] | prose_rag | `prose-rag.sh` recall inject + CLI; dormant without `PROSE_RAG_INJECT=1`. |
+| - | modules.prose_rag | `false` | [impl] | prose_rag | Hookless; exposes the `prose-rag` CLI. |
 | - | modules.sync | `false` | [impl] | sync | hookless; `board sync` two-way spoke mirror, inert without `[sync] sources`. |
 
 ### features / team (reserved / design, all inert by contract)
@@ -522,7 +501,7 @@ COMMAND invocation via `kit_config_get modules.<name>`.
 | - | team.ci_recheck | `false` | [design] | (none) | Report-only GitHub Action, always exit 0. |
 | - | team.spec_reservation | `false` | [design] | (none) | Pushed spec-stub branch = SPEC-number reservation. |
 | - | team.policy | `false` | [design] | (none) | Git-tracked `[policy]`: path fences, guarded verbs. |
-| - | team.onboarding | `false` | [design] | (none) | `adopt --with team` -> `TEAM.md`. |
+| - | team.onboarding | `false` | [design] | (none) | `TEAM.md`. |
 | - | team.pilot | `false` | [design] | (none) | End-to-end UAT (held). |
 
 ## Allowlist (internal, excluded from the drift lint)
@@ -541,7 +520,6 @@ against any of these bare tokens as covered without a registry row.
 | MEGA_TICK_TEST | `lib/mega/mega.sh` `mega tick` test seam: with `=1`, `MEGA_TICK_TEST_PAUSE_FILE` is honored. Never set outside `tests/test-mega-tick.sh`. |
 | MEGA_TICK_TEST_PAUSE_FILE | `lib/mega/mega.sh` `mega tick` test seam: while this file exists (and `MEGA_TICK_TEST=1`), the verb pauses after the line read, holding the lock, at most 30 s. Never set outside tests. |
 | BACKLOG_DIR | `lib/board/backlog.sh`: computed via `pwd`, script-local. |
-| KIT_REF | `lib/adopt.sh`: the literal `~/.claude/devkit` string written into a consumer's AGENTS.md for its own shell to expand; assigned, never env-read. |
 | BACKLOG_SH | `lib/board/board.sh`: computed path, not env-overridable. |
 | HARVEST_SWEEP_CHILD | `hooks/harvest_sweep.py` sets `=1` on its own extractor child; `hooks/harvest.sh` exits 0 on it so the sweep's own transcripts are not self-harvested. A parent-to-child marker, never operator-set. |
 | BACKLOG_LOCK_HELD | `lib/board/backlog.sh` `_board_locked`: inherited lock file descriptor number passed from the holder to the child under `sync_core.board_lock`, verified against the target lock path and an active exclusive flock. |
@@ -555,7 +533,7 @@ against any of these bare tokens as covered without a registry row.
 | KITLOG | `lib/stats/tests/test-defect-correlation.sh`: test-fixture-local. |
 | KITTY_WINDOW_ID | The Kitty terminal emulator's own env var; an unrelated false positive of the `KIT` prefix match, not a kit config surface at all. |
 | KIT_DIR | `lib/plugin-check/tests/smoke.sh`: test-fixture scratch dir. |
-| KIT_KNOWN_MODULES | `install.sh` and `lib/adopt.sh`: derived from `lib/config/modules.tsv` at run time, never read from the environment. |
+| KIT_KNOWN_MODULES | `install.sh`: derived from `lib/config/modules.tsv` at run time, never read from the environment. |
 | KIT_MODULES_FILE | `lib/config/modules.sh`: a test seam that points the module-table readers at another file; the default is `modules.tsv` next to the script, and no shipped path sets it. |
 | KIT_LIB | Script-local computed dir in most readers (e.g. `lib/telemetry/lane-telemetry.sh`); the real env-overridable cousin is `DEVKIT_LIB` (legacy `DWARVES_KIT_LIB`; Python, `lib/stats/src/stats/config.py`), which the bash-oriented seed regex cannot see (no `$` sigil in Python source) , documented here rather than silently dropped: see `lib/stats/README.md`'s own env table for `DWARVES_KIT_LIB`'s default (this repo's own `lib/`, kit-internal). |
 | MEGA_ROOT | `lib/board/work.sh`: script-local, set from `--megagoals-root` or `$REPO/_meta/megagoals`, never env-read. |
@@ -585,7 +563,6 @@ module, and description come from the registry rows above and are not repeated h
 | intake.notes | binary | operator, a recall tool over their own writing |
 | knowledge.root | dir | context-kit |
 | PROSE_RAG_BIN | binary | context-kit |
-| understand.teach | skill | learning-kit understand lane, or the operator |
 
 ## Root-only keys
 
@@ -607,7 +584,6 @@ exercise the primitive on fixture keys -- `mega.wave_cap`, `gauntlet.runner_host
 
 | Key |
 |---|
-| adopt.single_source |
 | data.root |
 | debug.confirm_fix |
 | decide.backend |
@@ -634,7 +610,6 @@ exercise the primitive on fixture keys -- `mega.wave_cap`, `gauntlet.runner_host
 | ship.create_changelog |
 | sync.multica_token_ref |
 | sync.multica_url |
-| understand.teach |
 | wrap.activity_log |
 | wrap.after |
 | wrap.archive_worktree_min_age_hours |
@@ -660,7 +635,6 @@ exercise the primitive on fixture keys -- `mega.wave_cap`, `gauntlet.runner_host
 
 
 - `decide.*` is root-only but absent from the "Root-only keys" table above. `bin/flick` reads the `[decide]` block with its own one-pass reader (operator `kit.toml`, then kit-root `kit.toml`, never a project `.kit.toml`) because ten `kit_config_get_root` calls cost ten `awk` spawns, which broke its latency budget on a slow-spawn host. AC10 requires the table to equal the literal `kit_config_get_root` call sites, so listing the keys would fail it. Effect: `bin/config get decide.<key>` still shows a project override while `bin/flick` ignores it. `tests/test-flick.sh` pins the flick side.
-- `observe.push_url` is root-only but absent from the "Root-only keys" table above. `lib/bench/dashboard.py` reads it with its own Python reader (operator `kit.toml`, then kit-root `kit.toml`, never the project `.kit.toml`), so AC10's `kit_config_get_root` scan cannot list it. `tests/test-bench.sh` pins the dashboard side.
 - `proof.account_` and `proof.base_url_` are prefix rows. `lib/proof/asset.sh` reads `proof.account_<owner>` and `proof.base_url_<owner>` root-only, and AC10 captures the literal prefix before the variable. `bin/config get proof.account_<owner>` matches no row, so it does not fence a project override; `asset.sh` itself still reads root-only.
 
 The seed regex is deliberately the exact reproducible command named in

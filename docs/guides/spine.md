@@ -11,7 +11,7 @@ _Figure: work moves from think to retro in one loop; only the verification pipel
 - Each step leaves one artifact on disk (a board row, a goal draft, a spec, a `## Review` section) and the next step reads it. You can stop anywhere. A fresh session resumes from `/kit:start`.
 - The kit sizes the change before it starts. A classifier picks one of five lanes: tiny, normal, full, bug, backfill. The default is normal.
 - The classifier never picks full from the words of a task. When the words look risky it prints one `LANE-SUGGEST` line, and you decide whether to assign full.
-- At push, the ship gate looks at the files you changed. A hard path (a migration, auth or secrets file, a CI workflow, kit config, or an added data-loss line) gets the full lane's gates whatever lane the spec says. This runs only where the repo turned `[gate] lane_gates` on.
+- At push, the ship gate looks at the files you changed. A hard path (a migration, auth or secrets file, a CI workflow, kit config, or an added data-loss line) needs a recorded build and review, and its proof, whatever lane the spec says. This runs only where the repo turned `[gate] lane_gates` on.
 - Most steps advise. Only the verification pipeline, the ship gate and a few hooks block (see [gates-and-proof.md](gates-and-proof.md)).
 - The kit runs as a closed loop, not an open one: you set the contract and gates up front, and agents iterate inside bounded retries until mechanical checks (bash hooks, tests, read-only verifiers) pass. Every subsystem under `bin/` also works standalone from any shell without slash commands.
 
@@ -102,7 +102,7 @@ normal
 
 | You see | Do this |
 |---|---|
-| Your one-line change got the full lane | You assigned it after a suggestion, or the diff floor caught a hard path. One line in a migration is full lane at push. |
+| Your one-line change needs a recorded review | The diff floor caught a hard path. One line in a migration owes a build, a review and its proof at merge. |
 | You want tiny and the kit says no | Say so in the ask. The kit records it as your call. The floor check still refuses an unsafe downgrade. |
 | Your finished task is missing from the board | Shipped rows leave the board. `CHANGELOG.md` is the shipped record. `/kit:start --full` adds the open queue, goal drafts and the last five commits. |
 | `/kit:start` says the spec is ambiguous | More than one spec is live. Name the one you mean, or close the stale one: `bash lib/spec/spec-status.sh set docs/specs/SPEC-NNN-<slug>.md SHIPPED` (or `PARKED`). |

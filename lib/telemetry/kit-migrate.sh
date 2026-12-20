@@ -3,7 +3,7 @@
 #
 # WHY: a hook must never run migration code. The ledger resolver and the hook-log resolver used to
 # copy old logs (cp -Rn, cp -n) on first use, and hooks reach both. The copy now lives here and
-# runs once, from install.sh and lib/adopt.sh. Every runtime path only resolves a directory.
+# runs once, from install.sh. Every runtime path only resolves a directory.
 #
 # Three additive, no-clobber moves, each guarded by a sentinel and none deleting a source:
 #   0. the pre-rename XDG corpus: <state>/dwarves-kit/logs/.  ->  <state>/devkit/logs/  (.state-migrated)

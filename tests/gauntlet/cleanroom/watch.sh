@@ -48,8 +48,8 @@ fi
 
 FIRST_LINE="$(head -n 1 "${TRANSCRIPT}")"
 
-if printf '%s' "${FIRST_LINE}" | grep -qF '"type":"session"' \
-  || printf '%s' "${FIRST_LINE}" | grep -qF 'message_start'; then
+if grep -qF '"type":"session"' <<<"${FIRST_LINE}" \
+  || grep -qF 'message_start' <<<"${FIRST_LINE}"; then
   # omp v3 session format: pane-tail.jq only understands claude stream-json,
   # so render with a small inline filter over the events that matter.
   tail "${TAIL_ARGS[@]}" | jq -rc --unbuffered '
@@ -62,8 +62,8 @@ if printf '%s' "${FIRST_LINE}" | grep -qF '"type":"session"' \
     elif .type == "tool_execution_end" and (.isError // false) then "<- ERROR " + .toolName
     else empty end
   ' | sanitize
-elif printf '%s' "${FIRST_LINE}" | grep -qF '"subtype":"init"' \
-  || printf '%s' "${FIRST_LINE}" | grep -qF '"type":"assistant"'; then
+elif grep -qF '"subtype":"init"' <<<"${FIRST_LINE}" \
+  || grep -qF '"type":"assistant"' <<<"${FIRST_LINE}"; then
   # Real claude --output-format stream-json sessions open with
   # {"type":"system","subtype":"init",...}; assistant-first covers partial logs.
   tail "${TAIL_ARGS[@]}" | jq -R -r --unbuffered -f "${PANE_TAIL_JQ}" | sanitize

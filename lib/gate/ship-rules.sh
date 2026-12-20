@@ -7,21 +7,25 @@
 #   ship_rules_resolve_base <root>                 the remote default branch ref, else empty
 #   ship_rules_merge_base <root> <head>            merge base of <head> and the default branch
 #   ship_rules_switch_on <key> <root> [<ref>]      0 unless [gate] <key> is explicitly off (reader exit 1)
+#   ship_rules_load_switches <root> <key>[@<ref>]...
+#                                                  read several [gate] switches with one call; ship_rules_switch_on
+#                                                  then answers from that and asks again only for one not loaded
 #   ship_rules_ledger_check <root> <lane> <rid> <ledger> [<base>]
 #                                                  the lane's ledger check with the repo's project config
 #                                                  (KIT_PROJECT_ROOT=<root>), so a project lane override
 #                                                  reads the same for every caller; with <base> the project
 #                                                  lanes come from the .kit.toml committed at <base>
-#   ship_rule_large_spec <spec> <rid> <lane> <ledger> [<shown-spec>]
+#   ship_rule_large_spec <spec> <rid> <lane> <ledger> [<shown-spec>] [<rows>]
 #                                                  a large normal-lane spec needs a validate ran/override;
-#                                                  <shown-spec> is the path the message names (default <spec>)
+#                                                  <shown-spec> is the path the message names (default <spec>);
+#                                                  <rows> is the `show` output of a caller that has read it
 #   ship_rule_identities <root> <base> <head>      a push whose new commits carry a fixture git identity (x@x, t@t.dev,
 #                                                  example.com, .local) is refused; [gate] fixture_identities = false opts out
 #   ship_rule_review_verdict <root> <base> <head> <spec> <rid> [ledger]
 #                                                  a spec whose last `## Review` verdict is DO NOT SHIP refuses the
 #                                                  push; no section or no verdict passes; [gate] review_verdict = false opts out
 #   ship_rule_floor <root> <base> <head> <rid> <spec> <ledger> [<cfg-rev>]
-#                                                  a hard-path diff owes the full lane's gates (docs and comment-only
+#                                                  a hard-path diff owes build and review (docs and comment-only
 #                                                  edits are not a hard-path diff, see lane-classify.sh floor); every hard-path
 #                                                  skip and every refused exemption config is printed on stderr,
 #                                                  logged, and collected in SR_NOTICES (one notice per line) so a
@@ -68,11 +72,25 @@ ship_rules_merge_base() {
   git -C "$1" merge-base "$2" "$(ship_rules_resolve_base "$1")" 2>/dev/null || true
 }
 
+# One policy process per push: the caller names every switch it will need up front. An answer that is not
+# loaded (a reader that died or is too old for `resolve`) is read on its own by ship_rules_switch_on.
+_SR_SWITCHES=""; _SR_SWITCHES_ROOT=""
+ship_rules_load_switches() {
+  [ -f "$_SR_POLICY" ] || return 0
+  _SR_SWITCHES_ROOT="$1"; _SR_SWITCHES=$'\n'"$(bash "$_SR_POLICY" resolve "$@")"$'\n' || _SR_SWITCHES=""
+}
+
 # Only exit 1 from the reader means off. A missing or broken reader (any other exit) means ON:
 # switching a gate off has to be explicit.
 ship_rules_switch_on() {
   local key="$1" root="$2" at="${3:-}" rc=0
   [ -f "$_SR_POLICY" ] || return 0
+  if [ "$root" = "$_SR_SWITCHES_ROOT" ]; then
+    case "$_SR_SWITCHES" in
+      *$'\n'"$key@$at"$'\ton\n'*) return 0 ;;
+      *$'\n'"$key@$at"$'\toff\n'*) return 1 ;;
+    esac
+  fi
   if [ -n "$at" ]; then bash "$_SR_POLICY" enabled "$key" "$root" --at "$at" || rc=$?
   else bash "$_SR_POLICY" enabled "$key" "$root" || rc=$?; fi
   [ "$rc" -eq 1 ] || return 0
@@ -89,20 +107,27 @@ ship_rules_ledger_check() {
 # check stops a LARGE normal-lane spec from shipping unvalidated. `spec.sh depth size` exits 1 on a
 # large spec; only that exact code engages. A missing spec.sh or an unreadable spec (exit 2) fails open.
 ship_rule_large_spec() {
-  local spec="$1" rid="$2" lane="$3" ledger="$4" shown="${5:-$1}" size_rc rid_q
+  local spec="$1" rid="$2" lane="$3" ledger="$4" shown="${5:-$1}" rows size_rc rid_q
   [ "$lane" = normal ] && [ -f "$_SR_SPEC_SH" ] || return 0
   bash "$_SR_SPEC_SH" depth size "$spec" >/dev/null 2>&1; size_rc=$?
   [ "$size_rc" -eq 1 ] || return 0
-  bash "$ledger" show "$rid" 2>/dev/null | awk -F' [|] ' '$2=="GATE" && $3=="validate"{s=$4} END{exit !(s=="ran"||s=="override")}' && return 0
+  if [ "$#" -ge 6 ]; then rows="$6"; else rows=$(bash "$ledger" show "$rid" 2>/dev/null); fi
+  printf '%s\n' "$rows" | awk -F' [|] ' '$2=="GATE" && $3=="validate"{s=$4} END{exit !(s=="ran"||s=="override")}' && return 0
   rid_q=$(printf '%q' "$rid")
   _sr_log "BLOCKED | ship-gate | $rid ($lane, large, no validate)"
   {
-    echo "BLOCKED: ship-gate. Spec '$rid' is large (4+ tasks, a deeper Depth, or no countable task) and has no validate gate that ran or was overridden."
-    echo "Rule: a large normal-lane spec needs the fresh-context validation before it ships (\`bash <kit>/lib/spec/spec.sh depth size $shown\`). Run /kit:spec-validate, or log an explicit override (recorded for audit):"
-    echo "  bash \"$ledger\" override $rid_q validate \"<reason>\""
-    echo "Or switch the lane gates off for this repo: [gate] lane_gates = false in the committed project kit config (lib/gate/README.md, 'Switching a gate off')."
+    echo "BLOCKED: ship-gate. This is a large change, and there is no record that a fresh reader checked its spec."
+    echo "  - validate"
+    echo "Fix: /kit:spec-critique"
+    echo "To waive it with an audited reason: bash \"$ledger\" override $rid_q validate \"<reason>\""
+    echo "(rule: spec '$rid' is large (4+ tasks, a deeper Depth, or no countable task); to see the count: bash <kit>/lib/spec/spec.sh depth size $shown)"
   } >&2
   return 2
+}
+
+# sr_plain_gaps <gate-ledger check output>: its MISSING-* lines as a plain list, one step per line.
+sr_plain_gaps() {
+  printf '%s\n' "$1" | sed -E -e 's/^MISSING-GATE: ([^ ]+).*/  - \1/' -e 's/^MISSING-NOTES: /  - /'
 }
 
 # _sr_log_all <lines>: append every line of a multi-line log tail under one timestamp, in one write.
@@ -171,14 +196,15 @@ _sr_relay() {
 
 # Diff floor (hard paths). The path test lives in lib/classify/lane-classify.sh `floor`, which also
 # drops docs and comment-only edits before it reports a hit, so this rule stays a thin caller. A hit means
-# the full lane's gates apply whatever the spec's Lane says. The floor follows [gate] lane_gates as of
-# the MERGE BASE, never the PR head, so a PR cannot switch off its own floor. Full-lane gates are read
+# the change owes a recorded build and review whatever the spec's Lane says; its proof is the proof-of-done
+# rule's, at the same merge. The floor follows [gate] lane_gates as of
+# the MERGE BASE, never the PR head, so a PR cannot switch off its own floor. The full lane is read
 # from the kit and operator layers only (--kit-lanes). The optional 7th argument <cfg> names the rev the
 # config (lane_gates, hard-path exemptions) is read at instead of <base>: the mega gate passes the fresh
 # base-branch tip, since a base the PR author picked by branching from an old commit is author-chosen.
 # Unset, every read stays at <base>, which is the hook's behavior.
 ship_rule_floor() {
-  local root="$1" base="$2" head="$3" rid="$4" spec="$5" ledger="$6" cfg="${7:-$2}" hit gaps fk rid_q errf line rest logbuf
+  local root="$1" base="$2" head="$3" rid="$4" spec="$5" ledger="$6" cfg="${7:-$2}" hit gaps owed seen fk rid_q errf line rest logbuf
   SR_NOTICES=""   # never inherit a caller's value: it would reach the hook's systemMessage
   [ -f "$ledger" ] || return 0
   [ -n "$base" ] || return 0
@@ -205,15 +231,29 @@ ship_rule_floor() {
   fi
   [ -n "$hit" ] || return 0
   gaps=$(KIT_PROJECT_ROOT="$root" bash "$ledger" check full "$rid" --kit-lanes 2>&1) && return 0
+  # Of the steps the full lane misses, only build and review count here. An answer that names no step (the lane
+  # table or the ledger could not be read) still refuses.
+  owed=""; seen=0
+  while IFS= read -r line; do
+    case "$line" in
+      "MISSING-GATE: build"|"MISSING-GATE: build "*|"MISSING-GATE: review"|"MISSING-GATE: review "*)
+        seen=1; line="${line#MISSING-GATE: }"; owed="${owed:+$owed,}${line%% *}" ;;
+      "MISSING-GATE: "*) seen=1 ;;
+    esac
+  done <<< "$gaps"
+  if [ -n "$owed" ]; then gaps="MISSING-GATE: ${owed//,/$'\n'MISSING-GATE: }"
+  elif [ "$seen" = 1 ]; then return 0
+  else owed="build,review"; fi
   fk="${hit#full }"
   rid_q=$(printf '%q' "$rid")
   _sr_log "BLOCKED | ship-gate | $rid (hard-path ${fk%%:*})"
   {
-    echo "BLOCKED: ship-gate. This diff touches a hard path ($fk); the full lane's gates apply whatever the spec's Lane says:"
-    [ -n "$spec" ] || echo "(no spec found for '$rid'; a hard-path diff owes the full lane's gates with or without one)"
-    printf '%s\n' "$gaps" | sed 's/^/  /'
-    echo "Run the missing gate(s), or log an explicit override (recorded for audit):"
-    echo "  bash \"$ledger\" override $rid_q <phase> \"<reason>\""
+    echo "BLOCKED: ship-gate. This branch changes a sensitive file, so it needs a build and a review on record before it can merge. Not on record yet:"
+    sr_plain_gaps "$gaps"
+    echo "Fix: /kit:review"
+    echo "For a step that did run: bash \"$ledger\" record $rid_q <step> ran \"<what ran>\""
+    echo "To skip them with one audited reason (10+ characters): bash \"$ledger\" override-all $rid_q \"<reason>\" --lane full --kit-lanes --phases $owed"
+    echo "(rule: hard path ($fk)$([ -n "$spec" ] || echo "; no spec found for '$rid', and the rule holds without one"))"
   } >&2
   return 2
 }
@@ -258,11 +298,13 @@ ship_rule_identities() {
   [ -n "$bad" ] || return 0
   _sr_log "BLOCKED | ship-gate | fixture identity"
   {
-    echo "BLOCKED: ship-gate. These commits carry a fixture git identity (bare-hostname or .local domain, t@t.dev, example.com, .test); it would reach a real branch and show as a stranger contributor:"
+    echo "BLOCKED: ship-gate. These commits carry a test author address. On GitHub it would show up as a stranger:"
     printf '%s' "$bad"
-    echo "Fix: git commit --amend --reset-author (last commit), or git rebase -i with --reset-author per commit; a Co-authored-by line needs a message edit."
+    echo "Fix: git commit --amend --reset-author --no-edit"
+    echo "That mends the last commit. For older ones: git rebase <base> --exec 'git commit --amend --reset-author --no-edit'. A Co-authored-by line needs a message edit."
     echo "Then check 'git config user.email' in this worktree: a test or script left a fixture value there (an unset identity on a Mac gives user@Host.local)."
     echo "A legit internal domain that looks like this: set 'fixture_identities = false' under [gate] in a committed .kit.toml."
+    echo "(rule: fixture git identity: a bare-hostname or .local domain, t@t.dev, example.com, .test)"
   } >&2
   return 2
 }
@@ -329,18 +371,19 @@ ship_rule_review_verdict() {
     [ -n "$verdict" ] || [ "$recorded" != "SHIP" ] || return 0
     _sr_log "BLOCKED | ship-gate | $shown_rid (review verdict mismatch: spec '${verdict:-none}', ledger '$recorded')"
     {
-      echo "BLOCKED: ship-gate. The spec '$shown_rid' and the run ledger disagree on the review verdict:"
+      echo "BLOCKED: ship-gate. The spec and the recorded review of this change say different things:"
       echo "  spec '## Review' says: ${verdict:-no verdict}"
       echo "  run ledger says:       $recorded (the last 'review ran' record)"
       echo "  $shown_spec"
       echo "The review commands write the verdict to both places, so a mismatch means the spec was edited after the review. Re-run /kit:review (or /kit:review-team, /kit:battery), commit the spec, and push again."
+      echo "(rule: spec '$shown_rid' and the run ledger disagree on the review verdict)"
       echo "A project that does not want this check: set 'review_verdict = false' under [gate] in a committed .kit.toml."
     } >&2
     return 2
   fi
   _sr_log "BLOCKED | ship-gate | $shown_rid (review verdict DO NOT SHIP)"
   {
-    echo "BLOCKED: ship-gate. The '## Review' section of spec '$shown_rid' ends in the verdict DO NOT SHIP:"
+    echo "BLOCKED: ship-gate. The last review of '$shown_rid' says DO NOT SHIP. It is in the '## Review' section of:"
     echo "  $shown_spec"
     echo "Fix what the review found, then re-run /kit:review (or /kit:review-team), commit the spec, and push again. The re-run replaces the '## Review' section, so the new verdict clears this block."
     echo "A project that does not want this check: set 'review_verdict = false' under [gate] in a committed .kit.toml."

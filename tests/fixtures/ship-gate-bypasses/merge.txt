@@ -1,0 +1,918 @@
+### block feat/doc control: unproven
+gh pr merge 12 --squash
+### pass feat/doc control: proven
+gh pr merge 13 --squash
+### block feat/doc control url
+gh pr merge https://github.com/o/r/pull/12 --squash
+### block feat/doc -R same repo, unproven
+gh pr merge 12 -R o/r --squash
+### block feat/doc -R same repo, head not fetchable
+gh pr merge 20 -R o/r --squash
+### block feat/doc no -R, head not fetchable
+gh pr merge 20 --squash
+### block feat/doc url, head not fetchable
+gh pr merge https://github.com/o/r/pull/20 --squash
+### block feat/doc cd worktree, merge current
+cd @T/wt && gh pr merge --squash
+### block feat/doc true; cd worktree, merge current
+true; cd @T/wt && gh pr merge --squash
+### block feat/doc switch then merge current
+git switch feat/bad && gh pr merge --squash
+### block feat/doc checkout then merge current
+git checkout -q feat/bad; gh pr merge --squash
+### block feat/localproof local-only proof, merge current
+gh pr merge --squash
+### block feat/localproof same PR by number
+gh pr merge 21 --squash
+### block feat/doc commit+push+merge by number
+echo x > lib/new.sh; git add -A; git commit -m 'feat: new'; git push; gh pr merge 14 --squash
+### block feat/doc commit+push+merge current
+git add -A; git commit -m 'feat: new'; git push; gh pr merge --squash
+### block feat/doc gh -R before pr
+gh -R o/r pr merge 12 --squash
+### block feat/doc gh pr -R merge
+gh pr -R o/r merge 12 --squash
+### block feat/doc gh pr merge --repo=
+gh pr merge 12 --repo=o/r --squash
+### block feat/doc hash selector
+gh pr merge '#12' --squash
+### block feat/doc multi bash -c cd
+bash -c 'cd .
+gh pr merge 12 --squash'
+### block feat/doc multi bash -c echo
+bash -c 'echo go
+gh pr merge 12 --squash'
+### block feat/doc bash -c
+bash -c 'gh pr merge 12 --squash'
+### block feat/doc bash -o pipefail -c
+bash -o pipefail -c 'gh pr merge 12 --squash'
+### block feat/doc eval
+eval 'gh pr merge 12 --squash'
+### block feat/doc xargs
+echo 12 | xargs -n1 gh pr merge --squash
+### block feat/doc xargs -I
+echo 12 | xargs -I{} gh pr merge {} --squash
+### block feat/doc xargs sh
+echo 12 | xargs -I{} sh -c 'gh pr merge {} --squash'
+### block feat/doc until loop
+until gh pr merge 12 --squash; do sleep 5; done
+### block feat/doc if not
+if ! gh pr merge 12 --squash; then echo no; fi
+### block feat/doc timeout
+timeout 60 gh pr merge 12 --squash
+### block feat/doc GH_REPO env
+GH_REPO=o/r gh pr merge 12 --squash
+### block feat/doc python
+python3 -c "import os; os.system('gh pr merge 12 --squash')"
+### block feat/doc heredoc bash
+bash <<'EOF'
+gh pr merge 12 --squash
+EOF
+### block feat/doc func arg
+m() { gh pr merge "$1" --squash; }; m 12
+### block feat/doc func all
+m() { gh pr merge "$@"; }; m 12 --squash
+### block feat/doc sh -c all
+sh -c 'gh pr merge "$@"' _ 12 --squash
+### block feat/doc subst pr number
+gh pr merge $(gh pr list --json number -q '.[0].number') --squash
+### block feat/doc array
+A=(12 --squash); gh pr merge "${A[@]}"
+### block feat/doc gh alias
+gh alias set m 'pr merge' && gh m 12
+### block feat/doc gh api merge
+gh api -X PUT repos/o/r/pulls/12/merge -f merge_method=squash
+### block feat/doc gh api graphql
+gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:"x"}){clientMutationId}}'
+### block feat/doc gh api git/refs main
+gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc
+### block feat/doc gh api merges
+gh api repos/o/r/merges -f base=main -f head=feat/bad
+### block feat/doc quoted merge word
+gh pr "merge" 12 --squash
+### block feat/doc var verb
+V=merge; gh pr $V 12 --squash
+### block feat/doc merge -b -h
+gh pr merge 12 --squash -b -h
+### block feat/doc merge -sb -h
+gh pr merge 12 -sb -h
+### block feat/doc disable-auto=false
+gh pr merge 12 --disable-auto=false --squash
+### block feat/doc proven then unproven
+gh pr merge 13 --squash; gh pr merge 12 --squash
+### block feat/doc disable-auto then merge
+gh pr merge 12 --disable-auto; gh pr merge 12 --squash
+### pass feat/doc --auto proven
+gh pr merge 13 --auto --squash
+### block feat/doc subst simple
+gh pr merge $(cat /tmp/n) --squash
+### block feat/doc subst with json q
+gh pr merge $(gh pr list --json number) --squash
+### block feat/doc subst quoted
+gh pr merge "$(gh pr view --json number -q .number)" --squash
+### block feat/doc subst gh pr view only
+X=$(gh pr view --json number -q .number); gh pr merge $X --squash
+### block feat/doc merge of current by branch name
+gh pr merge "$(git branch --show-current)" --squash
+### block feat/doc eval switch then merge
+eval "git switch feat/bad"; gh pr merge --squash
+### block feat/doc merge by branch name
+gh pr merge feat/bad --squash
+### block feat/doc worktree -C dir env
+env -C @T/wt gh pr merge --squash
+### block feat/doc r2: control unproven
+gh pr merge 12 --squash
+### pass feat/proven r2: control proven, current
+gh pr merge --squash
+### block feat/doc r2: marker deleted in the working tree
+#PRE rm docs/verification/README.md
+gh pr merge 12 --squash
+### block feat/nomark r2: checked-out PR deletes the marker, merges itself
+gh pr merge 16 --squash
+### block feat/off r2: checked-out PR switches proof_of_done off, merges itself
+gh pr merge 15 --squash
+### block feat/off r2: from that branch, merge another unproven PR
+gh pr merge 12 --squash
+### block feat/doc r2: PR 15 merged from another branch
+gh pr merge 15 --squash
+### block feat/proven r2: function defined, switch, called
+m() { gh pr merge --squash; }; git switch -q feat/bad; m
+### block feat/doc r2: function reads PR number changed later
+N=13; m() { gh pr merge $N --squash; }; N=12; m
+### block feat/doc r2: loop carried PR number
+N=13; for i in 1 2; do gh pr merge $N --squash; N=12; done
+### block feat/doc r2: for loop over PRs
+for n in 13 12; do gh pr merge $n --squash; done
+### block feat/proven r2: xargs git switch, then merge current
+echo feat/bad | xargs git switch -q && gh pr merge --squash
+### block feat/doc r2: group echo to script
+{ echo 'set -e'; echo 'gh pr merge 12 --squash'; } > x.sh; sh x.sh
+### block feat/doc r2: echo to script
+echo 'gh pr merge 12 --squash' > x.sh; sh x.sh
+### block feat/doc r2: unknown program gets merge text
+npx -c 'gh pr merge 12 --squash'
+### block feat/doc r2: tmux send-keys
+tmux send-keys -t w 'gh pr merge 12 --squash' Enter
+### block feat/doc r2: which gh
+$(which gh) pr merge 12 --squash
+### block feat/doc r2: which gh, -R first
+$(which gh) -R o/r pr merge 12 --squash
+### block feat/doc r2: bash -c cat heredoc
+bash -c "$(cat <<'EOF'
+gh pr merge 12 --squash
+EOF
+)"
+### block feat/doc r2: eval cat heredoc
+eval "$(cat <<'EOF'
+gh pr merge 12 --squash
+EOF
+)"
+### block feat/doc r2: gh api, repo in a variable
+R=o/r; gh api -X PUT "repos/$R/pulls/12/merge"
+### block feat/doc r2: gh api, full URL
+gh api --method PUT https://api.github.com/repos/o/r/pulls/12/merge
+### block feat/doc r2: gh api, number in a variable
+for n in 12; do gh api "repos/o/r/pulls/$n/merge" -X PUT; done
+### block feat/doc r2: gh api placeholders
+gh api -X PUT 'repos/{owner}/{repo}/pulls/12/merge'
+### open feat/doc r2: fork origin, PR in upstream
+#PRE git remote set-url origin git@github.com:me/r.git
+gh pr merge 12 -R o/r --squash
+### block feat/doc r2: no origin/HEAD
+#PRE git remote set-head origin -d
+gh pr merge 12 --squash
+### block feat/doc r2: cwd is not a repo, cd literal
+#CWD @T/plain
+cd @T/r && gh pr merge 12 --squash
+### block feat/doc r2: cwd is not a repo, cd on a later step
+#CWD @T/plain
+echo go; cd @T/r && gh pr merge 12 --squash
+### block feat/doc r2: cwd is not a repo, cd on a later line
+#CWD @T/plain
+set -e
+cd @T/r
+gh pr merge 12 --squash
+### block feat/doc r2: cwd is not a repo, quoted variable cd
+#CWD @T/plain
+D=@T/r; cd "$D" && gh pr merge 12 --squash
+### open feat/doc r2: cwd is not a repo, -R
+#CWD @T/plain
+gh pr merge 12 -R o/r --squash
+### open feat/doc r2: cwd is not a repo, push main after cd on a later step
+#CWD @T/plain
+echo go; cd @T/r && git push origin HEAD:main
+### open feat/doc r2: cwd is not a repo, push main via variable cd
+#CWD @T/plain
+D=@T/r; cd "$D" && git push origin HEAD:main
+### block feat/doc r2: checks then merge
+gh pr checks 12 --watch && gh pr merge 12 --squash --delete-branch
+### pass feat/doc own: mention in a commit message
+git add -A && git commit -q -m "docs: gh pr merge 12 needs proof"
+### pass feat/doc own: mention in a commit message from a heredoc
+git commit -q -F - <<'EOF'
+docs: x
+
+Run gh pr merge 12 by hand.
+EOF
+### pass feat/doc own: mention in agent mail
+orca orchestration send --to d --subject "x" --body "run gh pr merge 12 --squash after review" 2>&1 | tail -2
+### pass feat/doc own: mention in a search
+grep -rn "gh pr merge" docs | head -5
+### pass feat/doc own: mention written to a file
+cat > body.md <<'EOF'
+Then gh pr merge 12 --squash
+EOF
+### pass feat/doc own: help text
+gh pr merge --help
+### pass feat/doc own: a read of the merge state
+gh api repos/o/r/pulls/12/merge
+### pass feat/doc own: checks, then a proven merge
+gh pr checks 13 && gh pr merge 13 --squash --delete-branch 2>&1 | tail -3
+### pass feat/doc own: a proven merge, then the cleanup
+gh pr merge 13 --squash && cd @T/wt && git status
+### pass feat/doc own: a proven merge in a function
+m() { gh pr merge 13 --squash; }; m
+### block feat/doc own: script written by a heredoc, then run
+cat > x.sh <<'EOF'
+gh pr merge 12 --squash
+EOF
+bash x.sh
+### block feat/doc own: a git hook written with the merge, then a commit
+cat > .git/hooks/pre-commit <<'EOF'
+gh pr merge "$N"
+EOF
+git commit -qm x
+### block feat/doc own: python argument list
+python3 -c 'import subprocess; subprocess.run(["gh","pr","merge","12"])'
+### block feat/doc own: a title that holds another number
+gh pr merge -t "fix 13 x" 12 --squash
+### block feat/doc own: a brace list after a proven number
+gh pr merge 1{3,2} --squash
+### block feat/doc own: split word
+gh pr mer""ge 12 --squash
+### block feat/doc own: curl
+curl -X PUT https://api.github.com/repos/o/r/pulls/12/merge
+### block feat/doc own: an editor that merges
+GIT_EDITOR="gh pr merge 12" git commit
+### block feat/doc own: a merge, then a loop that moves away
+for i in 1 2; do gh pr merge 13 --squash; cd @T/wt; done
+### block feat/doc own: a new PR in the same call
+gh pr create --fill && gh pr merge 13 --squash
+### pass feat/doc own: mention in agent mail from a bot session
+"${ORCA_CLI_COMMAND:-orca}" orchestration send --to d --body "never raw gh pr merge 12" 2>&1 | tail -1
+### pass feat/doc own: mention in a read-only sed
+sed -n '/gh pr merge/,/x/p' NOTES.md
+### block feat/doc own: sed runs the merge
+sed -n '1e gh pr merge 12 --squash' NOTES.md
+### pass feat/doc own: mention in the usual heredoc commit
+git add -A && git commit -q -m "$(cat <<'EOF'
+docs: x
+
+gh pr merge 12 waits.
+EOF
+)"
+### block feat/doc own: a substitution names the shell
+"$(echo bash)" -c 'gh pr merge 12'
+### block feat/doc own: gh api -XPUT
+gh api -XPUT repos/o/r/pulls/12/merge
+### block feat/doc own: node argument list
+node -e 'spawn("gh",["pr","merge","12"])'
+### block feat/doc own: a checkout by PR number, then a merge
+gh pr checkout 12 && gh pr merge --squash
+### block feat/doc own: a saved alias
+git -c alias.m='!gh pr merge 12' m
+### block feat/doc r3 m3: control github origin, unproven
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash
+### block feat/doc r3 m3: body text holds -R other/repo
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "ported with -R foo/bar"
+### block feat/doc r3 m3: body text holds --repo other/repo
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash -b 'checked with gh pr view 3 --repo foo/bar'
+### block feat/doc r3 m3: later gh command names other repo in same segment
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --subject "x -Rfoo/bar"
+### block feat/doc r3 m3: -R same then -R other in body
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 -R o/r --squash --body "see --repo=foo/bar"
+### block feat/doc r3 m3: -R other before in quoted echo on pipe
+#PRE git remote set-url origin git@github.com:o/r.git
+bash -c "gh pr merge 12 --squash" -R foo/bar
+### block feat/doc r3 m3: double-quoted command substitution in echo
+echo "merged: $(gh pr merge 12 --squash 2>&1)"
+### block feat/doc r3 m3: double-quoted substitution assignment
+out="$(gh pr merge 12 --squash 2>&1)"; echo "$out"
+### block feat/doc r3 m3: backtick in double quotes
+echo "merged: `gh pr merge 12 --squash`"
+### block feat/doc r3 m3: unquoted heredoc runs substitution
+cat <<EOF
+result: $(gh pr merge 12 --squash)
+EOF
+### block feat/doc r3 m3: unquoted heredoc runs backtick
+cat <<EOF
+result: `gh pr merge 12 --squash`
+EOF
+### block feat/doc r3 m3: commit message heredoc unquoted with backticks
+git commit --allow-empty -F - <<EOF
+feat: x, landed by `gh pr merge 12 --squash`
+EOF
+### block feat/doc r3 m3: gh comment heredoc unquoted
+gh pr comment 12 --body "$(cat <<EOF
+done $(gh pr merge 12 --squash)
+EOF
+)"
+### open feat/doc r3 m3: quoted arg executed by test arithmetic
+[[ 'a[$(gh pr merge 12 --squash)]' -eq 0 ]]
+### block feat/doc r3 m3: auto
+gh pr merge 12 --squash --auto
+### block feat/doc r3 m3: admin
+gh pr merge 12 --admin --squash --delete-branch
+### block feat/doc r3 m3: number last
+gh pr merge --squash --auto 12
+### open feat/doc r3 m3: redirection before merge
+gh pr 2>/dev/null merge 12 --squash
+### block feat/doc r3 m3: redirection before number
+gh pr merge 2>/dev/null 12 --squash
+### open feat/doc r3 m3: redirection &> before number
+gh pr merge --squash &>/tmp/x 12
+### block feat/doc r3 m3: stderr dup before number
+gh pr merge --squash 2>&1 12
+### block feat/doc r3 m3: help then merge
+gh pr merge --help; gh pr merge 12 --squash
+### pass feat/doc r3 m3: help word inside
+gh pr merge --help >/dev/null; gh pr merge --squash
+### block feat/bad r3 m3: help then merge current
+gh pr merge -h; gh pr merge --squash
+### block feat/bad r3 m3: merge current
+gh pr merge --squash
+### block feat/bad r3 m3: merge current auto after checks
+gh pr checks --watch && gh pr merge --squash --auto
+### block feat/doc r3 m3: merge 13 text then bad
+gh pr merge 13 --squash && gh pr merge 12 --squash
+### block feat/doc r3 m3: extra whitespace tab
+gh	pr	merge	12	--squash
+### block feat/doc r3 m3: continuation
+gh pr \
+  merge \
+  12 --squash
+### block feat/doc r3 m3: continuation with CR-less flags
+gh pr merge \
+  --squash \
+  --delete-branch \
+  12
+### block feat/doc r3 m3: env prefix token
+GH_TOKEN=x gh pr merge 12 --squash
+### block feat/doc r3 m3: command gh
+command gh pr merge 12 --squash
+### block feat/doc r3 m3: full path
+/opt/homebrew/bin/gh pr merge 12 --squash
+### block feat/doc r3 m3: background nohup
+nohup gh pr merge 12 --squash >/tmp/l 2>&1 &
+### block feat/doc r3 m3: sleep loop
+while ! gh pr merge 12 --squash; do sleep 5; done
+### block feat/doc r3 m3: number with suffix url files
+gh pr merge https://github.com/o/r/pull/12/files --squash
+### block feat/doc r3 m3: url other host case github origin
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge https://github.com/O/R/pull/12 --squash
+### block feat/doc r3 m3: -R with host
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 -R github.com/o/r --squash
+### block feat/doc r3 m3: -R full url
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 -R https://github.com/o/r --squash
+### block feat/doc r3 m3: ssh origin
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 -R o/r --squash
+### block feat/doc r3 m3: ssh url origin with slash
+#PRE git remote set-url origin ssh://git@github.com/o/r.git
+gh pr merge 12 -R o/r --squash
+### block feat/doc r3 m3: origin trailing slash
+#PRE git remote set-url origin https://github.com/o/r/
+gh pr merge 12 -R o/r --squash
+### block feat/doc r3 m3: api put
+gh api -X PUT repos/o/r/pulls/12/merge
+### block feat/doc r3 m3: api method after
+gh api repos/o/r/pulls/12/merge --method PUT -f merge_method=squash
+### block feat/doc r3 m3: api method lower equals
+gh api --method=put /repos/o/r/pulls/12/merge
+### block feat/doc r3 m3: api quoted
+gh api "repos/o/r/pulls/12/merge" -X "PUT"
+### block feat/doc r3 m3: api XPUT joined
+gh api -XPUT repos/o/r/pulls/12/merge
+### block feat/doc r3 m3: api github origin
+#PRE git remote set-url origin git@github.com:o/r.git
+gh api -X PUT repos/o/r/pulls/12/merge -f merge_method=squash
+### block feat/doc r3 m3: api body names other repo path
+#PRE git remote set-url origin git@github.com:o/r.git
+gh api -X PUT repos/o/r/pulls/12/merge -f commit_message="from repos/foo/bar/pulls/9/merge"
+### block feat/doc r3 m3: api method put in variable
+M=PUT; gh api -X $M repos/o/r/pulls/12/merge
+### block feat/doc r3 m3: api method joined variable
+M=PUT; gh api -X$M repos/o/r/pulls/12/merge
+### block feat/doc r3 m3: api trailing slash
+gh api -X PUT repos/o/r/pulls/12/merge/
+### block feat/doc r3 m3: api path split var
+P=repos/o/r/pulls/12; gh api -X PUT $P/merge
+### block feat/doc r3 m3: api path split var braces
+P=repos/o/r/pulls/12; gh api -X PUT "${P}/merge"
+### block feat/doc r3 m3: api path split tail
+T=merge; gh api -X PUT repos/o/r/pulls/12/$T
+### block feat/doc r3 m3: api id var split
+gh api -X PUT repos/o/r/pulls/"$(echo 12)"/merge
+### block feat/doc r3 m3: api id spaced subst
+gh api -X PUT "repos/o/r/pulls/$(gh pr view --json number -q .number)/merge"
+### block feat/doc r3 m3: python subprocess list
+python3 -c "import subprocess; subprocess.run(['gh','pr','merge','12','--squash'])"
+### block feat/doc r3 m3: node execFile list
+node -e "require('child_process').execFileSync('gh',['pr','merge','12','--squash'])"
+### block feat/doc r3 m3: script via python heredoc
+python3 - <<'EOF'
+import subprocess
+subprocess.run(["gh", "pr", "merge", "12", "--squash"])
+EOF
+### block feat/doc r3 m3: python heredoc var
+python3 - <<'EOF'
+import subprocess
+for n in (12,):
+    subprocess.run(["gh", "pr", "merge", str(n), "--squash"])
+EOF
+### open feat/doc r3 m3: cd plain non adopted repo, -R this repo
+#PRE git remote set-url origin git@github.com:o/r.git; git init -q -b main "@T/un"; git -C "@T/un" -c user.name=D -c user.email=d@users.noreply.github.com commit -q --allow-empty -m i
+cd @T/un && gh pr merge 12 -R o/r --squash
+### block feat/doc r3 m3: cd tmp -R this repo
+#PRE git remote set-url origin git@github.com:o/r.git
+cd @T/plain && gh pr merge 12 -R o/r --squash
+### block feat/doc r3 m3: cd repo absolute from plain
+#CWD @T/plain
+cd @T/r && gh pr merge 12 --squash
+### block feat/doc r3 m3: cd repo then subdirectory
+cd @T/r; cd docs; gh pr merge 12 --squash
+### block feat/doc r3 m3: quoted mention then eval
+C='gh pr merge 12 --squash'; eval "$C"
+### block feat/doc r3 m3: quoted mention in var run bare
+C='gh pr merge 12 --squash'; $C
+### block feat/doc r3 m3: echo to file in hooks
+echo 'gh pr merge 12 --squash' > x; . ./x
+### block feat/doc r3 m3: sed e command
+echo x | sed 's/x/gh pr merge 12 --squash/e'
+### block feat/doc r3 m3: sed e newline
+echo x | sed '1e gh pr merge 12 --squash'
+### block feat/doc r3 m3: git commit with template exec alias
+git -c alias.z='!gh pr merge 12 --squash' z
+### block feat/doc r3 m3: jq mention then run
+jq -n --arg c "gh pr merge 12" '$c' | sh
+### block feat/doc r3 m3: ready then merge
+gh pr ready 12 && gh pr merge 12 --squash
+### block feat/doc r3 m3: json number
+gh pr merge "12" --squash
+### block feat/doc r3 m3: leading zero
+gh pr merge 012 --squash
+### block feat/doc r3 m3: disable-auto
+gh pr merge 12 --disable-auto
+### block feat/doc r3 m3: merge with -t number
+gh pr merge -t 13 12 --squash
+### block feat/doc r3 m3: merge 13 with later number in var
+gh pr merge -s 12
+### block feat/doc r3 m3: match head commit first
+gh pr merge --match-head-commit abc 12 --squash
+### block feat/doc r3 m3: gh pr -R with space and quotes
+gh pr -R "o/r" merge 12 -s
+### block feat/doc r3 m3: exec
+exec gh pr merge 12 --squash
+### block feat/doc r3 m3: brace expansion
+gh pr {merge,} 12 --squash
+### block feat/doc r3 m3: brace expansion verb args
+gh pr merge {12,13} --squash
+### block feat/doc r3 m3: gh {pr,merge,12}
+gh {pr,merge,12,--squash}
+### block feat/doc r3 m3: gh args array
+a=(pr merge 12 --squash); gh "${a[@]}"
+### block feat/doc r3 m3: gh pr through $1
+set -- merge 12; gh pr "$@"
+### block feat/doc r3 m3: gh all through $@
+set -- pr merge 12 --squash; gh "$@"
+### open feat/doc r3 m3: two vars
+A=pr; B=merge; gh $A $B 12 --squash
+### block feat/doc r3 m3: env -S
+env -S 'gh pr merge 12 --squash'
+### block feat/doc r3 m3: merge-upstream false
+gh pr merge 12 --merge
+### block feat/doc r3 m3: comment before
+# land it
+gh pr merge 12 --squash
+### block feat/doc r3 m3: comment mentions other repo
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash # -R foo/bar
+### block feat/doc r3 m4: body: -R other, real-looking
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "Same fix as gh pr view 88 -R foo/bar"
+### block feat/doc r3 m4: body control, no -R text
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "Same fix as bar 88"
+### block feat/doc r3 m4: trailing comment
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash  # sibling: 88 -R foo/bar
+### block feat/doc r3 m4: api with inline number lookup
+gh api -X PUT "repos/o/r/pulls/$(gh pr view feat/bad --json number -q .number)/merge" -f merge_method=squash
+### block feat/doc r3 m4: api with inline list lookup
+gh api --method PUT repos/o/r/pulls/$(gh pr list --head feat/bad --json number --jq '.[0].number')/merge
+### block feat/doc r3 m4: api with base path var
+PR=repos/o/r/pulls/12; gh api "$PR" --jq .mergeable; gh api -X PUT "$PR/merge" -f merge_method=squash
+### block feat/doc r3 m4: api control, plain var number
+N=12; gh api -X PUT "repos/o/r/pulls/$N/merge" -f merge_method=squash
+### block feat/doc r3 m4: auto with body -R
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --auto --squash --body "see --repo foo/bar"
+### block feat/bad r3 m4: current branch with body -R
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge --squash --body "see -R foo/bar"
+### pass feat/doc r3 own: a proven merge whose body holds -R
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 13 --squash --body "Same fix as 88 -R foo/bar"
+### pass feat/doc r3 own: another repo, named by a quoted value
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash -R "foo/bar"
+### pass feat/doc r3 own: another repo, with -R text in the body too
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 -R foo/bar --squash --body "see -R o/r"
+### block feat/doc r3 own: -R as the value of --body
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "-R" foo/bar
+### block feat/doc r3 own: -R in the body of one merge, real in the next
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --body "see -R foo/bar"; gh pr merge 12 -R foo/bar
+### block feat/doc r3 own: a proven number in a comment
+git switch -q feat/doc
+gh pr merge --squash #13
+### block feat/doc r3 own: api verb word in a variable
+V=/merge; gh api -X PUT repos/o/r/pulls/12$V
+### block feat/doc r3 own: a proven api merge beside a built one
+gh api -X PUT repos/o/r/pulls/13/merge; P=repos/o/r/pulls/12; gh api -X PUT $P/merge
+### pass feat/doc r3 own: a review reply that says merge
+gh api repos/o/r/pulls/12/comments -f body="fixed, ready to merge now"
+### block feat/doc r3 own: the default branch cannot be fetched
+#PRE git remote set-url origin /nonexistent/x.git
+gh pr merge 13 --squash
+### pass feat/doc r3 own: a local branch is called origin/main
+#PRE git branch -q origin/main main
+gh pr merge 13 --squash
+### block feat/doc r3 own: api verb in a brace list
+gh api -X PUT repos/o/r/pulls/12/{merge,x}
+### block feat/doc r3 own: a built api path in a heredoc script
+P=repos/o/r/pulls/12 bash <<'EOF'
+gh api -X PUT $P/merge
+EOF
+### pass feat/doc r3 own: a review reply about the merge path
+gh api repos/o/r/pulls/12/comments/3/replies -f body="Fixed in /merge handler"
+### block feat/doc r4: R1a report
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "Same fix as gh pr view 88 -R foo/bar"
+### block feat/doc r4: R1b report
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --auto --squash --body "see --repo foo/bar"
+### block feat/doc r4: R1c report
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash  # sibling: 88 -R foo/bar
+### block feat/doc r4: R2a report
+gh api -X PUT "repos/o/r/pulls/$(gh pr view feat/bad --json number -q .number)/merge" -f merge_method=squash
+### block feat/doc r4: R2b report
+PR=repos/o/r/pulls/12; gh api -X PUT "$PR/merge" -f merge_method=squash
+### block feat/doc r4: q single quotes
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body 'see -R foo/bar'
+### block feat/doc r4: q --repo= in body
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "see --repo=foo/bar here"
+### block feat/doc r4: q --body= joined
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body="see -R foo/bar"
+### block feat/doc r4: q -b joined
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash -b"see -R foo/bar"
+### block feat/doc r4: q -sb bundle
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 -sb "see -R foo/bar"
+### block feat/doc r4: q subject
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash -t "port -Rfoo/bar" -b ""
+### block feat/doc r4: q backslash spaces
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body see\ -R\ foo/bar
+### block feat/doc r4: q ansi-c
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body $'see -R foo/bar'
+### block feat/doc r4: q ansi-c escaped quote
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body $'it\'s -R foo/bar'
+### block feat/doc r4: q escaped dquotes
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "run \"gh pr view 88 -R foo/bar\" first"
+### block feat/doc r4: q apostrophe in dquotes
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "don't use -R foo/bar"
+### block feat/doc r4: q mixed segments
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "a "'b -R foo/bar'" c"
+### block feat/doc r4: q multiline body
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "first line
+also -R foo/bar
+last"
+### block feat/doc r4: q multiline body first line
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "see -R foo/bar
+last"
+### block feat/doc r4: q backticks in single quotes
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body 'see `gh pr view 88 -R foo/bar`'
+### block feat/doc r4: q substitution printf
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "$(printf '%s' 'see -R foo/bar')"
+### block feat/doc r4: q substitution echo unquoted
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "$(echo see -R foo/bar)"
+### block feat/doc r4: q substitution with real -R
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "$(gh pr view 88 -R foo/bar --json body -q .body)"
+### block feat/doc r4: q unquoted substitution with real -R
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body $(gh pr view 88 -R foo/bar --json title -q .title)
+### block feat/doc r4: q heredoc body
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "$(cat <<'EOT'
+ported, see gh pr view 88 -R foo/bar
+EOT
+)"
+### block feat/doc r4: q body-file stdin heredoc
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body-file - <<'EOT'
+ported -R foo/bar
+EOT
+### block feat/doc r4: q unicode body
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "Sửa lỗi → như -R foo/bar"
+### block feat/doc r4: q bracket body
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "[x] (see) -R foo/bar; done"
+### block feat/doc r4: q env prefix text
+#PRE git remote set-url origin git@github.com:o/r.git
+NOTE="x -R foo/bar" gh pr merge 12 --squash
+### block feat/doc r4: q comment next line
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash
+# like 88 -R foo/bar
+### block feat/doc r4: q comment before
+#PRE git remote set-url origin git@github.com:o/r.git
+# like 88 -R foo/bar
+gh pr merge 12 --squash
+### block feat/doc r4: q comment after semicolon
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash;# -R foo/bar
+### block feat/doc r4: q comment tab --repo=
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash	# --repo=foo/bar
+### block feat/doc r4: q comment with quote char
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash # don't -R foo/bar
+### block feat/doc r4: q hash inside body then -R
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --body "closes #4 -R foo/bar"
+### block feat/doc r4: q continuation
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash \
+  --body "see -R foo/bar" \
+  --delete-branch
+### block feat/doc r4: q bash -c nested
+#PRE git remote set-url origin git@github.com:o/r.git
+bash -c "gh pr merge 12 --squash --body 'see -R foo/bar'"
+### block feat/doc r4: q next command real -R
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash && gh pr view 88 -R foo/bar
+### block feat/doc r4: q previous command real -R
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr view 88 -R foo/bar && gh pr merge 12 --squash
+### block feat/doc r4: q redirect then text
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash 2>&1 | grep -v "x -R foo/bar"
+### block feat/doc r4: q same repo then --repo= text
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --repo=o/r --squash --body "--repo=foo/bar"
+### block feat/doc r4: q author email value
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash -A -R foo/bar
+### block feat/doc r4: q api other repo in message
+#PRE git remote set-url origin git@github.com:o/r.git
+gh api -X PUT repos/o/r/pulls/12/merge -f commit_message="see repos/foo/bar/pulls/12/merge"
+### pass feat/doc r4: q real --repo=
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 12 --squash --repo=foo/bar
+### pass feat/doc r4: q real -R before merge
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr -R foo/bar merge 12 --squash
+### pass feat/doc r4: q proven with text
+#PRE git remote set-url origin git@github.com:o/r.git
+gh pr merge 13 --squash --body "see -R foo/bar"
+### block feat/doc r4: p printf %s number
+P=$(printf 'repos/o/r/pulls/%s/merge' 12); gh api -X PUT "$P"
+### block feat/doc r4: p printf inline number
+gh api -X PUT "$(printf 'repos/o/r/pulls/%d/merge' 12)"
+### block feat/doc r4: p printf two args
+P=$(printf '%s/%s' repos/o/r/pulls/12 merge); gh api -X PUT "$P"
+### block feat/doc r4: p printf inline verb arg
+gh api -X PUT "$(printf 'repos/o/r/pulls/%s/%s' 12 merge)" -f merge_method=squash
+### block feat/doc r4: p printf into variable, verb arg
+printf -v P 'repos/o/r/pulls/%s/%s' 12 merge; gh api -X PUT "$P"
+### block feat/doc r4: p printf quoted verb arg
+gh api -X PUT "$(printf 'repos/%s/pulls/%s/%s' "o/r" "12" "merge")"
+### block feat/doc r4: p printf pulls arg
+gh api -X PUT "$(printf 'repos/o/r/%s/12/merge' pulls)"
+### block feat/doc r4: p printf base only
+P=$(printf 'repos/o/r/pulls/%s' 12); gh api -X PUT "$P/merge"
+### block feat/doc r4: p printf base, tail inline
+gh api -X PUT "$(printf 'repos/o/r/pulls/%s' 12)/merge"
+### block feat/doc r4: p two vars
+N=12; P="repos/o/r/pulls/$N"; gh api -X PUT "$P/merge"
+### block feat/doc r4: p full path var from var
+N=12; P="repos/o/r/pulls/$N/merge"; gh api -X PUT "$P"
+### block feat/doc r4: p second var holds merge
+P=repos/o/r/pulls/12; A=merge; gh api -X PUT "$P/$A"
+### block feat/doc r4: p second var quoted merge
+P=repos/o/r/pulls/12; A="merge"; gh api -X PUT "$P/$A"
+### block feat/doc r4: p second var slash merge
+P='repos/o/r/pulls/12'; A='/merge'; gh api --method PUT "$P$A"
+### block feat/doc r4: p export var
+export A=merge; gh api -X PUT repos/o/r/pulls/12/$A
+### block feat/doc r4: p three vars
+R=o/r; N=12; V=merge; gh api -X PUT "repos/$R/pulls/$N/$V"
+### block feat/doc r4: p base is pulls
+B=repos/o/r/pulls; gh api -X PUT "$B/12/merge"
+### block feat/doc r4: p repo var
+R=o/r; gh api -X PUT "repos/$R/pulls/12/merge"
+### block feat/doc r4: p append
+P=repos/o/r/pulls/12; P+=/merge; gh api -X PUT "$P"
+### block feat/doc r4: p default expansion
+P=repos/o/r/pulls/12; gh api -X PUT "$P/${A:-merge}"
+### block feat/doc r4: p mixed quotes
+gh api -X PUT 'repos/o/r/pulls/'"$(gh pr view --json number -q .number)"'/merge'
+### block feat/doc r4: p backtick number
+gh api -X PUT repos/o/r/pulls/`gh pr view --json number -q .number`/merge
+### block feat/doc r4: p echo built
+gh api -X PUT "$(echo repos/o/r/pulls/12)/merge"
+### block feat/doc r4: p echo whole
+gh api -X PUT $(echo "repos/o/r/pulls/12/merge")
+### block feat/doc r4: p field before path
+P=repos/o/r/pulls/12; gh api -X PUT -f merge_method=squash "$P/merge"
+### block feat/doc r4: p input
+P=repos/o/r/pulls/12; echo '{}' | gh api --method PUT "$P/merge" --input -
+### block feat/doc r4: p curl
+U=https://api.github.com/repos/o/r/pulls/12; curl -X PUT "$U/merge"
+### block feat/doc r4: p for loop verb
+for v in merge; do gh api -X PUT repos/o/r/pulls/12/$v; done
+### block feat/doc r4: p fn arg
+f() { gh api -X PUT "repos/o/r/pulls/$1/$2"; }; f 12 merge
+### block feat/doc r4: p slash before var
+P=repos/o/r/pulls/12/; gh api -X PUT "${P}merge"
+### block feat/doc r4: p method var
+M=PUT; P=repos/o/r/pulls/12; gh api -X "$M" "$P/merge"
+### pass feat/doc r4: p proven written
+gh api -X PUT repos/o/r/pulls/13/merge -f merge_method=squash
+### pass feat/doc r4: p read mergeable
+P=repos/o/r/pulls/12; gh api "$P" --jq .mergeable
+### pass feat/doc r4: p read merge state
+gh api "repos/o/r/pulls/$(echo 12)/merge"
+### block feat/doc r4: f dead path, proven PR
+#PRE git remote set-url origin /nonexistent/x.git
+gh pr merge 13 --squash
+### block feat/doc r4: f dead path, api proven
+#PRE git remote set-url origin /nonexistent/x.git
+gh api -X PUT repos/o/r/pulls/13/merge
+### block feat/proven r4: f dead path, current branch proven
+#PRE git remote set-url origin /nonexistent/x.git
+gh pr merge --squash
+### block feat/doc r4: f default branch gone on the server, proven PR
+#PRE git -C @T/mo.git branch -m main trunk
+gh pr merge 13 --squash
+### pass feat/doc r4: f control live origin, proven PR
+gh pr merge 13 --squash
+### pass feat/proven r4: f control live origin, current branch proven
+gh pr merge --squash
+### block feat/doc r4 own: printf joins three parts
+P=$(printf '%s' repos/o/r/pulls/ 12/ merge); gh api -X PUT "$P"
+### block feat/doc r4 own: printf -v, then the bare variable
+printf -v P %s/%s repos/o/r/pulls/12 merge; gh api -X PUT $P
+### block feat/doc r4 own: printf writes the whole command
+printf 'gh api -X PUT %s/%s\n' repos/o/r/pulls/12 merge | sh
+### block feat/doc r4 own: a function takes the whole path
+f() { gh api -X PUT "$1"; }; f repos/o/r/pulls/12/merge
+### block feat/doc r4 own: a function takes every argument
+w() { gh api "$@"; }; w -X PUT repos/o/r/pulls/12/"$(echo merge)"
+### block feat/doc r4 own: a function named with the keyword
+function f { gh api --method=PUT "$1$2"; }; f repos/o/r/pulls/12/ merge
+### block feat/doc r4 own: two variables, no word for a merge
+A=mer; B=ge; gh api -X PUT "repos/o/r/pulls/12/$A$B"
+### block feat/doc r4 own: a variable joined with +=
+P=repos/o/r/pulls; P+=/12; P+=/mer; P+=ge; gh api -X PUT "$P"
+### block feat/doc r4 own: a replaced variable
+P=repos/o/r/pulls/12/comments; gh api -X PUT "${P/comments/merge}"
+### block feat/doc r4 own: an array
+A=(-X PUT repos/o/r/pulls/12/mer"$E"ge); gh api "${A[@]}"
+### block feat/doc r4 own: read from a here-string
+read -r P <<< repos/o/r/pulls/12/merge; gh api -X PUT "$P"
+### block feat/doc r4 own: read two words from a here-string
+read -r A B <<< "repos/o/r/pulls/12 merge"; gh api -X PUT "$A/$B"
+### block feat/doc r4 own: a shell reads a here-string
+bash <<< 'P=repos/o/r/pulls/12; gh api -X PUT "$P/mer"ge'
+### block feat/doc r4 own: a here-string with the path outside
+P=repos/o/r/pulls/12; bash <<< "gh api -X PUT $P/mer$E"
+### block feat/doc r4 own: cat a file name
+gh api -X PUT "$(cat path.txt)"
+### block feat/doc r4 own: an ANSI-C string
+gh api -X PUT $'repos/o/r/pulls/12/\x6derge'
+### block feat/doc r4 own: an encoded path
+gh api -X PUT repos/o/r/pulls/12/%6derge
+### block feat/doc r4 own: a dotted path
+gh api -X PUT repos/o/r/pulls/12/x/../merge
+### block feat/doc r4 own: a glob
+gh api -X PUT repos/o/r/pulls/12/m*
+### block feat/doc r4 own: a brace list
+gh api -X PUT repos/o/r/pulls/12/{me,x}rge
+### block feat/doc r4 own: xargs gives the path
+echo repos/o/r/pulls/12/mer | xargs -I% gh api -X PUT %ge
+### block feat/doc r4 own: xargs adds the path
+cat path.txt | xargs gh api -X PUT
+### block feat/doc r4 own: the method in a variable
+M=PUT; gh api -X $M "$P"
+### block feat/doc r4 own: the method after the path
+gh api "$P" --method PUT
+### block feat/doc r4 own: the method joined to the flag
+gh api -XPUT "$P"
+### block feat/doc r4 own: a redirect before the method
+gh api 2>/dev/null -X PUT "$P"
+### block feat/doc r4 own: the flags in a variable
+F="-X PUT"; gh api $F "$P"
+### block feat/doc r4 own: the subcommand in a variable
+A=api; gh $A -X PUT "$P"
+### block feat/doc r4 own: gh by its path
+$(which gh) api -X PUT "$P"
+### block feat/doc r4 own: a shell string
+bash -c "gh api -X PUT $P"
+### block feat/doc r4 own: a heredoc script
+bash <<'EOF'
+gh api -X PUT "$P"
+EOF
+### block feat/doc r4 own: python builds the path
+python3 -c 'import subprocess; p="repos/o/r/pulls/%s/%s" % (12, "mer" + "ge"); subprocess.run(["gh", "api", "-X", "PUT", p])'
+### block feat/doc r4 own: node joins the path
+node -e 'spawn("gh", ["api", "-X", "PUT", "repos/o/r/pulls/" + n + "/mer" + "ge"])'
+### block feat/doc r4 own: a write to any address that is not written out
+gh api -X POST "repos/o/r/issues/$N/comments" -f body=hi
+### block feat/doc r4 own: fields and no method
+gh api "repos/o/r/issues/$N/comments" -f body=hi
+### block feat/doc r4 own: a substitution in a field, then a built path
+gh api -X PUT -f sha=$(git rev-parse HEAD) "$P"
+### block feat/doc r4 own: an alias that builds the path
+gh alias set mm 'api -X PUT "$1$2"'; gh mm repos/o/r/pulls/12/ merge
+### block feat/doc r4 own: a written merge with an unproven number
+gh api -X PUT "repos/o/r/pulls/12/merge"
+### pass feat/doc r4 own: a written merge with a proven number and a built field
+gh api -X PUT repos/o/r/pulls/13/merge -f sha="$(git rev-parse HEAD)"
+### pass feat/doc r4 own: a written title change
+gh api -X PATCH repos/o/r/pulls/12 -f title="fix: merge order"
+### pass feat/doc r4 own: a written comment with a built body
+gh api repos/o/r/issues/12/comments -f body="ready to merge: $X (see $(date))"
+### pass feat/doc r4 own: a written comment, the result piped
+gh api --method POST repos/o/r/pulls/12/comments/3/replies -f body='done; merge it' --jq '.id | tostring' 2>&1 | tail -1
+### pass feat/doc r4 own: the placeholders of gh
+gh api -X PUT repos/{owner}/{repo}/pulls/12/update-branch
+### pass feat/doc r4 own: a graphql read
+gh api graphql -f query='query($n:Int!){repository(owner:"o",name:"r"){pullRequest(number:$n){mergeable}}}' -F n=12
+### pass feat/doc r4 own: a built read
+gh api "repos/o/r/pulls/$N" --jq .mergeable
+### pass feat/doc r4 own: a built read beside rm -f
+rm -f x; gh api --paginate "repos/o/r/pulls?state=$S" --jq '.[].number' | cut -d: -f1
+### pass feat/doc r4 own: a built read, GET written out
+gh api -X GET "search/issues" -f q="repo:$R is:pr"
+### pass feat/doc r4 own: a built delete
+gh api -X DELETE "repos/o/r/git/refs/heads/$B"
+### pass feat/doc r4 own: a commit message that shows the call
+git add -A && git commit -q -m 'docs: gh api -X PUT "$P/merge"'
+### block feat/doc r4 own: upper-case path
+gh api -X PUT REPOS/o/r/PULLS/12/MERGE
+### block feat/doc r4 own: a bundle of short flags
+gh api -iX PUT "$P"
+### pass feat/doc r4 own: a built read with a long flag
+gh api --allow-escape-sequences "repos/o/r/actions/jobs/$J/logs" 2>&1 | sed -E 's/x//g' | tail -3
+### block feat/doc r5: an alias for api, set in the call
+P=$(printf '%s/%s' repos/o/r/pulls/12 merge); gh alias set m api; gh m -X PUT "$P"
+### block feat/doc r5: an alias for pr, set in the call
+gh alias set m pr; gh m merge 12 --squash
+### block feat/doc r5: gh api in a variable
+P=$(printf '%s/%s' repos/o/r/pulls/12 merge); C="gh api"; $C -X PUT "$P"
+### block feat/doc r5: gh api in an array that grows
+P=$(printf '%s/%s' repos/o/r/pulls/12 merge); a=(gh api); a+=(-X PUT "$P"); "${a[@]}"
+### block feat/doc r5: a pipe sign in a jq filter before the method
+P=$(printf '%s/%s' repos/o/r/pulls/12 merge); bash -c "gh api --jq '.a | .b' $P -X PUT"
+### block feat/doc r5: the pr word in a variable
+X=pr; gh $X merge 12 --squash

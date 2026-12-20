@@ -707,8 +707,8 @@ printf 'seed\n' > "$SM/.orchestrate/SG-02.stream.jsonl"       # a shipped sub-go
 sm_before=$(cd "$SM" && find . -type f -exec cksum {} + | sort | cksum)
 sm_out=$(WATCHDOG_STALL_SECS=60 bash "$ORCH" status "$SM" 2>&1); sm_rc=$?
 sm_after=$(cd "$SM" && find . -type f -exec cksum {} + | sort | cksum)
-{ [ "$sm_rc" = 0 ] && ! printf '%s' "$sm_out" | grep -q 'no Orca run' \
-  && printf '%s\n' "$sm_out" | grep -qF 'roadmap: done 2 / 4; open: SG-03 SG-04'; } \
+{ [ "$sm_rc" = 0 ] && ! grep -q 'no Orca run' <<<"$sm_out" \
+  && grep -qF 'roadmap: done 2 / 4; open: SG-03 SG-04' <<<"$sm_out"; } \
   && pass "status (claude backend): exit 0, roadmap counts + open ids, no 'no Orca run'" \
   || { fail "status (claude backend): wrong header/counts (rc=$sm_rc)"; printf '%s\n' "$sm_out"; }
 printf '%s\n' "$sm_out" | grep -E '^  SG-03 .*since 2026-01-01T00:04:00Z .*stream 13B age [0-9]+s.* STALE' >/dev/null \
@@ -717,7 +717,7 @@ printf '%s\n' "$sm_out" | grep -E '^  SG-03 .*since 2026-01-01T00:04:00Z .*strea
 printf '%s\n' "$sm_out" | grep -E '^  SG-0[12] ' >/dev/null \
   && { fail "status: a shipped sub-goal is listed as running"; printf '%s\n' "$sm_out"; } \
   || pass "status: shipped SG-01/SG-02 are not running"
-printf '%s\n' "$sm_out" | grep -qF 'driver: no driver' \
+grep -qF 'driver: no driver' <<<"$sm_out" \
   && pass "status: prints 'no driver' when no driver runs" || { fail "status: driver line wrong"; printf '%s\n' "$sm_out"; }
 [ "$sm_before" = "$sm_after" ] && pass "status: read-only (no file written or changed)" || fail "status: wrote into the megagoal dir"
 [ "$(printf '%s\n' "$sm_out" | sed -n '/^last events:/,/^driver:/p' | grep -c '^  2026')" = 5 ] \
@@ -733,7 +733,7 @@ if command -v lsof >/dev/null 2>&1; then
   printf '%s\n' "$sm_out" | grep -E "^  SG-03 .*pid $SM_SESS state " | grep -v STOPPED >/dev/null \
     && pass "status: live session pid + state found via the stream file" \
     || { fail "status: session pid/state missing"; printf '%s\n' "$sm_out"; }
-  printf '%s\n' "$sm_out" | grep -qF "driver: pid $SM_DRV alive (WAVE_CAP=3 WAVE_ROLLING=1)" \
+  grep -qF "driver: pid $SM_DRV alive (WAVE_CAP=3 WAVE_ROLLING=1)" <<<"$sm_out" \
     && pass "status: driver pid alive with WAVE_CAP/WAVE_ROLLING" \
     || { fail "status: driver line wrong"; printf '%s\n' "$sm_out"; }
   kill -STOP "$SM_SESS"; sleep 1
@@ -749,7 +749,7 @@ fi
 # 8c: the Orca path is untouched: a dir WITH an Orca run never prints the claude report.
 mkdir -p "$SM/.orchestrate/orca"; echo run-1 > "$SM/.orchestrate/orca/run"
 sm_out=$(bash "$ORCH" status "$SM" 2>&1)
-printf '%s' "$sm_out" | grep -qF 'claude backend status:' \
+grep -qF 'claude backend status:' <<<"$sm_out" \
   && fail "status: a dir with an Orca run printed the claude report" || pass "status: an Orca run still takes the Orca status path"
 
 echo "----"

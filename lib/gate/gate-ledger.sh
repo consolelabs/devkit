@@ -27,7 +27,7 @@
 #   debt     <rid> significance=<low|high> worthiness=<low|high> verdict=<tap|log|not-significant> [reason=...]
 #                                       append an understanding-debt verdict;
 #                                       additive marker, ignored by check()/override()/descent()
-#   debt-response <rid> <engage|defer|accept> [reason]  append the HUMAN's ★-tap choice;
+#   debt-response <rid> <engage|defer|accept> [reason]  append the HUMAN's response;
 #                                       additive `| DEBT |` marker, same ignore rules as debt
 #   outcome  <rid> <phase> <start|end> [caught=<true|false>] [policy=<close|escalate|continue>]
 #                                       record a gate's OUTCOME as an ADDITIVE marker:
@@ -41,6 +41,8 @@
 #                                       (bench-plane prerequisite); repeat with a
 #                                       different phase= for per-stage model stamping
 #   override <rid> <phase> <reason>    record a human override for a gate
+#   override-all <rid> "<reason>" [--lane <l>] [--kit-lanes] [--phases a,b]
+#                                       one audited override per missing required gate (via=all)
 #   plan-record <rid> <lane> [--ran <phase>[:<reason>]]... [--skipped <phase>:<reason>]...
 #               [--override <phase>:<reason>]...
 #                                       dispose EVERY phase of the lane's plan in one call
@@ -400,14 +402,14 @@ tokens() {
 # override()/descent()/_rows() all ignore (they key on $2=="GATE"|START|ACTION), so a debt
 # line can never fake a gate or be mistaken for one. Written by `lib/classify/significance-classify.sh
 # record` (the worker side: "the worker session writes the significance/
-# worthiness marker"); the human-facing ★-tap nudge (engage/defer/accept) is a LATER, SEPARATE
-# `| DEBT |` line appended by the conductor-side nudge -- this command only ever
+# worthiness marker"); the human's response (engage/defer/accept) is a LATER, SEPARATE
+# `| DEBT |` line appended by debt-response -- this command only ever
 # writes the classifier's verdict, never a human response.
 #
 # response=<engage|defer|accept> (understanding-gate): an OPTIONAL additive key,
 # the three-way human disposition the Refinement point 3 names. First written by
 # `lib/reflect/weekend-batch.sh mark-paid` (response=engage, closing the loop so a paid item is never
-# re-collected); the future ★-tap nudge is a second, later caller of the SAME field --
+# re-collected) --
 # there is exactly one place a human response is recorded, never two.
 # Legacy words: verdict `wave` is the old name of `log`, response `wave` the old name of `accept`.
 # Both are still ACCEPTED here and written as the new word; rows already stored are never rewritten
@@ -448,9 +450,9 @@ debt() {
   append_run_line "$rid" "$(printf '%s | DEBT | %s' "$(now)" "$line")"
 }
 
-# debt-response: record the HUMAN's ★-tap choice as the SEPARATE `| DEBT |` line the debt() header
+# debt-response: record the HUMAN's choice as the SEPARATE `| DEBT |` line the debt() header
 # anticipates. Where debt() writes the CLASSIFIER's verdict (worker side), this
-# writes the conductor-side human response to a `tap`: engage (pull the quiz) / defer (weekend batch)
+# writes the human response to a `tap`: engage (pay it now) / defer (weekend batch)
 # / accept (take the debt knowingly). All three are logged , the only real failure is UNTRACKED
 # debt, so accepting is a first-class RECORDED choice, never a hard block. Same additive shape: check()/
 # override()/descent()/_rows() ignore `| DEBT |`, so a response line can never fake or mask a gate.
@@ -461,7 +463,7 @@ debt() {
 # LAST debt line's sig/wor/verdict through the fat `debt` verb (e.g. weekend-batch.sh mark-paid) saw
 # empty enums and crashed -- and at the time this fix landed, `significance-classify record` (the
 # fat writer) was unwired anywhere, making a thin-only debt-response the DEFAULT path, not an edge
-# case. `record` was later wired into `/kit:ship` Step 8 (before the quiz-gate tap), so a live
+# case. `record` was later wired into `/kit:ship` Step 8, so a live
 # gate/gated-final ship now writes the fat line first; this forward-carry stays load-bearing for
 # any rid predating that wiring and for non-gate ships (record's scope is gate/gated-final only,
 # unchanged since). Fix: look back at the ledger for THIS rid's last FAT line (one carrying
@@ -626,6 +628,76 @@ _override_via() {
   append_run_line "$rid" "$(printf '%s | GATE | %s | override | %s | via=%s' "$(now)" "$phase" "$reason" "$via")"
 }
 
+# override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases p1,p2,...]
+# One audited override for every required gate of the lane that has no ran|override entry yet, so a
+# hard-path push is not 12 hand calls with 12 invented reasons. The lane defaults to the run's
+# effective lane; --kit-lanes reads kit and operator lane data only (the hard-path floor's view,
+# pair it with --lane full). --phases limits the set and refuses a phase that is not missing.
+# The reason must be substantive (10+ chars, not a placeholder or one repeated character); the one
+# reason is written on each row, tagged `via=all`, so the shared-reason guard of override() does not
+# apply here and every row still names the bulk writer. A refusal writes nothing.
+override_all() {
+  local usage='usage: override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases p1,p2,...]'
+  local rid="${1:-}"; [ -n "$rid" ] && [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }
+  local reason; reason="$(oneline "$2")"; shift 2
+  local lane="" kl="" only="" only_set=0 ph
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --lane) [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }; lane="$2"; shift 2 ;;
+      --kit-lanes) kl=1; shift ;;
+      --phases) [ "$#" -ge 2 ] || { echo "$usage" >&2; return 64; }; only="$2"; only_set=1; shift 2 ;;
+      *) echo "override-all: unexpected argument '$1'" >&2; echo "$usage" >&2; return 64 ;;
+    esac
+  done
+  # Trim and collapse whitespace BEFORE the length and shape checks, so padding cannot make a weak reason pass.
+  reason="$(printf '%s' "$reason" | tr -s '[:space:]' ' ' | sed -E 's/^ +//; s/ +$//; s/ [|] via=[a-z-]+$//; s/ +$//')"
+  if [ "${#reason}" -lt 10 ] || grep -Eq '^(.)\1*$' <<< "$reason" || grep -Eq '^<[^>]*>$' <<< "$reason"; then
+    echo "override-all refused: the reason must be 10+ characters and say why the gates do not apply (a placeholder or one repeated character does not)" >&2
+    return 64
+  fi
+  [ -n "$lane" ] || lane="$(_effective_lane "$rid")"
+  [ -n "$lane" ] || { echo "override-all: no lane in the ledger for '$rid'; pass --lane <lane>" >&2; return 64; }
+  local req
+  if ! req="$(LANES_KIT_ONLY="$kl" required "$lane" 2>/dev/null)"; then
+    echo "override-all: unknown lane '$lane' (no valid [lane.$lane] data in kit.toml); refusing, fail-closed" >&2
+    return 1
+  fi
+  local f; f="$(ledger_file "$rid")"
+  local missing="" phase
+  while IFS= read -r phase; do
+    [ -n "$phase" ] || continue
+    if [ ! -f "$f" ] || ! awk -F' [|] ' -v p="$phase" '$2=="GATE" && $3==p {s=$4} END{exit !(s=="ran"||s=="override")}' "$f"; then
+      missing="$missing${missing:+ }$phase"
+    fi
+  done <<< "$req"
+  if [ "$only_set" = 1 ]; then
+    # An explicit --phases list that names nothing ("" or ",") is a refusal, never "all". Split on commas only,
+    # no globbing; a repeated phase writes one row.
+    local want="" items=()
+    IFS=, read -ra items <<< "$only"
+    for ph in ${items[@]+"${items[@]}"}; do
+      ph="$(normalize_phase "$(printf '%s' "$ph" | tr -d '[:space:]')")"
+      [ -n "$ph" ] || continue
+      case " $want " in *" $ph "*) continue ;; esac
+      case " $missing " in
+        *" $ph "*) want="$want${want:+ }$ph" ;;
+        *) echo "override-all refused: '$ph' is not a missing required gate of lane '$lane' for '$rid' (missing: ${missing:-none})" >&2; return 64 ;;
+      esac
+    done
+    [ -n "$want" ] || { echo "override-all refused: --phases names no phase" >&2; return 64; }
+    missing="$want"
+  fi
+  if [ -z "$missing" ]; then echo "override-all: no missing required gate for lane '$lane' in '$rid'; nothing written"; return 0; fi
+  mkdir -p "$RUNS_DIR"
+  local n=0 rc
+  for phase in $missing; do
+    append_run_line "$rid" "$(printf '%s | GATE | %s | override | %s | via=all' "$(now)" "$phase" "$reason")" \
+      || { rc=$?; echo "override-all: write of '$phase' failed (exit $rc) after $n row(s); re-run the same call to finish" >&2; return "$rc"; }
+    n=$((n + 1))
+  done
+  echo "override-all: recorded $n audited override(s) for lane '$lane' in '$rid': $missing"
+}
+
 # review-verdict <rid>: the LAST verdict the review commands recorded for this run, one of SHIP,
 # FIX THEN SHIP, DO NOT SHIP; nothing when none was recorded. /kit:review, /kit:review-team and
 # /kit:battery write `record <rid> review ran "<verdict> findings=..."` (battery normalizes to the
@@ -695,7 +767,8 @@ _check_cache_put() {  # <prefix> <fp> <ctime> <result>
     trap 'exit 143' TERM
     trap 'exit 130' INT
     set -C
-    until printf '%s\n' "$me" > "$lock" 2>/dev/null; do
+    # no write onto a folder lock: bash drops O_EXCL there, and a mid-open move leaves an empty, unowned lock
+    until [ ! -d "$lock" ] && printf '%s\n' "$me" > "$lock" 2>/dev/null; do
       [ "$SECONDS" -lt "$stall_dl" ] && [ "$SECONDS" -lt "$max_dl" ] || exit 0
       holder=""
       if [ -f "$lock" ]; then IFS= read -r holder < "$lock" 2>/dev/null || true
@@ -1940,12 +2013,13 @@ _vr_dispatch() {
 # sessions reach for most. The other verbs print their own `usage:` line when called bare.
 usage() {
   cat <<'EOF'
-usage: gate-ledger.sh {required|start|record|action|actions|tokens|debt|debt-response|outcome|outcome-read|mutation|config|override|plan-record|record-batch|inherit|check|show|review-verdict|plan|progress|rid|descent|history|report|validate-round|lane} ...
+usage: gate-ledger.sh {required|start|record|action|actions|tokens|debt|debt-response|outcome|outcome-read|mutation|config|override|override-all|plan-record|record-batch|inherit|check|show|review-verdict|plan|progress|rid|descent|history|report|validate-round|lane} ...
 
   start [--amend] <rid> <chosen-lane> <classified-lane> <chosen-type> [classified-type] [repo]
   start --amend --lower --reason "<text>" <rid> <lighter-lane> ...   lowering needs both flags
   record <rid> <phase> <ran|skipped|rejected> [reason]
   override <rid> <phase> <reason>
+  override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases p1,p2,...]   one reason for every missing required gate
   actions <rid> <prefix> [--count]     read back ACTION lines whose text starts with <prefix>
   record-batch <rid> <lane> [--evidence-default "<text>"] <phase>=<ran|skipped|override>:<evidence> ...
   debt <rid> significance=<low|high> worthiness=<low|high> verdict=<tap|log|not-significant> [response=<engage|defer|accept>] [reason=...]
@@ -2008,6 +2082,7 @@ case "$cmd" in
   mutation) mutation "$@" ;;
   config)   config_stamp "$@" ;;
   override) override "$@" ;;
+  override-all) override_all "$@" ;;
   plan-record) plan_record "$@" ;;
   record-batch) record_batch "$@" ;;
   inherit)  inherit "$@" ;;

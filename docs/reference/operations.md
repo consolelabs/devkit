@@ -1,6 +1,6 @@
 # Operations: testing, CI, scheduler and dependencies
 
-What a maintainer or operator runs around the kit: the test runner, the CI rules, the weekly scheduler, the external tools it expects, and the optional codebase index. Debug mode and hook logs are in [`hooks.md`](hooks.md); recovery steps are in the [troubleshooting section of the manual](../MANUAL.md#troubleshooting-and-recovery).
+What a maintainer or operator runs around the kit: the test runner, the CI rules, the weekly scheduler, the external tools it expects. Debug mode and hook logs are in [`hooks.md`](hooks.md); recovery steps are in the [troubleshooting section of the manual](../MANUAL.md#troubleshooting-and-recovery).
 
 ## Testing
 
@@ -8,7 +8,7 @@ What a maintainer or operator runs around the kit: the test runner, the CI rules
 
 ## CI
 
-`.github/workflows/test.yml` runs on every pull request (`opened`, `synchronize`, `reopened`, `ready_for_review`, `labeled`), on every push to `master`, on `v*` release tags, on a nightly schedule (`0 21 * * *` UTC / 04:00 ICT daily), and on manual `workflow_dispatch`. On every run, `changes` detects docs-only PRs (skipping `plan` and the matrix while keeping `lint` and always-on lints) and `lint` runs static checks and structural guards on `ubuntu-latest` in parallel with `plan` (`tests/lib/ci-plan.sh`). On a pull request, `plan` sums recorded suite seconds from `tests/run-all.timings` (default `10s` if unlisted) for the suites selected by `tests/run-all.sh --changed <base>`: `<= 180s` runs `test-fast` in 1 shard, `181..400s` in 2 shards, `401..600s` in 3 shards (capped at 2 on macOS), and `> 600s` (or planning failure) falls back to the full sharded matrix (5 shards on `ubuntu-latest`, 2 shards on `macos-latest`). Draft PRs and PRs touching no macOS-sensitive path without the `macos` label run `ubuntu-latest` only; labelled/macOS-path PRs, pushes to `master`, `v*` tags, nightly schedule runs, and manual dispatches run both `ubuntu-latest` and `macos-latest`. Concurrency cancels superseded runs of the same PR without cancelling pushes to `master`, tags, scheduled runs, or manual dispatches. `test (summary)` (`tests/lib/ci-summary.sh`) gates `lint` plus the selected test lane and treats a macOS shard cancelled before runner assignment (`runner_id` null/0, `runner_name` empty, zero steps) as neutral while failing closed on real macOS failures, post-runner cancels, timeouts, or any ubuntu failure. Three `tests/run-all.sh` rules trim shard work: a Linux `--shard` run skips the suites the `lint` job lists (that job runs them on every event; macOS shards keep them for the real bash 3.2 run); under `--all` on a pull request or branch push, a suite with a `# nightly:` header (the ceremony mutation suites) runs only when the change touches it or its `# scans:` paths, and always on schedule, tag and dispatch runs; and on macOS, shards balance on `tests/run-all.timings.macos` (macOS medians) instead of the Linux `tests/run-all.timings`.
+`.github/workflows/test.yml` runs on every pull request (`opened`, `synchronize`, `reopened`, `ready_for_review`, `labeled`), on every push to `master`, on `v*` release tags, on a nightly schedule (`0 21 * * *` UTC / 04:00 ICT daily), and on manual `workflow_dispatch`. On every run, `changes` detects docs-only PRs (skipping `plan` and the matrix while keeping `lint` and always-on lints) and `lint` runs static checks and structural guards on `ubuntu-latest` in parallel with `plan` (`tests/lib/ci-plan.sh`). On a pull request, `plan` sums recorded suite seconds from `tests/run-all.timings` (default `10s` if unlisted) for the suites selected by `tests/run-all.sh --changed <base>`: `<= 180s` runs `test-fast` in 1 shard, `181..400s` in 2 shards, `401..600s` in 3 shards, and `> 600s` (or planning failure) falls back to the full sharded matrix (5 shards on `ubuntu-latest`). The full macOS suite (2 more shards) runs on `v*` tags, the nightly schedule, manual dispatch, and a ready PR with the `macos` label. A ready PR that touches a macOS-sensitive path, or whose diff is unreadable, runs one small job, `test (macos small)`: the suites in `tests/lib/macos-small.sh` (installer, `deploy/macos`, the runner and CI lane, the bash 3.2 parse check, plus the ship-gate bypass suites when the diff touches them). Pushes to `master`, drafts and every other PR run `ubuntu-latest` only. A failed nightly run is reported only by GitHub's own email to whoever last edited the cron line. Concurrency cancels superseded runs of the same PR without cancelling pushes to `master`, tags, scheduled runs, or manual dispatches. `test (summary)` (`tests/lib/ci-summary.sh`) gates `lint` plus the selected test lane and treats a macOS shard cancelled before runner assignment (`runner_id` null/0, `runner_name` empty, zero steps) as neutral while failing closed on real macOS failures, post-runner cancels, timeouts, or any ubuntu failure. Three `tests/run-all.sh` rules trim shard work: a Linux `--shard` run skips the suites the `lint` job lists (that job runs them on every event; macOS shards keep them for the real bash 3.2 run); under `--all` on a pull request or branch push, a suite with a `# nightly:` header (the ceremony mutation suites) runs only when the change touches it or its `# scans:` paths, and always on schedule, tag and dispatch runs; and on macOS, shards balance on `tests/run-all.timings.macos` (macOS medians) instead of the Linux `tests/run-all.timings`.
 
 ```
   edit on a branch
@@ -22,10 +22,10 @@ What a maintainer or operator runs around the kit: the test runner, the CI rules
        v
   commit --> push --> PR ...... repokit.yml (pr-shape, owners, secret-scan)
        |                        test.yml lint (ubuntu-latest, ~30s)
-       |                        test.yml fast lane (<=600s weight: 1-3 ubuntu / 1-2 macOS;
-       |                        label/path-gated macOS) or full sharded fallback
+       |                        test.yml fast lane (<=600s weight: 1-3 ubuntu) or full
+       |                        sharded fallback; small macOS job on macOS paths
        v
-  merge to master ............. test.yml full sharded matrix (5 ubuntu + 2 macOS)
+  merge to master ............. test.yml full sharded matrix (5 ubuntu)
        |
   nightly (04:00 ICT) ......... test.yml full sharded matrix (5 ubuntu + 2 macOS)
        |
@@ -51,21 +51,8 @@ Install these alongside; the kit does not bundle them.
 
 - [Context Hub](https://github.com/andrewyng/context-hub) - `npm install -g @aisuite/chub`
 - [Context7](https://github.com/upstash/context7) - MCP server for library docs
-- [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) - AST-level codebase indexing
 
-The required and recommended tools, and the formatters the auto-format hook detects, are listed in [`architecture.md`](architecture.md) "Dependencies".
-
-## Codebase index (opt-in)
-
-If `codebase-memory-mcp` is installed, the
-`codebase-index.sh` SessionStart hook keeps the current repo's structural index fresh
-in the background (built on the first session in a repo, incremental refresh after),
-so `/kit:spec` and `/kit:execute` query the index (`search_code`, `search_graph`,
-`get_architecture`, `trace_path`) instead of grepping, cutting orientation cost. With
-the tool absent the hook no-ops and the kit greps exactly as before, nothing to
-configure and nothing breaks. Enable: put the binary on `PATH`, run
-`claude mcp add --scope user codebase-memory -- codebase-memory-mcp`, then re-run
-`install.sh`.
+The required and recommended tools are listed in [`architecture.md`](architecture.md) "Dependencies".
 
 ## Archive tags
 
@@ -81,8 +68,8 @@ The public release tree carries the kit, its design record, and its living docs.
 
 **What always stays in the public tree:**
 
+- `docs/verification/gauntlet/`: the gauntlet proof corpus `lib/gauntlet/stats.sh` reads
 - `docs/specs/`, `docs/decisions/`, and `CHANGELOG.md`: the design record and release history
-- `docs/verification/gauntlet/`: the corpus the `gauntlet-proof-audit` skill checks
 - Files code, tests, or commands read at runtime: `docs/verification/README.md`, `task-types.md`, `test-design-standard.md`, `rejected-findings.md`, `COUNTS.md`, `done-modes.md`, the lanes-as-data baseline, and the ceremony-lens baseline
 - Every `README.md` and `TEMPLATE.md` in the pruned folders
 

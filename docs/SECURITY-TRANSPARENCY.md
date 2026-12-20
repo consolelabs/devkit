@@ -9,7 +9,7 @@ Hooks are bash scripts the agent runtime executes on lifecycle events. Claude Co
 | Event | What runs | What it does |
 |---|---|---|
 | `SessionStart` | Context + readiness hooks (Claude Code) | Prints board state, lane hints, drift warnings; reads, never writes, repo files |
-| `PreToolUse` | `safety-gate`, `ship-gate`, `secret-guard`, `tool-policy`, `spec-drift`, policy hooks | Inspect the command the agent is about to run; exit 2 blocks it |
+| `PreToolUse` | `safety-gate`, `ship-gate`, `secret-guard`, `spec-drift`, policy hooks | Inspect the command the agent is about to run; exit 2 blocks it |
 | `PostToolUse` | Format, offload, notify hooks | Formatting and convenience only; never block |
 | `UserPromptSubmit` | Anti-rationalization, commit-format hints | Advisory nudges on your prompts |
 | `PreCompact` | Snapshot hooks | Back up session state before context compaction |
@@ -25,11 +25,11 @@ Every hook runs through `hooks/anchor-root.sh`, which skips any hook whose modul
 | Path | Contents | Written by |
 |---|---|---|
 | `~/.claude/devkit/` | The installed kit payload (bash scripts, manifests; automatic backward-compatible `~/.claude/dwarves-kit` symlink) | `install.sh` |
-| `~/.local/state/devkit/logs/` | Hook run logs (`BLOCKED`/`ALLOWED`, one line per event; falls back to `~/.local/state/dwarves-kit/logs/` if present) | `lib/ledger/hook-log-dir.sh` |
+| `~/.local/state/devkit/logs/` | Hook run logs (`BLOCKED`/`ALLOWED`, one line per event; falls back to `~/.local/state/dwarves-kit/logs/` if present) | `lib/telemetry/hook-log-dir.sh` |
 | `~/.local/state/wrap/locks/<sha1>` | Shared re-entrant per-repo `flock` for `wrap` mutating verbs (`WRAP_LOCK_WAIT_SECS`, default 120) | `lib/wrap/wrap-common.sh` |
 | `~/.local/state/wrap/` | Wrap activity log, husks, review snapshots | `lib/wrap/` |
 | `~/.agents/skills/kit-*` | Generated skill adapter links for `agy`, Codex, Devin | `lib/registry/agent-skills.sh` |
-| `.claude/session-state/` in your repo | Pre-compact backups, session scratch | snapshot hooks |
+| .claude/backups/ in your repo | Pre-compact backups | `hooks/pre-compact-backup.sh` |
 | Ledger root (`runs/`, `proof-overrides.log`, `completeness.log`) | Append-only gate/proof records for this repo | `lib/gate/gate-ledger.sh`, `lib/gate/proof-ledger.sh` |
 
 Nothing writes outside this list except the agent runtime itself.
@@ -56,7 +56,7 @@ The only hits should be comments and the version-check constant.
 |---|---|
 | Merge execution | `merge.command` in `kit.toml` routes merges through `scripts/pr-merge.sh` (checks green, no draft, no conflict); ship-gate has no `--force` bypass and checks `$PHEAD` |
 | Proof of done | `proof-ledger check` reads the committed tree only (`$base..$PHEAD`), so an uncommitted "proof" does not count; overrides land as a named line in `proof-overrides.log` |
-| Secrets | `hooks/secret-scan.sh` (PreToolUse) blocks commits that add secret-looking content; it is a smoke alarm, so treat a false positive with `secret-scan: allow <reason>` |
+| Secrets | `hooks/secrets-guard.sh` (PreToolUse) blocks the agent from reading secret files; `scripts/secret-scan.sh` fails a PR whose files hold a secret value, with `secret-scan: allow <reason>` for a false positive |
 | Tenant/path leaks | The `no-tenant-leak` gate plus `tests/test-no-personal-paths.sh` keep `/Users/...` paths, hostnames and internal tenant names out of this public repo |
 | Ledger integrity | `gate-ledger` records are append-only text; Wave 5 binds them to commit SHAs. Today the ledger is authoritative but not tamper-proof: a `Second yes` and review are the human backstop |
 | Lane floor | `lane-classify` evaluates `--files` first and fails closed: an unknown or auth/secrets/CI path forces the full lane, not the light one |

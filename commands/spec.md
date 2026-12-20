@@ -22,10 +22,10 @@ Check for an existing brief, slugged file first: `docs/briefs/DECISION-BRIEF-<sl
 
 | Level | Header line | Turns on |
 |---|---|---|
-| standard | `Depth: standard (<why nothing deeper is needed>)` | nothing extra: zero research agents, the two-lens light test-plan review |
+| standard | `Depth: standard (<why nothing deeper is needed>)` | nothing extra: zero research agents |
 | research, repo | `Depth: research (repo: <the unknown>)` | the 4 brownfield research agents (Step 2). The unknown is a fact about this codebase that reading the files or running one command cannot settle |
-| research, outside | `Depth: research (outside: <the unknown>)` | `/kit:get-api-docs` per named API plus one web research pass (Step 2). The unknown is a fact outside the repo |
-| blind-spot | `Depth: blind-spot (failure: <the failure mode>)` | the full 6-lens test-plan review team with revise rounds. The failure mode is one the author expects not to see alone |
+| research, outside | `Depth: research (outside: <the unknown>)` | one web research pass (Step 2). The unknown is a fact outside the repo |
+| blind-spot | `Depth: blind-spot (failure: <the failure mode>)` | no step of its own: like any depth above `standard`, it makes a normal-lane spec count as large, so the fresh-context validator runs (Step 5). The failure mode is one the author expects not to see alone |
 
 Join levels with ` + `. A reason that only says the work matters (important, critical, risky, core, complex, sensitive, big) earns nothing deeper, and `lib/spec/spec-depth.sh check` rejects it. A `standard` spec must have an empty `## Open questions`. The helper reads only the header (before the first `## `).
 
@@ -49,7 +49,7 @@ Record the routing after this step, one line, with `<levels>` from `bash lib/spe
 
 #### Outside research (`wants ... research-outside` is 0)
 
-For each API or library the `outside:` reason names, run `/kit:get-api-docs`. Then dispatch one web research subagent (description carries `rid=<rid>`) that answers the named unknown and writes `docs/research/<date>-<slug>-outside.md`. When `/kit:get-api-docs` has no entry for an API, the web pass runs alone and the file says so. The brownfield agents do not run for an outside unknown: they read only this repo.
+Dispatch one web research subagent (description carries `rid=<rid>`) that answers the named unknown and writes `docs/research/<date>-<slug>-outside.md`. The brownfield agents do not run for an outside unknown: they read only this repo.
 
 #### Mode A: Formal agents (preferred; `wants ... research-repo` is 0)
 
@@ -115,8 +115,6 @@ Lane: [tiny | normal | full | bug | backfill , from lib/classify/lane-classify.s
 plain `Lane: <lane>` form on its own line; `hooks/ship-gate.sh` reads this header to pick the
 required gate set.]
 Depth: [standard (<why nothing deeper is needed>) | research (repo: <the unknown>) | research (outside: <the unknown>) | blind-spot (failure: <the failure mode>), joined with " + ". On its own line right under `Lane:`, in the header before the first `## `; see Step 1.]
-Model: [optional , `<id>` of a `[prove.<id>]` model this change touches (its file or a `binds` path);
-`/kit:verify` Step 6c runs it. Omit the whole line when no model is declared.]
 References: [optional , one or more pointers to source code or docs that already implement the
 wanted semantics, each with one line on what to imitate (the specific behavior, interface
 shape, or algorithm , not "do it like this project" in general). Source beats a from-scratch
@@ -152,17 +150,13 @@ own gated block, so a design-bearing spec cannot ship an empty architecture hint
 
 ## Picture
 <!-- The PRE-build twin of the post-build visual-proof convention. A ticket that carries a
-     picture (a diagram or a prototype) builds better than prose alone. Required (non-empty)
+     picture builds better than prose alone. Required (non-empty)
      for a `full`-lane spec; encouraged, not required, below full; do not force it on an
      obvious normal-lane change. Checked by `/kit:spec-critique` Reviewer 4 (mechanical
      presence on full-lane, plus a lens question: does the picture agree with `## Task
      Breakdown`?). ASCII or box-drawing only, never mermaid; this section is for a human to
      glance at, not to render. -->
 An ASCII diagram of the change: the pieces it touches, and the arrows between them.
-
-UI-shaped spec (a screen, a component, a layout choice)? Point here instead of drawing ASCII:
-run `/kit:prototype`, then name the branch and the variant to look at: `prototype/<name>`,
-variant <N>: <one line on what it shows>.
 
 ## Design
 <!-- The understanding gate (BEFORE half). Required (non-empty) for any spec

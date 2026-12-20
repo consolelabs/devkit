@@ -7,9 +7,9 @@ Canonical integration specification for running devkit across **Claude Code**, *
 | Runtime | Operating contract | Portable skills | Hook manifest | How hooks run | What the owner must register |
 |---|---|---|---|---|---|
 | **Claude Code** | `AGENTS.md` + `CLAUDE.md` | `.agents/skills/` (symlinked as `skills/` and `~/.claude/skills/`) | `hooks/hooks.json` (plugin) or root `settings.json` (bash install) | Full hook set across SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, Stop, SessionEnd, Notification, PermissionRequest, StatusLine; every hook except `secrets-guard.sh` runs via `hooks/anchor-root.sh <hook>` | Install plugin (`/plugin marketplace add consolelabs/devkit`, `/plugin install kit@devkit`) or run `bash install.sh`, then start a new session |
-| **Codex** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/codex-hooks.json` (via `.codex-plugin/plugin.json`) | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime codex --event <PreToolUse\|Stop> <guard>` with inline SHA-256 verification | Add plugin (`codex plugin marketplace add consolelabs/devkit`, `codex plugin add kit@devkit`), then `bash lib/codex/approve.sh update` to pin a release and approve the hooks; again after each release |
-| **Antigravity (`agy`)** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/agy-hooks.json` | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime agy --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/agy-hooks.json` in your `agy` hook configuration (inert until registered) |
-| **Devin** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/devin-hooks.json` | 12 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime devin --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/devin-hooks.json` in your Devin hook configuration (inert until registered) |
+| **Codex** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/codex-hooks.json` (via `.codex-plugin/plugin.json`) | 9 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime codex --event <PreToolUse\|Stop> <guard>` with inline SHA-256 verification | Add plugin (`codex plugin marketplace add consolelabs/devkit`, `codex plugin add kit@devkit`), then `bash lib/codex/approve.sh update` to pin a release and approve the hooks; again after each release |
+| **Antigravity (`agy`)** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/agy-hooks.json` | 9 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime agy --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/agy-hooks.json` in your `agy` hook configuration (inert until registered) |
+| **Devin** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/devin-hooks.json` | 9 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime devin --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/devin-hooks.json` in your Devin hook configuration (inert until registered) |
 | **Other runtimes** | `AGENTS.md` | `.agents/skills/` (if supported) | None | Standalone `bin/<subsystem>` CLI works from any shell; hooks are advisory only | None |
 
 ## Shared hook entry (`hooks/anchor-root.sh --runtime`)
@@ -28,12 +28,12 @@ Canonical integration specification for running devkit across **Claude Code**, *
                                             `-> runtime-specific deny / ask / continue output
 ```
 
-### The 12 shared guards
+### The 9 shared guards
 
-`codex-hooks.json`, `agy-hooks.json`, and `devin-hooks.json` wire the same 12 guards across two events:
+`codex-hooks.json`, `agy-hooks.json`, and `devin-hooks.json` wire the same 9 guards across two events:
 
-- **PreToolUse (9 guards):** `safety-gate.sh`, `ship-gate.sh`, `commit-format.sh`, `board-row-gate.sh`, `batch-debt-warn.sh`, `secrets-guard.sh`, `spec-drift-guard.sh`, `money-gate.sh`, `tool-policy-guard.sh`.
-- **Stop (3 guards):** `anti-rationalization.sh`, `slop-cleaner.sh`, `citation-guard.sh`.
+- **PreToolUse (8 guards):** `safety-gate.sh`, `ship-gate.sh`, `commit-format.sh`, `board-row-gate.sh`, `batch-debt-warn.sh`, `secrets-guard.sh`, `spec-drift-guard.sh`, `money-gate.sh`.
+- **Stop (1 guard):** `anti-rationalization.sh`.
 
 Spine guards (`safety-gate.sh`, `secrets-guard.sh`, `ship-gate.sh`, `spec-drift-guard.sh`, `commit-format.sh`, `anti-rationalization.sh`) run unconditionally. Module-gated guards check `lib/config/hook-module.sh` against `lib/config/modules.tsv` and exit 0 when their module is off.
 
@@ -67,7 +67,7 @@ For `secrets-guard.sh` on `PreToolUse`, `anchor-root.sh` also extracts candidate
 | Block (`exit 2`) on Stop | Reason on stderr, `exit 2` | `{"decision":"continue","reason":...}`, `exit 0` | `{"decision":"block","reason":...}`, `exit 0` |
 | Ask (`permissionDecision: "ask"`) | Treated as deny (`confirm by hand: ...`), `exit 2` | `{"decision":"ask","reason":...}`, `exit 0` | Treated as deny (`confirm by hand: ...`), `exit 2` |
 | Advisory note (`additionalContext` / `systemMessage`) | Appended to `${TMPDIR:-/tmp}/devkit-entry.log`, `exit 0` | Appended to `${TMPDIR:-/tmp}/devkit-entry.log`, `exit 0` | Appended to `${TMPDIR:-/tmp}/devkit-entry.log`, `exit 0` |
-| Internal error / timeout / missing `jq` | Blocking guards **fail closed**; note-only guards (`batch-debt-warn`, `spec-drift-guard`, `slop-cleaner`) **fail open** and log to `${TMPDIR:-/tmp}/devkit-entry.log` | Same fail-closed / fail-open split | Same fail-closed / fail-open split |
+| Internal error / timeout / missing `jq` | Blocking guards **fail closed**; note-only guards (`batch-debt-warn`, `spec-drift-guard`) **fail open** and log to `${TMPDIR:-/tmp}/devkit-entry.log` | Same fail-closed / fail-open split | Same fail-closed / fail-open split |
 
 ### Codex SHA-256 trust pinning (`lib/codex/repin.sh`)
 

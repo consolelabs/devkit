@@ -8,9 +8,8 @@
 // session that was told CLAIMED and has not released. A session that still believes it
 // holds the claim while the record names another worktree has been taken over.
 //
-// The guard line carries `@negctl:<Inv>` tags: `lib/prove/run.sh negctl` deletes it in a
-// temp copy and the checker must then find a counterexample that names the invariant.
-// Deleting it gives back the pre-fix code, where a second worktree's claim overwrote the first.
+// The guard line carries `@negctl:<Inv>` tags: deleting it must yield a counterexample that names
+// the invariant. That is the pre-fix code, where a second worktree's claim overwrote the first.
 //
 // Out of scope: glob-overlap between different slugs (tested in tests/test-goal-registry-race.sh)
 // and `release` by a session that does not own the record (the model lets only the owner release).

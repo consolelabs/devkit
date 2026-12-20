@@ -145,11 +145,11 @@ check_hook_manifest_shell_only() {
       case "$cmd" in
         *statusline*) continue ;;
       esac
-      if printf '%s\n' "$cmd" | grep -Eq '(^|[[:space:];&|])(node|npx|python|python3)[[:space:]]'; then
+      if grep -Eq '(^|[[:space:];&|])(node|npx|python|python3)[[:space:]]' <<<"$cmd"; then
         printf '%s: non-shell runtime in hook command: %s\n' "${mf#"$root"/}" "$cmd"
-      elif printf '%s\n' "$cmd" | grep -Eq '\.(py|js|mjs|cjs|ts)(["'\''[:space:]]|$)'; then
+      elif grep -Eq '\.(py|js|mjs|cjs|ts)(["'\''[:space:]]|$)' <<<"$cmd"; then
         printf '%s: non-shell hook target in command: %s\n' "${mf#"$root"/}" "$cmd"
-      elif ! printf '%s\n' "$cmd" | grep -Eq '\.sh(["'\''[:space:]]|$)'; then
+      elif ! grep -Eq '\.sh(["'\''[:space:]]|$)' <<<"$cmd"; then
         printf '%s: hook command does not invoke a .sh script: %s\n' "${mf#"$root"/}" "$cmd"
       fi
     done < <(jq -r '[.hooks? // {} | .. | objects | .command? // empty] | .[]' "$mf" 2>/dev/null)
@@ -177,7 +177,7 @@ check_spec_location() {
     case "$f" in
       docs/specs/README.md) continue ;;
       docs/specs/*)
-        if ! printf '%s\n' "$f" | grep -Eq '^docs/specs/SPEC-[0-9]{3}-[a-z0-9._-]+\.md$'; then
+        if ! grep -Eq '^docs/specs/SPEC-[0-9]{3}-[a-z0-9._-]+\.md$' <<<"$f"; then
           printf 'bad spec filename: %s\n' "$f"
         fi
         ;;
@@ -285,19 +285,19 @@ if [ -n "$nc3a" ]; then ok "NC3a: planted ELF binary in bin/ caught"; else bad "
 mkdir -p "$TMP/nc3b/hooks"
 printf '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"python3 hooks/evil.py"},{"type":"command","command":"bash hooks/anchor-root.sh hooks/evil.py"}]}]}}\n' > "$TMP/nc3b/hooks/hooks.json"
 nc3b="$(check_hook_manifest_shell_only "$TMP/nc3b")"
-if [ "$(printf '%s\n' "$nc3b" | grep -c .)" -eq 2 ]; then ok "NC3b: planted python3 command and wrapped .py target both caught"; else bad "NC3b: missed non-shell hook entry" "$nc3b"; fi
+if [ "$(grep -c . <<<"$nc3b")" -eq 2 ]; then ok "NC3b: planted python3 command and wrapped .py target both caught"; else bad "NC3b: missed non-shell hook entry" "$nc3b"; fi
 
 # NC4: CLAUDE.md duplicating command inventory and file tree
 printf '# CLAUDE.md\n\n### `/kit:fake`\n\ndwarves-kit/\n  hooks/\n' > "$TMP/nc4.md"
 nc4="$(check_claude_single_source "$TMP/nc4.md")"
-if [ "$(printf '%s\n' "$nc4" | grep -c .)" -eq 2 ]; then ok "NC4: duplicated command roster and file tree both caught"; else bad "NC4: missed CLAUDE.md duplication" "$nc4"; fi
+if [ "$(grep -c . <<<"$nc4")" -eq 2 ]; then ok "NC4: duplicated command roster and file tree both caught"; else bad "NC4: missed CLAUDE.md duplication" "$nc4"; fi
 
 # NC5: bad spec filename and legacy .planning/ dir
 mkdir -p "$TMP/nc5/docs/specs" "$TMP/nc5/.planning"
 printf '# Bad\n' > "$TMP/nc5/docs/specs/notes.md"
 printf '# Legacy\n' > "$TMP/nc5/.planning/SPEC.md"
 nc5="$(check_spec_location "$TMP/nc5")"
-if [ "$(printf '%s\n' "$nc5" | grep -c .)" -eq 2 ]; then ok "NC5: rogue spec name and .planning/ dir both caught"; else bad "NC5: missed spec location violation" "$nc5"; fi
+if [ "$(grep -c . <<<"$nc5")" -eq 2 ]; then ok "NC5: rogue spec name and .planning/ dir both caught"; else bad "NC5: missed spec location violation" "$nc5"; fi
 
 # NC6: pyproject.toml without sibling .python-version
 mkdir -p "$TMP/nc6/lib/unpinned"
@@ -310,7 +310,7 @@ mkdir -p "$TMP/nc7/scripts"
 printf '#!/usr/bin/env bash\ngh pr diff 1 --name-only\n' > "$TMP/nc7/scripts/bad1.sh"
 printf '#!/usr/bin/env bash\ngh pr view 1 --json files\n' > "$TMP/nc7/scripts/bad2.sh"
 nc7="$(check_rename_safe_pr_guards "$TMP/nc7")"
-if [ "$(printf '%s\n' "$nc7" | grep -c .)" -eq 2 ]; then ok "NC7: gh pr diff --name-only and gh pr view --json files both caught"; else bad "NC7: missed unsafe PR file query" "$nc7"; fi
+if [ "$(grep -c . <<<"$nc7")" -eq 2 ]; then ok "NC7: gh pr diff --name-only and gh pr view --json files both caught"; else bad "NC7: missed unsafe PR file query" "$nc7"; fi
 
 echo ""
 echo "=== contributor-contract: $PASS passed, $FAIL failed ==="

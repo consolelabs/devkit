@@ -5,7 +5,8 @@
 # `kit-<name> skill` mentions. A <placeholder> path is skipped.
 set -uo pipefail
 
-KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Physical path: the template's Kit root line uses cd -P, and mktemp -d is symlinked on macOS.
+KIT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEMPLATE_REL="docs/reference/worker-spec-template.md"
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS + 1)); printf '  PASS  %s\n' "$1"; }
@@ -51,6 +52,13 @@ else
   case "$out" in *"missing: agents/slop-stripper.md"*) ok "control: a renamed agents/slop-stripper.md fails the check, naming it" ;;
     *) bad "control: failed, but did not name the renamed file: $out" ;; esac
 fi
+
+# The order before the PR and the link to this template stand in both workflow files, word for word.
+order_section() { awk '/^## /{on = ($0 == "## Order before the PR" || $0 == "## Worker specs")} on' "$1" | sed 's|](docs/|](|'; }
+check "docs/WORKFLOW.md carries the order before the PR and the template link of WORKFLOW.md" \
+  test "$(order_section "$KIT_DIR/WORKFLOW.md")" = "$(order_section "$KIT_DIR/docs/WORKFLOW.md")"
+check "both name the strip before the cross-family check and link the template" \
+  test "$(order_section "$KIT_DIR/docs/WORKFLOW.md" | grep -cE 'kit:slop-stripper -> battery|\]\(reference/worker-spec-template\.md\)')" -eq 2
 
 # The kit-root line: resolves K with the kit's bin/ on PATH, and fails closed without it.
 KLINE="$(sed -n 's/^Kit root: //p' "$KIT_DIR/$TEMPLATE_REL")"

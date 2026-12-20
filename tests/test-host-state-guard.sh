@@ -113,30 +113,26 @@ HOME="$H" bash "$GUARD" snapshot "$TMP/snap8" && cp "$TMP/snap8" "$TMP/snap8b" &
 after="$(tree_sig "$H")"
 if [ "$RC" -eq 0 ] && [ "$before" = "$after" ] && [ -s "$TMP/snap8" ]; then ok "snapshot and diff write nothing under the host"; else no "rc=$RC"; fi
 
-# The real adopt path: lib/adopt.sh runs lib/telemetry/kit-migrate.sh (adopt.sh line 215). A fixture
-# CLAUDE_DIR short-circuits kit-migrate, so the leak shape is a CLAUDE_DIR that is the host's own
-# ~/.claude, which is what a developer machine has.
-adopt_suite() {  # $1 = isolate (1/0); HOME and XDG_STATE_HOME arrive from the caller as the "real" host
-  local repo; repo="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
-  git init -q "$repo"
+# The real migrate path: lib/telemetry/kit-migrate.sh. A fixture CLAUDE_DIR short-circuits it, so the
+# leak shape is a CLAUDE_DIR that is the host's own ~/.claude, which is what a developer machine has.
+migrate_suite() {  # $1 = isolate (1/0); HOME and XDG_STATE_HOME arrive from the caller as the "real" host
   if [ "$1" = 1 ]; then
     local iso; iso="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
-    HOME="$iso" XDG_STATE_HOME="$iso/.local/state" CLAUDE_DIR="$iso/.claude" bash "$KIT_ROOT/lib/adopt.sh" "$repo" >/dev/null 2>&1
+    HOME="$iso" XDG_STATE_HOME="$iso/.local/state" CLAUDE_DIR="$iso/.claude" bash "$KIT_ROOT/lib/telemetry/kit-migrate.sh" >/dev/null 2>&1
     rm -rf "$iso"
   else
-    CLAUDE_DIR="$HOME/.claude" bash "$KIT_ROOT/lib/adopt.sh" "$repo" >/dev/null 2>&1
+    CLAUDE_DIR="$HOME/.claude" bash "$KIT_ROOT/lib/telemetry/kit-migrate.sh" >/dev/null 2>&1
   fi
-  rm -rf "$repo"
 }
-echo "[9] negative control: an adopt suite on the real host state is caught; the isolated one passes"
+echo "[9] negative control: a migrate suite on the real host state is caught; the isolated one passes"
 H="$TMP/h9"; fakehost "$H"
-export -f adopt_suite; export KIT_ROOT
-OUT="$(HOME="$H" XDG_STATE_HOME="$H/.local/state" bash -c "source '$GUARD'; hsg_run unisolated-adopt -- adopt_suite 0" 2>&1)"; RC=$?
-if [ "$RC" -eq 1 ] && grep -q 'HOST STATE MUTATED: unisolated-adopt' <<<"$OUT" && grep -qE 'CREATED.*(devkit|dwarves-kit)/logs/.migrated' <<<"$OUT" && grep -qE 'CREATED.*(devkit|dwarves-kit)/logs/hooks/.migrated' <<<"$OUT"; then
-  ok "unisolated adopt: exit 1, the kit-migrate sentinels are named"
+export -f migrate_suite; export KIT_ROOT
+OUT="$(HOME="$H" XDG_STATE_HOME="$H/.local/state" bash -c "source '$GUARD'; hsg_run unisolated-migrate -- migrate_suite 0" 2>&1)"; RC=$?
+if [ "$RC" -eq 1 ] && grep -q 'HOST STATE MUTATED: unisolated-migrate' <<<"$OUT" && grep -qE 'CREATED.*(devkit|dwarves-kit)/logs/.migrated' <<<"$OUT" && grep -qE 'CREATED.*(devkit|dwarves-kit)/logs/hooks/.migrated' <<<"$OUT"; then
+  ok "unisolated migrate: exit 1, the kit-migrate sentinels are named"
 else no "unisolated rc=$RC out=$OUT"; fi
-OUT="$(HOME="$H" XDG_STATE_HOME="$H/.local/state" bash -c "source '$GUARD'; hsg_run isolated-adopt -- adopt_suite 1" 2>&1)"; RC=$?
-if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then ok "isolated adopt: exit 0, 0 host-state mutations"; else no "isolated rc=$RC out=$OUT"; fi
+OUT="$(HOME="$H" XDG_STATE_HOME="$H/.local/state" bash -c "source '$GUARD'; hsg_run isolated-migrate -- migrate_suite 1" 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then ok "isolated migrate: exit 0, 0 host-state mutations"; else no "isolated rc=$RC out=$OUT"; fi
 
 echo "[10] run-all.sh sources the guard and fails the run on a mutation"
 H="$TMP/h10"; fakehost "$H"

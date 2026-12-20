@@ -83,7 +83,7 @@ B="$TMP/id834.md"; mk_board "$B"
 BACKLOG_FILE="$B" bash "$BL" set ID-001 executing "PARTIAL: still failed under load. Next: decide barrier vs wire" >/dev/null
 BACKLOG_FILE="$B" bash "$BL" set ID-001 shipped "proven under matched load" >/dev/null
 c=$(cell "$B")
-if printf '%s' "$c" | grep -q 'PARTIAL'; then
+if grep -q 'PARTIAL' <<<"$c"; then
   fail "the shipped row still carries the superseded PARTIAL note: $c"
 else
   pass "the ID-834 shape lands a single current note: $c"
@@ -150,14 +150,14 @@ git -C "$GR" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 B="$GR/BACKLOG.md"; mk_board "$B"
 
 out="$(BACKLOG_FILE="$B" bash "$BL" set ID-001 shipped "on main" 2>&1)"
-if printf '%s' "$out" | grep -q 'on the default branch (main)' && [ "$(cell "$B")" = 'shipped [on main]' ]; then
+if grep -q 'on the default branch (main)' <<<"$out" && [ "$(cell "$B")" = 'shipped [on main]' ]; then
   pass "set on the default branch warns and still flips the row"
 else
   fail "set on the default branch should warn and flip, got: $out / $(cell "$B")"
 fi
 
 out="$(BACKLOG_FILE="$B" bash "$BL" dedupe ID-001 2>&1)"
-if printf '%s' "$out" | grep -q 'nothing to dedupe'; then
+if grep -q 'nothing to dedupe' <<<"$out"; then
   pass "dedupe with nothing to do stays silent about the branch"
 else
   fail "dedupe no-op should not warn, got: $out"
@@ -166,7 +166,7 @@ fi
 mk_board "$B"
 printf '| ID-001 | a row | src | queued |\n' >> "$B"
 out="$(BACKLOG_FILE="$B" bash "$BL" dedupe-all 2>&1)"
-if printf '%s' "$out" | grep -q 'on the default branch (main)' \
+if grep -q 'on the default branch (main)' <<<"$out" \
    && [ "$(grep -c '^| ID-001 ' "$B")" = 1 ]; then
   pass "dedupe-all on the default branch warns and still collapsed the duplicate"
 else
@@ -176,7 +176,7 @@ fi
 git -C "$GR" checkout -q -b feat/board-guard
 mk_board "$B"
 out="$(BACKLOG_FILE="$B" bash "$BL" set ID-001 shipped "on a branch" 2>&1)"
-if printf '%s' "$out" | grep -q 'default branch'; then
+if grep -q 'default branch' <<<"$out"; then
   fail "set on a feature branch should not warn, got: $out"
 else
   pass "set on a feature branch does not warn"

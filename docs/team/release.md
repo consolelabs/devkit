@@ -28,7 +28,7 @@ SemVer (`MAJOR.MINOR.PATCH`): patch for fixes only, minor for backward-compatibl
 
 ## Steps
 
-1. Confirm `bash tests/run-all.sh --all` is green via `.github/workflows/test.yml` (`gh workflow run test`) and run `/kit:kit-health` against `docs/reference/PHILOSOPHY.md`.
+1. Confirm `bash tests/run-all.sh --all` is green via `.github/workflows/test.yml` (`gh workflow run test`) and check the change against `docs/reference/PHILOSOPHY.md`.
 2. Bump `VERSION` and `.claude-plugin/plugin.json`, and move entries under `## [Unreleased]` into `## [<version>]`: `bin/release <version>` does all of it. It first runs `scripts/fragments-rollup.sh`, which moves each `changelog.d/<slug>.md` bullet into `## [Unreleased]` (under `### Added`, `### Fixed` and so on) and deletes the folded files, then commits the deletions with the release. A failing rollup stops the release before anything moves. `bin/release <version> --dry-run` keeps the fragments. Preview the fold alone with `bash scripts/fragments-rollup.sh --keep`. Only a release PR edits `CHANGELOG.md`.
 3. Generate or review release notes from `CHANGELOG.md` (for tagged changelog sections, `bash scripts/release-notes.sh <version>` per REL-02) and publish them on the GitHub Release (attaching any screenshots there rather than committing them under `docs/`).
 4. Push the `v<version>` tag on `master`: `.github/workflows/release.yml` verifies the tag against `VERSION`, extracts the matching `CHANGELOG.md` section, builds a checksummed `git archive` tarball, and creates or updates the GitHub Release so `kit@devkit` serves the new version. To re-publish an existing tag, dispatch the workflow with the tag name.

@@ -16,6 +16,8 @@ is_rc() { chk "$1 (exit $2, want $3)" "$([ "$2" -eq "$3" ]; echo $?)"; }
 REAL_SETTINGS="$HOME/.claude/settings.json"
 sum_of() { cksum < "$1" 2>/dev/null || echo absent; }
 REAL_BEFORE="$(sum_of "$REAL_SETTINGS")"
+REAL_AGY="$HOME/.gemini/config/hooks.json"
+REAL_AGY_BEFORE="$(sum_of "$REAL_AGY")"
 
 # mk <name> -> a fresh home; run <home> <install args...> -> runs from $home/cwd, output in $home/out
 mk() { mkdir -p "$WORK/$1/cwd" "$WORK/$1/tmp" "$WORK/$1/.claude"; printf '%s' "$WORK/$1"; }
@@ -23,7 +25,7 @@ KIT_UNDER_TEST="$KIT_DIR/install.sh"
 run() {
   local h="$1"; shift
   ( cd "$h/cwd" && env -u CLAUDE_DIR -u DWARVES_KIT -u KIT_CONFIG_ROOT -u KIT_FORCE_FULL -u XDG_STATE_HOME -u XDG_CONFIG_HOME \
-      -u KIT_LEDGER_DIR HOME="$h" TMPDIR="$h/tmp" KIT_CONFIG_OPERATOR="$h/none" bash "$KIT_UNDER_TEST" "$@" ) > "$h/out" 2>&1
+      -u KIT_LEDGER_DIR -u AGY_HOOKS_CONFIG -u DEVIN_CONFIG -u DEVKIT_ROOT HOME="$h" TMPDIR="$h/tmp" KIT_CONFIG_OPERATOR="$h/none" bash "$KIT_UNDER_TEST" "$@" ) > "$h/out" 2>&1
 }
 said() { grep -qF -- "$2" "$1/out"; }
 plugin() { mkdir -p "$1/.claude/plugins/cache/dwarves-marketplace/kit/1.0.0/lib"; }
@@ -53,7 +55,6 @@ yes_if "the caller's directory stays empty" test -z "$(ls -A "$A/cwd")"
 yes_if "no temp file is left in TMPDIR" test -z "$(ls -A "$A/tmp")"
 yes_if "no temp file is left beside settings.json" test -z "$(find "$A/.claude" -maxdepth 2 \( -name '.settings.json.*' -o -name 'INSTALL-MANIFEST.*' \))"
 yes_if "settings.json keeps its mode" test "$(stat -c '%a' "$S" 2>/dev/null || stat -f '%Lp' "$S")" = 640
-yes_if "positive control: statusLine is set" jq -e '.statusLine.command' "$S"
 yes_if "positive control: a kit deny rule is merged" jq -e '.permissions.deny | index("Read(~/.ssh/**)")' "$S"
 yes_if "positive control: CLI shims exist" grep -rlF "exec \"$A/.claude/devkit/bin/" "$A/.local/bin"
 yes_if "positive control: a kit agent is copied" test -f "$A/.claude/agents/$AGENT2"
@@ -64,7 +65,6 @@ run "$A" --uninstall; is_rc "uninstall exits 0" $? 0
 no_if "the kit's CLI shims are gone" grep -rlF "exec \"$A/.claude/dwarves-kit/bin/" "$A/.local/bin"
 yes_if "a user's own ~/.local/bin script survives" test -f "$A/.local/bin/mytool"
 yes_if "a shim of another install survives" test -f "$A/.local/bin/other-install"
-no_if "statusLine is gone" jq -e '.statusLine' "$S"
 yes_if "settings.json is the user's original again" test "$(jq -S . "$S")" = "$(jq -S . "$A/settings.orig")"
 yes_if "custom.md survives" grep -qx "my own agent" "$A/.claude/agents/custom.md"
 yes_if "the user's agent under a kit name survives" grep -qx "my own reviewer, kit name" "$A/.claude/agents/$AGENT"
@@ -74,6 +74,16 @@ yes_if "a foreign symlink under its own name survives" test -L "$A/.claude/comma
 yes_if "a user's command file survives" grep -qx "my review command" "$A/.claude/commands/review.md"
 no_if "the kit's command links are gone" test -L "$A/.claude/commands/spec.md"
 no_if "the manifest is gone" test -e "$A/.claude/dwarves-kit/INSTALL-MANIFEST"
+
+echo "== a statusLine an older kit wrote is dropped on re-install; the user's own stays =="
+L="$(mk oldsl)"
+printf '%s\n' '{"statusLine":{"command":"bash $HOME/.claude/devkit/hooks/statusline.sh"}}' > "$L/.claude/settings.json"
+run "$L" --no-mods
+no_if "the old kit statusLine is gone" jq -e '.statusLine' "$L/.claude/settings.json"
+M="$(mk mysl)"
+printf '%s\n' '{"statusLine":{"command":"my-statusline.sh"}}' > "$M/.claude/settings.json"
+run "$M" --no-mods
+yes_if "a user's own statusLine survives" jq -e '.statusLine.command == "my-statusline.sh"' "$M/.claude/settings.json"
 
 echo "== an agent copy edited after install stays; an older kit version is still the kit's =="
 B="$(mk b)"; run "$B" --no-mods
@@ -150,6 +160,83 @@ run "$H" --no-mods; is_rc "install exits 0" $? 0
 yes_if "the link stays" test "$(readlink "$H/.claude/settings.json")" = ../dots/s.json
 yes_if "the target got the merge" jq -e '.model == "x" and (.hooks.PreToolUse | length > 0)' "$H/dots/s.json"
 
+echo "== an upgrade over a layout that still holds removed hooks =="
+REMOVED="auto-format citation-guard codebase-index prose-rag slop-cleaner statusline tool-policy-guard"
+# seed_removed <home>: the removed files, each exiting 1 as the old tool-policy-guard does on the new lib/
+seed_removed() { local n; for n in $REMOVED; do printf '#!/usr/bin/env bash\nexit 1\n' > "$1/.claude/devkit/hooks/$n.sh"; done; }
+# old_layout <home>: an install, then the removed files and an agy and a Devin config naming one
+old_layout() {
+  local h="$1" rt
+  run "$h" --no-mods
+  seed_removed "$h"
+  mkdir -p "$h/.gemini/config" "$h/.config/devin"
+  for rt in agy devin; do
+    jq -n --arg k "$h/.claude/devkit" --arg rt "$rt" '
+      def row($g): {type: "command", command: "bash \"\($k)/hooks/anchor-root.sh\" --runtime \($rt) --event PreToolUse \"\($k)/hooks/\($g).sh\""};
+      {PreToolUse: [{matcher: "exec", hooks: [row("safety-gate")]}, {matcher: "", hooks: [row("tool-policy-guard")]}]}
+      | if $rt == "agy" then {devkit: ., other: {keep: true}} else {hooks: ., theme_mode: "dark"} end' > "$(cfg_of "$rt" "$h")"
+  done
+}
+cfg_of() { if [ "$1" = agy ]; then printf '%s' "$2/.gemini/config/hooks.json"; else printf '%s' "$2/.config/devin/config.json"; fi; }
+# call <runtime> <home> <command>: every PreToolUse row of that config, as the runtime would run it
+call() {
+  local rt="$1" h="$2" payload row out rows=0
+  if [ "$rt" = agy ]; then
+    payload="$(jq -cn --arg c "$3" --arg d "$h/cwd" '{toolCall: {name: "run_command", args: {CommandLine: $c, Cwd: $d}}, workspacePaths: [$d]}')"
+  else
+    payload="$(jq -cn --arg c "$3" --arg d "$h/cwd" '{tool_name: "exec", tool_input: {command: $c}, cwd: $d}')"
+  fi
+  while IFS= read -r row; do
+    rows=$((rows + 1))
+    out="$(cd "$h/cwd" && printf '%s' "$payload" | env -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u KIT_LEDGER_DIR -u DEVKIT_LOG_DIR \
+      -u DWARVES_KIT_LOG_DIR -u DEVIN_PROJECT_DIR HOME="$h" TMPDIR="$h/tmp" bash -c "$row" 2>/dev/null)" || return 1
+    case "$out" in *'"deny"'*|*'"block"'*) return 1 ;; esac
+  done < <(jq -r '(.devkit // .hooks).PreToolUse[].hooks[].command' "$(cfg_of "$rt" "$h")")
+  [ "$rows" -gt 0 ]
+}
+left_in() { local n c=0; for n in $REMOVED; do [ -e "$1/.claude/devkit/hooks/$n.sh" ] && c=$((c + 1)); done; echo "$c"; }
+
+# install.sh with either fix switched off, for the controls
+cp -R "$KIT_DIR" "$WORK/oldkit"
+sed 's/^\( *\)kit_refresh_runtime_manifests$/\1:/' "$KIT_DIR/install.sh" > "$WORK/oldkit/no-refresh.sh"
+sed 's/^KIT_REMOVED_HOOKS=.*/KIT_REMOVED_HOOKS=""/' "$WORK/oldkit/no-refresh.sh" > "$WORK/oldkit/neither.sh"
+
+N="$(mk upold)"; old_layout "$N"
+KIT_UNDER_TEST="$WORK/oldkit/neither.sh"; run "$N" --no-mods; is_rc "control install without the fix exits 0" $? 0
+yes_if "control: it leaves all 7 removed files" test "$(left_in "$N")" = 7
+no_if "control: the agy call is denied" call agy "$N" "echo hi"
+no_if "control: the Devin call is denied" call devin "$N" "echo hi"
+
+R="$(mk uprm)"; old_layout "$R"
+KIT_UNDER_TEST="$WORK/oldkit/no-refresh.sh"; run "$R" --no-mods
+KIT_UNDER_TEST="$KIT_DIR/install.sh"
+yes_if "removal alone: the stale agy row is skipped" call agy "$R" "echo hi"
+yes_if "removal alone: the stale Devin row is skipped" call devin "$R" "echo hi"
+
+U="$(mk upnew)"; old_layout "$U"
+echo "my script" > "$U/mine.sh"; rm "$U/.claude/devkit/hooks/statusline.sh"; ln -s "$U/mine.sh" "$U/.claude/devkit/hooks/statusline.sh"
+echo "my hook" > "$U/.claude/devkit/hooks/my-own.sh"
+run "$U" --no-mods; is_rc "the upgrade exits 0" $? 0
+yes_if "every removed regular file is gone (the symlink under a removed name stays)" test "$(left_in "$U")" = 1
+yes_if "a symlink under a removed name is left alone" test -L "$U/.claude/devkit/hooks/statusline.sh"
+yes_if "a user's own file in the hooks folder is left alone" test -f "$U/.claude/devkit/hooks/my-own.sh"
+for rt in agy devin; do
+  no_if "the $rt config no longer names a removed guard" grep -q tool-policy-guard "$(cfg_of "$rt" "$U")"
+  yes_if "the $rt call passes" call "$rt" "$U" "echo hi"
+  no_if "a force push is still denied on $rt" call "$rt" "$U" "git push --force origin main"
+done
+yes_if "the other keys of both configs survive" jq -es '.[0].other.keep and .[1].theme_mode == "dark"' "$(cfg_of agy "$U")" "$(cfg_of devin "$U")"
+
+E="$(mk upelse)"; old_layout "$E"
+sed "s#$E/.claude/devkit#/elsewhere/kit#g" "$(cfg_of agy "$E")" > "$E/agy.new" && cp "$E/agy.new" "$(cfg_of agy "$E")"
+run "$E" --no-mods
+yes_if "a config that runs another checkout is left as is" cmp -s "$E/agy.new" "$(cfg_of agy "$E")"
+yes_if "...and the install says so" said "$E" "not this install"
+
+rm "$U/.claude/devkit/hooks/statusline.sh" "$U/.claude/devkit/hooks/my-own.sh"; seed_removed "$U"
+run "$U" --uninstall; is_rc "uninstall exits 0" $? 0
+yes_if "uninstall removes the removed files too" test "$(left_in "$U")" = 0
+
 echo "== a refusal is non-zero and writes nothing =="
 P="$(mk p)"; plugin "$P"; run "$P" --with stats; is_rc "plugin present, --with stats" $? 64
 no_if "...and no install dir appears" test -e "$P/.claude/dwarves-kit"
@@ -160,5 +247,6 @@ yes_if "...and nothing was uninstalled" test -f "$P/.claude/dwarves-kit/INSTALL-
 run "$P" --uninstall --with stats; is_rc "--uninstall --with stats" $? 64
 
 yes_if "the real settings.json is untouched" test "$REAL_BEFORE" = "$(sum_of "$REAL_SETTINGS")"
+yes_if "the real agy config is untouched" test "$REAL_AGY_BEFORE" = "$(sum_of "$REAL_AGY")"
 echo "---"; echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]

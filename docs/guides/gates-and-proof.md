@@ -8,7 +8,7 @@ _Figure: a push passes only when the ship gate finds a proof of done and the gat
 
 ## What happens
 
-- Almost everything in the kit advises. A short list of rules blocks. Each blocking rule is backed by code and a test (`docs/reference/hard-rules.tsv`). Several are off until a `[gate]` key turns them on. `/kit:adopt` seeds `proof_of_done` and `lane_gates` on.
+- Almost everything in the kit advises. A short list of rules blocks. Each blocking rule is backed by code and a test (`docs/reference/hard-rules.tsv`). Several are off until a `[gate]` key turns them on. A repo turns them on in its committed `.kit.toml`.
 - When the agent runs `git push` or `gh pr create`, the ship gate reads two records: the proof ledger (`docs/verification/`) and the gate ledger (the gates the spec's lane requires).
 - A push straight to the default branch is refused in any repo. Branch plus pull request is the only door.
 - A push is also refused while the spec's `## Review` verdict is DO NOT SHIP (see [review.md](review.md)).
@@ -71,8 +71,8 @@ Move the work to a feature branch and open a PR:
 |---|---|
 | `BLOCKED: proof of done` | Run `/kit:verify`, or write the proof file with a green run and a negative control. |
 | The gate says your verdict is FAIL or INCONCLUSIVE, but you have a green run and a negative control | The gate reads the last `Verdict:` line in the file. End the file on `Verdict: PASS`, and record the negative control's own result as `Result: RED as expected`. |
-| `BLOCKED: ship-gate. The '<lane>' lane requires gates that have not run` | Run the missing gate, or log an audited override with a reason. The message prints the exact command. |
-| `Spec ... has no 'Lane:' header` | Add `Lane:` (and `Depth:`) to the spec header. The lane sizes the gates ([spine.md](spine.md)). |
+| `BLOCKED: ship-gate. This change is not ready to merge` | Run the missing step, or log an audited override with a reason. The message prints the exact command. |
+| `The spec of this branch does not say how big the change is` | Add `Lane:` (and `Depth:`) to the spec header. The lane sizes the gates ([spine.md](spine.md)). |
 | `BLOCKED: ship-gate` with DO NOT SHIP | Fix what the review found, re-run `/kit:review`, commit the spec, push again. |
 | Direct push to main refused | Branch, push the branch, open a PR. A human who owns the repo can push from their own terminal. |
 | The negative control feels silly | It has caught real false-green tests. Stub, red, restore takes a minute. |

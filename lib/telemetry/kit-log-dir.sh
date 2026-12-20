@@ -9,7 +9,7 @@
 #
 # This file only RESOLVES. It never copies: a hook reaches it, and a hook must not run
 # migration code. Moving an old corpus into the durable root is lib/telemetry/kit-migrate.sh,
-# run once by install.sh and lib/adopt.sh.
+# run once by install.sh.
 #
 # Contract (all functions, no output on load, safe under set -euo pipefail):
 #   kit_resolve_log_dir   -> the durable log dir ($DEVKIT_LOG_DIR, then $DWARVES_KIT_LOG_DIR, win if set)

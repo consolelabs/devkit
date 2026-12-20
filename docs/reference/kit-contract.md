@@ -105,7 +105,7 @@ Work the list, in this order. Every step has a check you can run.
 The contract is a **Check**-stage gate, and it fires at two boundaries:
 
 - **Build -> Check**: `tests/test-kit-contract.sh` runs locally on every diff, as an always-on suite of `tests/run-all.sh`, and again in the release-tag CI run. Mechanical rules only (naming, wiring, docs presence, currency, root, portability, workflow validity, dispatch claims, interpreter declaration). It cannot judge whether the docs are any *good*.
-- **Check (judgment)**: for that, dispatch the review lenses. `kit:advisor` (the cross-cutting lens) plus a domain reviewer, and for a new module `kit:agent-effectiveness` if it ships an agent. A lint proves the shape; a reviewer proves the substance. Run both; the lint is cheap and the reviewer is not fooled by a technically-compliant README.
+- **Check (judgment)**: for that, dispatch the review lenses. `kit:advisor` (the cross-cutting lens) plus a domain reviewer, and for a new module `tests/lib/agent-gate.sh` if it ships a read-only agent. A lint proves the shape; a reviewer proves the substance. Run both; the lint is cheap and the reviewer is not fooled by a technically-compliant README.
 
 Neither replaces the other. The 2026-07-14 sweep found 19 pipelines that all passed CI and
 still fragmented the kit into five vocabularies, because nothing mechanical was watching the

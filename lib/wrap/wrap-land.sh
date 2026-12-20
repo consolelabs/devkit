@@ -771,7 +771,9 @@ _land_run() {
   # head sha or not: a by-sha adoption pushes nothing but still merges the PR's head.
   local refused="PUSH REFUSED"
   [ "$draft" -eq 0 ] || refused="DRAFT REFUSED"
-  _ship_gate_check "$wt" "$obranch" "$refused" || return 2
+  local gate_stage=merge
+  [ "$draft" -eq 0 ] || gate_stage=push   # a draft land opens a PR for CI and review; it merges nothing
+  _ship_gate_check "$wt" "$obranch" "$refused" "$gate_stage" || return 2
 
   _LAND_STEP=push
   if [ "$by_sha" -eq 1 ]; then

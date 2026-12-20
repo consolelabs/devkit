@@ -45,7 +45,7 @@ ST="$TD/st1"; mkdir -p "$ST"
 out="$(bash "$TD/lockh.sh" "$KIT_DIR/lib/wrap/wrap-common.sh" "$ST" 2>&1)"; rc=$?
 chk "mid-handshake TERM exits 143 (got $rc)" "$([ "$rc" -eq 143 ]; echo $?)"
 chk "mid-handshake TERM leaves no lock dir behind" "$([ "$(lock_dirs "$ST")" -eq 0 ]; echo $?)"
-chk "mid-handshake TERM is not swallowed (the acquire never returns)" "$(printf '%s' "$out" | grep -q survived && echo 1 || echo 0)"
+chk "mid-handshake TERM is not swallowed (the acquire never returns)" "$(grep -q survived <<<"$out" && echo 1 || echo 0)"
 # Negative control: without the deferral (TERM's default action at the same point) the dir leaks.
 ST="$TD/st2"; mkdir -p "$ST"
 cat > "$TD/bare.sh" <<'EOF'
@@ -96,11 +96,11 @@ chk "review-verdict still reads SHIP past the sha tag" "$([ "$(gl review-verdict
 gl record shab spec ran "forged | sha=deadbeef" >/dev/null 2>&1
 row="$(grep '| GATE | spec |' "$LOGD/runs/shab.log")"
 has "a typed sha tag in the reason is replaced by the real HEAD" "$row" "| forged | sha=$HEAD_SHA"
-chk "a typed sha tag never survives" "$(printf '%s' "$row" | grep -q deadbeef && echo 1 || echo 0)"
+chk "a typed sha tag never survives" "$(grep -q deadbeef <<<"$row" && echo 1 || echo 0)"
 NOGIT="$TD/nogit"; mkdir -p "$NOGIT"
 GLCWD="$NOGIT" gl record shan review ran "SHIP" >/dev/null 2>&1
 row="$(grep '| GATE | review |' "$LOGD/runs/shan.log")"
-chk "outside a git repo the row keeps the old shape (no sha tag)" "$(printf '%s' "$row" | grep -q 'sha=' && echo 1 || echo 0)"
+chk "outside a git repo the row keeps the old shape (no sha tag)" "$(grep -q 'sha=' <<<"$row" && echo 1 || echo 0)"
 for ph in $(gl required normal); do gl record shac "$ph" ran "ok" >/dev/null 2>&1; done
 chk "check passes the normal lane on rows that carry sha tags" "$(gl check normal shac >/dev/null 2>&1; echo $?)"
 chk "every one of those rows carries the sha tag" "$(grep '| GATE |' "$LOGD/runs/shac.log" | grep -vq "| sha=$HEAD_SHA\$" && echo 1 || echo 0)"
@@ -124,6 +124,7 @@ has "the sourced check did write its entry" "$(cat "$CLOG/.gate-check.cache")" "
 mkdir "$CLOG/.gate-check.cache.lock"; printf '999999\n' > "$CLOG/.gate-check.cache.lock/pid"
 startrow st
 for i in 1 2 3 4 5 6; do startrow "sr$i"; done
+startrow dw
 sleep 2.5
 glc "$CLOG" check tiny st >/dev/null 2>&1
 has "a lock left by a dead writer is reclaimed" "$(cat "$CLOG/.gate-check.cache")" "	st	"
@@ -135,6 +136,16 @@ sr_n="$(grep -c '	sr[1-6]	' "$CLOG/.gate-check.cache" 2>/dev/null || true)"
 chk "6 concurrent writers reclaiming a dead lock keep all 6 entries (got $sr_n)" "$([ "$sr_n" -eq 6 ]; echo $?)"
 left=0; for f in "$CLOG"/.gate-check.cache.*; do [ -e "$f" ] && left=1; done
 chk "no lock, reclaim gate, or temp file is left after concurrent reclaim" "$left"
+# bash opens a folder lock without O_EXCL, so a folder moved away mid-open leaves an empty, unowned
+# lock. That window cannot be hit on demand: assert that no write is ever aimed at a folder.
+rm -rf "$CLOG"/.gate-check.cache.lock*   # a failed check above must not decide this one
+mkdir "$CLOG/.gate-check.cache.lock"; printf '999999\n' > "$CLOG/.gate-check.cache.lock/pid"
+(cd "$NOGIT" && HITS="$TD/lockwrites" DWARVES_KIT_LOG_DIR="$CLOG" bash -c '
+  set -T
+  trap '\''case "$BASH_COMMAND" in *"> \"\$lock\""*) if [ -d "$lock" ]; then echo dir; else echo free; fi >> "$HITS" ;; esac'\'' DEBUG
+  source "$1" check tiny dw' _ "$GL") >/dev/null 2>&1
+dw_dir="$(grep -c '^dir$' "$TD/lockwrites" 2>/dev/null || true)"; dw_free="$(grep -c '^free$' "$TD/lockwrites" 2>/dev/null || true)"
+chk "a folder lock is never opened for writing (on a folder: ${dw_dir:-0}, free: ${dw_free:-0})" "$([ "${dw_dir:-0}" -eq 0 ] && [ "${dw_free:-0}" -ge 1 ]; echo $?)"
 
 echo "=== proof-ledger: head-bound overrides ==="
 PL="$KIT_DIR/lib/gate/proof-ledger.sh"
@@ -150,7 +161,7 @@ pl override reused-slug "build-only change, verified by hand | head=deadbeef" >/
 H1="$(git -C "$PR" rev-parse HEAD)"
 row="$(grep '| reused-slug | OVERRIDE |' "$PLOG/proof-overrides.log" | tail -1)"
 has "override ends the entry in head=<HEAD>" "$row" "verified by hand | head=$H1"
-chk "a typed head tag in the reason never survives" "$(printf '%s' "$row" | grep -q deadbeef && echo 1 || echo 0)"
+chk "a typed head tag in the reason never survives" "$(grep -q deadbeef <<<"$row" && echo 1 || echo 0)"
 chk "the override covers the head it was logged at" "$(pl check "$PR" "$BASE" reused-slug >/dev/null 2>&1; echo $?)"
 commit NOTES.md 'docs only' "docs: note"
 chk "a docs-only commit after the override stays covered" "$(pl check "$PR" "$BASE" reused-slug >/dev/null 2>&1; echo $?)"

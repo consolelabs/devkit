@@ -8,6 +8,7 @@ TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
 trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"   # quality gates are opt-in; exercise them ON
 PASS=0; FAIL=0
@@ -49,9 +50,9 @@ case_push() { # $1=label $2=repo $3=expected-rc $4=grep-pattern-or-empty [$5=cwd
   else no "$1 (want rc=$3 /$4/; got rc=$rc, stderr: $(tr '\n' ' ' < "$e"))"; fi
 }
 
-# 1 full lane, every gate recorded, no notes -> blocked, names MISSING-NOTES
+# 1 full lane, every gate recorded, no notes -> blocked, names the notes file
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" n1 full; gates n1 full
-case_push "1 full lane without notes blocks" "$R" 2 'MISSING-NOTES: docs/implementation-notes/n1.md'
+case_push "1 full lane without notes blocks" "$R" 2 'an implementation-notes file, .*docs/implementation-notes/n1.md'
 
 # 2 notes with a ## entry -> pass; 2b a table-only note -> pass
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" n2 full; gates n2 full
@@ -69,12 +70,12 @@ case_push "3 zero-deviation line passes" "$R" 0 ''
 # 4 title-only file -> blocked
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" n4 full; gates n4 full
 notes "$R" n4.md '# Implementation notes -- n4\n\n   \n'
-case_push "4 title-only notes block" "$R" 2 'MISSING-NOTES'
+case_push "4 title-only notes block" "$R" 2 'an implementation-notes file'
 
 # 5 notes in the working tree, not committed -> blocked
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" n5 full; gates n5 full
 printf '## entry\n' > "$R/docs/implementation-notes/n5.md"
-case_push "5 uncommitted notes block" "$R" 2 'MISSING-NOTES'
+case_push "5 uncommitted notes block" "$R" 2 'an implementation-notes file'
 
 # 6 normal lane, no notes -> pass
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" n6 normal; gates n6 normal
@@ -83,7 +84,7 @@ case_push "6 normal lane needs no notes" "$R" 0 ''
 # 7 missing review gate AND no notes -> one message, both gaps
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" n7 full; gates n7 full review
 E7="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; RC7="$(gate "$R" 'git push -u origin HEAD' "$E7")"
-[ "$RC7" = 2 ] && grep -q 'MISSING-GATE: review' "$E7" && grep -q 'MISSING-NOTES' "$E7" \
+[ "$RC7" = 2 ] && grep -q '^  - review$' "$E7" && grep -q 'an implementation-notes file' "$E7" \
   && [ "$(grep -c '^BLOCKED' "$E7")" = 1 ] \
   && ok "7 ledger gap and notes gap share one BLOCKED message" \
   || no "7 want one BLOCKED with both gaps; got rc=$RC7: $(tr '\n' ' ' < "$E7")"
@@ -133,7 +134,7 @@ R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" n15 full; g
 printf '%s\n' '- Why: the entry is on the first body line' > "$R/docs/implementation-notes/n15.md"
 bigfill "$R/docs/implementation-notes/n15.md" '- filler line that pads the notes file well past the pipe buffer size so the producer is still writing'
 git -C "$R" add -A; git -C "$R" commit -qm notes
-case_push "15 large notes file passes (no SIGPIPE false MISSING-NOTES)" "$R" 0 ''
+case_push "15 large notes file passes (no SIGPIPE false gap)" "$R" 0 ''
 
 # 16 a large ledger whose impl-notes override is the first line -> the override is seen
 R="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$R" n16 full

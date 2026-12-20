@@ -39,5 +39,5 @@ A bot or a person who hands a build to a worker (an Orca worker on any agent, or
 
 ## The learning boundary
 
-This kit owns the process plane; `learning-kit` fills the `understand.teach`/`wrap.after` seams and `context-kit` fills `knowledge.root` (split decision: ADR-0036; the kit-boundary one-liner is in `AGENTS.md` and the full ownership table is in `docs/reference/architecture.md`).
+This kit owns the process plane; `learning-kit` fills the `wrap.after` seam and `context-kit` fills `knowledge.root` (split decision: ADR-0036; the kit-boundary one-liner is in `AGENTS.md` and the full ownership table is in `docs/reference/architecture.md`).
 

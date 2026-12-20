@@ -32,6 +32,8 @@
 #
 # Usage:
 #   gate-policy.sh enabled <key> [project-root] [--at <base>]   exit 0 = on, exit 1 = off by config (only 1)
+#   gate-policy.sh resolve <project-root> <key>[@<base>]...   several switches in one call: one line
+#                                                  "<key>@<base><TAB>on|off" each, in the order asked
 #   gate-policy.sh keys                            the known keys, one per line
 #
 # <key>: proof_of_done | lane_gates | understanding_gate | commit_format | board_row_gate | fixture_identities | review_verdict
@@ -39,6 +41,20 @@ set -uo pipefail
 GATE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KEYS="proof_of_done lane_gates understanding_gate commit_format board_row_gate fixture_identities review_verdict"
 DEFAULT_ON="board_row_gate fixture_identities review_verdict"   # the code default when no config file names the key
+
+# _at_load <root> <base>: the project files committed at <base>, as $_AT_K (kit.toml) and $_AT_L (.kit.toml).
+# `resolve` asks for several keys at one base, so they are read from git once per base.
+_AT_REV=""; _AT_K=""; _AT_L=""
+_at_drop() { [ -z "$_AT_K$_AT_L" ] || rm -f "$_AT_K" "$_AT_L"; _AT_REV=""; _AT_K=""; _AT_L=""; }
+trap _at_drop EXIT
+_at_load() {
+  [ "$_AT_REV" != "$2" ] || return 0
+  _at_drop
+  _AT_K="$(mktemp "${TMPDIR:-/tmp}/kit-gate-at.XXXXXX")" && _AT_L="$(mktemp "${TMPDIR:-/tmp}/kit-gate-at.XXXXXX")" || return 1
+  kit_config_show_kit_at "$1" "$2" >| "$_AT_K" || : >| "$_AT_K"
+  kit_config_show_legacy_at "$1" "$2" >| "$_AT_L" || : >| "$_AT_L"
+  _AT_REV="$2"
+}
 
 enabled() {
   local key="${1:-}" root="${2:-$PWD}" at=""
@@ -52,14 +68,11 @@ enabled() {
   # `gate.<key> = true`, a quoted header, an inline table) would read as unset and be skipped
   # without a word. Such a file turns the gate ON, loudly: an odd `true` gets what it meant, and
   # an odd `false` cannot switch a gate off.
-  local tk="" tl="" pair sec f ln
+  local pair sec f ln
   local -a layers
   if [ -n "$at" ]; then
-    tk="$(mktemp "${TMPDIR:-/tmp}/kit-gate-at.XXXXXX")" || return 0
-    tl="$(mktemp "${TMPDIR:-/tmp}/kit-gate-at.XXXXXX")" || { rm -f "$tk"; return 0; }
-    kit_config_show_kit_at "$root" "$at" >| "$tk" || : >| "$tk"
-    kit_config_show_legacy_at "$root" "$at" >| "$tl" || : >| "$tl"
-    layers=("dev.gate:$tk" "gate:$tl")
+    _at_load "$root" "$at" || return 0
+    layers=("dev.gate:$_AT_K" "gate:$_AT_L")
   else
     layers=("dev.gate:$root/kit.toml" "gate:$root/.kit.toml")
   fi
@@ -68,17 +81,17 @@ enabled() {
     sec="${pair%%:*}"; f="${pair#*:}"
     [ -s "$f" ] || continue
     ln="$(_kit_toml_shape "$f" "$sec" "$key" bool key where)" && continue
-    case "$f" in "$tk") f="$at:kit.toml" ;; "$tl") f="$at:.kit.toml" ;; esac
+    case "$f" in "$_AT_K") f="$at:kit.toml" ;; "$_AT_L") f="$at:.kit.toml" ;; esac
     echo "gate-policy: $f line ${ln:-?} cannot be read the way TOML reads it, and it may set [$sec] $key; treating the gate as on (write a plain [$sec] table with $key = true or false)" >&2
-    rm -f "$tk" "$tl"; return 0
+    return 0
   done
-  rm -f "$tk" "$tl"
   # What the operator overlay and the kit root say, with the project file out of the picture.
   local def=false; case " $DEFAULT_ON " in *" $key "*) def=true ;; esac
   local rest; rest="$(KIT_PROJECT_ROOT=/nonexistent kit_config_get "gate.$key" "$def" 2>/dev/null)" || return 0
   local pv="" pfile="" hit=""
   if [ -n "$at" ]; then
-    pv="$(_kit_project_get_at "$root" "$at" gate "$key")"
+    pv="$(_kit_toml_get "$_AT_K" dev.gate "$key")"
+    [ -n "$pv" ] || pv="$(_kit_toml_get "$_AT_L" gate "$key")"
   else
     hit="$(_kit_project_get_with_file "$root" gate "$key")"
     if [ -n "$hit" ]; then
@@ -101,8 +114,18 @@ enabled() {
   [ "$rest" = "true" ]
 }
 
+resolve() {
+  local root="${1:-$PWD}" q on; shift
+  for q in "$@"; do
+    case "$q" in *@*) ;; *) q="$q@" ;; esac
+    on=on; enabled "${q%%@*}" "$root" --at "${q#*@}"; [ "$?" -ne 1 ] || on=off
+    printf '%s\t%s\n' "$q" "$on"
+  done
+}
+
 case "${1:-}" in
   enabled) shift; enabled "$@" ;;
+  resolve) shift; resolve "$@" ;;
   keys)    printf '%s\n' $KEYS ;;
   *) sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 64 ;;
 esac

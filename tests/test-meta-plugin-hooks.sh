@@ -122,8 +122,8 @@ echo "=== Hook executability ==="
 
 # Every hook script must carry the exec bit. They run via `bash <script>`
 # at runtime so a missing bit is silent, which is exactly why CI never
-# caught session-state-save.sh shipping as 100644. kit-health flags it;
-# this asserts it so it cannot regress past CI again. Offenders are named
+# caught session-state-save.sh shipping as 100644. This suite
+# asserts it so it cannot regress past CI again. Offenders are named
 # in the test label on failure.
 NON_EXEC=$(for f in "$KIT_DIR"/hooks/*.sh; do [ -x "$f" ] || basename "$f"; done | tr '\n' ' ' | sed 's/ $//')
 NON_EXEC_COUNT=$(printf '%s' "$NON_EXEC" | wc -w | tr -d ' ')
@@ -200,20 +200,14 @@ INPLACE_BROKEN=$(for f in "$INPLACE_HOME/.claude/dwarves-kit/hooks/"*.sh; do [ -
 assert_eq "in-place install keeps hook scripts resolvable (broken: ${INPLACE_BROKEN:-none})" "" "$INPLACE_BROKEN"
 rm -rf "$INPLACE_HOME"
 
-echo "=== codebase-memory auto-index hook (SPEC-043) ==="
-# ============================================================
-# The opt-in SessionStart hook must exist, be executable, be registered in both hook
-# registries, and guard on git rev-parse (NOT '[ -d .git ]', which silently skips
-# worktrees because .git is a file there).
-
-assert_true "hooks/codebase-index.sh exists and is executable" \
-  "$([ -x "$KIT_DIR/hooks/codebase-index.sh" ] && echo 0 || echo 1)"
-
-assert_true "auto-index hook guards on git rev-parse (worktree-correct, not [ -d .git ])" \
-  "$(grep -q 'git rev-parse --is-inside-work-tree' "$KIT_DIR/hooks/codebase-index.sh" && ! grep -qE '^\[ -d \.git \]' "$KIT_DIR/hooks/codebase-index.sh" && echo 0 || echo 1)"
-
-assert_true "auto-index hook registered as SessionStart in both registries" \
-  "$(grep -q 'codebase-index.sh' "$KIT_DIR/settings.json" && grep -q 'codebase-index.sh' "$KIT_DIR/hooks/hooks.json" && echo 0 || echo 1)"
+# A hook cut that leaves its manifest row behind must fail here: anchor-root.sh skips a removed
+# guard at run time, so nothing else would notice.
+GONE_ROWS="$(for m in "$KIT_DIR/settings.json" "$KIT_DIR"/hooks/*hooks.json; do
+  jq -r '.. | .command? // empty' "$m" | grep -oE 'hooks/[A-Za-z0-9._-]+\.(sh|jq)' | sort -u | while IFS= read -r p; do
+    [ -f "$KIT_DIR/$p" ] || printf '%s:%s ' "${m##*/}" "$p"
+  done
+done)"
+assert_eq "every hook file a manifest names exists (gone: ${GONE_ROWS:-none})" "" "$GONE_ROWS"
 
 echo "=== dead parts: intake-sweep wired at SessionStart, session-state-save gone ==="
 # backlog-stage --surface runs intake-sweep; it must be registered on SessionStart in both
@@ -247,95 +241,6 @@ assert_eq "MANUAL hook row carries the board token" 0 $RC
 
 
 # ============================================================
-echo ""
-echo "=== SPEC-084: hook fallback layer (ID-036) ==="
-# ============================================================
-ARCH84="$KIT_DIR/docs/reference/architecture.md"
-RC=0; grep -qF '## Hook fallback layer (closing the layering contract)' "$ARCH84" || RC=1
-assert_eq "the section exists" 0 $RC
-RC=0; grep -qF 'fallback for failure modes that survive prose instruction' "$ARCH84" || RC=1
-assert_eq "the 3-layer fallback rule stated" 0 $RC
-RC=0; grep -qF 'survive prose AND the damage is irreversible' "$ARCH84" || RC=1
-assert_eq "placement decision test: hard criterion" 0 $RC
-# parity: one table row per hooks/*.sh file, both sides computed
-HOOK_FILES=$(ls "$KIT_DIR"/hooks/*.sh | wc -l | tr -d ' ')
-HOOK_ROWS=$(awk '/^## Hook fallback layer/,/^## [^H]/' "$ARCH84" | grep -cE '^\| `[a-z-]+` \|' || true)
-assert_eq "parity: table rows == hook files ($HOOK_FILES)" "$HOOK_FILES" "$HOOK_ROWS"
-for H in safety-gate secrets-guard ship-gate commit-format anti-rationalization; do
-  RC=0; awk '/^## Hook fallback layer/,/^## [^H]/' "$ARCH84" | grep -E "^\| .$H. \|" | grep -q 'hard' || RC=1
-  assert_eq "hard class declared: $H" 0 $RC
-done
-RC=0; grep -qF 'guardrail = the hard subset' "$ARCH84" || RC=1
-assert_eq "C3 reconciliation present (bounded guardrail)" 0 $RC
-RC=0; grep -qF 'ID-012 P2' "$ARCH84" && grep -qF 'ID-027' "$ARCH84" || RC=1
-assert_eq "folded concerns dispositioned" 0 $RC
-RC=0; grep -qF 'autonomous loop' "$KIT_DIR/commands/spec-critique.md" || RC=1
-assert_eq "spec-critique Reviewer 4 autonomy-gate bullet" 0 $RC
-RC=0; grep -qF 'the hook-fallback layer is still open' "$ARCH84" && RC=1
-assert_eq "the still-open marker is gone" 0 $RC
-RC=0; grep -qF '"Hook fallback layer"' "$KIT_DIR/AGENTS.md" || RC=1
-assert_eq "AGENTS.md points at the layering contract" 0 $RC
-
-
-# ============================================================
-echo ""
-echo "=== kit-health symlink check (check 12: broken-symlink detection) ==="
-# ============================================================
-# Behavioral, not just textual: extract check 12 from kit-health.md's Step-1
-# bash block (bounded by its own start/end comments) and run it against a
-# synthetic kit root with one good symlink and one dangling one. Regression
-# guard for the WORKFLOW.md-after-repo-move incident: a stale symlink under
-# the installed kit root went unnoticed until the gate ledger needed a manual
-# override.
-SYMLINK_FIXTURE=$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX") || exit 1
-mkdir -p "$SYMLINK_FIXTURE/kit-root/docs" "$SYMLINK_FIXTURE/real-target"
-echo "real" > "$SYMLINK_FIXTURE/real-target/WORKFLOW.md"
-ln -s "$SYMLINK_FIXTURE/real-target/WORKFLOW.md" "$SYMLINK_FIXTURE/kit-root/AGENTS.md"          # good
-ln -s "$SYMLINK_FIXTURE/real-target/missing.md" "$SYMLINK_FIXTURE/kit-root/docs/WORKFLOW.md"    # dangling
-
-CHECK_SCRIPT=$(sed -n '/^# 12\. Symlink health/,/^# --- end check 12 ---$/p' "$KIT_DIR/commands/kit-health.md")
-TOTAL=$((TOTAL + 1))
-if [ -z "$CHECK_SCRIPT" ]; then
-  echo -e "  ${RED}FAIL${NC} could not extract check 12 from kit-health.md (start/end markers missing)"
-  FAIL=$((FAIL + 1))
-else
-  echo -e "  ${GREEN}PASS${NC} check 12 extracted from kit-health.md"
-  PASS=$((PASS + 1))
-fi
-
-CHECK_OUT=$(DWARVES_KIT="$SYMLINK_FIXTURE/kit-root" bash -c "$CHECK_SCRIPT" 2>&1)
-
-TOTAL=$((TOTAL + 1))
-if echo "$CHECK_OUT" | grep -q "\[BROKEN\].*docs/WORKFLOW.md"; then
-  echo -e "  ${GREEN}PASS${NC} kit-health symlink check reports the dangling docs/WORKFLOW.md link"
-  PASS=$((PASS + 1))
-else
-  echo -e "  ${RED}FAIL${NC} kit-health symlink check did not report the dangling link"
-  echo "$CHECK_OUT" | sed 's/^/    /'
-  FAIL=$((FAIL + 1))
-fi
-
-TOTAL=$((TOTAL + 1))
-if echo "$CHECK_OUT" | grep -q "\[BROKEN\].*AGENTS.md"; then
-  echo -e "  ${RED}FAIL${NC} kit-health symlink check wrongly flagged the good AGENTS.md link"
-  echo "$CHECK_OUT" | sed 's/^/    /'
-  FAIL=$((FAIL + 1))
-else
-  echo -e "  ${GREEN}PASS${NC} kit-health symlink check leaves the good AGENTS.md link unreported"
-  PASS=$((PASS + 1))
-fi
-
-TOTAL=$((TOTAL + 1))
-if echo "$CHECK_OUT" | grep -qi "re-run install.sh"; then
-  echo -e "  ${GREEN}PASS${NC} kit-health symlink check names the fix (re-run install.sh)"
-  PASS=$((PASS + 1))
-else
-  echo -e "  ${RED}FAIL${NC} kit-health symlink check should point at re-running install.sh"
-  FAIL=$((FAIL + 1))
-fi
-
-rm -rf "$SYMLINK_FIXTURE"
-
 echo ""
 echo "=== Results ==="
 # ============================================================

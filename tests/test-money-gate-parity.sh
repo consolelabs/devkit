@@ -43,7 +43,7 @@ for kind in sparse dense; do
   start=$(now_ms)
   out=$(env -i PATH="$PATH" HOME="$T" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 MONEY_GATE_LOG="$T/l.log" MONEY_GATE_REPOS=fin MONEY_GATE_STRICT=1 bash "$HOOK" < "$T/payload")
   ms=$(( $(now_ms) - start ))
-  if [ "$ms" -lt 5000 ] && printf '%s' "$out" | grep -q '"ask"'; then
+  if [ "$ms" -lt 5000 ] && grep -q '"ask"' <<<"$out"; then
     echo "  PASS 1 MB $kind Write checked in ${ms} ms"
   else
     fail=$((fail + 1)); echo "  FAIL 1 MB $kind Write: ${ms} ms, ask=$(printf '%s' "$out" | grep -c '"ask"')"

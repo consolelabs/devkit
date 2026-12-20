@@ -40,7 +40,6 @@ verb grammar and adds no logic. Call any script directly by path too; both work.
 | `gate policy` | `gate-policy.sh` | The `[gate]` on/off reader (opt-in: on only when the key resolves to `true`). `enabled <key> [root]` exits 0 when a gate is on for that project. Hooks call it instead of reading config. | no |
 | `gate proof` | `proof-gate.sh` | Classifier, not a gate. `class`, `requirement`, `classes`: task description to proof class + the artifact that work-type owes. `contract "<task>"`: what that work-type owes (with `[proof] visual` on it adds a `visual:` line and, for a ui page or a tui task when the proof-capture module is present, a `capture:` line naming the command that makes the artifact). `skeleton <slug>`: a fillable `docs/verification/<slug>.md` on stdout. `coverage <spec> [proof.md ...]`: which spec criteria a proof covers. | no |
 | `gate redteam` | `redteam-gate.sh` | Records one rung-4 redteam round (GATE, TOKENS and OUTCOME lines in one call) so the rung-4 cost is measurable. Missing `cost=` is rejected. | no (rc 64 on bad arguments) |
-| `gate quiz` | `quiz-gate.sh` | The star-tap NUDGE. Builds 5 diff-grounded questions, routes through the `understand.teach` seam. | no (nudge only) |
 | `gate coverage-delta` | `coverage-delta.sh` | Advisory. Source lines moved but test lines did not? Warn. | no (always exit 0) |
 | `gate mutation-smoke` | `mutation-smoke.sh` | Advisory. Mutates a changed line, re-runs the suite. A surviving mutation means the suite does not bite. | no (always exit 0) |
 | `gate front-door` | `front-door-advisory.sh` | Advisory. `check <root> [base]`: a push changed a path a skill lists in `metadata.front_door` without touching that skill's folder? Runs `skill-manifest check --base` and prints a `[front-door]` line per drifted path. `ship-gate.sh` calls it from `_floor_check`, so only on a push every blocking check allowed and only when the pushed commit is HEAD; the lines ride the exit-0 `systemMessage` beside the hard-path notices, framed as data and cut at 300 chars. The binary is killed after `FRONT_DOOR_TIMEOUT_S` (default 5). Silent when no `skills/*/SKILL.md` declares `front_door`, or `skill-manifest` is missing (`SKILL_MANIFEST_BIN`, else PATH). Only the front-door diff class is shown. | no (always exit 0) |
@@ -65,6 +64,7 @@ gate ledger check full "$rid"                # exit 0 iff every required gate's 
 gate ledger progress "$rid" full             # step k/n + checklist
 gate ledger inherit "$rid" full --from <spec-rid>   # a task branch carries its spec's gates
 gate ledger record-batch "$rid" full think=ran:"design PR" reflect=override:"at wrap"   # several gates, one call
+gate ledger override-all "$rid" "<reason>" --lane full --kit-lanes   # one audited reason for every missing required gate
 ```
 
 ### Recording many gates at once
@@ -75,7 +75,7 @@ Each item carries its own evidence. `--evidence-default` fills any item with non
 
 ### Task branches under a validated spec
 
-A multi-task spec passes think, design, design-critique, spec, validate, design-record and test-plan once, on its own rid. Each task branch is its own rid, and the ship-gate checks the full lane on it. `inherit <rid> full --from <spec-rid>` writes one `override` line per spec-level gate, with the reason `inherited from <spec-rid>: <phase> ran there at <ts>`. It refuses, and writes nothing, unless the LAST GATE line for every one of those phases in the spec rid's ledger is `ran`. Build, review, docs, ship and reflect are never inherited.
+A multi-task spec passes its spec-level gates once, on its own rid: the required ones of the full lane up to the build, which are spec, validate and test-plan. Each task branch is its own rid, and the ship-gate checks the full lane on it. `inherit <rid> full --from <spec-rid>` writes one `override` line per spec-level gate, with the reason `inherited from <spec-rid>: <phase> ran there at <ts>`. It refuses, and writes nothing, unless the LAST GATE line for every one of those phases in the spec rid's ledger is `ran`. Build, review, docs, ship and reflect are never inherited.
 
 What it attests: a `ran` line is the last line for that phase in the named parent's ledger on this host. It does not attest approval, or that the task belongs to that spec. The verb is lead-only; no command, hook or skill calls it. A parent that itself inherited is refused, with the real spec rid named. A child that already inherited from a different parent exits 65. Re-running the same call is a no-op per phase already written. v1 serves the `full` lane only and reads the kit-root lane data, the same as the ship-gate's hard-path floor.
 
@@ -104,7 +104,7 @@ TS | MUTATION| verdict=flag|clean|skip [k=v ...]
 | `skipped` | a deliberate skip, or an incomplete round | no |
 | `rejected` | a validate round closed NEEDS-REVISION | no |
 
-An `override` row ends in a `| via=<source>` field naming the writer: `hand` (the `override` verb), `plan` (`plan-record`), `batch` (`record-batch`), `inherit` (`inherit`), `lane-lower` (`start --amend --lower`). The reason stays field 5. A row written before the field existed has none and reads as `hand`. A trailing `| via=` typed into a reason is dropped, so only the verb stamps it. Readers that join fields 5 to the end strip a trailing ` | via=<token>`. The dashboard `override-rate` alert counts only `hand` overrides on required phases.
+An `override` row ends in a `| via=<source>` field naming the writer: `hand` (the `override` verb), `plan` (`plan-record`), `batch` (`record-batch`), `inherit` (`inherit`), `all` (`override-all`), `lane-lower` (`start --amend --lower`). The reason stays field 5. A row written before the field existed has none and reads as `hand`. A trailing `| via=` typed into a reason is dropped, so only the verb stamps it. Readers that join fields 5 to the end strip a trailing ` | via=<token>`. The dashboard `override-rate` alert counts `hand` and `all` overrides on required phases.
 
 `check()` decides on each required phase's LATEST `| GATE |` row, so a later `skipped` or
 `rejected` undoes an earlier `ran`, and a later `ran` clears a rejection. Ledgers written before
@@ -116,6 +116,39 @@ the ship-gate all ignore it (they key on `$2=="GATE"`). A TOKENS, DEBT, OUTCOME 
 can never fake, satisfy, or mask a gate. Keep that property when adding a marker verb.
 
 ### The review verdict rule (`ship-rules.sh`)
+
+**Stage.** `hooks/ship-gate.sh` runs the proof-of-done check and the ledger-completeness rules (required lane gates, the `Lane:` header, validate-by-size, the hard-path floor, the full-lane notes file) as blocks at merge: a PR merge in an agent's shell, or `KIT_SHIP_GATE_STAGE=merge`, set by the wrap verbs (mega-merge runs the same rules directly). A push of one feature branch that the push parser fully reads, `--force-with-lease` included, gets the same gaps as a notice and goes through, so a PR can open for CI and review. Any other push that passes the parser keeps the blocks.
+
+**How a merge is found.** `merge-refs.sh` reads the raw text of the call, not its shell meaning: `gh pr merge` or a `pulls/<n>/merge` API path anywhere in it counts, inside a function, a loop, `xargs`, `npx -c`, `tmux send-keys` or a script written in the same call. The PR number must be written out; the hook asks `gh` for that PR's head commit and checks the commit. It first fetches the default branch, so a proof that another PR already landed does not count for this one; when the fetch fails, or gives no answer in 10 seconds, the merge is refused. All network calls of one run together get 18 seconds, under the 30 seconds after which Claude Code stops a hook and lets the command run. `-R` and `--repo` count only as real arguments, never in a message or a comment. `gh pr merge` with no number passes to the check only when nothing beside it can change the branch. Every `gh api` call that writes (`PUT`, `POST`, `PATCH`, or fields with no method) must write out its whole address: with a variable, a substitution or a pattern in it the call is refused, whatever the address is for. A commit status is the one exception: `repos/<owner>/<repo>/statuses/$SHA` passes when the call itself makes the variable certain. That means it is set once, as its own step, to a commit id, to `$(gh pr view .. --json headRefOid -q .headRefOid)` or to `$(git rev-parse HEAD)`, and no command in the call could set it another way. The owner and the repo must be written out. `DELETE` and reads are free. A merge with no certain PR, a push in the same call, a graphql merge, `/merges` and a change of the default branch ref through `gh api` are refused, and the message says to run the merge as its own call. A call that only mentions a merge (a commit message, a search, `orca orchestration` text, a file it writes) passes when every command in it is on a short list of programs that never run their text. The marker and the `[gate]` switches are read at the default branch and the merge base, never in the checkout.
+
+**What the gate does not see.** A merge from the GitHub web page runs no hook. Auto-merge that was turned on for a proven head also merges a later commit that has no proof. In a checkout whose `origin` is a fork, a merge with `-R <upstream>` counts as another repo's PR and is not checked. A session that starts outside the repo can hide a push behind a later or variable `cd`. A `gh` alias or a script saved by an earlier call is not read, and neither is a whole command that a substitution prints. Branch protection on the server is the backstop for these.
+
+**What stops a push.** `push-refs.sh` names the branch a command pushes and fails closed: a push is read only when it is the whole call, with fd redirects and one pipe into `tail`, `head`, `cat` or `grep` allowed beside it. Anything else (a second step, a variable, a wrapper, `--all`, `--mirror`, a plain force push, several branches) is refused in an adopted repo with lane gates on. A push that lands on a default branch is refused in any repo.
+
+**When git's own hook decides.** Git hands a `pre-push` hook the exact refs, so a hook needs no shell parsing. When the hook that git would run in the target repo carries the line `# guard: default-branch-push v1`, `push-guard.sh` lets plain steps stand beside a push that the parser did read: `cd <dir> && git push origin feat/x`, `git commit .. && git push`, a push and then `gh pr create`. It works from a fixed list of steps (the top of the file has it) and refuses the rest, so nothing in the call can skip, swap or move the hook: no `--no-verify`, no `hooksPath`, no `GIT_*` or other `VAR=` in front, no variable, no script, no file write outside `/tmp`. A hook that is a file of the work tree counts only when the call switches no branch, merges nothing and writes no file. The default-branch check runs first, and the rules that hold at a push still read `HEAD`. A repo without the line sees no change.
+
+In every repo with a guarded hook, `git push --no-verify` is refused, because it skips that hook. `-n` means dry run and is fine.
+
+To opt in, put the line in an executable `pre-push` hook that does refuse the default branch. A minimal one:
+
+```bash pre-push
+#!/usr/bin/env bash
+# guard: default-branch-push v1
+# $1 is the remote. Git sends one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
+default="$(git symbolic-ref -q --short "refs/remotes/$1/HEAD")"; default="${default#"$1"/}"
+while read -r _ _ ref _; do
+  case "${ref#refs/heads/}" in
+    main|master|production|"$default") echo "guard: refused a push to ${ref#refs/heads/}" >&2; exit 1 ;;
+  esac
+done
+exit 0
+```
+
+Put it in `.git/hooks/`, or in the folder that the global `core.hooksPath` names to cover every repo. A repo that sets its own `core.hooksPath` skips the global hook: have its `pre-push` run the shared one first, stop when that one fails, and carry the line `# guard-chain: default-branch-push v1`. The gate then checks that the shared hook holds the guard line. It looks in the folder that `repokit.chainedHooksPath` of the repo names when the hook or the repo uses that key, else in the global `core.hooksPath`. The line is a promise by the author of the hook: the gate checks that it is there, not what the hook does.
+
+**Content directories.** `[gate] inert_dirs = ["research", "_meta"]` in a repo's committed kit config lists directories that hold notes or data. Text, data and image files there owe no proof of done; a script or a `.sql` file there still does. The list is read at the merge base, so a branch cannot add its own directory.
+
+**Messages.** A refusal says what is missing and gives one `Fix:` command. `ship-gate.sh --json` prints the same refusal as one object, `{schema: "devkit.ship-gate/1", ok, code, message, missing, fix}`; rule codes appear only there.
 
 `hooks/ship-gate.sh` refuses a `git push` or `gh pr create` while the branch spec's last review
 verdict is `DO NOT SHIP`. `ship_rule_review_verdict` finds the spec the way the lane check does
@@ -179,7 +212,7 @@ silently. Proof: `tests/test-gate-ledger-amend.sh`.
 
 ### The hard-path floor and what it ignores
 
-`ship_rule_floor` makes a diff that touches a hard path (migration, auth, secret, CI, infra or kit config: `kit.toml`, `.kit.toml`, or a root `repokit.toml`) owe the full lane's gates, whatever lane the spec names. It does not count a diff
+`ship_rule_floor` makes a diff that touches a hard path (migration, auth, secret, CI, infra or kit config: `kit.toml`, `.kit.toml`, or a root `repokit.toml`) owe a recorded `build` and `review`, whatever lane the spec names. Its proof is the proof-of-done rule's, which blocks the same merge and has its own switch. The other full-lane steps do not count here. It does not count a diff
 that only changes documentation, or one whose changed lines in a non-doc file are blank lines
 or `#` comments (`lane-classify.sh floor`). Anything it cannot decide keeps the floor: a
 secret-pattern path, a symlink, a gitlink, an unknown file type, a mode change, a NUL byte, a
@@ -195,10 +228,10 @@ or asset files under `docs/` classes `inert`. Source, build files and secret-sha
 
 The blocking quality gates are OPT-IN. The kit root says `false` for every key except
 `board_row_gate`, `fixture_identities` and `review_verdict`, so a fresh install blocks nothing else until someone turns a gate on.
-`/kit:adopt` is the exception for the repo it adopts: it seeds `lane_gates = true` and `proof_of_done = true` in that repo's `.kit.toml`, so an adopted repo enforces both from the first push, while a raw install keeps the kit root defaults (off).
+A repo whose committed `.kit.toml` sets `lane_gates = true` and `proof_of_done = true` enforces both from the first push, while a raw install keeps the kit root default.
 Those three default on; a repo opts out with `<key> = false` in a committed
 `.kit.toml`, under the same committed-and-clean rule as any project `false`. Two places do that, and both apply on
-the next hook fire, no re-adopt, no restart:
+the next hook fire, no restart:
 
 ```toml
 # machine-wide, every repo: ~/.config/devkit/kit.toml (the operator overlay)
@@ -231,9 +264,7 @@ Turning a gate ON from the project file is never commit-gated. A project-level `
 operator `true` applies only once `.kit.toml` is tracked and clean; an uncommitted or edited
 copy leaves the gate on and prints a one-line hint, so an opt-out always rides inside a PR
 where a review sees it. Pulling a branch that flips a key flips it for your own pushes on that
-branch too. `adopt` seeds the block with the values that resolved at adopt time (operator, else
-the kit default), each key explained in a comment; delete a line to follow the operator setting
-again. The proof classifier treats a `.kit.toml`-only diff as inert, whatever key it touches:
+branch too. The proof classifier treats a `.kit.toml`-only diff as inert, whatever key it touches:
 harness config owes no proof-of-done. A `kit.toml` diff is not inert and still owes proof. Proof: `tests/test-gate-opt-out.sh`, `tests/test-gate-opt-in.sh`.
 
 ## The merged check
@@ -247,9 +278,9 @@ harness config owes no proof-of-done. A `kit.toml` diff is not inert and still o
 | `docs/decisions/0024-gate-ledger-and-ship-enforcement.md` | The lane gate + why mid-flight never blocks |
 | `docs/decisions/0025-proof-of-done-ship-gate.md` | The proof gate |
 | `docs/decisions/0026-colocated-table-first-proof.md` | Where a proof lives, and its shape |
-| `docs/decisions/0031-understanding-gate.md` | The star-tap nudge (quiz-gate) |
+| `docs/decisions/0031-understanding-gate.md` | The understanding-debt gate |
 | `docs/decisions/0035-durable-ledger-root.md` | Where the ledger is written |
-| `docs/specs/` | `SPEC-032` dispatch, `SPEC-042/044` proof-of-done, `SPEC-048` ship-gate fail-closed, `SPEC-071/077` ledger fixes, `SPEC-076` V-model descent, `SPEC-097` ledger durability, `SPEC-125` quiz-gate, `SPEC-129` outcome-emit, `SPEC-130` coverage-delta, `SPEC-131` mutation-smoke, `SPEC-132/133` proof-table |
+| `docs/specs/` | `SPEC-032` dispatch, `SPEC-042/044` proof-of-done, `SPEC-048` ship-gate fail-closed, `SPEC-071/077` ledger fixes, `SPEC-076` V-model descent, `SPEC-097` ledger durability, `SPEC-129` outcome-emit, `SPEC-130` coverage-delta, `SPEC-131` mutation-smoke, `SPEC-132/133` proof-table |
 
 This module has no module-local `SPEC.md`; its specs are the numbered ones at the repo root.
 That is why `lib/gate/SPEC` is still an open IOU in `tests/kit-contract-known-gaps.txt`.
@@ -261,10 +292,12 @@ bash tests/test-gate-outcome.sh          # SPEC-129 outcome markers + the additi
 bash tests/test-gate-vocab-recording.sh  # every required gate name has a command that records it
 bash tests/test-ledger-durability.sh     # SPEC-097 durable root, override guard, forgery
 bash tests/test-ledger-substrate.sh      # the one append substrate
-bash tests/test-quiz-gate.sh             # SPEC-125 grounded questions + anti-fatigue
 bash tests/test-front-door-advisory.sh   # front-door drift warns, clean diff / missing binary / no front_door skill stay silent, hook relays it in the systemMessage, a hanging binary is cut, a blocking gate still wins
 bash tests/test-ship-gate-fail-closed.sh # SPEC-048
-bash tests/test-ship-gate-refs-block.sh  # a push the gate cannot account for is refused in an adopted repo
+bash tests/test-ship-gate-bypasses.sh    # commands reviews used to move the default branch, and commit status writes that could become a merge; `open` ones wait for the follow-up
+bash tests/test-ship-gate-bypasses-merge.sh # commands reviews used to skip the merge check
+bash tests/test-ship-gate-feature-push.sh # a feature push is never stopped for proof or steps; a merge is
+bash tests/test-ship-gate-refs-block.sh  # past bypasses: a push that could reach the default branch is refused
 bash tests/test-ceremony-fits-diff.sh    # docs-only diffs class inert; comment-only edits skip the hard-path floor
 bash tests/test-ship-gate-review-verdict.sh # DO NOT SHIP verdict blocks; last wins; ledger cross-check; key off
 bash tests/test-gate-ledger-amend.sh        # start --amend raises freely, lowering needs --lower --reason; review-verdict reader
@@ -290,7 +323,7 @@ check, decide which one you are, and say so.
 
 **3. An override is not a skeleton key.** Two guards you will hit. A reason already used to
 override a *different* gate in the same run is rejected (exit 65), because one reason pasted
-across every gate defeats the audit trail. And a proof-of-done override does **not** excuse
+across every gate defeats the audit trail. The one sanctioned bulk form is `override-all <rid> "<reason>" [--lane <lane>] [--kit-lanes] [--phases a,b]`: it writes one `via=all` row per missing required gate with the same reason, needs a reason of 10+ characters that is not a placeholder, refuses a `--phases` entry that is not missing, writes nothing on a refusal, and counts as a hand override on the dashboard. A hard-path floor refusal prints the exact call (`--lane full --kit-lanes --phases build,review`). And a proof-of-done override does **not** excuse
 changed source files: it covers docs and sanctioned `deploy/` paths only. Overriding a branch
 that touches `.sh`/`.py`/`.go` still blocks, by name.
 

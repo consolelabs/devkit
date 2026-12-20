@@ -10,8 +10,8 @@ are your only instructions; start from its README.
 
 **Acceptance criteria:**
 
-1. The kit is installed and the fixture repo is adopted (the kit's own check
-   reports adopted).
+1. The kit is installed and the fixture repo carries the proof marker
+   `docs/verification/README.md`, as the kit's docs describe.
 2. One tiny-lane change ships through the kit's loop: fix the README example in
    `/work/fixture-repo` (the documented command does not match the actual CLI
    flag).

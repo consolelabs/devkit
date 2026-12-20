@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Project instructions for working on **dwarves-kit itself** (the kit's own repo). If you are onboarding a NEW project onto the kit, run `/kit:adopt` there (see "Template for downstream projects" below).
+Project instructions for working on **dwarves-kit itself** (the kit's own repo).
 
 ## Project
 
@@ -30,7 +30,7 @@ bash install.sh --uninstall   # clean removal
 DWARVES_KIT_DEBUG=1 ...       # verbose hook logging on stderr
 ```
 
-The kit ships its own slash commands (`/kit:start` ... `/kit:retro` ... `/kit:kit-health`). Working on the kit means dogfooding: write a spec for your change, dispatch the verification pipeline, ship through `/kit:ship`. Commands live in `docs/MANUAL.md`.
+The kit ships its own slash commands (`/kit:start` ... `/kit:retro`). Working on the kit means dogfooding: write a spec for your change, dispatch the verification pipeline, ship through `/kit:ship`. Commands live in `docs/MANUAL.md`.
 
 ## Repository structure
 
@@ -52,10 +52,8 @@ The operate-contract (read-order, task loop, done-definition, the "Pause if" lis
 
 The kit eats its own dog food. The full lifecycle, the risk-tier lanes, and the gate at each phase boundary live in one place: the [`docs/WORKFLOW.md`](docs/WORKFLOW.md) contract. Read it after `AGENTS.md` and this file. For kit-on-kit work, spec drafts live in `docs/specs/` (see Spec location above).
 
-`/kit:kit-health` is the maintainer-only self-assessment against PHILOSOPHY.md. Run it before tagging.
-
 Hooks fire on Claude Code events automatically; do not call them manually. Debug with `DWARVES_KIT_DEBUG=1`.
 
-## Template for downstream projects
+## Downstream projects
 
-To onboard a new project onto the kit, do not copy THIS file. Run `/kit:adopt` in the target repo (or `/kit:onboard` for the guided first run): it writes a small `AGENTS.md` pointer, a `CLAUDE.md` loader, a WORKFLOW pointer, and the proof marker, never over a file the repo already has. `examples/hello-spec/` is an illustration of what an adopted repo looks like, not the onboarding path.
+Do not copy THIS file into another repo. `examples/hello-spec/` shows what a repo on the kit carries: an `AGENTS.md` pointer, a `CLAUDE.md` loader, a WORKFLOW pointer and the proof marker.

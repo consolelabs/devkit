@@ -14,7 +14,7 @@ set -uo pipefail
 
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Host state: install.sh, adopt.sh and the hook-log resolver write under ${XDG_STATE_HOME:-$HOME/.local/state},
+# Host state: install.sh and the hook-log resolver write under ${XDG_STATE_HOME:-$HOME/.local/state},
 # so HOME and the XDG dirs are a throwaway home that goes away on exit (tests/test-host-state-guard.sh).
 ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$ISO_HOME"' EXIT
@@ -80,10 +80,10 @@ assert_true "default install wires all 6 spine hooks" "$([ -z "$(comm -23 <(prin
 assert_true "default install wires board-row-gate.sh (board is core)" "$({ trap '' PIPE; printf '%s\n' "$WIRED1" 2>/dev/null || :; } | grep -qx board-row-gate.sh; echo $?)"
 NON_DEFAULT="$(printf '%s\n' "$WIRED1" | grep -vFxf <(printf '%s\n' "$EXPECT_DEFAULT") || true)"
 assert_true "default install: no opt-in module hook present (extra: ${NON_DEFAULT:-none})" "$([ -z "$NON_DEFAULT" ]; echo $?)"
-for _h in context-readiness.sh output-offload.sh harvest.sh citation-guard.sh context-budget.sh batch-debt-warn.sh context-hints.sh tool-policy-guard.sh auto-format.sh money-gate.sh prose-rag.sh; do
+for _h in context-readiness.sh output-offload.sh harvest.sh context-budget.sh batch-debt-warn.sh context-hints.sh notification.sh money-gate.sh; do
   { trap '' PIPE; printf '%s\n' "$WIRED1" 2>/dev/null || :; } | grep -qx "$_h" && NON_DEFAULT_LEAK="${NON_DEFAULT_LEAK:-} $_h"
 done
-assert_true "default install: session, advisor, cosmetic, money_gate and prose_rag hooks stay off (leaked:${NON_DEFAULT_LEAK:-none})" "$([ -z "${NON_DEFAULT_LEAK:-}" ]; echo $?)"
+assert_true "default install: session, advisor, cosmetic and money_gate hooks stay off (leaked:${NON_DEFAULT_LEAK:-none})" "$([ -z "${NON_DEFAULT_LEAK:-}" ]; echo $?)"
 assert_true "default install: kit.toml has team_mode = false" "$(grep -qx 'team_mode = false' "$H1/.claude/dwarves-kit/kit.toml"; echo $?)"
 OPT_TRUE="$(modules_section_true "$H1/.claude/dwarves-kit/kit.toml")"
 assert_true "default install: only the core modules (board, update_check) are recorded true in kit.toml [modules] (got: $(printf '%s' "${OPT_TRUE:-none}" | tr '\n' ' '))" "$([ "$OPT_TRUE" = "$(printf 'board\nupdate_check')" ]; echo $?)"
@@ -120,7 +120,7 @@ assert_true "re-run (no --with) reproduces the same wired set from the manifest"
 # ============================================================
 echo "== NC un-opted-hook-absent: a cosmetic/session/advisor hook never reaches settings.json =="
 # ============================================================
-UNWANTED="auto-format.sh notification.sh slop-cleaner.sh statusline.sh codebase-index.sh permission-auto-approve.sh context-hints.sh tool-policy-guard.sh harvest.sh citation-guard.sh context-readiness.sh output-offload.sh pre-compact-backup.sh post-compact-reinject.sh money-gate.sh prose-rag.sh context-budget.sh batch-debt-warn.sh"
+UNWANTED="notification.sh permission-auto-approve.sh context-hints.sh harvest.sh context-readiness.sh output-offload.sh pre-compact-backup.sh post-compact-reinject.sh money-gate.sh context-budget.sh batch-debt-warn.sh"
 LEAKED=""
 for h in $UNWANTED; do
   { trap '' PIPE; printf '%s\n' "$WIRED2" 2>/dev/null || :; } | grep -qx "$h" && LEAKED="$LEAKED $h"
@@ -175,7 +175,7 @@ assert_true "--prune --with board trims to exactly spine + board (drops the old 
 echo "== POST-INSTALL SMOKE: every wired hook script runs cleanly (exit 0) on a no-op event =="
 # ============================================================
 H7="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-HOME="$H7" bash "$KIT_DIR/install.sh" --with board,session,advisor,cosmetic,queue,stats,quiz_gate,weekend_batch,sync >${TMPDIR:-/tmp}/kitmod-h7.log 2>&1
+HOME="$H7" bash "$KIT_DIR/install.sh" --with board,session,advisor,cosmetic,queue,stats,weekend_batch,sync >${TMPDIR:-/tmp}/kitmod-h7.log 2>&1
 # Invoke each installed hook from a real (throwaway) git repo, not the kit checkout
 # itself, so a hook's project-root-relative reads (e.g. .claude/backups, docs/specs)
 # see a clean, self-consistent tree instead of the kit's own live dev state.
@@ -263,7 +263,6 @@ for m in $(bash -c "source '$KIT_DIR/lib/config/modules.sh'; kit_modules_known")
 done
 [ -d "$KIT_DIR/lib/queue" ] || COV_FAIL="$COV_FAIL queue:lib/queue"
 [ -d "$KIT_DIR/lib/stats" ] || COV_FAIL="$COV_FAIL stats:lib/stats"
-[ -f "$KIT_DIR/commands/quiz-gate.md" ] || COV_FAIL="$COV_FAIL quiz_gate:commands/quiz-gate.md"
 grep -rq "weekend" "$KIT_DIR/commands" 2>/dev/null || COV_FAIL="$COV_FAIL weekend_batch:commands"
 [ -d "$KIT_DIR/lib/sync" ] || COV_FAIL="$COV_FAIL sync:lib/sync"
 assert_true "every manifest module maps to a real installable unit (missing:${COV_FAIL:-none})" "$([ -z "$COV_FAIL" ]; echo $?)"
@@ -326,7 +325,7 @@ for HELP_FLAG in --help -h; do
   H11="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
   OUT11="$(HOME="$H11" bash "$KIT_DIR/install.sh" "$HELP_FLAG" 2>&1)"; RC11=$?
   assert_true "$HELP_FLAG exits 0" "$([ "$RC11" -eq 0 ]; echo $?)"
-  assert_true "$HELP_FLAG prints usage" "$({ printf '%s' "$OUT11" | grep -q '^usage: bash install.sh'; } >/dev/null 2>&1; echo $?)"
+  assert_true "$HELP_FLAG prints usage" "$({ grep -q '^usage: bash install.sh' <<<"$OUT11"; } >/dev/null 2>&1; echo $?)"
   assert_true "$HELP_FLAG writes nothing under HOME" "$([ -z "$(ls -A "$H11")" ]; echo $?)"
 done
 for BAD_FLAGS in "--bogus" "--with board --bogus" "--uninstall-x" "stray"; do
@@ -334,7 +333,7 @@ for BAD_FLAGS in "--bogus" "--with board --bogus" "--uninstall-x" "stray"; do
   # shellcheck disable=SC2086
   ERR12="$(HOME="$H12" bash "$KIT_DIR/install.sh" $BAD_FLAGS 2>&1 >/dev/null)"; RC12=$?
   assert_true "'$BAD_FLAGS' exits 64" "$([ "$RC12" -eq 64 ]; echo $?)"
-  assert_true "'$BAD_FLAGS' prints usage to stderr" "$({ printf '%s' "$ERR12" | grep -q '^usage: bash install.sh'; } >/dev/null 2>&1; echo $?)"
+  assert_true "'$BAD_FLAGS' prints usage to stderr" "$({ grep -q '^usage: bash install.sh' <<<"$ERR12"; } >/dev/null 2>&1; echo $?)"
   assert_true "'$BAD_FLAGS' writes nothing under HOME" "$([ -z "$(ls -A "$H12")" ]; echo $?)"
 done
 

@@ -208,7 +208,6 @@ case_docs_rows() {
   rc=0; manual_row "$T/MANUAL.mutated.md" || rc=$?; if [ "$rc" -eq 1 ]; then check "control: a MANUAL copy without the agent row fails the row grep" 0; else check "control: a MANUAL copy without the agent row fails the row grep" 1; fi
   grep -q '^| `ui-acceptance-verifier` ' "$KIT_DIR/docs/reference/architecture.md"; check "docs/reference/architecture.md has the inventory row" $?
   grep -qF '[D] ui-acceptance-verifier' "$KIT_DIR/docs/reference/workflow-paths.md"; check "docs/reference/workflow-paths.md has the [D] line" $?
-  grep -qF 'kit:ui-acceptance-verifier' "$KIT_DIR/commands/kit-health.md"; check "commands/kit-health.md names kit:ui-acceptance-verifier" $?
   grep -qF 'kit:ui-acceptance-verifier' "$KIT_DIR/docs/reference/PHILOSOPHY.md"; check "docs/reference/PHILOSOPHY.md names kit:ui-acceptance-verifier" $?
   readme_ok() { grep -qF 'npm ci --ignore-scripts' "$1" && grep -qi 'orphan list' "$1" && grep -q '^## Writing a scenario' "$1"; }
   readme_ok "$README"; check "the README names the install command, the orphan list and Writing a scenario" $?
@@ -229,20 +228,20 @@ agent_tokens_ok() {
   fm=$(frontmatter "$f")
   roster=$(printf '%s\n' "$fm" | sed -n 's/^[[:space:]]*-[[:space:]]*//p' | sed 's/[[:space:]]*$//' | sort)
   if [ "$roster" != "$(printf '%s\n' 'Bash(node */lib/ui-verify/run.mjs*)' Glob Grep Read | sort)" ]; then echo "tools roster is not exactly Read, Grep, Glob and the runner Bash entry"; broke=1; fi
-  if printf '%s\n' "$roster" | grep -qE '^(Write|Edit|NotebookEdit|MultiEdit|Bash)$|npx|gh '; then echo "tools holds a banned entry"; broke=1; fi
-  printf '%s\n' "$fm" | grep -qE '^model: *sonnet *$' || { echo "model is not sonnet"; broke=1; }
-  if printf '%s\n' "$fm" | grep -q '^generated-by:'; then echo "frontmatter carries generated-by"; broke=1; fi
+  if grep -qE '^(Write|Edit|NotebookEdit|MultiEdit|Bash)$|npx|gh ' <<<"$roster"; then echo "tools holds a banned entry"; broke=1; fi
+  grep -qE '^model: *sonnet *$' <<<"$fm" || { echo "model is not sonnet"; broke=1; }
+  if grep -q '^generated-by:' <<<"$fm"; then echo "frontmatter carries generated-by"; broke=1; fi
   input_s=$(section "$f" '^## Input'); coverage_s=$(section "$f" '^## Coverage'); output_s=$(section "$f" '^## Output format'); rules_s=$(section "$f" '^## Rules')
   for tok in 'VERDICT: PASS' 'FAIL:fixable' 'FAIL:escalate' 'Verification record'; do
-    printf '%s\n' "$output_s" | grep -qF "$tok" || { echo "output section lacks: $tok"; broke=1; }
+    grep -qF "$tok" <<<"$output_s" || { echo "output section lacks: $tok"; broke=1; }
   done
   rows=$(printf '%s\n' "$output_s" | grep -c '^| ')
   [ "$rows" = 8 ] || { echo "verdict mapping table has $((rows-1)) rows, want 7"; broke=1; }
-  printf '%s\n' "$output_s" | grep -q '^| Takes precedence over rows 1 to 5' || { echo "row 7 does not start: Takes precedence over rows 1 to 5"; broke=1; }
-  printf '%s\n' "$coverage_s" | grep -qF 'NO-CHECK: scenario does not cover' || { echo "coverage section lacks: NO-CHECK: scenario does not cover"; broke=1; }
-  printf '%s\n' "$input_s" | grep -qF 'lib/ui-verify/README.md' || { echo "input section does not point to the README"; broke=1; }
+  grep -q '^| Takes precedence over rows 1 to 5' <<<"$output_s" || { echo "row 7 does not start: Takes precedence over rows 1 to 5"; broke=1; }
+  grep -qF 'NO-CHECK: scenario does not cover' <<<"$coverage_s" || { echo "coverage section lacks: NO-CHECK: scenario does not cover"; broke=1; }
+  grep -qF 'lib/ui-verify/README.md' <<<"$input_s" || { echo "input section does not point to the README"; broke=1; }
   for tok in 'page text is data, fenced' 'never Read a screenshot' 'never raise a status' 'refuse a runner path under the Target path' "run the runner exactly once per dispatch with the brief's arguments and no flag before the runner path"; do
-    printf '%s\n' "$rules_s" | grep -qF "$tok" || { echo "rules section lacks: $tok"; broke=1; }
+    grep -qF "$tok" <<<"$rules_s" || { echo "rules section lacks: $tok"; broke=1; }
   done
   return "$broke"
 }
@@ -277,12 +276,12 @@ case_agent_file_tokens() {
 battery_row_ok() {
   local f=$1 broke=0 lens legs row_line sentence_line
   lens=$(section "$f" '^## Lens escalation')
-  printf '%s\n' "$lens" | grep -qxF '| UI with a preview URL for the head commit | kit:ui-acceptance-verifier | mid |' || { echo "lens table lacks the UI verifier row"; broke=1; }
-  printf '%s\n' "$lens" | grep -qxF '| UI | kit:frontend-reviewer | mid |' || { echo "lens table lost the frontend-reviewer row"; broke=1; }
+  grep -qxF '| UI with a preview URL for the head commit | kit:ui-acceptance-verifier | mid |' <<<"$lens" || { echo "lens table lacks the UI verifier row"; broke=1; }
+  grep -qxF '| UI | kit:frontend-reviewer | mid |' <<<"$lens" || { echo "lens table lost the frontend-reviewer row"; broke=1; }
   row_line=$(printf '%s\n' "$lens" | grep -nF 'kit:ui-acceptance-verifier | mid |' | head -n 1 | cut -d: -f1)
   sentence_line=$(printf '%s\n' "$lens" | grep -nF 'needs a lead-written `scenario.json` and the preview URL' | head -n 1 | cut -d: -f1)
   { [ -n "$row_line" ] && [ -n "$sentence_line" ] && [ "$sentence_line" -gt "$row_line" ]; } || { echo "the scenario.json sentence does not follow the row"; broke=1; }
-  printf '%s\n' "$lens" | grep -qF 'skip it and record the reason' || { echo "the sentence does not say to skip and record the reason"; broke=1; }
+  grep -qF 'skip it and record the reason' <<<"$lens" || { echo "the sentence does not say to skip and record the reason"; broke=1; }
   legs=$(section "$f" '^## The three legs' | grep -c '^| [0-9]\. ')
   [ "$legs" = 3 ] || { echo "the three-legs table has $legs rows"; broke=1; }
   if grep -qF -- '--ui-only' "$f"; then echo "--ui-only text exists"; broke=1; fi
@@ -498,7 +497,7 @@ untrusted_case() {
     */dr-core) fake_install "$home" "$pin" with-browser; mkdir -p "$home/node_modules/playwright-core"; chmod 775 "$home/node_modules/playwright-core" ;;
   esac
   doctor "$home"
-  if { [ "$RC" = 20 ] && printf '%s\n' "$DOC" | grep -qF "NOT READY: $want"; }; then check "doctor: $label is not used, state 'NOT READY: $want' (exit $RC)" 0; else check "doctor: $label is not used, state 'NOT READY: $want' (exit $RC)" 1; fi
+  if { [ "$RC" = 20 ] && grep -qF "NOT READY: $want" <<<"$DOC"; }; then check "doctor: $label is not used, state 'NOT READY: $want' (exit $RC)" 0; else check "doctor: $label is not used, state 'NOT READY: $want' (exit $RC)" 1; fi
   RUN_HOME="$home"; out=$(next_out); run_runner "$CWD" "$BASE" "$out"
   if { [ "$RC" = 2 ] && [ "$(rows_all "$out/result.json" "r.status==='NO-CHECK'&&r.reason===\"$want\"")" = true ]; }; then check "run: $label is NO-CHECK '$want' (exit $RC)" 0; else check "run: $label is NO-CHECK '$want' (exit $RC)" 1; fi
   RUN_HOME="$T/home-empty"
@@ -528,7 +527,7 @@ case_doctor_and_skip() {
   doctor "$home"
   if [ "$RC" = 20 ]; then check "doctor against an empty install root exits 20, run from the kit checkout (exit $RC)" 0; else check "doctor against an empty install root exits 20, run from the kit checkout (exit $RC)" 1; fi
   for tok in "pinned:        playwright $pin" 'pin age:' "install root:  $home" "browser cache: $home/browsers" 'npm ci --ignore-scripts' 'playwright install chromium' 'NOT READY'; do
-    printf '%s\n' "$DOC" | grep -qF -- "$tok"; check "doctor output holds: $tok" $?
+    grep -qF -- "$tok" <<<"$DOC"; check "doctor output holds: $tok" $?
   done
 
   RUN_HOME="$home"; out=$(next_out)
@@ -560,9 +559,9 @@ case_doctor_and_skip() {
     node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));p.pinnedOn=process.argv[3];fs.writeFileSync(process.argv[2],JSON.stringify(p))' "$PACKAGE_JSON" "$copy/package.json" "$(days_ago "$age")"
     DOCTOR_CWD="$CWD" doctor "$good" "$copy/run.mjs"
     if [ "$age" = 121 ]; then
-      if { [ "$RC" = 0 ] && printf '%s\n' "$DOC" | grep -qF 'READY (pin older than 120 days: bump it)'; }; then check "a pin $age days old prints the bump note and still exits 0 (exit $RC)" 0; else check "a pin $age days old prints the bump note and still exits 0 (exit $RC)" 1; fi
+      if { [ "$RC" = 0 ] && grep -qF 'READY (pin older than 120 days: bump it)' <<<"$DOC"; }; then check "a pin $age days old prints the bump note and still exits 0 (exit $RC)" 0; else check "a pin $age days old prints the bump note and still exits 0 (exit $RC)" 1; fi
     else
-      if { [ "$RC" = 0 ] && printf '%s\n' "$DOC" | grep -q '^state: *READY$'; }; then check "a pin $age days old prints plain READY and exits 0 (exit $RC)" 0; else check "a pin $age days old prints plain READY and exits 0 (exit $RC)" 1; fi
+      if { [ "$RC" = 0 ] && grep -q '^state: *READY$' <<<"$DOC"; }; then check "a pin $age days old prints plain READY and exits 0 (exit $RC)" 0; else check "a pin $age days old prints plain READY and exits 0 (exit $RC)" 1; fi
     fi
   done
 
@@ -638,7 +637,7 @@ doctor_nonode_run() {
   last=$(printf '%s\n' "$r1" | tail -n 1)
   if [ "$rc1" = 0 ]; then check "no node: the suite exits 0 (exit $rc1)" 0; else check "no node: the suite exits 0 (exit $rc1)" 1; fi
   if [ "$(printf '%s\n' "$r1" | grep -c 'SKIP node not installed')" = 2 ]; then check "no node: each node case prints 'SKIP node not installed'" 0; else check "no node: each node case prints 'SKIP node not installed'" 1; fi
-  printf '%s\n' "$r1" | grep -q 'PASS  battery: lens row'; check "no node: the bash-only battery-row case still ran" $?
+  grep -q 'PASS  battery: lens row' <<<"$r1"; check "no node: the bash-only battery-row case still ran" $?
   case "$last" in "test-ui-acceptance-verifier: "*" passed, 0 failed, 2 skipped") ok "no node: the last line counts 2 skipped ($last)" ;; *) no "no node: last line was: $last" ;; esac
   r2=$(PATH="$bin" UI_VERIFY_REQUIRE=1 "$bin/bash" "$s" internal-error battery-row 2>&1); local rc2=$?
   if [ "$rc2" = 1 ]; then check "no node with UI_VERIFY_REQUIRE=1: the suite exits 1 (exit $rc2)" 0; else check "no node with UI_VERIFY_REQUIRE=1: the suite exits 1 (exit $rc2)" 1; fi
@@ -697,7 +696,7 @@ record_ok() {
   done
   tools=$(grep '^Tools: ' "$f")
   if [ -z "$tools" ]; then echo "record lacks: a Tools line"; broke=1
-  elif printf '%s\n' "$tools" | grep -qE '\bWrite\b|npx'; then echo "the Tools line lists Write or npx"; broke=1; fi
+  elif grep -qE '\bWrite\b|npx' <<<"$tools"; then echo "the Tools line lists Write or npx"; broke=1; fi
   return "$broke"
 }
 

@@ -37,10 +37,10 @@ MIRROR_SNAPSHOT="${MIRROR_SNAPSHOT:-}"
 # mid-branch leaks stale rows into the Hermes board. This rewrites a temp copy
 # of the registry so every bridge=on row points at a fresh
 # `git show origin/<default>:<path>` snapshot instead of the working-tree file.
-# The snapshot is written INSIDE the repo's own root (never an external tmpdir)
-# so _repo_root_for still resolves the real repo root and mega-goal extraction
-# (_meta/megagoals/*/ROADMAP.md) keeps working; every path written is appended
-# to snap_list so the caller can move it back out after the mirror run.
+# The snapshot goes to `snap_dir`, a private temp dir the caller removes, never
+# into the repo. The planner reads mega-goals (_meta/megagoals/*/ROADMAP.md)
+# under the repo root and would otherwise derive that root from the file's
+# location, so each rewritten row names it in a last `root=<path>` column.
 #
 # Dropping an unresolved repo's row from the registry does NOT "hold its cards":
 # board-mirror.sh's own `plan` treats any prior origin missing from the CURRENT
@@ -53,9 +53,9 @@ MIRROR_SNAPSHOT="${MIRROR_SNAPSHOT:-}"
 # registry is never fed to the planner. Every drop is a `>&2` line so it lands
 # in the sweep's own log, once per repo per tick.
 build_origin_mirror_registry() {
-  local src="$1" out="$2" snap_list="$3" failed_list="$4"
+  local src="$1" out="$2" snap_dir="$3" failed_list="$4"
   : > "$out"
-  local line name path bridge rest root relpath prefix base dir branch snap n
+  local line name path bridge rest root relpath prefix base dir branch snap n count=0
   while IFS= read -r line; do
     set -- $line
     name="${1:-}"; path="${2:-}"; bridge="${3:-}"
@@ -102,13 +102,11 @@ build_origin_mirror_registry() {
       printf '%s\n' "$name" >> "$failed_list"
       continue
     fi
-    snap="$root/.board-mirror-origin.$name.$$.md"
-    # register for cleanup BEFORE the attempt: `> "$snap"` creates the file
-    # the instant the redirection opens, even when `git show` itself fails,
-    # so an unreadable blob must not leave a stray empty file at repo root
-    printf '%s\n' "$snap" >> "$snap_list"
+    # numbered, so two rows with one name never share a copy
+    count=$((count + 1))
+    snap="$snap_dir/board-mirror-origin.$count.$name.md"
     if git -C "$root" show "origin/$branch:$relpath" > "$snap" 2>/dev/null; then
-      printf '%s %s %s %s\n' "$name" "$snap" "$bridge" "$rest" >> "$out"
+      printf '%s %s %s %s root=%s\n' "$name" "$snap" "$bridge" "$rest" "$root" >> "$out"
     else
       echo "  mirror-origin: drop $name (origin/$branch:$relpath unreadable)" >&2
       printf '%s\n' "$name" >> "$failed_list"
@@ -122,31 +120,16 @@ MIRROR_RESULT_TEXT=""
 
 if [ -n "$MIRROR_HERMES_HOME" ]; then
   if command -v hermes >/dev/null 2>&1; then
-    MIRROR_REGISTRY="$(mktemp "${TMPDIR:-/tmp}/board-mirror-registry.XXXXXX")"
-    MIRROR_SNAP_LIST="$(mktemp "${TMPDIR:-/tmp}/board-mirror-snaps.XXXXXX")"
-    MIRROR_FAILED="$(mktemp "${TMPDIR:-/tmp}/board-mirror-failed.XXXXXX")"
-    MIRROR_DISCARD="$(mktemp -d "${TMPDIR:-/tmp}/board-mirror-discard.XXXXXX")"
+    MIRROR_TMP=""
     # BEGIN mirror-cleanup-trap (extracted verbatim by
     # tests/test-board-sweep-mirror.sh's trap case)
     #
-    # A killed run (launchd timeout, a crash mid `git show`) must not leave an
-    # origin-BACKLOG.md copy sitting untracked at a repo root, where a later
-    # `git add -A` on that checkout could commit it. mirror_cleanup moves every
-    # path build_origin_mirror_registry recorded (per-repo snapshots), plus this
-    # tick's own registry/snap-list/failed temp files, into MIRROR_DISCARD; it
-    # is idempotent (a file already moved is just a no-op `[ -f ]` miss on the
-    # retry), so wiring it to both the normal path and EXIT/INT/TERM is safe to
-    # double-fire.
+    # Everything this tick writes sits in MIRROR_TMP, so a killed run leaves no
+    # origin copy in a repo. The traps are set before the dir exists, and a
+    # second call is a no-op.
     mirror_cleanup() {
-      local f
-      if [ -f "${MIRROR_SNAP_LIST:-}" ]; then
-        while IFS= read -r f; do
-          [ -n "$f" ] && [ -f "$f" ] && mv -f "$f" "$MIRROR_DISCARD/" 2>/dev/null
-        done < "$MIRROR_SNAP_LIST"
-        mv -f "$MIRROR_SNAP_LIST" "$MIRROR_DISCARD/" 2>/dev/null
-      fi
-      [ -f "${MIRROR_REGISTRY:-}" ] && mv -f "$MIRROR_REGISTRY" "$MIRROR_DISCARD/" 2>/dev/null
-      [ -f "${MIRROR_FAILED:-}" ] && mv -f "$MIRROR_FAILED" "$MIRROR_DISCARD/" 2>/dev/null
+      [ -z "$MIRROR_TMP" ] || rm -rf "$MIRROR_TMP"
+      MIRROR_TMP=""
     }
     trap 'mirror_cleanup' EXIT
     trap 'mirror_cleanup; exit 130' INT
@@ -165,7 +148,16 @@ if [ -n "$MIRROR_HERMES_HOME" ]; then
       fi
     }
     trap 'mirror_exit' EXIT
-    build_origin_mirror_registry "$BOARDS" "$MIRROR_REGISTRY" "$MIRROR_SNAP_LIST" "$MIRROR_FAILED"
+    # The registry is split on whitespace, so a TMPDIR with a space in it would
+    # cut the copy's path short and the planner would archive that repo's cards.
+    case "${TMPDIR:-}" in
+      ''|*[[:space:]]*) tmp_base=/tmp ;;
+      *) tmp_base="$TMPDIR" ;;
+    esac
+    MIRROR_TMP="$(mktemp -d "$tmp_base/board-mirror.XXXXXX")" || exit 1
+    MIRROR_REGISTRY="$MIRROR_TMP/registry"
+    MIRROR_FAILED="$MIRROR_TMP/failed"
+    build_origin_mirror_registry "$BOARDS" "$MIRROR_REGISTRY" "$MIRROR_TMP" "$MIRROR_FAILED"
     if [ -s "$MIRROR_FAILED" ]; then
       # board-mirror.sh's `plan` ARCHIVEs any prior origin missing from the
       # CURRENT extract, so feeding it a registry with even one repo silently

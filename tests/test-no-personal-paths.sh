@@ -1,22 +1,15 @@
 #!/usr/bin/env bash
 # always: scans the whole tree for operator paths and hostnames
-# test-no-personal-paths.sh -- the kit ships no operator-specific path or hostname,
-# and adopt renders none into a consumer repo.
+# test-no-personal-paths.sh -- the kit ships no operator-specific path or hostname.
 #
-# Two halves:
-#   1. RENDER: adopt into a throwaway repo, assert no `/Users/` string lands in any
-#      file adopt wrote. lib/adopt.sh resolves KIT_ROOT to this machine's absolute
-#      install path, so a template that interpolates it bakes the operator's home
-#      into another repo's committed docs. KIT_REF is the portable form.
-#   2. TREE: no operator path or hostname anywhere in the checkout. The kit is a
-#      public repo, so a personal path is both a leak and a broken instruction for
-#      every other reader.
+# No operator path or hostname anywhere in the checkout. The kit is a public repo, so a
+# personal path is both a leak and a broken instruction for every other reader.
 # Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
 TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
 export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
-# Host state: install.sh, adopt.sh and the hook-log resolver write under ${XDG_STATE_HOME:-$HOME/.local/state},
+# Host state: install.sh and the hook-log resolver write under ${XDG_STATE_HOME:-$HOME/.local/state},
 # so HOME and the XDG dirs are a throwaway home that goes away on exit (tests/test-host-state-guard.sh).
 ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$ISO_HOME"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
@@ -25,34 +18,7 @@ PASS=0; FAIL=0
 ok() { PASS=$((PASS + 1)); echo "ok - $1"; }
 no() { FAIL=$((FAIL + 1)); echo "NOT ok - $1"; }
 
-# ---------------------------------------------------------------- 1. RENDER
-# Pin KIT_ROOT to a sentinel instead of trusting this machine's own install path:
-# the assertion then holds wherever the suite runs, and a template that interpolates
-# KIT_ROOT shows up as the sentinel rather than as a home that happens to look benign.
-# Also isolate KIT_CONFIG_OPERATOR (empty dir, no kit.toml): without it, adopt.sh picks
-# up this machine's real operator overlay (e.g. adopt.single_source = true), which skips
-# the two-file render this check depends on -- same isolation test-adopt.sh already uses.
-SENTINEL="/opt/kit-root-sentinel"
-T="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; git -C "$T" init -q
-_op="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-CLAUDE_PLUGIN_ROOT="$SENTINEL" KIT_CONFIG_OPERATOR="$_op" bash lib/adopt.sh "$T" >/dev/null 2>&1
-RENDERED="$(grep -rl -e "$SENTINEL" -e '/Users/' "$T" --exclude-dir=.git 2>/dev/null)"
-if [ -z "$RENDERED" ]; then
-  ok "adopt renders no render-time install path into the consumer repo"
-else
-  no "adopt baked the install path into: $(echo "$RENDERED" | tr '\n' ' ')"
-fi
-
-# The rendered kit references must still be resolvable, not merely home-free: a
-# consumer shell expands ~ / $HOME itself, so both forms are portable and either
-# one satisfies this check.
-if grep -Fq '.claude/devkit/' "$T/CLAUDE.md" "$T/docs/verification/README.md" 2>/dev/null; then
-  ok "rendered files still point at the kit (portable ~ or \$HOME form)"
-else
-  no "rendered files lost their kit reference"
-fi
-
-# --------------------------------------------------------------- 2. TREE
+# --------------------------------------------------------------- TREE
 # These two files quote the patterns as data: two leak-guard tests. Skip them by name;
 # matching the pattern is their job, not a leak.
 SELF="tests/test-no-personal-paths.sh"
@@ -81,8 +47,8 @@ fi
 # The kit is public: internal repo/system names must not ship. Strict patterns
 # are zero-tolerance in every tracked file except this script and the foldin
 # guard (both quote the patterns as data) and CHANGELOG.md, an append-only dated
-# record whose old entries cannot be rewritten. Bare `vps-mon` (the monitor's
-# product name) also stays legal inside dated records -- specs, decisions,
+# record whose old entries cannot be rewritten. The monitor's old product name, on
+# its own, also stays legal inside dated records -- specs, decisions,
 # research, verification, proof-of-done -- where it documents the system the
 # work actually integrated with at write time. Literals are ''-split so a plain
 # tree grep does not match this list itself; SELF is excluded anyway.
@@ -101,7 +67,7 @@ TENANT_STRICT=(
   'on the ''Air'
 )
 
-# Dated-record paths where bare `vps-mon` is a recorded fact, not a live leak.
+# Dated-record paths where the bare monitor name is a recorded fact, not a live leak.
 TENANT_DATED_RE='^docs/(specs|decisions|research|verification|history)/|/docs/(specs|implementation-notes)/|/proof-of-done\.md:|^CHANGELOG\.md:'
 
 # tenant_strict_scan <dir> / tenant_vps_scan <dir>: print tracked-file hits as
@@ -153,15 +119,15 @@ printf 'historic vps-''mon grounding\n' > "$NC/docs/specs/SPEC-000-sample.md"
 
 NC_STRICT="$(tenant_strict_scan "$NC")"
 NC_VPS="$(tenant_vps_scan "$NC")"
-if printf '%s\n' "$NC_STRICT" | grep -q '^notes.md:' \
-  && printf '%s\n' "$NC_STRICT" | grep -q '^middle.md:' \
-  && printf '%s\n' "$NC_STRICT" | grep -q '^last.md:'; then
+if grep -q '^notes.md:' <<<"$NC_STRICT" \
+  && grep -q '^middle.md:' <<<"$NC_STRICT" \
+  && grep -q '^last.md:' <<<"$NC_STRICT"; then
   ok "negative control: strict scan flags planted tenant names (first, middle and last pattern)"
 else
   no "negative control: strict scan missed a planted tenant name"
 fi
-if printf '%s\n' "$NC_VPS" | grep -q '^README.md:' \
-  && ! printf '%s\n' "$NC_VPS" | grep -q 'SPEC-000-sample'; then
+if grep -q '^README.md:' <<<"$NC_VPS" \
+  && ! grep -q 'SPEC-000-sample' <<<"$NC_VPS"; then
   ok "negative control: monitor name flags in live docs, exempt in dated records"
 else
   no "negative control: monitor-name scan misfired (hits: $NC_VPS)"

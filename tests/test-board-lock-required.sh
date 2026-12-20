@@ -150,7 +150,7 @@ cp "$B_NOPY" "$SANDBOX/nopy-set.orig"
 out="$(PATH="$NO_PY_BIN" BACKLOG_FILE="$B_NOPY" "$BASH_BIN" "$BL" set WK-001 claimed 2>&1)"
 rc=$?
 chk "set exits non-zero without python3" "$([ "$rc" -ne 0 ]; echo $?)" "rc=$rc"
-chk "set refuses with one line naming python3" "$([ "$(printf '%s\n' "$out" | grep -c .)" -eq 1 ] && printf '%s' "$out" | grep -q 'backlog.sh set: python3 is required'; echo $?)" "out=$out"
+chk "set refuses with one line naming python3" "$([ "$(grep -c . <<<"$out")" -eq 1 ] && grep -q 'backlog.sh set: python3 is required' <<<"$out"; echo $?)" "out=$out"
 chk "set leaves board byte-for-byte unchanged without python3" "$(cmp -s "$SANDBOX/nopy-set.orig" "$B_NOPY"; echo $?)"
 
 B_NOPY_D="$REPO/nopy-dedupe.md"
@@ -159,7 +159,7 @@ cp "$B_NOPY_D" "$SANDBOX/nopy-dedupe.orig"
 out="$(PATH="$NO_PY_BIN" BACKLOG_FILE="$B_NOPY_D" "$BASH_BIN" "$BL" dedupe WK-002 2>&1)"
 rc=$?
 chk "dedupe exits non-zero without python3" "$([ "$rc" -ne 0 ]; echo $?)" "rc=$rc"
-chk "dedupe refuses with one line naming python3" "$([ "$(printf '%s\n' "$out" | grep -c .)" -eq 1 ] && printf '%s' "$out" | grep -q 'backlog.sh dedupe: python3 is required'; echo $?)" "out=$out"
+chk "dedupe refuses with one line naming python3" "$([ "$(grep -c . <<<"$out")" -eq 1 ] && grep -q 'backlog.sh dedupe: python3 is required' <<<"$out"; echo $?)" "out=$out"
 chk "dedupe leaves board byte-for-byte unchanged without python3" "$(cmp -s "$SANDBOX/nopy-dedupe.orig" "$B_NOPY_D"; echo $?)"
 
 B_NOPY_DA="$REPO/nopy-dedupe-all.md"
@@ -168,7 +168,7 @@ cp "$B_NOPY_DA" "$SANDBOX/nopy-dedupe-all.orig"
 out="$(PATH="$NO_PY_BIN" "$BASH_BIN" "$BL" dedupe-all "$B_NOPY_DA" 2>&1)"
 rc=$?
 chk "dedupe-all exits non-zero without python3" "$([ "$rc" -ne 0 ]; echo $?)" "rc=$rc"
-chk "dedupe-all refuses with one line naming python3" "$([ "$(printf '%s\n' "$out" | grep -c .)" -eq 1 ] && printf '%s' "$out" | grep -q 'backlog.sh dedupe-all: python3 is required'; echo $?)" "out=$out"
+chk "dedupe-all refuses with one line naming python3" "$([ "$(grep -c . <<<"$out")" -eq 1 ] && grep -q 'backlog.sh dedupe-all: python3 is required' <<<"$out"; echo $?)" "out=$out"
 chk "dedupe-all leaves board byte-for-byte unchanged without python3" "$(cmp -s "$SANDBOX/nopy-dedupe-all.orig" "$B_NOPY_DA"; echo $?)"
 
 echo "== 2. Eight parallel writers over five rounds lose no rows =="

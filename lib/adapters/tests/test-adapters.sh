@@ -138,6 +138,14 @@ done
 eq "a verb resolves the same" "$(sh_run /bin/bash "$FIXTURE" adapters_verb fakeverb)" "$(py_run "$FIXTURE" verb fakeverb)"
 sh_run bash "$FIXTURE" adapters_verb next >/dev/null 2>&1 && bad "a core verb resolved through the adapters" || ok "a core verb never resolves (returns 1 at once)"
 sh_run bash "$FIXTURE" adapters_verb nosuchverb >/dev/null 2>&1 && bad "an unknown verb resolved" || ok "an unknown verb returns 1"
+# the verb sits before 1 MB of other rows, so a reader that stops at the match leaves the writer on a closed pipe
+mkdir -p "$W/bulk/aa" "$W/bulk/bb"
+printf 'verb\tearly\trun.sh\n' > "$W/bulk/aa/adapter.tsv"
+awk 'BEGIN { for (i = 0; i < 10000; i++) printf "const\tc%d\t%0100d\n", i, i }' > "$W/bulk/bb/adapter.tsv"
+for shell in bash /bin/bash; do
+  rc=0; hit="$(sh_run "$shell" "$W/bulk" adapters_verb early 2>/dev/null)" || rc=$?
+  eq "a verb ahead of a large registry still resolves ($shell)" "$rc:$hit" "0:$W/bulk/aa/run.sh"
+done
 eq "a constant keeps its field with spaces" "$(sh_run bash "$FIXTURE" adapters_rows const | awk -F'\t' '$2 == "inbox-heading" {print $3}')" "### Fixture inbox"
 eq "the help text keeps its spaces in a field" "$(sh_run bash "$FIXTURE" adapters_rows opt | head -n 1 | awk -F'\t' '{print $NF}')" "name of the fixture store (a field with spaces)"
 
@@ -448,7 +456,7 @@ git -C "$W/fxrepo" add -A >/dev/null 2>&1; git -C "$W/fxrepo" -c user.email=t@t 
 base_env() { env -i HOME="$W/home" TMPDIR="$W" KIT_DATA_ROOT="$W/shdata" KIT_CONFIG_OPERATOR="$W/opcfg" HERMES_BIN="$W/stubs/hermes" HERMES_HOME="$W/hh" "$@"; }
 mkdir -p "$W/home"
 # norm: the parts of an output that differ between two runs of the same case (a clock, a scratch name, the kit root's spelling)
-norm() { sed -e 's/synced: [0-9T:.Z-]*/synced: <T>/g' -e 's#board-mirror-registry\.[A-Za-z0-9]*#board-mirror-registry.<R>#g' -e "s#$W/kitroot#$KIT#g"; }
+norm() { sed -e 's/synced: [0-9T:.Z-]*/synced: <T>/g' -e 's#board-mirror\.[A-Za-z0-9]*#board-mirror.<R>#g' -e "s#$W/kitroot#$KIT#g"; }
 # run_case <PATH> <label...> -> prints the stdout and stderr of the case, normalized
 shim_cases() {  # shim_cases <kit-root> <path-prefix>: board sync over the fixture adapter, a stub python3 and a secret row
   local root="$1" pfx="$2" P out
@@ -489,7 +497,7 @@ sweep_case() {  # sweep_case <path-prefix>
   mkdir -p "$W/sweep-home/.local/bin"; command cp -f "$W/stubs/hermes" "$W/sweep-home/.local/bin/hermes"
   printf '[]\n' > "$W/kinds.json"
   env -i HOME="$W/sweep-home" TMPDIR="$W" KIT_CONFIG_OPERATOR="$W/none.toml" PATH="$P" bash "$KIT/bin/board" sweep --registry "$W/sweep-boards.txt" --board-cmd "$W/sweepboard" --repo-root "$W/sweep-home" --dry-run \
-    --mirror-hermes-home "$W/hh" --mirror-snapshot "$W/sweep-snap.jsonl" --expire-kinds-file "$W/kinds.json" 2>&1 | sed "s#$W#<W>#g; s#[0-9]\{4\}-[0-9][0-9]-[0-9][0-9][T ][0-9:]*Z\{0,1\}#<T>#g; s#pid [0-9]*#pid <N>#g; s#board-mirror-registry\.[A-Za-z0-9]*#board-mirror-registry.<R>#g"
+    --mirror-hermes-home "$W/hh" --mirror-snapshot "$W/sweep-snap.jsonl" --expire-kinds-file "$W/kinds.json" 2>&1 | sed "s#$W#<W>#g; s#[0-9]\{4\}-[0-9][0-9]-[0-9][0-9][T ][0-9:]*Z\{0,1\}#<T>#g; s#pid [0-9]*#pid <N>#g; s#board-mirror\.[A-Za-z0-9]*#board-mirror.<R>#g"
   echo "rc=${PIPESTATUS[0]}"
 }
 s_bash="$(sweep_case "")"

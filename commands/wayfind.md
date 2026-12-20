@@ -1,5 +1,5 @@
 ---
-description: "Plan work too big for one session as a shared decision map: map.md + typed decision tickets in the mega-goal folder, resolved one per session via the kit's grill/prototype/research machinery until nothing is undecided. Then hand off to /kit:spec or a ROADMAP, never straight to execute."
+description: "Plan work too big for one session as a shared decision map: map.md + typed decision tickets in the mega-goal folder, resolved one per session via the kit's grill/research machinery until nothing is undecided. Then hand off to /kit:spec or a ROADMAP, never straight to execute."
 disable-model-invocation: true
 ---
 
@@ -56,7 +56,7 @@ The map is an **index, not a store**: a decision lives in exactly one place, its
 `tickets/NN-<slug>.md`, body sized to one agent session:
 
 ```markdown
-Type: research | prototype | grilling | task
+Type: research | grilling | task
 Status: open | claimed | closed
 Claimed-by: <who, when claimed>
 Blocked-by: [NN, NN]   # empty = unblocked
@@ -75,7 +75,6 @@ Blocked-by: [NN, NN]   # empty = unblocked
 Every ticket is **HITL** (worked with a human who speaks for themselves) or **AFK** (agent alone). A HITL ticket only resolves through that live exchange; **the agent never stands in for the human's side of it. A grilling agent that answers its own questions has broken this contract.**
 
 - **research** (AFK): surface a fact a decision waits on, from docs, third-party APIs, or knowledge outside the working directory. Resolved by a research subagent (the research type loop: frame -> sweep -> adversarially verify -> cited report), findings on a throwaway `research/<name>` branch with a context pointer from the ticket. The ONE exception to one-ticket-per-session: research tickets fan out in parallel.
-- **prototype** (HITL): raise the fidelity of the discussion with a cheap concrete artifact to react to, via `/kit:prototype`. The ticket's answer records the verdict + the `prototype/<name>` branch pointer.
 - **grilling** (HITL, the default): conversation via `/kit:grill`'s one-question-at-a-time discipline, aimed at THIS ticket's question.
 - **task** (HITL or AFK): manual work that must happen before a decision CAN be made (sign up for the service so its API can be judged, provision access, move data so its shape is visible). The one type that does rather than decides; it earns its place by unblocking a decision, never by delivering the destination. The answer records what was done + resulting facts later tickets depend on (credential location, URLs, row counts). Sized beyond a ticket, it is not a ticket: it is the destination's build showing up early; hand it to the normal lane ladder.
 

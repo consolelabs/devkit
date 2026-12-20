@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-right-arm-parity.sh -- SPEC-092, kit-hardening SG-04.
 # Validates the 4 new right-arm-parity agents (brief-reviewer, acceptance-verifier,
 # system-verifier, recheck-verifier): they exist, conform to ADR-0029, pass the SG-01
@@ -6,7 +7,7 @@
 # re-execution-not-read-back semantics (recheck-verifier), and that execute.md wires the
 # fresh-context re-audit lens over a right-arm PASS.
 #
-# Like test-advisor.sh / test-agent-effectiveness.sh, we cannot dispatch a live Claude
+# Like test-advisor.sh, we cannot dispatch a live Claude
 # agent in CI, so the load-bearing checks are PROMPT COMPLETENESS + a real negative-
 # control fixture: the fixture literally carries a planted-bad PASS (a recorded verdict
 # whose own command, re-run, fails), and the recheck-verifier prompt is asserted to carry
@@ -44,10 +45,10 @@ for NAME in $AGENTS; do
     assert "AC1: $NAME declares read-only-or-scoped tools only (no Edit/Write/NotebookEdit/bare-Bash)" 0
   fi
 
-  if bash "$KIT_DIR/tests/test-agent-effectiveness.sh" "$A" >/dev/null 2>&1; then
-    assert "AC1: $NAME passes the SG-01 agent-effectiveness gate" 0
+  if bash "$KIT_DIR/tests/lib/agent-gate.sh" "$A" >/dev/null 2>&1; then
+    assert "AC1: $NAME passes the read-only agent gate" 0
   else
-    assert "AC1: $NAME passes the SG-01 agent-effectiveness gate" 1
+    assert "AC1: $NAME passes the read-only agent gate" 1
   fi
 done
 
@@ -117,10 +118,10 @@ done
 # --- AC7: the whole suite runs only on an explicit request (--full); the default skips it ---
 VERIFY="$KIT_DIR/commands/verify.md"
 STEP6=$(awk '/^### Step 6: /{f=1; next} /^### /{f=0} f' "$VERIFY")
-printf '%s' "$STEP6" | grep -qF 'SKIPPED: full suite runs only on request (--full)'; assert "AC7: verify.md Step 6 records SKIPPED without --full" $?
-printf '%s' "$STEP6" | grep -q 'only when the operator passed `--full`' && printf '%s' "$STEP6" | grep -q 'With `--full`, dispatch the \*\*kit:system-verifier\*\*'
+grep -qF 'SKIPPED: full suite runs only on request (--full)' <<<"$STEP6"; assert "AC7: verify.md Step 6 records SKIPPED without --full" $?
+grep -q 'only when the operator passed `--full`' <<<"$STEP6" && grep -q 'With `--full`, dispatch the \*\*kit:system-verifier\*\*' <<<"$STEP6"
 assert "AC7: verify.md Step 6 dispatches kit:system-verifier only with --full" $?
-! printf '%s' "$STEP6" | grep -qE 'kit_config_get|test\.suite'; assert "AC7: no config default stands in for the --full request" $?
+! grep -qE 'kit_config_get|test\.suite' <<<"$STEP6"; assert "AC7: no config default stands in for the --full request" $?
 for c in execute ship; do
   grep -q 'only when the operator passed `--full`' "$KIT_DIR/commands/$c.md"; assert "AC7: $c.md runs the whole suite only with --full" $?
 done

@@ -38,7 +38,7 @@ These all map to specific principles in [`docs/reference/PHILOSOPHY.md`](docs/re
 
 | Reject reason | Source principle |
 |---|---|
-| Compiled binaries (`.exe`, `.bin`, `.so`, `.dylib`) | `Bash over binaries`: the only exception is the documented statusline carve-out |
+| Compiled binaries (`.exe`, `.bin`, `.so`, `.dylib`) | `Bash over binaries`: the only exception is the documented display-surface carve-out |
 | Non-bash hooks (Python, Node, compiled) | Same. No hook entrypoint is Python; operator verbs (`hooks/harvest_lib.py`, `hooks/harvest_sweep.py`) may be. Second exception triggers re-evaluation of the principle, not a one-line carve-out |
 | Hooks that take longer than 500ms | `Maximum 500ms per hook execution`. Profile with `time` |
 | Components with no source citation | `Synthesize, don't originate`. Every row in `docs/reference/credits.md` points at a real tool |
@@ -64,7 +64,7 @@ Beyond the table, see [`docs/reference/PHILOSOPHY.md`](docs/reference/PHILOSOPHY
 
 1. Open an issue first if the change is non-trivial. We may already have it on the maintainers' backlog or have rejected it before. Maintainers keep their own board, staging buffer, and mega-goals in a private internal repo linked locally as `_meta/`, so a public clone has no `_meta/` directory. External contributors do not need `_meta/`: open a GitHub issue, open a PR, and put `Closes #<issue>` or `no-board-row: <reason>` in the PR body under `Bookkeeping`.
 2. Branch from `master`. The kit uses `master`, not `main`. The `safety-gate` hook blocks accidental pushes to `master`; use a feature branch.
-3. Run the [Fast dev loop](#fast-dev-loop) (`bash tests/run-all.sh --changed`, `bash scripts/check.sh`, and `shellcheck -S warning` on changed scripts) before opening a PR. PR CI runs diff-scoped tests and `repokit` checks on `ubuntu-latest` and `macos-latest`, and running locally catches failures in seconds. If your change touches hook behavior, add an assertion to `tests/test-hooks.sh`.
+3. Run the [Fast dev loop](#fast-dev-loop) (`bash tests/run-all.sh --changed`, `bash scripts/check.sh`, and `shellcheck -S warning` on changed scripts) before opening a PR. PR CI runs diff-scoped tests and `repokit` checks on `ubuntu-latest`, plus a small macOS job when the PR touches the installer or the CI lane (add the `macos` label for the full macOS suite), and running locally catches failures in seconds. If your change touches hook behavior, add an assertion to `tests/test-hooks.sh`.
 4. Use conventional commits: `feat(scope): ...`, `fix(scope): ...`, `docs: ...`. One logical change per commit. Keep spec/task IDs OUT of the subject line (no `TASK-3`, no trailing `(SPEC-002 ...)` tags); see "Where an ID may appear" below.
 5. In the pull request description, say what changed, why, and how you verified it: the command you ran and its output. Under `Bookkeeping`, add `Closes #<issue>` or `no-board-row: <reason>` (required when no private `_meta/` board row applies).
 6. If your PR is non-trivial, add `changelog.d/<slug>.md` with one tagged bullet per line (`- added: ...`, `- fixed: ...`; tags `added changed fixed removed security compat dev`; see `changelog.d/README.md`). Never edit `CHANGELOG.md` in a feature or fix PR: parallel PRs collide on it. `bin/release` folds the fragments into it at release time (`scripts/fragments-rollup.sh`). Never hand-edit `docs/reference/FEATURES.md` either; when your PR adds, removes or renames a command, agent, skill, hook or `# kit-verb:` script, regenerate it with `bash lib/registry/feature-registry.sh generate` (a test or spec edit alone does not change it).
@@ -102,7 +102,7 @@ A new component never lands as a bare file drop; it registers everywhere the kit
 already tracks its kind, in the same PR:
 
 1. **Name**: kebab-case, and the plain-words rule below applies to the name
-   itself (`memory-tidy`, `skill-review`, `get-api-docs`, a non-engineer PM
+   itself (`memory-tidy`, `skill-review`, a non-engineer PM
    should parse it cold). Config keys derived from it use snake_case
    (`memory_tidy`).
 2. **Description discipline (skills)**: frontmatter `description` starts with
@@ -154,6 +154,6 @@ Contributors and coding agents share one lightweight harness documented in [`doc
 
 ## Source
 
-The "rejection-first" framing of this document is adapted from [obra/superpowers v5.0.7 `AGENTS.md`](https://github.com/obra/superpowers/blob/main/AGENTS.md). Same source we adopted in v1.3 for `commands/kit-health.md` (see ADR-008). Specific rejection criteria here are the kit's own from `docs/reference/PHILOSOPHY.md`, not lifted verbatim.
+The "rejection-first" framing of this document is adapted from [obra/superpowers v5.0.7 `AGENTS.md`](https://github.com/obra/superpowers/blob/main/AGENTS.md). Same source we adopted in v1.3 (see ADR-008). Specific rejection criteria here are the kit's own from `docs/reference/PHILOSOPHY.md`, not lifted verbatim.
 
 This file is intentionally short. The full reasoning lives in `PHILOSOPHY.md`. If something here surprises you, read the source before pushing back.

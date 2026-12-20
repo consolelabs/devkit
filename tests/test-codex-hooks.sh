@@ -14,7 +14,7 @@ CODEX_MANIFEST="${CODEX_MANIFEST:-$KIT_DIR/.codex-plugin/plugin.json}"
 CODEX_HOOKS_FILE="${CODEX_HOOKS_FILE:-$KIT_DIR/hooks/codex-hooks.json}"
 ENTRY="$KIT_DIR/hooks/anchor-root.sh"
 NORMALIZER="$KIT_DIR/hooks/entry-normalize.jq"
-POLICIES=(safety-gate.sh secrets-guard.sh ship-gate.sh commit-format.sh board-row-gate.sh batch-debt-warn.sh spec-drift-guard.sh money-gate.sh tool-policy-guard.sh anti-rationalization.sh slop-cleaner.sh citation-guard.sh)
+POLICIES=(safety-gate.sh secrets-guard.sh ship-gate.sh commit-format.sh board-row-gate.sh batch-debt-warn.sh spec-drift-guard.sh money-gate.sh anti-rationalization.sh)
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dwarves-kit-codex-hooks.XXXXXX")" || exit 1
 export DWARVES_KIT_LOG_DIR="$TEST_DIR/logs"
 export PLUGIN_ROOT="$KIT_DIR"
@@ -232,8 +232,11 @@ printf '\nchange\n' >> "$SHIP_REPO/README.md"
 git -C "$SHIP_REPO" add .
 git -C "$SHIP_REPO" commit -qm 'test: add fixture change'
 SHIP_PAYLOAD='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feat/ship-case"}}'
-RC=$(run_adapter_in "$SHIP_REPO" PreToolUse ship-gate.sh "$SHIP_PAYLOAD")
+# The adapter must relay the hook's block: the ledger gaps block at the merge stage, the plain push stage defers them.
+RC=$(KIT_SHIP_GATE_STAGE=merge run_adapter_in "$SHIP_REPO" PreToolUse ship-gate.sh "$SHIP_PAYLOAD")
 assert_equal "incomplete feature push is blocked" "2" "$RC"
+RC=$(run_adapter_in "$SHIP_REPO" PreToolUse ship-gate.sh "$SHIP_PAYLOAD")
+assert_equal "incomplete feature push at the push stage is allowed with a notice" "0" "$RC"
 mkdir -p "$DWARVES_KIT_LOG_DIR/runs"
 printf '2026-09-14T00:00:00Z | START | lane=normal classified=normal type=spec-feature repo=%s\n2026-09-14T00:01:00Z | GATE | spec | ran | fixture\n2026-09-14T00:02:00Z | GATE | build | ran | fixture\n2026-09-14T00:02:30Z | GATE | review | ran | fixture\n2026-09-14T00:03:00Z | GATE | ship | ran | fixture\n' "$SHIP_REPO" > "$DWARVES_KIT_LOG_DIR/runs/ship-case.log"
 RC=$(run_adapter_in "$SHIP_REPO" PreToolUse ship-gate.sh "$SHIP_PAYLOAD")

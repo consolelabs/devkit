@@ -156,7 +156,7 @@ assert "ID-008 (dropped) is EXCLUDED from extraction" "$({ trap '' PIPE; printf 
 assert "ID-007's skip reason is logged (verbose)" "$({ trap '' PIPE; printf '%s\n' "$ERRS" 2>/dev/null || :; } | grep -q 'skip ID-007' && echo 0 || echo 1)"
 assert "ID-008's skip reason is logged (verbose)" "$({ trap '' PIPE; printf '%s\n' "$ERRS" 2>/dev/null || :; } | grep -q 'skip ID-008' && echo 0 || echo 1)"
 assert "extract-rows emits exactly the 6 bridgeable rows (001-006), not 8" \
-  "$([ "$(printf '%s\n' "$ROWS" | grep -c . )" -eq 6 ] && echo 0 || echo 1)"
+  "$([ "$(grep -c . <<<"$ROWS" )" -eq 6 ] && echo 0 || echo 1)"
 
 echo ""
 echo "=== AC3: extract-megas -- active detection, progress, structured held flag, inactive-skip ==="
@@ -201,7 +201,7 @@ echo ""
 echo "=== AC4: first-ever mirror run (empty prior snapshot) plans one CREATE per opted-in row ==="
 : > "$CALLS"; echo 0 > "$IDCTR"; : > "$SNAP"
 DRYPLAN="$(STUB_CALL_LOG="$CALLS" STUB_ID_COUNTER="$IDCTR" HERMES_BIN="$STUB" bash "$BOARD" mirror --repo-root "$TMPDIR_T" --registry "$REGISTRY" --snapshot "$SNAP" --dry-run 2>/dev/null)"
-assert "dry-run plans exactly 7 ops (6 board rows + 1 mega card)" "$([ "$(printf '%s\n' "$DRYPLAN" | grep -c . )" -eq 7 ] && echo 0 || echo 1)"
+assert "dry-run plans exactly 7 ops (6 board rows + 1 mega card)" "$([ "$(grep -c . <<<"$DRYPLAN" )" -eq 7 ] && echo 0 || echo 1)"
 assert "dry-run makes ZERO hermes calls" "$([ ! -s "$CALLS" ] && echo 0 || echo 1)"
 assert "dry-run writes NOTHING to the snapshot" "$([ ! -s "$SNAP" ] && echo 0 || echo 1)"
 ENGFLAG_PLAN="$(STUB_CALL_LOG="$CALLS" STUB_ID_COUNTER="$IDCTR" HERMES_BIN="$STUB" bash "$BOARD" mirror --repo-root "$TMPDIR_T" --registry "$REGISTRY" --snapshot "$SNAP" --dry-run --engine sync 2>/dev/null)"
@@ -532,7 +532,7 @@ STUBMVEOF
 chmod +x "$STUB_MV"
 MV_CALLS="$TMPDIR_T/mv-calls.log"; : > "$MV_CALLS"; echo 0 > "$TMPDIR_T/mv-idctr"
 MV_APPLY_ERR="$(STUB_CALL_LOG="$MV_CALLS" STUB_ID_COUNTER="$TMPDIR_T/mv-idctr" HERMES_BIN="$STUB_MV" bash "$BOARD" mirror --repo-root "$FIXMV" --registry "$MV_REG" --snapshot "$MV_SNAP" 2>&1 >/dev/null)"
-assert "NC9: apply runs with 0 errors" "$(printf '%s\n' "$MV_APPLY_ERR" | grep -q ' 0 error' && echo 0 || echo 1)"
+assert "NC9: apply runs with 0 errors" "$(grep -q ' 0 error' <<<"$MV_APPLY_ERR" && echo 0 || echo 1)"
 assert "NC9: apply archives MV-2, MV-6, MV-7 and MV-8 cards" \
   "$(for c in t_mv2 t_mv6 t_mv7 t_mv8; do grep -q "archive $c\$" "$MV_CALLS" || exit 1; done; echo 0)"
 assert "NC9: apply blocks MV-4's card and promotes MV-5's" \
@@ -545,7 +545,7 @@ assert "NC9: replaced rows come back as fresh live cards (MV-2 blocked, MV-7 blo
   "$([ "$(snap_status MV-2)" = "blocked" ] && [ "$(snap_status MV-7)" = "blocked" ] && jq -e 'select(.origin=="fixMv:MV-2") | .hermes_id | startswith("t_new")' "$MV_SNAP" >/dev/null && echo 0 || echo 1)"
 MV_PLAN2="$(HERMES_BIN="$STUB_MV" bash "$BOARD" mirror --repo-root "$FIXMV" --registry "$MV_REG" --snapshot "$MV_SNAP" --dry-run 2>/dev/null)"
 assert "NC9: IDEMPOTENT, the second plan is empty" "$([ -z "$MV_PLAN2" ] && echo 0 || echo 1)"
-assert "NC9: NO RESURRECTION, shipped and dropped rows never plan a create" "$(printf '%s\n' "$MV_PLAN2" | grep -q 'MV-6\|MV-8' && echo 1 || echo 0)"
+assert "NC9: NO RESURRECTION, shipped and dropped rows never plan a create" "$(grep -q 'MV-6\|MV-8' <<<"$MV_PLAN2" && echo 1 || echo 0)"
 
 echo ""
 echo "--- NC9b: a move that fails is recorded as NOT moved, then retried next tick ---"
@@ -575,9 +575,35 @@ echo ""
 echo "--- NC9d: terminal rows default to one summary line, per-row lines are opt-in ---"
 QUIET_ERR="$(bash "$BOARD_MIRROR" extract-rows "$FIXMV/_meta/BACKLOG.md" fixMv "$FIXMV" 2>&1 >/dev/null)"
 VERBOSE_ERR="$(BOARD_MIRROR_VERBOSE=1 bash "$BOARD_MIRROR" extract-rows "$FIXMV/_meta/BACKLOG.md" fixMv "$FIXMV" 2>&1 >/dev/null)"
-assert "NC9d: default log has no per-row skip line" "$(printf '%s\n' "$QUIET_ERR" | grep -q 'skip MV-6' && echo 1 || echo 0)"
-assert "NC9d: default log has a per-repo count of skipped terminal rows" "$(printf '%s\n' "$QUIET_ERR" | grep -q 'skipped 2 terminal rows (fixMv)' && echo 0 || echo 1)"
-assert "NC9d: BOARD_MIRROR_VERBOSE=1 restores the per-row lines" "$(printf '%s\n' "$VERBOSE_ERR" | grep -q 'skip MV-6' && echo 0 || echo 1)"
+assert "NC9d: default log has no per-row skip line" "$(grep -q 'skip MV-6' <<<"$QUIET_ERR" && echo 1 || echo 0)"
+assert "NC9d: default log has a per-repo count of skipped terminal rows" "$(grep -q 'skipped 2 terminal rows (fixMv)' <<<"$QUIET_ERR" && echo 0 || echo 1)"
+assert "NC9d: BOARD_MIRROR_VERBOSE=1 restores the per-row lines" "$(grep -q 'skip MV-6' <<<"$VERBOSE_ERR" && echo 0 || echo 1)"
+
+echo ""
+echo "=== root=: a board copy outside the repo plans exactly like the board in the repo ==="
+ROOTT="$TMPDIR_T/root-token"; mkdir -p "$ROOTT"
+cp "$FIXR/_meta/BACKLOG.md" "$ROOTT/copy.md"
+FIXR_TOP="$(git -C "$FIXR" rev-parse --show-toplevel)"
+# Each planned card body ends in a `synced: <now>` stamp, so two plans made on either side of a
+# second boundary differ. Every plan here runs on one pinned clock, and the compare is byte for byte.
+PINNED_NOW="2026-01-01T00:00:00Z"
+mkdir -p "$ROOTT/bin"
+printf '#!/bin/sh\necho %s\n' "$PINNED_NOW" > "$ROOTT/bin/date"; chmod +x "$ROOTT/bin/date"
+root_plan() {  # <registry row> -> the plan, made at PINNED_NOW
+  printf '%s\n' "$1" > "$ROOTT/boards.txt"
+  PATH="$ROOTT/bin:$PATH" bash "$BOARD_MIRROR" plan --registry "$ROOTT/boards.txt" --snapshot "$ROOTT/none.jsonl" 2>/dev/null
+}
+IN_PLACE="$(root_plan "fixR $FIXR/_meta/BACKLOG.md on rail=personal")"
+MOVED="$(root_plan "fixR $ROOTT/copy.md on rail=personal root=$FIXR_TOP")"
+NO_ROOT="$(root_plan "fixR $ROOTT/copy.md on rail=personal")"
+assert "root=: the plans carry the pinned clock" "$(grep -qF "synced: $PINNED_NOW" <<<"$IN_PLACE" && echo 0 || echo 1)"
+assert "root=: the in-place plan holds the mega-goal" "$(grep -q 'megagoals:fixR/mymega' <<<"$IN_PLACE" && echo 0 || echo 1)"
+assert "root=: the moved copy gives the same plan" "$([ "$MOVED" = "$IN_PLACE" ] && echo 0 || echo 1)"
+assert "root=: (control) without it the mega-goal is lost" "$(grep -q 'megagoals:fixR/mymega' <<<"$NO_ROOT" && echo 1 || echo 0)"
+mkdir -p "$ROOTT/has space/_meta/megagoals/spaced"
+printf '# Mega-goal: Spaced\n\n- [ ] 01-thing\n' > "$ROOTT/has space/_meta/megagoals/spaced/ROADMAP.md"
+SPACED="$(root_plan "fixR $ROOTT/copy.md on root=$ROOTT/has space")"
+assert "root=: a root with a space in it resolves" "$(grep -q 'megagoals:fixR/spaced' <<<"$SPACED" && echo 0 || echo 1)"
 
 echo ""
 echo "=== Coverage delta ==="

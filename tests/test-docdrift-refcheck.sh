@@ -73,7 +73,7 @@ has "$OUT" "<name>" && B=1 || B=0
 assert "the placeholder is not reported" $B
 has "$OUT" "fenced-gone" && B=1 || B=0
 assert "the ref inside a code fence is not reported" $B
-printf '%s\n' "$OUT" | grep -q "^README.md	4	tick	lib/thing/gone.sh$"
+grep -q "^README.md	4	tick	lib/thing/gone.sh$" <<<"$OUT"
 assert "the row is doc<TAB>line<TAB>kind<TAB>ref" $?
 printf '%s\n' "$OUT" | tail -1 | grep -q "^SUMMARY	1 docs	.*	1 dead$"
 assert "a SUMMARY line closes the output" $? "-- got: $(printf '%s\n' "$OUT" | tail -1)"

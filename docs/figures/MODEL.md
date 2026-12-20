@@ -35,36 +35,6 @@ transitions:
   - {from: /kit:retro, to: /kit:think, event: lessons feed the next idea, tone: blue}
 ```
 
-## What adopt writes
-
-`/kit:adopt` writes five small files into your repo and points them at the kit. It never overwrites a file you already have.
-
-```uml
-id: adopt
-type: component
-title: What /kit:adopt writes into your repo
-level: L1
-caption: "/kit:adopt adds a pointer file (AGENTS.md), a loader block (CLAUDE.md), a pointer to the lane matrix (WORKFLOW.md), the proof marker that turns the ship-gate on, and a starter .kit.toml. The pointers lead to the installed kit; nothing is copied."
-lanes:
-  - {id: repo, name: your repo, tone: blue}
-nodes:
-  - {id: adopt, name: /kit:adopt, note: "run once per repo", tone: blue, at: [0, 2]}
-  - {id: agents, name: AGENTS.md, note: "four rules and a pointer", tone: blue, lane: repo, at: [1, 0]}
-  - {id: claude, name: CLAUDE.md, note: "loader block imports AGENTS.md", tone: blue, lane: repo, at: [1, 1]}
-  - {id: workflow, name: WORKFLOW.md, note: "pointer to the lane matrix", tone: blue, lane: repo, at: [1, 2]}
-  - {id: marker, name: docs/verification/README.md, note: "proof marker, turns the ship-gate on", tone: rose, lane: repo, at: [1, 3]}
-  - {id: config, name: .kit.toml, note: "starter modules and gates", tone: rose, lane: repo, at: [1, 4]}
-  - {id: kit, name: installed kit, note: "lane matrix, classifiers, gates", kind: ext, at: [3, 2]}
-edges:
-  - {from: adopt, to: agents, tone: blue, via: [[0.5, 2], [0.5, 0]]}
-  - {from: adopt, to: claude, tone: blue, via: [[0.5, 2], [0.5, 1]]}
-  - {from: adopt, to: workflow, tone: blue}
-  - {from: adopt, to: marker, tone: rose, via: [[0.5, 2], [0.5, 3]]}
-  - {from: adopt, to: config, label: "created once", tone: rose, via: [[0.5, 2], [0.5, 4]]}
-  - {from: agents, to: kit, label: points to, dashed: true, via: [[3, 0]]}
-  - {from: workflow, to: kit, label: points to, dashed: true}
-```
-
 ## Lanes
 
 The classifier sizes a change before any code. You rarely pick a lane by hand.
