@@ -149,6 +149,23 @@ Exit: 0 (green after restore)
 Verdict: PASS
 ```
 
+## Repeated runs of both suites
+
+Each suite ran 10 times with SIGHUP ignored on entry and 10 times normally, two suites at a time.
+
+Command: `perl -e '$SIG{HUP}=shift; exec @ARGV' <IGNORE|DEFAULT> bash tests/test-<suite>.sh`, in a loop
+Exit: 0
+Output:
+```text
+commit    suite            SIGHUP ignored   normal
+aef6160b  suite-admission  10 of 10 failed  0 of 10 failed
+aef6160b  run-lock          1 of 10 failed  0 of 10 failed
+57373147  suite-admission   0 of 10 failed  0 of 10 failed
+57373147  run-lock          0 of 10 failed  0 of 10 failed
+```
+
+One limit comes from bash itself: an INT that lands while bash forks a child can be dropped. A script with one loop of `echo` and `sleep`, no lock code, signalled on its line, dropped 1 of 60; signalled once the `sleep` existed, 0 of 60. A second Ctrl-C ends such a run, and the lock is released on exit. The signal cases therefore wait for the `sleep` child.
+
 ## Rollback
 
 Revert the commits. The lock is a directory under `$HOME/.local/state`. A lock left by a killed run is reclaimed by the next run.
