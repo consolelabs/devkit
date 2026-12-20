@@ -283,7 +283,7 @@ cd @D/r && git push origin feat/x
 D=@D/r; cd "$D" && git push origin "HEAD:$(git branch --show-current)"
 ### pass feat config: variables, a loop and a script
 #PRE @CONFIG; printf '#!/bin/sh\ntrue\n' > ../x.sh; chmod +x ../x.sh
-MSG='fix: a'; ../x.sh && git commit -q --allow-empty -m "$MSG"; for b in feat/x; do timeout 60 git push -u origin "$b" 2>&1 | rg -v hint; done
+MSG='fix: a'; ../x.sh && git commit -q --allow-empty -m "$MSG"; for b in feat/x; do timeout 60 git push -u origin "$b" 2>&1 | grep -v hint; done
 ### pass main config: a variable hides main, the hook refuses it
 #PRE @CONFIG
 B=main; git push origin "HEAD:$B"
@@ -348,7 +348,7 @@ ssh host "cd repo && git push origin $B"
 #PRE @CONFIG
 sudo -u dev git push origin "HEAD:$B"
 ### pass feat text: a search for a push
-rg -n "git push --no-verify" NOTES.md
+grep -n "git push --no-verify" NOTES.md
 ### pass feat text: a search, and a pipe
 grep -rn "git push origin main" sub | head -3; echo "exit $?"
 ### pass feat text: an agent message
@@ -358,11 +358,17 @@ git commit -q --allow-empty -m "docs: why git push --no-verify is refused"
 ### pass feat text: an echo
 echo "next: git push origin main"
 ### block feat text: a search and a push that skips the hook
-rg -n "git push" NOTES.md; git push --no-verify origin "HEAD:$B"
+grep -n "git push" NOTES.md; git push --no-verify origin "HEAD:$B"
 ### block feat text: an echo into a shell
 echo "git push --no-verify origin HEAD:main" | sh
 ### block feat text: an echo into a file that runs
 echo "git push --no-verify origin HEAD:feat/y" > x.sh; sh x.sh
+### block feat text: git prints the push into a file that runs
+git log --format="git push --no-verify origin HEAD:main" -1 > x.sh; chmod +x x.sh; ./x.sh; echo git push
+### block feat text: git prints the push into a wrapped shell
+git log --format="git push --no-verify origin HEAD:main" -1 | nice sh; echo git push
+### block feat text: a here-string into a file that runs
+tee x.sh <<< "git push --no-verify origin HEAD:main"; chmod +x x.sh; ./x.sh
 ### block feat text: a substitution in an echo
 echo "$(git push --no-verify origin HEAD:feat/y)"
 ### block feat text: a push in a variable

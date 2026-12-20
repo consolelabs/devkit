@@ -18,7 +18,7 @@ Exit: 0
 Output:
 block cases of push.txt, guard as a config hook: 229 left to the hook, 217 of them refused by it; the gate refused the rest
 cut after 30 seconds: block feat r2 f2: while loop retry with switch
-passed 592, failed 0
+passed 595, failed 0
 ```
 
 The same suite with the real shared hook of a working machine in place of the example:
@@ -29,14 +29,14 @@ Exit: 0
 Output:
 block cases of push.txt, guard as a config hook: 229 left to the hook, 217 of them refused by it; the gate refused the rest
 cut after 30 seconds: block feat r2 f2: while loop retry with switch
-passed 592, failed 0
+passed 595, failed 0
 
 Command: KIT_GUARD_HOOK=<shared hook> KIT_GUARD_AS=repo bash tests/test-ship-gate-push-guard.sh
 Exit: 0
 Output:
 block cases of push.txt, guard as a repo hook: 225 left to the hook, 214 of them refused by it; the gate refused the rest
 cut after 30 seconds: block feat r2 f2: while loop retry with switch
-passed 592, failed 0
+passed 595, failed 0
 ```
 
 That hook lets a push to a local path through, by its own rule. One case sets such a path as the remote, and in a first run `main` moved there. So the suite gives every remote an ssh address, served by a local bare repo.
@@ -77,7 +77,7 @@ Exit: 1 (RED expected)
 Output:
 block cases of push.txt, guard as a config hook: 229 left to the hook, 0 of them refused by it; the gate refused the rest
 NOT ok - run for real: .. (main moved in bash)   [220 such lines, no other failure]
-passed 372, failed 220
+passed 375, failed 220
 Verdict: PASS (the control is red)
 ```
 

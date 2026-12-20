@@ -141,7 +141,7 @@ runs() {
   segs="$(bash "$REFS" @segments "$1")"
   while IFS=$'\037' read -r seg _ words fr term; do
     [ -n "$words" ] || continue
-    n=$((n + 1)); has=0; [[ ! $seg =~ $PUSH_TXT ]] || has=1
+    n=$((n + 1)); has=0; [[ ! "$seg $fr" =~ $PUSH_TXT ]] || has=1   # the text of a here-string stands with the redirects
     IFS=$'\036' read -ra tok <<< "$words"; i=0
     while [[ ${tok[$i]:-} =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; do
       [[ ! ${tok[$i]} =~ $PUSH_TXT ]] || kind=push   # GIT_EDITOR="git push" git commit
@@ -151,8 +151,10 @@ runs() {
     if [ "$has" = 1 ] || [[ $seg == *'$'* ]]; then
       for sub in "${tok[@]}"; do case "$sub" in ssh|sudo|su|doas|docker|podman|kubectl) echo away; return ;; esac; done
     fi
-    case "$first" in tail|head|cat|grep|rg|wc|jq|less) ;; *) [ -z "$prev" ] || kind=push ;; esac   # a push text piped to a program
+    # The text of a push that goes to a file or into a program may be run.
+    case "$first" in tail|head|cat|grep|rg|wc|jq|less|cut|tr) ;; *) [ -z "$prev" ] || kind=push ;; esac
     prev=""
+    if [ "$has" = 1 ]; then [ "$fr" = 0 ] || kind=push; case "$term" in '|'|'|&') prev=1 ;; esac; fi
     case "$first" in
       git)
         sub=""
@@ -162,8 +164,7 @@ runs() {
         case "$sub" in commit|log|show|diff|grep|tag|notes|stash) ;; push|*[!a-z-]*) kind=push ;; *) [ "$has" = 0 ] || kind=push ;; esac ;;
       gh) case "${tok[$((i + 1))]:-} ${tok[$((i + 2))]:-}" in 'pr create'|'pr new') kind=push ;; esac ;;
       orca) [ "$has" = 0 ] || [ "${tok[$((i + 1))]:-}" = orchestration ] || kind=push ;;
-      echo|printf|cat|grep|rg)
-        if [ "$has" = 1 ]; then [ "$fr" = 0 ] || kind=push; case "$term" in '|'|'|&') prev=1 ;; esac; fi ;;
+      echo|printf|cat|grep|rg) ;;
       *[\$\`\\\(\{]*|function|alias|eval|source|.|sh|bash|zsh|dash|ksh|fish|xargs|env|parallel) kind=push ;;
       *) [ "$has" = 0 ] || kind=push ;;
     esac
