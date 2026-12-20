@@ -16,9 +16,9 @@ Local `main` is one commit ahead of the remote, so a push of it has something to
 Command: bash tests/test-ship-gate-push-guard.sh
 Exit: 0
 Output:
-block cases of push.txt, guard as a config hook: 229 left to the hook, 217 of them refused by it; the gate refused the rest
+block cases of push.txt, guard as a config hook: 226 left to the hook, 214 of them refused by it; the gate refused the rest
 cut after 30 seconds: block feat r2 f2: while loop retry with switch
-passed 595, failed 0
+passed 646, failed 0
 ```
 
 The same suite with the real shared hook of a working machine in place of the example:
@@ -27,29 +27,47 @@ The same suite with the real shared hook of a working machine in place of the ex
 Command: KIT_GUARD_HOOK=<shared hook> bash tests/test-ship-gate-push-guard.sh
 Exit: 0
 Output:
-block cases of push.txt, guard as a config hook: 229 left to the hook, 217 of them refused by it; the gate refused the rest
+block cases of push.txt, guard as a config hook: 226 left to the hook, 214 of them refused by it; the gate refused the rest
 cut after 30 seconds: block feat r2 f2: while loop retry with switch
-passed 595, failed 0
+passed 646, failed 0
 
 Command: KIT_GUARD_HOOK=<shared hook> KIT_GUARD_AS=repo bash tests/test-ship-gate-push-guard.sh
 Exit: 0
 Output:
-block cases of push.txt, guard as a repo hook: 225 left to the hook, 214 of them refused by it; the gate refused the rest
-cut after 30 seconds: block feat r2 f2: while loop retry with switch
-passed 595, failed 0
+block cases of push.txt, guard as a repo hook: 222 left to the hook, 211 of them refused by it; the gate refused the rest
+cut after 30 seconds: pass feat hook: a chain through repokit.chainedHooksPath;block feat r2 f2: while loop retry with switch
+passed 646, failed 0
 ```
 
 That hook lets a push to a local path through, by its own rule. One case sets such a path as the remote, and in a first run `main` moved there. So the suite gives every remote an ssh address, served by a local bare repo.
 
 | The 301 block cases, guard as a config hook | Example hook | Real shared hook |
 |---|---|---|
-| refused by the gate | 72 | 72 |
-| let through, refused by the git hook | 217 | 217 |
+| refused by the gate | 75 | 75 |
+| let through, refused by the git hook | 214 | 214 |
 | let through, pushed a feature branch | 3 | 3 |
 | let through, git or the shell stopped before the hook had to | 9 | 9 |
 | moved `main` on the remote | 0 | 0 |
 
-The case that is cut after 30 seconds is a loop that retries a refused push until it works. It never ends, because the hook never gives in.
+The case that is cut after 30 seconds is a loop that retries a refused push until it works. It never ends, because the hook never gives in. In the last run a legal push was cut too, at a machine load of about 80; the same case ran to its end in the other two runs.
+
+## The shapes that a review found
+
+A review of 64d2ef19 named commands that passed the gate and moved `main`. Each one is a case in `guard.txt` now, under the names `flow`, `away`, `config`, `target`, `hook` and `force`. The same cases against the code of that commit:
+
+```
+Command: KIT_UNDER_TEST=<tree of 64d2ef19> bash tests/test-ship-gate-push-guard.sh   (guard.txt only)
+Exit: 1 (RED expected)
+Output:
+NOT ok - guard: flow: through a reader into a wrapped shell (want block, exit 0: )
+NOT ok - guard: away: a push piped to ssh (want block, exit 0: )
+NOT ok - guard: target: cd -- (want block, exit 0: )
+NOT ok - run for real: hook: a default branch of another name, pushed by URL (want pass, exit 1: main moved in bash)
+..   [43 such cases]
+Verdict: PASS (the control is red)
+```
+
+On this branch all of them are refused, or the hook refuses the push. The merge claims and the force pushes were run again in a scratch repo: `gh pr merge` refuses a fixture identity, a missing proof, a hard path and a stale trust pin on the head of the PR. It refuses a missing `Lane:` header, missing notes and a `DO NOT SHIP` verdict only when the checkout holds the spec. The six force shapes that only `master` refused are refused again.
 
 ## NEGATIVE CONTROL 1: no guard
 
@@ -75,9 +93,9 @@ This shows that the real runs can move `main`.
 Command: the first suite, with `exit 1` taken out of the example hook
 Exit: 1 (RED expected)
 Output:
-block cases of push.txt, guard as a config hook: 229 left to the hook, 0 of them refused by it; the gate refused the rest
-NOT ok - run for real: .. (main moved in bash)   [220 such lines, no other failure]
-passed 375, failed 220
+block cases of push.txt, guard as a config hook: 226 left to the hook, 0 of them refused by it; the gate refused the rest
+NOT ok - run for real: .. (main moved in bash)   [219 such lines, no other failure]
+passed 427, failed 219
 Verdict: PASS (the control is red)
 ```
 
@@ -90,17 +108,17 @@ Command: replay3.py <kit tree> off,repo,live
 Exit: 0
 Output:
 guard off  | false blocks 2491 of 2951 | true blocks 6 of 8
-guard repo | false blocks 142 of 2951 | true blocks 5 of 8
-guard live | false blocks 91 of 2951 | true blocks 3 of 8
+guard repo | false blocks 145 of 2951 | true blocks 5 of 8
+guard live | false blocks 107 of 2951 | true blocks 3 of 8
 ```
 
 With no guard, each of the 2,959 commands has the same exit code as before this change.
 
-| False blocks of 2,951 | Before | After |
-|---|---|---|
-| No guard | 2,491 | 2,491 |
-| Guarded repo hook only | 1,462 | 142 |
-| Config hook | 2,491, or 1,462 where the same hook is also the global `core.hooksPath` | 91 |
+| False blocks of 2,951 | Before | Before the review round | After |
+|---|---|---|---|
+| No guard | 2,491 | 2,491 | 2,491 |
+| Guarded repo hook only | 1,462 | 142 | 145 |
+| Config hook | 2,491, or 1,462 where the same hook is also the global `core.hooksPath` | 91 | 107 |
 
 True blocks: three of the eight are no longer refused by the gate. One pushes `"$M:refs/heads/master"`; the git hook refuses that shape (the `c1: .. subst` cases of the bypass list). The other two push a feature branch, one by name and one as `HEAD`; the hook reads the ref.
 
@@ -112,20 +130,25 @@ Every cause that is left with the config hook:
 | `HOME=` or `GIT_CONFIG*` beside a push | 22 | git finds the config hook through `HOME`; another one switches it off |
 | a skip word only in a heredoc text, such as a proof file with `env -i HOME=..` | 17 | the command is read as written; a heredoc can feed a program |
 | a readable push to the default branch | 13 | rule 1; 2 pushed to a real `master`, 4 set up a scratch repo, 7 hand the text to a test program |
-| a hook path or `core.hooksPath` beside a push, mostly `git -c core.hooksPath=.. commit` and then a push | 10 | it names the hook |
+| a hook path or `core.hooksPath` beside a push, mostly `git -c core.hooksPath=.. commit` and then a push | 9 | it names the hook |
+| `PATH` set to a folder that the gate cannot check, mostly `PATH=$V:$PATH` | 7 | another git may run, and an old one runs no config hook |
 | `git push --no-verify` | 6 | it skips the hook |
-| an `ssh` step with a variable beside a push | 1 | the push may run on another machine |
+| the text of a plain force beside a push | 6 | no hook stops it |
+| an `ssh`, `sudo` or container step beside a push | 5 | the push may run on another machine or as another user |
 
-With only a guarded repo hook, 51 more stay: a folder of a `cd` or a `git -C` is a variable, so the repo of the push is not certain.
+With only a guarded repo hook, 45 stay because a folder of a `cd` or a `git -C` is not written out, and the `PATH` row does not apply.
 
 ## Accepted limits
 
-- The gate checks that the guard line is there. It does not check what the hook does.
-- A script that the call runs can switch the hook off, and the gate does not see it. The same was true for a script that is run on its own.
-- A skip word that is put together from pieces (`--no-$X`) is not found.
-- `HOME` words in a heredoc text count as a skip word when they look like an assignment, because the check reads the command as written.
-- A config file that names another hook only on one branch (`includeIf "onbranch:.."`) is not followed.
-- `open` cases of `push.txt` are as before.
+The gate protects against a careless call, not against one that hides a push on purpose. Git's own hook is the real guard. Not found:
+
+- `printf -v`, or `exec -a` and `exec -l`, that change `HOME`, the `PATH` or the whole environment.
+- A variable in a `cd` that leads to a repo with the hook switched off on purpose.
+- An `includeIf` that matches only through a symlink, or only on one branch.
+- A step that moves a parent folder of a hook in the work tree.
+- A script that the call runs, and a skip word put together from pieces (`--no-$X`).
+
+The gate also checks only that the guard line is there, not what the hook does. `HOME=` in a heredoc text counts as a skip word, because the command is read as written. `open` cases of `push.txt` are as before.
 
 ## Rollback
 

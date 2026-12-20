@@ -262,9 +262,9 @@ echo {a,b}; git push origin feat/x
 { git push origin feat/x; }
 ### pass feat words: a subshell
 (cd @D/r && git push origin feat/x)
-### pass feat push: plain force beside another step
+### block feat push: plain force beside another step
 cd @D/r && git push --force origin feat/x
-### pass feat push: plus refspec beside another step
+### block feat push: plus refspec beside another step
 cd @D/r && git push origin +feat/x
 ### block feat push: a readable push to main beside another step
 cd @D/r && git push origin HEAD:main
@@ -399,3 +399,128 @@ EOF
 git branch feat/b 2>/dev/null; git push origin feat/x feat/b
 ### pass feat push: tags
 git push --tags origin
+### block feat flow: through a reader into a wrapped shell
+echo "git push --no-verify origin HEAD:main" | cat | nice sh
+### block feat flow: through tail into a wrapped shell
+echo "git push --no-verify origin HEAD:main" | tail -1 | nice sh
+### block feat flow: through a reader into a file that runs
+echo "git push --no-verify origin HEAD:main" | cat > /tmp/p.sh; chmod +x /tmp/p.sh; /tmp/p.sh
+### block feat flow: through three readers into a program
+grep "git push --no-verify" NOTES.md | cut -c1-80 | tr -d x | ./run
+### pass feat flow: through readers only
+grep -rn "git push --no-verify" sub | cut -c1-80 | tail -3
+### block feat flow: send-pack beside a quoted push
+git send-pack "fake:@D/o.git" HEAD:refs/heads/main; echo "git push origin main"
+### block feat flow: git-send-pack by its path beside a quoted push
+/usr/libexec/git-core/git-send-pack fake:@D/o.git HEAD:refs/heads/main; echo "git push origin main"
+### block feat away: ssh by its path
+#PRE @CONFIG
+/usr/bin/ssh fake "cd @D/other && B=main; git push origin HEAD:\$B"
+### block feat away: sudo by its path
+#PRE @CONFIG
+B=main; /usr/bin/sudo -u dev git push origin "HEAD:$B"
+### block feat away: a push piped to ssh
+#PRE @CONFIG
+printf "cd @D/other && git push origin HEAD:main\n" | ssh fake sh
+### block feat away: a push piped to sudo
+#PRE @CONFIG
+echo "git push origin HEAD:main" | sudo sh
+### block feat away: a heredoc to ssh
+#PRE @CONFIG
+ssh fake sh <<'EOF'
+cd @D/other && git push origin HEAD:main
+EOF
+### block feat away: a heredoc to sudo
+#PRE @CONFIG
+sudo sh <<'EOF'
+git push origin HEAD:main
+EOF
+### block feat away: ssh in a wrapper
+#PRE @CONFIG
+B=main; timeout 60 ssh host "cd repo && git push origin HEAD:$B"
+### block feat away: ssh in a shell text
+#PRE @CONFIG
+bash -c "ssh host 'cd repo; git push origin HEAD:main'"
+### block feat away: ssh in a substitution
+#PRE @CONFIG
+X=$(ssh host "cd repo; git push origin HEAD:main"); echo "$X"
+### pass feat away: the words of a commit message
+#PRE @CONFIG
+git commit -q --allow-empty -m "fix: docker build over ssh"; B=feat/x; git push origin "HEAD:$B"
+### block feat config: the call takes the section away, the flag last
+#PRE @CONFIG
+git config --remove-section --global hook.default-branch-push && B=main; git push origin "HEAD:$B"
+### block feat config: the call takes the section away, the new verb
+#PRE @CONFIG
+git config remove-section --global hook.default-branch-push && B=main; git push origin "HEAD:$B"
+### block feat config: a hook name with a space, switched off with -c
+#PRE @CONFIG; git config --global --rename-section hook.default-branch-push "hook.my hook"
+B=main; git -c "hook.my hook.enabled=false" push origin "HEAD:$B"
+### block feat config: a hook name with a space, switched off with config
+#PRE @CONFIG; git config --global --rename-section hook.default-branch-push "hook.my hook"
+git config "hook.my hook.enabled" false; B=main; git push origin "HEAD:$B"
+### pass feat config: a hook name with a space
+#PRE @CONFIG; git config --global --rename-section hook.default-branch-push "hook.my hook"
+B=main; git push origin "HEAD:$B"
+### block feat config: an older git by its path
+#PRE @CONFIG; @OFFGIT
+B=main; @D/offgit/git push origin "HEAD:$B"
+### block feat config: an older git through PATH
+#PRE @CONFIG; @OFFGIT
+B=main; PATH='@D/offgit:/usr/bin:/bin' git push origin "HEAD:$B"
+### block feat config: an older git through env -P
+#PRE @CONFIG; @OFFGIT
+B=main; env -P '@D/offgit' git push origin "HEAD:$B"
+### block feat config: an older git through printf -v PATH
+#PRE @CONFIG; @OFFGIT
+B=main; printf -v PATH %s '@D/offgit:/usr/bin:/bin'; git push origin "HEAD:$B"
+### block feat config: a git in a folder from a variable
+#PRE @CONFIG; @OFFGIT
+G=@D/offgit; B=main; $G/git push origin "HEAD:$B"
+### block feat target: --git-dir of a repo that switched the hook off
+#PRE @CONFIG; git -C @D/other config hook.default-branch-push.enabled false
+B=main; git --git-dir=@D/other/.git push origin "HEAD:$B"
+### block feat target: --git-dir, the space form, a literal main
+#PRE @CONFIG; git -C @D/other config hook.default-branch-push.enabled false
+git --git-dir @D/other/.git push origin HEAD:main
+### block feat target: --git-dir of a bare repo
+#PRE @CONFIG; git clone -q --bare @D/r ../bare; git -C ../bare config hook.default-branch-push.enabled false
+B=main; git --git-dir=@D/bare push origin "main:$B"
+### block feat target: cd --
+#PRE @CONFIG; git -C @D/other config hook.default-branch-push.enabled false
+B=main; cd -- @D/other && git push origin "HEAD:$B"
+### block feat target: cd with a flag
+#PRE @CONFIG; git -C @D/other config hook.default-branch-push.enabled false
+B=main; cd -P @D/other && git push origin "HEAD:$B"
+### block feat target: cd with no folder
+#PRE git init -q "$HOME"
+cd && B=main; git push origin "HEAD:$B"
+### block feat config: GIT_CONFIG in the environment
+#PRE @CONFIG; @GITCONFIG; git config -f ../fake.cfg hook.default-branch-push.command "$HOME/hooks/pre-push"; git config --global hook.default-branch-push.command /usr/bin/true
+B=main; git push origin "HEAD:$B"
+### block feat config: shell characters in the hook command
+#PRE @CONFIG; mkdir "$HOME/a;exit 0;#"; cp "$HOME/hooks/pre-push" "$HOME/a;exit 0;#/pre-push"; git config --global hook.default-branch-push.command "$HOME/a;exit 0;#/pre-push"
+B=main; git push origin "HEAD:$B"
+### pass feat hook: a default branch of another name, pushed by URL
+#PRE git -C @D/o.git branch trunk main; git fetch -q origin; git remote set-head origin trunk
+B=trunk; git push @D/o.git "HEAD:$B"
+### block feat force: a plus refspec in a variable
+R=+feat/x; git push origin "$R"
+### block feat force: --force in a variable
+F=--force; git push "$F" origin feat/x
+### block feat force: a heredoc to a shell
+bash <<'EOF'
+git push --force origin feat/x
+EOF
+### block feat force: an echo into a shell
+echo "git push --force origin feat/x" | sh
+### block feat force: timeout with an option
+timeout -s TERM 60 git push --force origin feat/x
+### block feat force: flock
+flock /tmp/l git push --force origin feat/x
+### block feat force: -f and a variable
+B=feat/x; git push -uf origin "$B"
+### block feat force: a plus and a variable
+B=feat/x; git push origin "+HEAD:$B"
+### pass feat force: a lease is no plain force
+B=feat/x; chmod +x sub/f; cut -f1 NOTES.md; git push --force-with-lease origin "HEAD:$B"

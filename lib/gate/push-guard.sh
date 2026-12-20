@@ -4,7 +4,7 @@
 #
 # Usage: push-guard.sh judge <repo-root> <cwd> <raw command> <code>
 #   <code> is the command without the bodies of its quoted heredocs. Prints one word:
-#   none   no default-branch guard is proven for this push: the ship-gate refuses what it cannot read
+#   none   no default-branch guard is proven for this push, or it is a plain force: the ship-gate refuses what it cannot read
 #   text   the command only quotes a push (a search, an echo, an agent message, a commit message)
 #   skip   the command runs a push and names a way to skip or swap the hook
 #   hook   git's pre-push hook gets the exact refs and decides
@@ -39,13 +39,13 @@ new_git() {   # new_git <git>: that git runs the hooks of the config
 }
 config_hook() {   # config_hook <repo-root>
   local scope name cmd
-  [ -z "${GIT_CONFIG_GLOBAL+x}${GIT_CONFIG_SYSTEM+x}${GIT_CONFIG_COUNT+x}${GIT_CONFIG_PARAMETERS+x}" ] || return 1
+  [ -z "${GIT_CONFIG+x}${GIT_CONFIG_GLOBAL+x}${GIT_CONFIG_SYSTEM+x}${GIT_CONFIG_COUNT+x}${GIT_CONFIG_PARAMETERS+x}" ] || return 1
   new_git git || return 1
   while IFS=$'\t' read -r scope name; do   # a disabled hook reads "global<TAB>disabled<TAB>name"
     case "$scope $name" in global\ *$'\t'*|system\ *$'\t'*) continue ;; global\ *|system\ *) ;; *) continue ;; esac
     cmd="$(git -C "$1" config --get "hook.$name.command" 2>/dev/null)"; cmd="${cmd#GUARD_ONLY=1 }"
     case "$cmd" in \~/*) cmd="$HOME/${cmd#??}" ;; '$HOME/'*) cmd="$HOME/${cmd#??????}" ;; esac
-    case "$cmd" in /*) has_line "$cmd" "$GUARD" && return 0 ;; esac   # a command with arguments is no file
+    case "$cmd" in *[!A-Za-z0-9._/@+-]*) ;; /*) has_line "$cmd" "$GUARD" && return 0 ;; esac   # git hands it to a shell
   done <<< "$(git -C "$1" hook list --show-scope pre-push 2>/dev/null)"
   return 1
 }
@@ -100,23 +100,40 @@ repo_hook_stays() {
 # hook holds in its own repo only, so each of those folders must be written out.
 EVERY=0
 stays_guarded() {
-  local root="$1" cwd="$2" txt="$3" d t args
-  if [ "$EVERY" = 0 ]; then repo_hook_stays "$root" "$txt" || return 1
-  elif [[ $txt =~ (^|[^[:alnum:]_])PATH\+?=|/git([[:space:]]|$) ]]; then   # the push may run another git: each one must be new
-    while IFS= read -r d; do [ ! -x "$d" ] || new_git "$d" || return 1; done <<< "$(type -ap git)
-/usr/bin/git"
+  local root="$1" cwd="$2" txt="$3" d t i j known
+  local -a w dirs=(.)
+  read -ra w <<< "$(tr '\n;&|()<>' ';' <<< "$txt" | sed 's/;/ ; /g')"   # the words, with each separator as ;
+  for ((i = 0; i < ${#w[@]}; i++)); do
+    case "${w[$i]}" in
+      -C) dirs+=("${w[$((i + 1))]:-}") ;;
+      cd|pushd|popd|chdir)
+        j=$((i + 1)); while [[ ${w[$j]:-} == -* ]]; do j=$((j + 1)); done
+        d="${w[$j]:-;}"; [ "$d" != ';' ] || d='~'; dirs+=("$d") ;;
+    esac
+  done
+  if [ "$EVERY" = 0 ]; then
+    repo_hook_stays "$root" "$txt" || return 1
+    [ -z "${CDPATH:-}" ] || [ "${#dirs[@]}" = 1 ] || return 1
+  elif [[ $txt =~ (^|[^[:alnum:]_$\{])PATH([^[:alnum:]_]|$)|env[[:space:]]+-P|/git([[:space:]]|$) ]]; then
+    # The push may run another git. Those that are known must all be new, and no word may name or hold one that is not known.
+    known="$(type -ap git; echo /usr/bin/git)"
+    while IFS= read -r d; do [ ! -x "$d" ] || new_git "$d" || return 1; done <<< "$known"
+    t="${txt//\$HOME/$HOME}"; t="${t//\$PATH/}"
+    [[ ! $t =~ PATH\+?=[^[:space:]]*[\$\`]|[\$\`][^[:space:]]*/git([[:space:]]|$) ]] || return 1
+    while IFS= read -r d; do
+      d="${d/#\~/$HOME}"; [ "${d##*/}" = git ] && [ -f "$d" ] || d="$d/git"
+      [ ! -f "$d" ] || case $'\n'"$known"$'\n' in *$'\n'"$d"$'\n'*) ;; *) return 1 ;; esac
+    done <<< "$(tr -s ' \t;&|()<>:=' '\n' <<< "$t" | grep / | sort -u)"
   fi
-  args="$(grep -oE '(^|[^[:alnum:]_-])(cd|pushd|popd|chdir|-C|--git-dir|--work-tree)([[:space:]=]+[^][[:space:];&|()<>]*|$)' <<< "$txt" \
-    | sed -E 's/^[^[:alnum:]-]?(cd|pushd|popd|chdir|-C|--git-dir|--work-tree)[[:space:]=]*//' | sort -u)"
-  if [ "$EVERY" = 0 ] && [ -n "${CDPATH:-}" ] && [ -n "$args" ]; then return 1; fi
-  while IFS= read -r d; do
+  for d in "${dirs[@]}"; do
     [ -n "$d" ] || continue
-    case "$d" in \~|\~/*) d="$HOME${d#\~}" ;; /*) ;; *) d="$cwd/$d" ;; esac
-    if ! t="$(top "$d")"; then [ "$d" = "$cwd/." ] || [ "$EVERY" = 1 ] || return 1; continue; fi
-    [ "$t" != "$root" ] || continue
-    config_hook "$t" || { [ "$EVERY" = 0 ] && repo_hook "$t" && repo_hook_stays "$t" "$txt"; } || return 1
-  done <<< ".
-$args"
+    case "$d" in .) d="$cwd" ;; \~|\~/*) d="$HOME${d#\~}" ;; /*) ;; *) d="$cwd/$d" ;; esac
+    if [ "$EVERY" = 1 ]; then
+      ! git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || config_hook "$d" || return 1
+    elif t="$(top "$d")"; then
+      [ "$t" = "$root" ] || { repo_hook "$t" && repo_hook_stays "$t" "$txt"; } || return 1
+    else [ "$d" = "$cwd" ] || return 1; fi
+  done
 }
 
 # off_switch <raw command>: 0 when the text names a way to skip, replace or move the hook. It is read with and without
@@ -127,16 +144,24 @@ off_switch() {
   local t names vars
   t="$(printf '%s\n' "$1"; printf '%s' "$1" | tr -d "\\\\\"'\n")"
   [ -n "$t" ] || return 0
-  names='--no-veri|hookspath|hook\.[^[:space:]]*\.(enabled|event|command)|-section[ =]+hook|include\.path|includeif|\.git/|git-path|gitconfig|\.config/git|/pre-push([^a-z0-9-]|$)|xdg_config|send-pack|receive-pack|upload-pack|--exec|--ext-diff|--config-env'
+  names='--no-veri|hookspath|hook\.[^[:space:]]*\.(enabled|event|command)|(^|[^a-z0-9-])config[[:space:]]([^;&|]*[[:space:]=])?hook\.[^[:space:]]|-c[[:space:]]*hook\.[^[:space:]]|--git-dir|--work-tree|include\.path|includeif|\.git/|git-path|gitconfig|\.config/git|/pre-push([^a-z0-9-]|$)|xdg_config|send-pack|receive-pack|upload-pack|--exec|--ext-diff|--config-env'
   vars='(^|[^[:alnum:]_])(GIT_(CONFIG|DIR|COMMON_DIR|WORK_TREE|EXEC_PATH|ALLOW)|GUARD_ONLY|GUARD_CHAIN|REPOKIT_HOOK_CHAIN|BASH_ENV|SHELLOPTS|BASHOPTS)|(^|[^[:alnum:]_$])HOME\+?=|(^|[^[:alnum:]_-])(unset|read|export|printf|declare|typeset|local|for|getopts|mapfile|readarray)[[:space:]]([^;&|]*[^[:alnum:]_${])?HOME([^[:alnum:]_]|$)|(^|[^[:alnum:]_-])(env[[:space:]]+(-[^[:space:]]+[[:space:]]+([^-[:space:]][^[:space:]]*[[:space:]]+)?)*-([a-zA-Z0-9]*[iS]|-ignore-env|-split|[[:space:]]|(u|-unset)[[:space:]=]*HOME)|exec[[:space:]]+-[a-z]*c)'
   grep -qE -- "$names" <<< "$(lower <<< "$t")"; [ $? -eq 1 ] || return 0   # found, or grep died
   grep -qE -- "$vars" <<< "$t"; [ $? -ne 1 ]
 }
 
+AWAY='(^|[^[:alnum:]_.-])(ssh|sudo|su|doas|docker|podman|kubectl)([[:space:]]|$)'
+# force <command without quotes>: 0 when the text holds a plain force: --force, or -f or a + in a step with the word push or
+# at the start of a value.
+force() {
+  grep -qE -- '--force([^a-z-]|$)|=(-[a-z]*f([^a-z]|$)|\+[[:alnum:]$])|push[^;&|]*[[:space:]](-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$)|\+[^[:space:]])' <<< "$1"
+  [ $? -ne 1 ]
+}
+
 # runs <command>: prints `text` when every step that holds the text of a push only quotes it, `away` when a push may run on
 # another machine or as another user, else `push`. A step that is not known to only read its words counts as a push.
 runs() {
-  local segs seg words term fr prev="" first sub has i n=0 kind=text
+  local segs seg words term fr flow=0 first sub has plain i n=0 kind=text
   local -a tok
   segs="$(bash "$REFS" @segments "$1")"
   while IFS=$'\037' read -r seg _ words fr term; do
@@ -147,25 +172,28 @@ runs() {
       [[ ! ${tok[$i]} =~ $PUSH_TXT ]] || kind=push   # GIT_EDITOR="git push" git commit
       i=$((i + 1))
     done
-    first="${tok[$i]:-}"; first="${first##*/}"
-    if [ "$has" = 1 ] || [[ $seg == *'$'* ]]; then
-      for sub in "${tok[@]}"; do case "$sub" in ssh|sudo|su|doas|docker|podman|kubectl) echo away; return ;; esac; done
-    fi
-    # The text of a push that goes to a file or into a program may be run.
-    case "$first" in tail|head|cat|grep|rg|wc|jq|less|cut|tr) ;; *) [ -z "$prev" ] || kind=push ;; esac
-    prev=""
-    if [ "$has" = 1 ]; then [ "$fr" = 0 ] || kind=push; case "$term" in '|'|'|&') prev=1 ;; esac; fi
+    first="${tok[$i]:-}"; first="${first##*/}"; plain="${words//$'\036'/ }"
+    # A step that only reads its words runs no ssh, but a substitution in it may.
+    case "$first" in
+      echo|printf|cat|grep|rg|head|tail|wc|jq|less|cut|tr|git|gh|orca) case "$plain" in *'$('*|*'`'*|*'<('*|*'>('*) ;; *) plain="" ;; esac ;;
+    esac
+    [[ ! $plain =~ $AWAY ]] || { echo away; return; }
+    # The text of a push flows down a pipe. When it reaches a file or a program, it may be run.
+    case "$first" in tail|head|cat|grep|rg|wc|jq|less|cut|tr) ;; *) [ "$flow" = 0 ] || kind=push ;; esac
+    [ "$has" = 0 ] || flow=1
+    [ "$flow" = 0 ] || [ "$fr" = 0 ] || kind=push
+    case "$term" in '|'|'|&') ;; *) flow=0 ;; esac
     case "$first" in
       git)
         sub=""
         for ((i = i + 1; i < ${#tok[@]}; i++)); do
           case "${tok[$i]}" in -C) i=$((i + 1)) ;; --no-pager) ;; -*) [ "$has" = 0 ] || kind=push ;; *) sub="${tok[$i]}"; break ;; esac
         done
-        case "$sub" in commit|log|show|diff|grep|tag|notes|stash) ;; push|*[!a-z-]*) kind=push ;; *) [ "$has" = 0 ] || kind=push ;; esac ;;
+        case "$sub" in commit|log|show|diff|grep|tag|notes|stash) ;; push|send-pack|*[!a-z-]*) kind=push ;; *) [ "$has" = 0 ] || kind=push ;; esac ;;
       gh) case "${tok[$((i + 1))]:-} ${tok[$((i + 2))]:-}" in 'pr create'|'pr new') kind=push ;; esac ;;
       orca) [ "$has" = 0 ] || [ "${tok[$((i + 1))]:-}" = orchestration ] || kind=push ;;
       echo|printf|cat|grep|rg) ;;
-      *[\$\`\\\(\{]*|function|alias|eval|source|.|sh|bash|zsh|dash|ksh|fish|xargs|env|parallel) kind=push ;;
+      *[\$\`\\\(\{]*|git-*|function|alias|eval|source|.|sh|bash|zsh|dash|ksh|fish|xargs|env|parallel) kind=push ;;
       *) [ "$has" = 0 ] || kind=push ;;
     esac
     [ "$has" = 0 ] || case "$seg" in *'$('*|*'`'*|*'<('*|*'>('*) kind=push ;; esac
@@ -175,14 +203,15 @@ runs() {
 }
 
 judge() {   # judge <repo-root> <cwd> <raw command> <code>
-  local kind off=0
+  local kind off=0 txt
   if config_hook "$1"; then EVERY=1; else repo_hook "$1" || say none; fi
   ! off_switch "$3" || off=1
   kind="$(runs "$4")"
   # With a skip word in the call the heredoc bodies are read too: one may go to a program that runs it.
   if [ "$kind$off" = text1 ] && [ "$3" != "$4" ]; then kind="$(runs "$3")"; fi
   case "$kind$off" in text?) say text ;; away?) say none ;; *1) say skip ;; esac
-  stays_guarded "$1" "$2" "$(tr -d "\\\\\"'" <<< "$3")" && say hook || say none
+  txt="$(tr -d "\\\\\"'" <<< "$3")"
+  ! force "$txt" && stays_guarded "$1" "$2" "$txt" && say hook || say none
 }
 
 case "${1:-} $#" in

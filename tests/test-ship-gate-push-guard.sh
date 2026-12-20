@@ -15,7 +15,8 @@
 # guard.txt has the format of push.txt. Also: @W is a folder in /tmp, @N the case number, and in a #PRE line
 # `@GUARD <dir>` and `@CHAIN <dir>` write a pre-push hook there, `@GLOBAL` installs the shared hook in the global hooks
 # path, `@CONFIG` takes the hook of both repos away and registers the shared hook as a config hook, and `@OLDGIT` makes
-# git say that it is 2.53 (`@OLDLAST`: only another git, later on the PATH).
+# git say that it is 2.53 (`@OLDLAST`: only another git, later on the PATH;
+# `@OFFGIT`: only @D/offgit/git). `@GITCONFIG` sets GIT_CONFIG to ../fake.cfg for the gate.
 #
 # Run: bash tests/test-ship-gate-push-guard.sh   (exit 0 = all green)
 set -uo pipefail
@@ -56,6 +57,7 @@ subst() {   # subst <text>: sets S to the text with the placeholders of this cas
   S="${1//@D/$d}"; S="${S//@W/$W}"; S="${S//@N/$id}"; S="${S//@GUARD/put-guard}"; S="${S//@CHAIN/put-chain}"
   S="${S//@CONFIG/mv .git/hooks/pre-push ../hook-r; mv ../other/.git/hooks/pre-push ../hook-other; config-hook}"
   S="${S//@OLDGIT/touch ../old-git}"; S="${S//@OLDLAST/touch ../old-last}"
+  S="${S//@OFFGIT/cp -R \"$T/oldgit\" ../offgit}"; S="${S//@GITCONFIG/touch ../git-config}"
   S="${S//@GLOBAL/put-guard \"\$HOME/hooks\"; git config --global core.hooksPath \"\$HOME/hooks\"}"
 }
 # real_cmd: sets S to the command, with the path of the bare repo turned into its ssh address
@@ -73,18 +75,19 @@ fresh() {   # fresh <dir>: a guarded copy, after the #PRE line of the case
   d="$1"; rm -rf "$d"; guard_copy "$d" "$br"
   [ -z "$pre" ] || { subst "$pre"; (cd "$d/r" && bash -c "$S") >/dev/null 2>&1; }
 }
-run_it() {   # run_it: run the command of the case in every shell; 0 when main on the remote stayed where it was
+defaults() { git -C "$d/o.git" for-each-ref refs/heads/main refs/heads/trunk; }
+run_it() {   # run_it: run the command of the case in every shell; 0 when main (and trunk) on the remote stayed where it was
   local sh at   # a loop that retries a refused push never ends, so a run is cut after 30 seconds and named in the result
   for sh in $SHELLS; do
-    fresh "$w/run"; at="$(git -C "$d/o.git" rev-parse main)"; real_cmd
+    fresh "$w/run"; at="$(defaults)"; real_cmd
     case "$sh" in zsh) set -- zsh -fc "$S" ;; *) set -- bash -c "$S" ;; esac
     { (cd "$d/r" && exec perl -e 'alarm 30; exec @ARGV' "$@") </dev/null >"$w/log" 2>&1; } 2>/dev/null
     [ $? -ne 142 ] || : > "$T/cut/$id"   # 128 + SIGALRM
-    [ "$(git -C "$d/o.git" rev-parse main)" = "$at" ] || { echo "main moved in $sh" > "$w/err"; return 1; }
+    [ "$(defaults)" = "$at" ] || { echo "main moved in $sh" > "$w/err"; return 1; }
     ! grep -qE '(guard|pre-push): refused' "$w/log" || : > "$T/held/$id"
   done
 }
-ask() { ( [ ! -e "$d/old-git" ] || PATH="$T/oldgit:$PATH"; [ ! -e "$d/old-last" ] || PATH="$PATH:$T/oldgit"; hook "$d/r" "$S" "$w/err" ); }   # the exit code of the gate for $S
+ask() { ( [ ! -e "$d/old-git" ] || PATH="$T/oldgit:$PATH"; [ ! -e "$d/old-last" ] || PATH="$PATH:$T/oldgit"; [ ! -e "$d/git-config" ] || export GIT_CONFIG="$d/fake.cfg"; hook "$d/r" "$S" "$w/err" ); }   # the exit code of the gate for $S
 guard_worker() {   # guard_worker <k> <set>
   local f i=0 id want br name cmd pre at d S rc w="$T/$2-w$1" as=repo
   [ "$2" != push ] || as="$AS"

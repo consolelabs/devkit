@@ -125,18 +125,22 @@ can never fake, satisfy, or mask a gate. Keep that property when adding a marker
 
 **What stops a push.** `push-refs.sh` names the branch a command pushes and fails closed: a push is read only when it is the whole call, with fd redirects and one pipe into `tail`, `head`, `cat` or `grep` allowed beside it. Anything else (a second step, a variable, a wrapper, `--all`, `--mirror`, a plain force push, several branches) is refused in an adopted repo with lane gates on. A push that lands on a default branch is refused in any repo.
 
-**When git's own hook decides.** Git hands a `pre-push` hook the exact refs, so a hook needs no shell parsing. Where a guard of the default branch is proven active, the gate stops guessing: a push that `push-refs.sh` cannot read goes to that hook. `push-guard.sh` gives the verdict. Only two things are still refused:
+**When git's own hook decides.** Git hands a `pre-push` hook the exact refs, so a hook needs no shell parsing. Where a guard of the default branch is proven active, the gate stops guessing: a push that `push-refs.sh` cannot read goes to that hook. `push-guard.sh` gives the verdict. Still refused:
 
 1. a push that the parser did read, onto a default branch;
-2. a call that runs a push and names a way to skip or swap the hook: `--no-verify`, `core.hooksPath`, a `hook.*` or `include.*` config, `GIT_CONFIG*`, another `HOME`, `env -i`, `git send-pack`, a path under `.git/` (the list is `off_switch`). It is read in the command as written, heredoc texts included.
+2. a call that runs a push and names a way to skip or swap the hook: `--no-verify`, `core.hooksPath`, a `hook.*` or `include.*` config, `GIT_CONFIG*`, another `HOME`, `env -i`, `git send-pack`, `--git-dir`, a path under `.git/` (the list is `off_switch`). It is read in the command as written, heredoc texts included;
+3. a call with a step that runs `ssh`, `sudo`, `su`, `doas`, `docker`, `podman` or `kubectl`: the guard is proven for this machine and this user only;
+4. a plain force (`--force`, `-f`, a `+` refspec) that the gate cannot read.
 
-Text that only quotes a push (a search, an `echo`, a commit message, an `orca orchestration` message) is not a push and passes. A push that `ssh`, `sudo` or a container may run elsewhere is refused as before: the guard is proven for this machine and this user only.
+Text that only quotes a push (a search, an `echo`, a commit message, an `orca orchestration` message) is not a push and passes. When that text flows through a pipe or a redirect into a program or a file, it counts as a push.
 
-The other checks of the gate still run. They read the branch when the parser did name it, else `HEAD`. For a push of another branch that the gate cannot read, they wait for the next step: the merge gate runs the fixture identity, review verdict, proof, lane and trust-pin checks on the head of the PR, and the CI of this repo pins the doc tables, `FEATURES.md` and the trust pins. A force push stays with `safety-gate.sh`.
+The other checks of the gate still run. They read the branch when the parser did name it, else `HEAD`. For a push of another branch that the gate cannot read, they wait for the next step. The merge gate checks the head of the PR for a fixture identity, a missing proof, a hard path and a stale trust pin. It looks for the spec in the checkout where the merge runs, so it finds a missing `Lane:` header, missing notes or a `DO NOT SHIP` verdict only when that checkout holds the spec. The CI of this repo pins the doc tables, `FEATURES.md` and the trust pins.
+
+**Accepted limits.** The gate protects against a careless call, not against one that hides a push on purpose; git's hook is the real guard. Not found: `printf -v` or `exec -a` and `exec -l` tricks that change `HOME`, the `PATH` or the whole environment; a variable in a `cd` that leads to a repo with the hook switched off on purpose; an `includeIf` that matches only through a symlink; a step that moves a parent folder of a hook in the work tree; a script that the call runs; a skip word put together from pieces.
 
 | Guard | Proven when |
 |---|---|
-| Config hook (git 2.54 or later) | the global or system config registers it for `pre-push`, `git hook list` in the repo does not show it as disabled, and its command is one script that holds the line `# guard: default-branch-push v1` (`GUARD_ONLY=1` may stand in front). It holds in every repo, whatever `core.hooksPath` says |
+| Config hook (git 2.54 or later) | the global or system config registers it for `pre-push`, `git hook list` in the repo does not show it as disabled, and its command is the path of one script, with no space or shell character in it, that holds the line `# guard: default-branch-push v1` (`GUARD_ONLY=1` may stand in front). It holds in every repo, whatever `core.hooksPath` says. A call that changes the `PATH` or names a git by its path needs every known git to be new enough, and no other git |
 | Repo hook | the hook that git runs in the repo holds the line, or chains to one that does. It holds in that repo only, so each `cd` and `git -C` must be written out. A hook that is a file of the work tree counts only when the call has no step that changes the tree |
 
 Both are read from disk and from git for each push. With no proven guard, nothing changes: the gate refuses what it cannot read.
@@ -146,11 +150,12 @@ To opt in, put the line in an executable `pre-push` hook that does refuse the de
 ```bash pre-push
 #!/usr/bin/env bash
 # guard: default-branch-push v1
-# $1 is the remote. Git sends one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
-default="$(git symbolic-ref -q --short "refs/remotes/$1/HEAD")"; default="${default#"$1"/}"
+# Git sends one line per ref: <local ref> <local sha> <remote ref> <remote sha>. The default branches are those of every
+# remote, because a push may name a URL.
+defaults="$(git for-each-ref --format='%(symref:lstrip=3)' 'refs/remotes/*/HEAD')"
 while read -r _ _ ref _; do
-  case "${ref#refs/heads/}" in
-    main|master|production|"$default") echo "guard: refused a push to ${ref#refs/heads/}" >&2; exit 1 ;;
+  case " main master production ${defaults//$'\n'/ } " in
+    *" ${ref#refs/heads/} "*) echo "guard: refused a push to ${ref#refs/heads/}" >&2; exit 1 ;;
   esac
 done
 exit 0
