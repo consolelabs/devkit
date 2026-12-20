@@ -111,9 +111,11 @@ for sig in INT TERM HUP; do
 done
 for sig in INT TERM HUP; do
   : >"$LOG"; : >"$TMP/o1"
-  ra KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=60 -- --all >"$TMP/o1" 2>&1 &
+  ra KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=60 KIT_SUITE_GATE_POLL=10 -- --all >"$TMP/o1" 2>&1 &
   RP=$!
   wait_for grep -q 'waiting on swap' "$TMP/o1"
+  # Signal once the run is inside its sleep: bash can drop an INT that lands as it forks the child.
+  wait_for pgrep -g "$RP" -x sleep >/dev/null
   kill -"$sig" -- "-$RP" 2>/dev/null
   wait "$RP" 2>/dev/null; RC=$?
   if [ "$RC" -ne 0 ] && [ "$RC" -ne 75 ] && [ ! -e "$LOCK" ] && [ ! -s "$LOG" ]; then ok "SIG$sig during the swap wait: run ended (rc=$RC), lock released"; else no "SIG$sig swap wait rc=$RC lock=$([ -e "$LOCK" ] && echo present || echo gone) o1=$(cat "$TMP/o1")"; fi

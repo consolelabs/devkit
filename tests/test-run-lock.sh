@@ -208,11 +208,13 @@ signalled() {
   local sig="$1" target="$2" script="$3" p; shift 3
   rm -rf "$LOCK"; : >"$TMPD/serr"
   set -m
-  env -u CI -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK" KIT_SUITE_GATE_POLL=1 KIT_TEST_LOCK_WAIT=60 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" "$@" \
+  env -u CI -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK" KIT_SUITE_GATE_POLL=10 KIT_TEST_LOCK_WAIT=60 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" "$@" \
     perl -e '$SIG{$_} = "DEFAULT" for qw(INT TERM HUP); exec @ARGV' bash "$script" >/dev/null 2>"$TMPD/serr" &
   p=$!
   set +m
   await grep -q 'waiting on swap' "$TMPD/serr"
+  # Signal once the run is inside its sleep: bash can drop an INT that lands as it forks the child.
+  await pgrep -g "$p" -x sleep
   if [ "$target" = group ]; then kill -"$sig" -- "-$p" 2>/dev/null; else kill -"$sig" "$p" 2>/dev/null; fi
   wait "$p" 2>/dev/null; rc=$?
   chk "$sig to the $target during the swap wait: it was waiting" "$(grep -q 'waiting on swap' "$TMPD/serr"; echo $?)"
