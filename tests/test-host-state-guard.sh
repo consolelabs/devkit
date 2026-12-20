@@ -141,15 +141,15 @@ cp "$KIT_ROOT/tests/run-all.sh" "$K/tests/run-all.sh"
 cp "$KIT_ROOT/tests/lib/"{job-count,suites,timeout,host-state-guard}.sh "$K/tests/lib/"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$K/tests/test-cleanfixture.sh"
 printf '#!/usr/bin/env bash\nsleep 2\necho /tmp/leak >> "$HOME/.local/state/dwarves-kit/logs/run-1.jsonl"\nsleep 2\nexit 0\n' > "$K/tests/test-leakyfixture.sh"
-OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_TEST_LOCK=0 RUN_ALL_JOBS=1 DWARVES_KIT_LOG_DIR="$TMP/k10logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
+OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_SUITE_LOCK=off RUN_ALL_JOBS=1 DWARVES_KIT_LOG_DIR="$TMP/k10logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
 if [ "$RC" -eq 1 ] && grep -q 'HOST STATE MUTATED: this run-all run' <<<"$OUT" && grep -q 'MODIFIED.*run-1.jsonl' <<<"$OUT" \
    && grep -q 'suspect suites.*test-leakyfixture' <<<"$OUT" && ! grep -q 'suspect suites.*test-cleanfixture' <<<"$OUT"; then
   ok "run-all exits 1 and names test-leakyfixture, not test-cleanfixture"
 else no "run-all rc=$RC out=$OUT"; fi
 rm -f "$K/tests/test-leakyfixture.sh"
-OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_TEST_LOCK=0 RUN_ALL_JOBS=1 DWARVES_KIT_LOG_DIR="$TMP/k10logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
+OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_SUITE_LOCK=off RUN_ALL_JOBS=1 DWARVES_KIT_LOG_DIR="$TMP/k10logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
 if [ "$RC" -eq 0 ] && grep -q 'all 1 suites passed' <<<"$OUT"; then ok "the clean fixture alone passes"; else no "clean rc=$RC out=$OUT"; fi
-OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_TEST_LOCK=0 RUN_ALL_JOBS=1 KIT_HOST_STATE_GUARD=off DWARVES_KIT_LOG_DIR="$TMP/k10logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
+OUT="$(HOME="$H" KIT_RUN_ALL=1 KIT_SUITE_LOCK=off RUN_ALL_JOBS=1 KIT_HOST_STATE_GUARD=off DWARVES_KIT_LOG_DIR="$TMP/k10logs" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
 if [ "$RC" -eq 0 ]; then ok "KIT_HOST_STATE_GUARD=off skips the guard"; else no "off rc=$RC out=$OUT"; fi
 
 echo "[11] a large append that names a temp path early still fails (no SIGPIPE hole)"
