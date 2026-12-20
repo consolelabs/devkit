@@ -46,7 +46,8 @@
 #        run), tune [--write] [--allow-lower] (bin/test-affected.timeouts from the p95s, D4's rule). Every run appends one line per suite to that history, see
 #        tests/lib/suite-times.sh. A write failure there never changes this script's exit code.
 # Env:   KIT_RUN_ALL=1             allow --all outside CI (the nightly job sets it)
-#        KIT_SUITE_LOCK=off|<path>  admission control (tests/lib/run-lock.sh): a run of two or more suites takes the
+#        KIT_SUITE_LOCK=off|<path>  admission control (tests/lib/run-lock.sh): big test runs (more than 20 suites,
+#                                  KIT_SUITE_LOCK_MIN=21) take the
 #                                  host lock ($HOME/.local/state/mini-suite.lock, or <path>) and waits while macOS
 #                                  swap in use is 16 GB or more. The load average never holds it back. Gives up after
 #                                  KIT_TEST_LOCK_WAIT seconds (default 1800) with exit 75. off skips it; CI skips it.
@@ -614,14 +615,14 @@ count=$(wc -l <"$runlist" | tr -d ' ')
 n_serial=$(wc -l <"$seriallist" | tr -d ' ')
 to_run=$(( count - cached ))
 
-# Admission control (tests/lib/run-lock.sh): a run that starts more than one suite takes the host lock and
-# waits out high swap use; a run of one suite (or none) takes nothing. Gives up with exit 75. The lock goes
+# Admission control (tests/lib/run-lock.sh): big test runs (more than 20 suites) take the host lock and
+# wait out high swap use; a smaller run starts at once. Gives up with exit 75. The lock goes
 # back in the EXIT trap, so a failed suite, a Ctrl-C and a TERM all release it.
 # A fixture kit that lacks the helper runs ungated.
 if [ "$to_run" -gt 1 ] && [ -f "$KIT_DIR/tests/lib/run-lock.sh" ]; then
   source "$KIT_DIR/tests/lib/run-lock.sh"
   trap 'rm -rf "$OUTDIR"; run_lock_release' EXIT # before the lock is taken: covers the swap wait too
-  _RL_CMD="$KIT_DIR/tests/run-all.sh $*" run_lock_acquire || exit $?
+  _RL_SUITES="$to_run" _RL_CMD="$KIT_DIR/tests/run-all.sh $*" run_lock_acquire || exit $?
 fi
 
 # One warning line on a loaded host, once, before the parallel phase (warning only; it exits 0).

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# test-suite-admission.sh -- tests/run-all.sh waits its turn on a shared host: the host lock
-# (tests/lib/run-lock.sh) is taken for a multi-suite run and released on pass, failure, INT and TERM; a
-# second run waits; a one-suite run takes no lock; a loaded host does not hold a run back; high swap does,
+# test-suite-admission.sh -- big tests/run-all.sh runs (more than 20 suites) take turns on a shared host: the
+# host lock (tests/lib/run-lock.sh) is taken and released on pass, failure, INT and TERM; a
+# second run waits; a run of 20 suites or fewer starts at once (the other cases set KIT_SUITE_LOCK_MIN=2); a loaded host does not hold a run back; high swap does,
 # and a timeout exits 75; KIT_SUITE_LOCK=off and CI skip it. Negative control: with the lock off, two
 # parallel runs overlap; with it on, they serialize. Tiny stub suites in a fixture kit, never the real suites.
 # modules under test: tests/run-all.sh tests/lib/run-lock.sh
@@ -45,7 +45,7 @@ ra() {
   while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do envs+=("$1"); shift; done
   shift
   env -u CI -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD \
-    KIT_RUN_ALL=1 RUN_ALL_JOBS=4 KIT_SUITE_LOCK="$LOCK" KIT_TEST_LOCK_POLL=1 KIT_SUITE_GATE_POLL=1 \
+    KIT_RUN_ALL=1 RUN_ALL_JOBS=4 KIT_SUITE_LOCK="$LOCK" KIT_TEST_LOCK_POLL=1 KIT_SUITE_GATE_POLL=1 KIT_SUITE_LOCK_MIN=2 \
     SA_LOG="$LOG" SA_LOCK="$LOCK" ${envs[@]+"${envs[@]}"} bash "$K/tests/run-all.sh" "$@"
 }
 wait_for() {  # wait_for <secs> <test command...>
@@ -166,12 +166,28 @@ if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ]; then ok "KIT_SUITE_L
 rm -rf "$LOCK"
 H="$TMP/home"; mkdir -p "$H/.local/state/mini-suite.lock"; printf '%s\nother run\n2026-01-01 00:00:00\n' "$$" >"$H/.local/state/mini-suite.lock/info"
 : >"$LOG"
-OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD HOME="$H" CI=true RUN_ALL_JOBS=4 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=2 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
+OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD HOME="$H" CI=true KIT_SUITE_LOCK_MIN=2 RUN_ALL_JOBS=4 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=2 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
 if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ] && ! grep -q 'waiting' <<<"$OUT"; then ok "CI=true ran with high swap beside a held default lock"; else no "rc=$RC out=$OUT"; fi
 : >"$LOG"
-OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD -u CI HOME="$H" KIT_RUN_ALL=1 RUN_ALL_JOBS=4 KIT_TEST_LOCK_WAIT=1 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
+OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD -u CI HOME="$H" KIT_RUN_ALL=1 KIT_SUITE_LOCK_MIN=2 RUN_ALL_JOBS=4 KIT_TEST_LOCK_WAIT=1 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
 if [ "$RC" -eq 75 ] && [ ! -s "$LOG" ]; then ok "without CI the same default lock holds the run back (exit 75)"; else no "rc=$RC out=$OUT"; fi
 rm -rf "$H"
+
+echo "[11] only big runs take turns: 20 suites start beside a live holder, 21 wait (default minimum)"
+B="$TMP/big"; mkkit "$B"
+for n in $(seq 1 20); do stub_suite "$B" "s$n" 0 0; done
+big() { K="$B" ra KIT_SUITE_LOCK_MIN= KIT_TEST_LOCK_WAIT=1 "$@" -- --all 2>&1; }
+mkdir "$LOCK"; printf '%s\nother run\n2026-01-01 00:00:00\n' "$$" >"$LOCK/info"
+: >"$LOG"; OUT="$(big)"; RC=$?
+if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 20 ] && ! grep -q 'waiting' <<<"$OUT"; then ok "20 suites start at once beside a live holder"; else no "20: rc=$RC starts=$(grep -c '^start' "$LOG") out=$(grep -v ' ok$' <<<"$OUT" | head -5)"; fi
+: >"$LOG"; OUT="$(big KIT_SUITE_SWAPUSAGE="$HIGH_SWAP")"; RC=$?
+if [ "$RC" -eq 0 ] && ! grep -q 'waiting' <<<"$OUT"; then ok "20 suites do not check swap"; else no "20 high swap: rc=$RC"; fi
+: >"$LOG"; OUT="$(big KIT_SUITE_LOCK_MIN=many)"; RC=$?
+if [ "$RC" -eq 0 ] && [ "$(grep -c 'KIT_SUITE_LOCK_MIN=many is not a usable number, using 21' <<<"$OUT")" = 1 ]; then ok "a bad minimum warns once and uses 21"; else no "bad minimum: rc=$RC out=$(head -3 <<<"$OUT")"; fi
+stub_suite "$B" s21 0 0
+: >"$LOG"; OUT="$(big)"; RC=$?
+if [ "$RC" -eq 75 ] && [ ! -s "$LOG" ] && grep -q 'waiting for test lock held by pid .*big test runs (more than 20 suites) take turns' <<<"$OUT"; then ok "21 suites wait, say why, and give up with 75"; else no "21: rc=$RC starts=$(grep -c '^start' "$LOG") out=$(head -5 <<<"$OUT")"; fi
+rm -rf "$LOCK"
 
 echo
 if [ "$fail" -gt 0 ]; then echo "test-suite-admission: $pass passed, $fail FAILED" >&2; exit 1; fi

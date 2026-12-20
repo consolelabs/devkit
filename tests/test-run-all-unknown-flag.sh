@@ -72,7 +72,7 @@ for h in --help -h; do
   else no "$h: rc=$RC lock=$LOCK ran=$RAN out=$OUT err=$ERR"; fi
 done
 
-echo "[4] every documented form is still accepted and runs the suite; a run of two suites takes the lock, a one-suite --only run does not"
+echo "[4] every documented form is still accepted and runs the suite; a run of two suites asks for the lock, a one-suite --only run does not"
 for args in "--only sentinel" "--time --only sentinel" "--only sentinel --time" "--changed HEAD" "--changed HEAD --time" "--time --changed" ""; do
   # shellcheck disable=SC2086
   RA_RUN $args

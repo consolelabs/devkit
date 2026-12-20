@@ -240,7 +240,7 @@ for var in KIT_TEST_LOCK_WAIT KIT_TEST_LOCK_POLL KIT_SUITE_GATE_POLL; do
   rm -rf "$LOCK"
   out="$(bounded "$var=2s")"; rc=$?
   chk "$var=2s: the run still goes (exit 0)" "$rc"
-  chk_rc "$var=2s: one warning line" "$(grep -c "run-lock: $var=2s is not a usable number of seconds, using " "$TMPD/err")" 1
+  chk_rc "$var=2s: one warning line" "$(grep -c "run-lock: $var=2s is not a usable number, using " "$TMPD/err")" 1
 done
 fake_holder "$$"; ( sleep 3; rm -rf "$LOCK" ) &
 freer=$!
@@ -251,7 +251,7 @@ chk_no "no shell error from the bad value" "$(cat "$TMPD/err")" "integer expecte
 fake_holder "$$"
 out="$(bounded KIT_TEST_LOCK_POLL=0 KIT_TEST_LOCK_WAIT=3)"; rc=$?
 chk_rc "a lock poll of 0 does not spin: the wait still ends (exit 75)" "$rc" 75
-chk_has "and says it used the default" "$(cat "$TMPD/err")" "KIT_TEST_LOCK_POLL=0 is not a usable number of seconds, using 2"
+chk_has "and says it used the default" "$(cat "$TMPD/err")" "KIT_TEST_LOCK_POLL=0 is not a usable number, using 2"
 rm -rf "$LOCK"
 out="$(bounded KIT_SUITE_GATE_POLL=0 KIT_TEST_LOCK_WAIT=3 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP")"; rc=$?
 chk_rc "a swap poll of 0 does not spin, and the default 30 s poll still keeps a 3 s budget (exit 75)" "$rc" 75

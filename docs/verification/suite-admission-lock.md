@@ -1,6 +1,6 @@
 # Proof: suite-admission-lock
 
-`tests/run-all.sh` waits its turn on a shared host. A run of two or more suites takes the host lock `$HOME/.local/state/mini-suite.lock`, then waits while macOS swap in use is 16 GB or more. The load average never holds a run back. It gives up with exit 75 after `KIT_TEST_LOCK_WAIT` (1800 s). A one-suite run, `bin/test-affected`, `KIT_SUITE_LOCK=off` and CI take no lock. `tests/test-wrap.sh` runs its set under the same lock, as it did before.
+Big test runs (more than 20 suites) take turns on a shared host. Such a `tests/run-all.sh` run takes the host lock `$HOME/.local/state/mini-suite.lock`, then waits while macOS swap in use is 16 GB or more. The load average never holds a run back. It gives up with exit 75 after `KIT_TEST_LOCK_WAIT` (1800 s). A run of 20 suites or fewer (`KIT_SUITE_LOCK_MIN`, default 21), `bin/test-affected`, `KIT_SUITE_LOCK=off` and CI take no lock. `tests/test-wrap.sh` runs its set under the same lock, as it did before.
 
 Swap in use is the signal because free swap stays small on a healthy Mac: swap files are added on demand, and 30 readings from one Mac over several days never passed 1.7 GB free.
 
@@ -55,12 +55,17 @@ Output:
 [8] a loaded host (load 99) does not hold a run back
 [9] swap stays high: exit 75, no suite ran, the lock is released
   ok: exit 75, nothing ran, lock released, used swap and limit named
-test-suite-admission: all 20 passed
+[11] only big runs take turns: 20 suites start beside a live holder, 21 wait (default minimum)
+  ok: 20 suites start at once beside a live holder
+  ok: 20 suites do not check swap
+  ok: a bad minimum warns once and uses 21
+  ok: 21 suites wait, say why, and give up with 75
+test-suite-admission: all 24 passed
 ```
 
 ## Red on the previous head
 
-Both suites of this head against the code of a17d7287.
+The suites as of c8761db5 against the code of a17d7287.
 
 Command: `bash tests/test-run-lock.sh` (a17d7287 code, chosen lines)
 Exit: 1
@@ -93,19 +98,38 @@ Output:
 test-suite-admission: 16 passed, 4 FAILED
 ```
 
+## Red for the 20-suite case
+
+Command: `bash tests/test-suite-admission.sh` (759a5c6e code)
+Exit: 1
+Output:
+```text
+  FAIL: 20: rc=75 starts=0 out=waiting for test lock held by pid 58435: other run
+  FAIL: 20 high swap: rc=75
+  FAIL: bad minimum: rc=75 out=waiting for test lock held by pid 58435: other run
+  FAIL: 21: rc=75 starts=0 out=waiting for test lock held by pid 58435: other run
+test-suite-admission: 20 passed, 4 FAILED
+```
+
 ## Two real runs started together
 
-Command: two copies of `RUN_ALL_NO_CACHE=1 bash tests/run-all.sh --only run-all-time` at once, a private lock path, the real swap reading (1.7 GB in use), each line stamped with the time.
+Command: two copies of `RUN_ALL_NO_CACHE=1 bash tests/run-all.sh --only run-all-time` at once, a private lock path, the real swap reading (1.7 GB in use), each line stamped with the time. First with `KIT_SUITE_LOCK_MIN=2` so these 3 suites count as big, then at the default.
 Exit: 0
 Output:
 ```text
---- run that got the lock
-11:07:54 run-all: 3 suites, 4 at a time, 0 serial
-11:08:09 run-all: all 3 suites passed, 0 skipped for missing tooling
---- run that waited
-11:07:54 waiting for test lock held by pid 56793: <kit>/tests/run-all.sh --only run-all-time (since 2026-12-20 11:07:54)
-11:08:10 run-all: 3 suites, 4 at a time, 0 serial
-11:08:26 run-all: all 3 suites passed, 0 skipped for missing tooling
+--- KIT_SUITE_LOCK_MIN=2: run that got the lock
+11:20:34 run-all: 3 suites, 4 at a time, 0 serial
+11:20:53 run-all: all 3 suites passed, 0 skipped for missing tooling
+--- KIT_SUITE_LOCK_MIN=2: run that waited
+11:20:34 waiting for test lock held by pid 50002: <kit>/tests/run-all.sh --only run-all-time (since 2026-12-20 11:20:34); big test runs (more than 1 suites) take turns
+11:20:54 run-all: 3 suites, 4 at a time, 0 serial
+11:21:09 run-all: all 3 suites passed, 0 skipped for missing tooling
+--- default: run 1
+11:21:10 run-all: 3 suites, 4 at a time, 0 serial
+11:21:26 run-all: all 3 suites passed, 0 skipped for missing tooling
+--- default: run 2
+11:21:10 run-all: 3 suites, 4 at a time, 0 serial
+11:21:26 run-all: all 3 suites passed, 0 skipped for missing tooling
 ```
 
 ## Negative control: reclaim without the flock

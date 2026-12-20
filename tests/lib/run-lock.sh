@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# run-lock.sh -- admission control for heavy kit test runs: one at a time per host, and not while swap is short.
+# run-lock.sh -- admission control for big test runs (more than 20 suites): one at a time per host, and not
+# while swap use is high.
 #
 # Several sessions on one machine ran the full suites at once beside CI VMs and swap filled.
 # A rule in a worker spec stopped nobody. This is the same rule in code.
 #
 # Usage:
-#   in-process (run-all.sh), once the run knows it will start more than one suite:
+#   in-process (run-all.sh), once the run knows how many suites it will start (_RL_SUITES=<count>):
 #     source "$KIT_DIR/tests/lib/run-lock.sh"
 #     trap '...; run_lock_release' EXIT  # first, in the runner's own EXIT trap
 #     run_lock_acquire || exit $?        # 75 when it gave up waiting
@@ -23,12 +24,14 @@
 #                                 $HOME/.local/state/mini-suite.lock). Any other value warns and uses the
 #                                 default. CI skips both unless this is set.
 #                                 The old KIT_TEST_LOCK=0 is gone: it was copied into every worker command and bypassed the rule.
+#      KIT_SUITE_LOCK_MIN=<n>     a run of fewer suites starts at once: no lock, no swap check (default 21)
 #      KIT_TEST_LOCK_HELD         set by the holder; nested runners skip locking
 #      KIT_TEST_LOCK_WAIT=<s>     give up after this long, exit 75 (default 1800)
 #      KIT_TEST_LOCK_POLL=<s>     lock poll interval (default 2)
 #      KIT_SUITE_GATE_POLL=<s>    swap poll interval (default 30)
 #      KIT_SUITE_MAX_SWAP_USED_GB   the swap limit
-#      The three times are whole seconds. Anything else, or a poll of 0, uses the default and says so once.
+#      The three times and the minimum are whole numbers. Anything else, or a poll or minimum of 0, uses the
+#      default and says so once.
 #      Test seam: KIT_SUITE_SWAPUSAGE (a vm.swapusage line)
 # The lock is a directory made with mkdir (atomic, and macOS has no flock command). It holds only `info`: the
 # holder pid, its command, its start time. Two things are reclaimed, with one log line: a lock whose pid is
@@ -38,6 +41,7 @@
 # bash 3.2 compatible.
 
 _RL_DIR=""
+RUN_LOCK_MIN_SUITES=21 # a run that starts this many suites or more is big and takes turns
 
 _rl_info() { sed -n "$1p" "$_RL_DIR/info" 2>/dev/null; } # 1=pid 2=command 3=start time
 
@@ -79,7 +83,7 @@ _rl_num() { # _rl_num <env name> <default> <minimum>: the value, or the default 
     *[!0-9]*) ;;
     *) if [ "$((10#$v))" -ge "$3" ]; then echo "$((10#$v))"; return; fi ;;
   esac
-  echo "run-lock: $1=$v is not a usable number of seconds, using $2" >&2
+  echo "run-lock: $1=$v is not a usable number, using $2" >&2
   echo "$2"
 }
 
@@ -138,7 +142,10 @@ _rl_path() {
 # run_lock_acquire: take the lock, then check swap. 0 = held (or skipped); 75 = gave up, nothing held.
 run_lock_acquire() {
   _rl_skip && return 0
-  local max poll gpoll dir cmd got sig waited=0 next_note=0 nap
+  local min big max poll gpoll dir cmd got sig waited=0 next_note=0 nap
+  min="$(_rl_num KIT_SUITE_LOCK_MIN "$RUN_LOCK_MIN_SUITES" 1)"
+  [ "${_RL_SUITES:-$min}" -ge "$min" ] || return 0 # a smaller run starts at once; no count means big
+  big="big test runs (more than $((min - 1)) suites) take turns"
   max="$(_rl_num KIT_TEST_LOCK_WAIT 1800 0)"
   poll="$(_rl_num KIT_TEST_LOCK_POLL 2 1)"
   gpoll="$(_rl_num KIT_SUITE_GATE_POLL 30 1)"
@@ -162,7 +169,7 @@ run_lock_acquire() {
       return 75
     fi
     if [ "$waited" -ge "$next_note" ]; then
-      echo "waiting for test lock held by $(_rl_holder)" >&2
+      echo "waiting for test lock held by $(_rl_holder); $big" >&2
       next_note=$((waited + 60))
     fi
     sleep "$poll"; waited=$((waited + poll))
@@ -174,7 +181,7 @@ run_lock_acquire() {
       run_lock_release; return 75
     fi
     if [ "$waited" -ge "$next_note" ]; then
-      echo "waiting on swap: $_RL_WHY (checking every ${gpoll}s)" >&2
+      echo "waiting on swap: $_RL_WHY (checking every ${gpoll}s); $big" >&2
       next_note=$((waited + 60))
     fi
     nap=$((max - waited)); [ "$nap" -lt "$gpoll" ] || nap="$gpoll" # never sleep past the budget
