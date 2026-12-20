@@ -6,6 +6,10 @@
 # temp repos under mktemp -d with a local bare origin, a ledger stub that passes only the normal
 # lane's gates, and a fake gh on PATH.
 # Run: bash tests/test-mega-gate-head.sh   (exit 0 = all green)
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 MM="$KIT/lib/goal/mega-merge.sh"

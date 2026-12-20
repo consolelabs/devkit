@@ -15,6 +15,10 @@
 # memory file's sha256 across BOTH fixture stores must be byte-identical before and after
 # running memory-sweep + rebuild + show memories + anomalies. N-nc-deliberate-break proves the
 # shasum comparison itself is falsifiable (a real mutation flips it), not vacuous.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

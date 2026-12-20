@@ -20,6 +20,9 @@
 #
 # Run: bash tests/test-model-routing.sh   (exit 0 = pass, 1 = fail)
 
+# Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
@@ -37,7 +40,7 @@ pass() { total=$((total + 1)); echo "PASS $*"; }
 fail() { total=$((total + 1)); echo "FAIL $*"; fails=$((fails + 1)); }
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 export DWARVES_KIT_LOG_DIR="$TMP/kitlogs"
 
 # ============================ SECTION 1: route-suggest alignment (structural) ============================

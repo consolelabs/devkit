@@ -11,6 +11,10 @@
 # The honest-zero NC (H-nc) is load-bearing: proven by a literal source-edit break of
 # cli.py's review-yield SQL (red), then a restore (green) -- not just an inline alternate
 # query, matching the goal file's explicit "break it ... watch RED, restore, GREEN" ask.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

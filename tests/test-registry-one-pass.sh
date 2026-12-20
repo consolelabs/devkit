@@ -6,6 +6,10 @@
 # the cell formatting (alphabetical, `+more` past three, SPEC numbers in version order), and that
 # a regex-bearing token (`foo.sh`, `foo run`) still matches. Each case drives a COPY of the
 # generator in a throwaway tree, so the whole suite stays well under a second.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0

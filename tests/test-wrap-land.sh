@@ -1274,6 +1274,7 @@ cat > "$TMPD/race-push.sh" <<SH
 #!/usr/bin/env bash
 set -e
 d=\$(mktemp -d "\${TMPDIR:-/tmp}/kit.XXXXXX") || exit 1
+trap 'rm -rf "\$d"' EXIT
 git clone -q "$TMPD/ld-bare-prace" "\$d/r"
 git -C "\$d/r" config user.email t@t; git -C "\$d/r" config user.name t
 git -C "\$d/r" checkout -q feat/land
@@ -3345,7 +3346,7 @@ chk "draft_adopt_stays_draft: the worktree remains" "$([ -d "$DR_WT" ]; echo $?)
 
 echo "--- draft_adopt_empty_body_takes_body_file: an adopted empty-body draft is filled from --body-file"
 dr_build dr8c
-DR8C_BODY="$(mktemp "${TMPDIR:-/tmp}/dr8c-body.XXXXXX")" || exit 1
+DR8C_BODY="$(mktemp "$TMPD/dr8c-body.XXXXXX")" || exit 1
 printf '## Proof of done\nfrom the body file\n' >| "$DR8C_BODY"
 out="$(DR_FLAGS="--body-file $DR8C_BODY" dr_land GH_STUB_OPEN_HEAD_feat_land="$(dr_open_pr 19 "" true)")"; rc=$?
 chk "draft_adopt_empty_body_takes_body_file: exits 0" "$rc"

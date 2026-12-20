@@ -25,6 +25,9 @@
 #
 # Run: bash tests/test-weekend-batch.sh   (exit 0 = all AC green)
 
+# Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
@@ -47,7 +50,7 @@ skip() { TOTAL=$((TOTAL+1)); SKIP=$((SKIP+1)); echo -e "  ${YELLOW}SKIP${NC} $1"
 # explainer resolution), so this test never touches the real machine corpus.
 # ---------------------------------------------------------------------------
 TMPDIR_T="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-trap 'rm -rf "$TMPDIR_T"' EXIT
+trap 'rm -rf "$TMPDIR_T"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 export DWARVES_KIT_LOG_DIR="$TMPDIR_T/logs"
 mkdir -p "$DWARVES_KIT_LOG_DIR/runs"
 FIXREPO="$TMPDIR_T/repo"

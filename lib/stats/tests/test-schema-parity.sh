@@ -13,6 +13,10 @@
 #   2. NEGATIVE (load-bearing): schemas.assert_parity() itself RAISES when handed a
 #      deliberately reordered/mismatched pair -- i.e. if this fix's guard were removed or
 #      broken, a drift like the original bug would be caught, not silently accepted.
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

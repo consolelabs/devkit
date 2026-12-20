@@ -4,12 +4,15 @@
 #
 # No operator path or hostname anywhere in the checkout. The kit is a public repo, so a
 # personal path is both a leak and a broken instruction for every other reader.
+# Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 # Host state: install.sh and the hook-log resolver write under ${XDG_STATE_HOME:-$HOME/.local/state},
 # so HOME and the XDG dirs are a throwaway home that goes away on exit (tests/test-host-state-guard.sh).
 ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-trap 'rm -rf "$ISO_HOME"' EXIT
+trap 'rm -rf "$ISO_HOME"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 export HOME="$ISO_HOME" XDG_STATE_HOME="$ISO_HOME/.local/state" XDG_CACHE_HOME="$ISO_HOME/.cache" XDG_CONFIG_HOME="$ISO_HOME/.config"
 PASS=0; FAIL=0
 ok() { PASS=$((PASS + 1)); echo "ok - $1"; }

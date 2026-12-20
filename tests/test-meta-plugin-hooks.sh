@@ -4,6 +4,10 @@
 # Run: bash tests/test-meta-plugin-hooks.sh   (standalone, or via the tests/test-meta.sh runner)
 # Harness (counters, colors, assert_eq/assert_true): tests/lib/meta-stub.sh
 
+# Every temp dir this suite makes lives under one root, removed on exit (a suite that forgot its own cleanup left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+export TMPDIR="$TEST_TMP_ROOT"
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Per-case HOME decides where install.sh and adopt write state; an exported XDG_STATE_HOME would override it and reach the host (tests/test-host-state-guard.sh).
 unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME

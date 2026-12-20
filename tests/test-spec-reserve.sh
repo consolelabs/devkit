@@ -20,6 +20,7 @@ PERL_BIN="$(command -v perl || true)"
 # ~/.config and ~/.local/state (written by suites running beside this one) never reach the run.
 PIN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kit-spec-reserve-pin.XXXXXX")" || exit 1
 export KIT_CONFIG_OPERATOR="$PIN_DIR/operator" XDG_CONFIG_HOME="$PIN_DIR/config" XDG_STATE_HOME="$PIN_DIR/state" XDG_CACHE_HOME="$PIN_DIR/cache"
+mkdir -p "$PIN_DIR/tmp"; export TMPDIR="$PIN_DIR/tmp"   # every temp dir below dies with PIN_DIR (a missing cleanup left 20+ per run)
 BG_PIDS=()
 _cleanup_pin() {
   local p

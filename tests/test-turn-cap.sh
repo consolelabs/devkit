@@ -13,6 +13,9 @@
 #     and never kills; the same run completes in ONE segment.
 #   * segment exhaustion emits a `blocked` event and halts the sub-goal.
 #   * TURN_CAP=0 restores the pre-ceiling dispatch (no --max-turns, no capture).
+# Every temp dir this suite makes lives under one root, removed on exit with the suite's own cleanup (a suite that forgot some left them in the host temp dir).
+TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit-suite.XXXXXX")" || exit 1
+export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 # Fence off the host operator kit.toml: a real operator file must not change what this suite asserts.
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
@@ -27,7 +30,7 @@ pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP"; rm -rf "${TEST_TMP_ROOT:?}"' EXIT
 export DWARVES_KIT_LOG_DIR="$TMP/kitlogs"
 
 # --- fixture: one auto sub-goal; the run ends "all checked; done" on flip ---

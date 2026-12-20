@@ -60,6 +60,9 @@
 #                                  each suite worker takes a slot, serial suites too). Default: cores / 2,
 #                                  minimum 2; 0 turns the gate off. RUN_ALL_JOBS only caps this one run.
 #        KIT_TEST_SLOT_DIR=<dir>  where the slots live (default dwarves-kit-test-slots under the per-user temp dir, else ${TMPDIR:-/tmp})
+#        RUN_ALL_LEAK_LOG=<file>  append one line per suite that left files in its private TMPDIR
+#                                  (tests/lib/suite-tmp.sh): suite, count, name patterns. Each suite runs
+#                                  with its own TMPDIR, removed when it ends, leaked or not.
 #        KIT_HOST_STATE_GUARD=off  skip the host-state guard (tests/lib/host-state-guard.sh). By default the run
 #                                  snapshots the real <state>/{devkit,dwarves-kit} dirs (XDG_STATE_HOME and
 #                                  $HOME/.local/state) before and after, and fails, naming the suites running at
@@ -246,6 +249,12 @@ if [ "${1:-}" = "--run-one" ]; then
   # data-path resolver honors them) and write there. Take them away from every suite; a suite that
   # tests the resolver sets what it needs itself.
   unset XDG_STATE_HOME XDG_CACHE_HOME XDG_CONFIG_HOME KIT_DATA_ROOT
+  # A private TMPDIR per suite, removed after it: a suite that forgets its temp dirs, failed or
+  # timed out, no longer leaves them in the host temp dir. RUN_ALL_LEAK_LOG=<file> names the leakers.
+  if [ -f "$KIT_DIR/tests/lib/suite-tmp.sh" ]; then   # a fixture kit that lacks the helper runs without it
+    source "$KIT_DIR/tests/lib/suite-tmp.sh"
+    suite_tmp_begin "$outdir" "$name"
+  fi
   if _timeout "$_limit" bash "$suite" >>"$outdir/$name.log" 2>&1; then
     echo "ok" >"$outdir/$name.status"
     mark="."
@@ -253,6 +262,7 @@ if [ "${1:-}" = "--run-one" ]; then
     echo "$?" >"$outdir/$name.status"
     mark="F"
   fi
+  if type suite_tmp_end >/dev/null 2>&1; then suite_tmp_end "$name"; fi
   _t1="$(date +%s)"
   echo "$_t1" >"$outdir/$name.t1"
   echo "$(( _t1 - _t0 ))" >"$outdir/$name.time"
