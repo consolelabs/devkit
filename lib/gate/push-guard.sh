@@ -44,7 +44,7 @@ config_hook() {   # config_hook <repo-root>
   while IFS=$'\t' read -r scope name; do   # a disabled hook reads "global<TAB>disabled<TAB>name"
     case "$scope $name" in global\ *$'\t'*|system\ *$'\t'*) continue ;; global\ *|system\ *) ;; *) continue ;; esac
     cmd="$(git -C "$1" config --get "hook.$name.command" 2>/dev/null)"; cmd="${cmd#GUARD_ONLY=1 }"
-    case "$cmd" in '~/'*) cmd="$HOME/${cmd#??}" ;; '$HOME/'*) cmd="$HOME/${cmd#??????}" ;; esac
+    case "$cmd" in \~/*) cmd="$HOME/${cmd#??}" ;; '$HOME/'*) cmd="$HOME/${cmd#??????}" ;; esac
     case "$cmd" in /*) has_line "$cmd" "$GUARD" && return 0 ;; esac   # a command with arguments is no file
   done <<< "$(git -C "$1" hook list --show-scope pre-push 2>/dev/null)"
   return 1
@@ -111,7 +111,7 @@ stays_guarded() {
   if [ "$EVERY" = 0 ] && [ -n "${CDPATH:-}" ] && [ -n "$args" ]; then return 1; fi
   while IFS= read -r d; do
     [ -n "$d" ] || continue
-    case "$d" in '~'|'~/'*) d="$HOME${d#\~}" ;; /*) ;; *) d="$cwd/$d" ;; esac
+    case "$d" in \~|\~/*) d="$HOME${d#\~}" ;; /*) ;; *) d="$cwd/$d" ;; esac
     if ! t="$(top "$d")"; then [ "$d" = "$cwd/." ] || [ "$EVERY" = 1 ] || return 1; continue; fi
     [ "$t" != "$root" ] || continue
     config_hook "$t" || { [ "$EVERY" = 0 ] && repo_hook "$t" && repo_hook_stays "$t" "$txt"; } || return 1
