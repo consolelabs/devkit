@@ -2,7 +2,7 @@
 
 One shared method for producing test SCENARIOS, the situations an artifact must
 survive, used by every workflow beat that needs them (think, design, grill,
-spec, test-plan, loop-engineering, gauntlet). A scenario is not a test case: a
+spec, test-plan, gauntlet). A scenario is not a test case: a
 scenario is a situation ("the session dies mid-execute"); test cases are its
 projections into runnable checks. Scenarios are generated ONCE at the cheapest
 altitude that can see them, then flow downhill; a beat never regenerates from
@@ -40,7 +40,6 @@ collapse them.
 | define (`/kit:grill` phase-0) | the done scenario + 2-3 must-NOT-happen scenarios | the negative space of Done= | the goal draft |
 | contract (`/kit:spec`) | `## Edge Cases` + `## Failure modes` seeded FROM the sketch, extended by a full three-move pass | the reviewed scenario set (spec-critique critiques it) | the spec |
 | verify design (`/kit:test-plan`) | the coverage matrix derived from scenarios + ACs; if the spec carries no scenario set, run the three moves FIRST, write them back, then derive | runnable cases with oracles | tests / gauntlet cards |
-| define a loop (`skills/loop-engineering`) | the loop's own survival set (convergence, non-convergence, bad input, interrupted run, gamed metric) as a mandatory anatomy slot | the loop's spec + its tests | the new engine |
 
 The downhill rule is the point of the wiring: the explore-time sketch is made
 by the person/agent with the most context and the least sunk cost; every later

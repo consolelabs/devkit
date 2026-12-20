@@ -25,7 +25,6 @@
 #   wrap.sh deploy-wait <owner>/<name> <sha> [--check S]... [--timeout N]  step 4's push-deploy wait
 #   wrap.sh stage "<title>" "<intent>" "<home>" [--repo <repo>]  stage a candidate
 #   wrap.sh rebase <worktree>                               onto origin/<default>, safe conflicts only
-#   wrap.sh adopt [--apply] [--body-file F] <repo> [<repo>...]    adopt into the kit contract and land; dry run default
 #   wrap.sh flick-7b < pairs                                step 7b's flick shadow call; prints the FYI STATE row text
 #   wrap.sh --help
 #
@@ -116,9 +115,6 @@
 # `start`'s one worktree add under `.claude/worktrees` on a new local branch, and `start
 # --carry`'s one named `git stash push -u` in the main checkout, one `stash apply` in the
 # new worktree, and, on a clean apply, one `stash drop` of that same named entry.
-# `adopt`'s one `git add -A` and one commit in the worktree `start` created, one
-# override log append per repo, and every write `start` and `land` own; `adopt.sh`'s
-# own file writes happen in that worktree.
 # `ship`'s one `git add -- <named paths>` and one commit in the worktree `start` created, one
 # override log append only when --proof-override is given, and every write `start` and `land` own.
 # `rebase` rewrites its worktree's own local branch (one `git rebase origin/<default>`,
@@ -190,9 +186,9 @@ source "$LIB_ROOT/config/merge-command.sh" || { echo "FATAL: lib/config/merge-co
 # shellcheck source=lib/gate/default-branch-warn.sh
 source "$LIB_ROOT/gate/default-branch-warn.sh" || { echo "FATAL: lib/gate/default-branch-warn.sh missing or unreadable" >&2; exit 1; }
 # shellcheck source=/dev/null
-for _m in common scan session apply sweep pull carry ci merge land start ship log deploy rebase adopt flick; do source "$SELF_DIR/wrap-$_m.sh" || { echo "FATAL: lib/wrap/wrap-$_m.sh missing or unreadable" >&2; exit 1; }; done; unset _m
+for _m in common scan session apply sweep pull carry ci merge land start ship log deploy rebase flick; do source "$SELF_DIR/wrap-$_m.sh" || { echo "FATAL: lib/wrap/wrap-$_m.sh missing or unreadable" >&2; exit 1; }; done; unset _m
 
-_usage() { sed -n '2,55p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+_usage() { sed -n '2,54p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # _verb_usage <verb> -- the usage lines that start `wrap.sh <verb>`; the whole usage when none do.
 _verb_usage() {
@@ -230,7 +226,7 @@ main() {
     start:-h|start:--help|ship:-h|ship:--help|log:-h|log:--help|\
     default-branch:-h|default-branch:--help|knowledge-root:-h|knowledge-root:--help|\
     follow-mode:-h|follow-mode:--help|deploy-wait:-h|deploy-wait:--help|stage:-h|stage:--help|\
-    rebase:-h|rebase:--help|adopt:-h|adopt:--help|flick-7b:-h|flick-7b:--help)
+    rebase:-h|rebase:--help|flick-7b:-h|flick-7b:--help)
       _verb_usage "$verb"; return 0 ;;
   esac
   case "$verb" in
@@ -249,7 +245,6 @@ main() {
     deploy-wait)    cmd_deploy_wait "$@" ;;
     stage)          cmd_stage "$@" ;;
     rebase)         cmd_rebase "$@" ;;
-    adopt)          cmd_adopt "$@" ;;
     flick-7b)       cmd_flick_7b "$@" ;;
     -h|--help|help|"") _usage; return 0 ;;
     *) echo "wrap: unknown verb '$verb' (try: wrap --help)" >&2; return 64 ;;

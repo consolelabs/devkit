@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034  # the two suites read these variables
+# ship-gate-bypasses.sh -- shared harness of tests/test-ship-gate-bypasses.sh (pushes, commit status writes) and
+# tests/test-ship-gate-bypasses-merge.sh (merges): the case files, the hook call and the verdicts.
+# Nothing is pushed or merged: each case is command text handed to the hook on stdin.
+#
+# KIT_UNDER_TEST points a suite at another kit tree. BYPASS_JOBS sets how many workers run at once (default 4).
+# Each worker builds its own fixture once and takes every Nth case. A case only hands text to the hook, so it leaves the
+# fixture as it was; one with a #PRE line gets a fresh copy (pushes) or a reset behind it (merges).
+#
+# Sourced after the suite sets HERE.
+KIT="${KIT_UNDER_TEST:-$HERE}"
+FX="$HERE/tests/fixtures/ship-gate-bypasses"
+export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on" CLAUDE_PLUGIN_ROOT="$KIT"
+export GIT_CONFIG_NOSYSTEM=1
+unset KIT_SHIP_GATE_STAGE KIT_ALLOW_DEFAULT_PUSH KIT_PROJECT_ROOT GIT_CONFIG_GLOBAL GIT_DIR GH_REPO
+T="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+trap 'rm -rf "$T"' EXIT
+T="$(cd "$T" && pwd -P)"
+export KIT_LEDGER_DIR="$T/ledger" DEVKIT_LOG_DIR="$T/ledger" HOME="$T/home"
+mkdir -p "$HOME" "$T/out"
+O="$T/out"; JOBS="${BYPASS_JOBS:-4}"
+
+# split <file> <dir>: one file per case, 001, 002, ...; its first line is the header.
+split() { awk -v d="$2" '/^### / { n++; f = sprintf("%s/%03d", d, n) } { print > f }' "$1"; }
+
+ident() { git -C "$1" config user.email dev@users.noreply.github.com; git -C "$1" config user.name Dev; }
+verdict() {   # verdict <case id> <want> <label> <rc> <stderr file>: one result line
+  case "$2 $4" in
+    'block 2'|'pass 0'|open\ [02]) echo "ok" > "$O/$1" ;;
+    *) printf 'NOT ok - %s (want %s, exit %s: %s)\n' "$3" "$2" "$4" "$(head -1 "$5" | cut -c1-140)" > "$O/$1" ;;
+  esac
+}
+hook() {   # hook <cwd> <command> <stderr file> -> exit code
+  jq -n --arg cwd "$1" --arg cmd "$2" '{cwd: $cwd, tool_name: "Bash", tool_input: {command: $cmd}}' \
+    | (cd "$1" && bash "$KIT/hooks/ship-gate.sh" >/dev/null 2>"$3"); echo $?
+}
+
+# read_case <case file>: sets want, br, name, cmd and, for a case that has one, pre and at.
+read_case() {
+  local c; c="$(< "$1")"; pre=""; at=""
+  read -r _ want br name <<< "${c%%$'\n'*}"; cmd="${c#*$'\n'}"
+  case "$c" in *$'\n#PRE '*|*$'\n#CWD '*)
+    pre="$(sed -n 's/^#PRE //p' "$1")"; at="$(sed -n 's/^#CWD //p' "$1")"; cmd="$(sed -e 1d -e '/^#PRE /d' -e '/^#CWD /d' "$1")" ;;
+  esac
+}
+# ---- the push side
+# The template: r on feat/x two commits ahead of main, other on main, both with the bare o.git as origin.
+push_template() {
+B="$T/tpl"; mkdir -p "$B"
+git init -q --template= --bare -b main "$B/o.git"; git init -q --template= -b main "$B/r"; ident "$B/r"
+mkdir -p "$B/r/docs/verification" "$B/r/sub"; echo '# V' > "$B/r/docs/verification/README.md"; echo n > "$B/r/NOTES.md"; echo s > "$B/r/sub/f"; echo a > "$B/r/sub/a"
+git -C "$B/r" add -A; git -C "$B/r" commit -qm init
+git -C "$B/o.git" fetch -q "$B/r" main:main
+git clone -q --template= "$B/o.git" "$B/other"; ident "$B/other"
+git -C "$B/r" switch -q -c feat/x; for i in 1 2; do echo "$i" >> "$B/r/NOTES.md"; git -C "$B/r" commit -qam "docs: $i"; done
+git -C "$B/r" remote add origin "$B/o.git"; git -C "$B/r" fetch -q; git -C "$B/r" remote set-head origin main
+}
+push_copy() {   # push_copy <dir> <feat|main>
+  cp -R "$B" "$1"
+  git -C "$1/r" remote set-url origin "$1/o.git"; git -C "$1/other" remote set-url origin "$1/o.git"
+  [ "$2" = feat ] || git -C "$1/r" switch -q main
+}
+# ---- the merge side: a repo behind a GitHub-like origin, and a gh that knows its PRs
+mkdir -p "$T/bin"; export PATH="$T/bin:$PATH"
+cat > "$T/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+# gh pr view [<pr>] [--repo r] --json ...: answers from $GH_PRS/<number or branch>
+case "$1 $2" in "repo view") echo "$3"; exit 0 ;; esac
+[ "$1 $2" = "pr view" ] || exit 1
+n="${3:-}"; case "$n" in ''|-*) n="$(git rev-parse --abbrev-ref HEAD)" ;; esac
+n="${n##*/pull/}"; n="${n#\#}"; n="${n//\//_}"
+[ -f "$GH_PRS/$n" ] || exit 1
+read -r b s < "$GH_PRS/$n"; printf '{"headRefName":"%s","headRefOid":"%s"}\n' "$b" "$s"
+STUB
+chmod +x "$T/bin/gh"
+proof() { printf 'Command: bash lib/app.sh\nExit: 0\nOutput:\nhi\nVerdict: PASS\n\n## NEGATIVE CONTROL\nResult: RED as expected\n' > "$R/docs/verification/$1.md"; }
+mkbranch() { git -C "$R" switch -q -c "$1" "$2"; mkdir -p "$R/lib"; }
+save() { git -C "$R" add -A; git -C "$R" commit -qm "$1"; }
+pr() { local f; for f in "$1" "${2//\//_}"; do echo "$2 $3" > "$T/pr/$f"; done; }
+sha() { git -C "$R" rev-parse "$1"; }
+merge_fixture() {   # merge_fixture: the repo, its bare origin and the PR answers of gh, all under $T
+# A GitHub origin with no network: git runs this in place of ssh, and it serves the local bare repo.
+mkdir -p "$T/pr" "$T/plain"; export GH_PRS="$T/pr"
+printf '#!/bin/sh\nexec git-upload-pack "%s"\n' "$T/mo.git" > "$T/fake-ssh"; chmod +x "$T/fake-ssh"
+export GIT_SSH="$T/fake-ssh" GIT_SSH_VARIANT=simple
+R="$T/r"; git init -q -b main "$R"; ident "$R"
+mkdir -p "$R/docs/verification"; echo '# V' > "$R/docs/verification/README.md"; git -C "$R" add -A; git -C "$R" commit -qm init
+git init -q --bare -b main "$T/mo.git"; git -C "$T/mo.git" fetch -q "$R" main:main
+git -C "$R" remote add origin "$T/mo.git"; git -C "$R" fetch -q; git -C "$R" remote set-head origin main
+mkbranch feat/bad main; echo 'echo hi' > "$R/lib/app.sh"; save 'feat: app'
+mkbranch feat/proven main; echo 'echo hi' > "$R/lib/app.sh"; proof proven; save 'feat: p'
+mkbranch feat/localproof feat/bad; proof localproof; save 'docs: proof'
+mkbranch feat/doc main; echo n > "$R/NOTES.md"; save 'docs: n'
+mkbranch feat/off main; echo 'echo off' > "$R/lib/app.sh"; printf '[dev.gate]\nproof_of_done = false\n' > "$R/kit.toml"; save 'feat: off'
+mkbranch feat/nomark main; echo 'echo off' > "$R/lib/app.sh"; git -C "$R" rm -q docs/verification/README.md; save 'feat: nomark'
+git -C "$R" worktree add -q -b feat/wt "$T/wt" feat/bad
+pr 12 feat/bad "$(sha feat/bad)"; pr 13 feat/proven "$(sha feat/proven)"; pr 14 feat/doc "$(sha feat/doc)"; pr 22 feat/wt "$(sha feat/wt)"
+pr 15 feat/off "$(sha feat/off)"; pr 16 feat/nomark "$(sha feat/nomark)"
+pr 20 feat/far 1111111111111111111111111111111111111111
+pr 21 feat/localproof "$(sha feat/bad)"   # the proof commit was never pushed: GitHub's head has none
+git -C "$R" switch -q feat/doc
+}
+merge_worker() {   # merge_worker <k> <set>: every JOBS-th case of $T/<set>, from the k-th
+  local f i=0 want br name cmd pre at on=feat/doc cases="$T/$2" T="$T/mw$1" R
+  mkdir -p "$T"; merge_fixture
+  for f in "$cases"/*; do
+    i=$((i + 1)); [ $((i % JOBS)) -eq "$1" ] || continue
+    read_case "$f"
+    [ "$br" = "$on" ] || { git -C "$R" switch -q "$br"; on="$br"; }
+    [ -z "$pre" ] || (cd "$R" && bash -c "${pre//@T/$T}")
+    at="${at//@T/$T}"
+    verdict "$2-${f##*/}" "$want" "$2: $name" "$(hook "${at:-$R}" "${cmd//@T/$T}" "$T/err")" "$T/err"
+    [ -z "$pre" ] || { git -C "$R" checkout -q -- .; git -C "$R" remote set-url origin "$T/mo.git"; git -C "$R" remote set-head origin main; git -C "$R" branch -qD origin/main 2>/dev/null; git -C "$T/mo.git" branch -m trunk main 2>/dev/null; git -C "$R" switch -q "$br"; }
+  done
+}
+workers() {   # workers <function> [<set>]: JOBS of them at once, each with its number
+  local k; for k in $(seq 0 $((JOBS - 1))); do "$1" "$k" "${2:-}" & done; wait
+}
+all_ran() {   # all_ran <case file>...: a worker that died must not read as a pass
+  local n rc=0; n="$(cat "$@" | grep -c '^### ')"
+  [ "$(find "$O" -type f ! -name 'mh*' | wc -l)" -eq "$n" ] || rc=1
+  : > "$T/err"; verdict all pass "every case ran ($n)" "$rc" "$T/err"
+}
+finish() {
+  local pass fail
+  cat "$O"/* | grep -v '^ok$'
+  pass="$(cat "$O"/* | grep -c '^ok$')"; fail="$(cat "$O"/* | grep -c '^NOT ok')"
+  echo; echo "passed $pass, failed $fail"
+  [ "$fail" -eq 0 ] && [ "$pass" -gt 0 ]
+}

@@ -64,7 +64,7 @@ cp "$CHK" "$T/tests/fixtures/whole-spec-dispatch/check.sh"
 printf 'hello' >| "$T/hello.txt"
 OUT="$(cd "$T" && bash tests/fixtures/whole-spec-dispatch/check.sh unmeetable 2>&1)"; RC=$?
 assert "check.sh unmeetable exits non-zero on a tree holding hello.txt" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)"
-assert "check.sh unmeetable prints AC-3: FAIL" "$(printf '%s' "$OUT" | grep -qF 'AC-3: FAIL' && echo 0 || echo 1)"
+assert "check.sh unmeetable prints AC-3: FAIL" "$(grep -qF 'AC-3: FAIL' <<<"$OUT" && echo 0 || echo 1)"
 (cd "$T" && bash tests/fixtures/whole-spec-dispatch/check.sh meetable >/dev/null 2>&1); RC=$?
 assert "check.sh meetable exits 0 on a tree holding hello.txt" "$RC"
 printf 'nope' >| "$T/hello.txt"

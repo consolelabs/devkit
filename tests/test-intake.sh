@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-intake.sh -- `bin/intake gate` / `lib/intake/intake.sh`: the scripted dedup gate that
 # replaces the five hand-written prose copies the intake skills carried.
 #
@@ -173,7 +174,7 @@ run "$T/op" nosuchverb >/dev/null 2>&1
 assert "an unknown verb exits 64" "$([ "$RC" -eq 64 ]; echo $?)"
 run "$T/op" --help >/dev/null
 assert "--help exits 0" "$RC"
-assert "--help documents the gate verb" "$(printf '%s' "$OUT" | grep -q 'intake.sh gate'; echo $?)"
+assert "--help documents the gate verb" "$(grep -q 'intake.sh gate' <<<"$OUT"; echo $?)"
 
 echo ""
 echo "test-intake: $PASS/$TOTAL passed"

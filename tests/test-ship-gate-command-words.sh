@@ -11,6 +11,7 @@ export TMPDIR="$TEST_TMP_ROOT"
 set -uo pipefail
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 export KIT_CONFIG_OPERATOR="$KIT/tests/fixtures/gates-on"
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-ship-gate-feature-push.sh)
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 PASS=0; FAIL=0
 ok() { PASS=$((PASS + 1)); echo "ok - $1"; }

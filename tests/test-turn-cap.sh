@@ -194,7 +194,7 @@ DEFSEG=$(cd "$KIT" && bash -c 'source lib/config/kit-config.sh; kit_config_get m
 [ "$DEFCAP" = 300 ] && pass "kit.toml ships [mega].turn_cap = 300" || fail "turn_cap resolves '$DEFCAP', want 300"
 [ "$DEFSEG" = 10 ] && pass "kit.toml ships [mega].turn_cap_segments = 10" || fail "turn_cap_segments resolves '$DEFSEG', want 10"
 out=$(TURN_CAP=9 TURN_CAP_SEGMENTS=4 bash "$ORCH" run "$D6" --dry-run)
-echo "$out" | grep -q 'turn ceiling: 9 turns/segment, up to 4 segments' \
+grep -q 'turn ceiling: 9 turns/segment, up to 4 segments' <<<"$out" \
   && pass "env override resolves into the dry-run plan" || { fail "dry-run plan missing ceiling"; echo "$out"; }
 TURN_CAP=abc bash "$ORCH" run "$D6" > "$TMP/t7b.out" 2>&1; rc=$?
 { [ "$rc" = 64 ] && grep -q 'TURN_CAP must be a non-negative integer' "$TMP/t7b.out"; } \

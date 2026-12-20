@@ -34,13 +34,13 @@ printf '#!/usr/bin/env bash\n# foo.sh -- x\n# kit-verb: foo run | runs the foo t
 printf 'SPEC-900 covers foo run.\n' > "$D/docs/specs/SPEC-900-foo.md"
 printf 'foo.sh is exercised here\n' > "$D/tests/test-foo.sh"
 OUT="$(gen)"
-echo "$OUT" | grep -qF '| `foo run` | `[V]` | `lib/x/foo.sh` | runs the foo thing | SPEC-900 | test-foo.sh |' \
+grep -qF '| `foo run` | `[V]` | `lib/x/foo.sh` | runs the foo thing | SPEC-900 | test-foo.sh |' <<<"$OUT" \
   && ok "2 marker becomes a row with source, spec and test refs" || { no "2 marker becomes a row"; echo "$OUT"; }
 
 # 3. two markers in one file, two rows
 printf '#!/usr/bin/env bash\n# kit-verb: bar a | first\n# kit-verb: bar b | second\n' > "$D/lib/x/bar.sh"
 OUT="$(gen)"
-{ echo "$OUT" | grep -qF '`bar a`' && echo "$OUT" | grep -qF '`bar b`'; } \
+{ grep -qF '`bar a`' <<<"$OUT" && grep -qF '`bar b`' <<<"$OUT"; } \
   && ok "3 several markers in one script give several rows" || no "3 several markers"
 
 # 4. NEGATIVE CONTROL: remove the marker, the row disappears
@@ -74,9 +74,9 @@ printf 'run("foo run --json")\n' > "$D/lib/x/tests/test_lib.py"
 printf 'echo nothing relevant\n' > "$D/lib/x/tests/test-unrelated.sh"
 printf 'bash lib/x/foo.sh\n' > "$D/lib/x/tests/fixtures/fixture.sh"
 ROW="$(gen | grep -F '| `foo run` |')"
-{ echo "$ROW" | grep -qF 'test-libsh.sh' && echo "$ROW" | grep -qF 'test_lib.py'; } \
+{ grep -qF 'test-libsh.sh' <<<"$ROW" && grep -qF 'test_lib.py' <<<"$ROW"; } \
   && ok "8a lib/*/tests shell and Python tests are credited" || { no "8a lib tests credited"; echo "$ROW"; }
-{ echo "$ROW" | grep -qF 'test-unrelated.sh' || echo "$ROW" | grep -qF 'fixture.sh'; } \
+{ grep -qF 'test-unrelated.sh' <<<"$ROW" || grep -qF 'fixture.sh' <<<"$ROW"; } \
   && { no "8b non-invoking test or fixture credited"; echo "$ROW"; } || ok "8b negative control: non-invoking test and fixture are not credited"
 
 # 9. a test naming a hook that calls the verb script is credited; a hook that does not call it is not
@@ -85,8 +85,8 @@ printf '#!/bin/bash\n# other-hook.sh -- a stub hook\n' > "$D/hooks/other-hook.sh
 printf 'echo demo-hook.sh fires\n' > "$D/tests/test-viahook.sh"
 printf 'echo other-hook.sh fires\n' > "$D/tests/test-viaother.sh"
 ROW="$(gen | grep -F '| `foo run` |')"
-echo "$ROW" | grep -qF 'test-viahook.sh' && ok "9a test naming a calling hook is credited" || { no "9a hook-mediated credit"; echo "$ROW"; }
-echo "$ROW" | grep -qF 'test-viaother.sh' && no "9b test of a non-calling hook credited" || ok "9b negative control: test of a non-calling hook is not credited"
+grep -qF 'test-viahook.sh' <<<"$ROW" && ok "9a test naming a calling hook is credited" || { no "9a hook-mediated credit"; echo "$ROW"; }
+grep -qF 'test-viaother.sh' <<<"$ROW" && no "9b test of a non-calling hook credited" || ok "9b negative control: test of a non-calling hook is not credited"
 
 echo "---"
 echo "PASS=$PASS FAIL=$FAIL"

@@ -188,10 +188,10 @@ printf '#!/usr/bin/env bash\ntouch "%s/gh-called"\nexit 1\n' "$TMP" > "$TMP/mm-b
 A=$(printf 'a%.0s' $(seq 40)); B=$(printf 'b%.0s' $(seq 40))
 printf '#!/usr/bin/env bash\necho %s\n' "$B" > "$TMP/head-cmd"; chmod +x "$TMP/head-cmd"
 out=$(PATH="$TMP/mm-bin:$PATH" MEGA_MERGE_PR_HEAD_CMD="$TMP/head-cmd" MEGA_MERGE_GATE_LEDGER=/bin/true bash "$MM" merge 7 somerid full --execute --expect-head "$A" 2>&1); rc=$?
-if [ "$rc" = 75 ] && printf '%s' "$out" | grep -q 'head moved since the wave join' && [ ! -f "$TMP/gh-called" ]; then pass "C7: mega-merge merge --expect-head refuses a moved head (exit 75) without calling gh"
+if [ "$rc" = 75 ] && grep -q 'head moved since the wave join' <<<"$out" && [ ! -f "$TMP/gh-called" ]; then pass "C7: mega-merge merge --expect-head refuses a moved head (exit 75) without calling gh"
 else fail "C7 mega-merge: rc=$rc gh-called=$([ -f "$TMP/gh-called" ] && echo yes || echo no) out: $out"; fi
 out=$(PATH="$TMP/mm-bin:$PATH" MEGA_MERGE_PR_HEAD_CMD="$TMP/head-cmd" MEGA_MERGE_GATE_LEDGER=/bin/true bash "$MM" merge 7 somerid full --expect-head="$B" 2>&1) || :
-printf '%s' "$out" | grep -q 'head moved since the wave join' && fail "C7: a matching --expect-head was refused" || pass "C7: a matching --expect-head is not refused by the pin"
+grep -q 'head moved since the wave join' <<<"$out" && fail "C7: a matching --expect-head was refused" || pass "C7: a matching --expect-head is not refused by the pin"
 
 rm -f "$TMP/gh-called"
 for bad in "" "zz" "${A:0:12}"; do

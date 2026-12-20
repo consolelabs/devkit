@@ -6,6 +6,7 @@
 #
 # Run: bash tests/test-gate-ledger-override-via.sh   (exit 0 = all green)
 
+# shellcheck disable=SC2034  # RC, ERR and CONFORM are read inside the eval strings of check()
 set -uo pipefail
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GL="$KIT_DIR/lib/gate/gate-ledger.sh"
@@ -46,14 +47,14 @@ check "same phase, same reason: accepted (idempotent re-run)" '[ "$RC" -eq 0 ]'
 
 echo "plan: plan-record --override"
 gl plan-record p1 normal --skipped grill:"reason=home-turf: known area" --ran think --override spec:"wrote it in the PR" \
-  --ran validate --ran design-record --skipped test-plan:"prose" --ran build --ran review --ran docs >/dev/null 2>&1; RC=$?
+  --ran validate --ran design-record --skipped test-plan:"prose" --ran build --ran review >/dev/null 2>&1; RC=$?
 check "exit 0" '[ "$RC" -eq 0 ]'
 check "row ends in | via=plan" '[[ "$(orow p1 spec)" == *"| override | wrote it in the PR | via=plan" ]]'
 check "ran and skipped rows carry no via" '! log p1 | grep -E "\| GATE \| [a-z-]+ \| (ran|skipped) \|" | grep -q "via="'
 
 echo "batch: record-batch"
 gl record-batch b1 normal --evidence-default "ran elsewhere" grill=skipped:"reason=home-turf: known area" think=ran spec=override:"spec in the PR" \
-  validate=ran design-record=ran test-plan=skipped:"prose" build=ran review=ran docs=ran ship=ran >/dev/null 2>&1; RC=$?
+  validate=ran design-record=ran test-plan=skipped:"prose" build=ran review=ran ship=ran >/dev/null 2>&1; RC=$?
 check "exit 0" '[ "$RC" -eq 0 ]'
 check "row ends in | via=batch" '[[ "$(orow b1 spec)" == *"| override | spec in the PR | via=batch" ]]'
 
@@ -61,9 +62,9 @@ echo "inherit: inherit --from"
 for ph in think design design-critique spec validate design-record test-plan; do gl record parent1 "$ph" ran fixture >/dev/null 2>&1; done
 gl inherit c1 full --from parent1 >/dev/null 2>&1; RC=$?
 check "exit 0" '[ "$RC" -eq 0 ]'
-check "every inherited row ends in | via=inherit" '[ "$(log c1 | grep -c "| override | inherited from parent1: .* | via=inherit$")" -eq 7 ]'
+check "every inherited row ends in | via=inherit" '[ "$(log c1 | grep -c "| override | inherited from parent1: .* | via=inherit$")" -eq 3 ]'
 gl inherit c1 full --from parent1 >/dev/null 2>&1; RC=$?
-check "re-running skips the written rows (token match survives the suffix)" '[ "$RC" -eq 0 ] && [ "$(log c1 | grep -c "| GATE |")" -eq 7 ]'
+check "re-running skips the written rows (token match survives the suffix)" '[ "$RC" -eq 0 ] && [ "$(log c1 | grep -c "| GATE |")" -eq 3 ]'
 
 echo "lane-lower: start --amend --lower"
 gl start l1 full full feature feature r >/dev/null 2>&1

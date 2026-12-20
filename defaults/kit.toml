@@ -40,14 +40,13 @@ advisor        = false
 cosmetic       = false
 queue          = false          # hookless (orchestrate/dispatch are commands)
 stats          = false          # hookless
-quiz_gate      = false          # hookless; backs commands/quiz-gate.md
 weekend_batch  = false          # hookless; backs lib/queue/weekend-batch.sh
 # bridge: folded into `sync` 2026-07-16 (one engine surface; legacy
 #         mirror/status/writeback verbs remain until the SPEC-002 P2 port, ID-290)
 worktree       = false          # hookless; exposes the worktree-provision CLI
 proof_capture  = false          # hookless; exposes the proof-capture CLI (visual proof capture)
 money_gate     = false          # money-gate.sh PreToolUse guard; inert without MONEY_GATE_REPOS
-prose_rag      = false          # prose-rag.sh recall inject + CLI adapter; dormant without PROSE_RAG_INJECT=1
+prose_rag      = false          # hookless; exposes the prose-rag CLI (local recall over your own notes)
                                 # (the engine lives in context-kit's ctx: cargo install --path src/ctx)
 sync           = false          # hookless; `board sync` two-way spoke mirror, inert without [sync] sources
 team_mode      = false          # reserved , install.sh hard-rejects it today
@@ -129,6 +128,8 @@ proof_of_done      = false      # [impl] hooks/ship-gate.sh proof-of-done check 
                                 #        the docs/verification/README.md marker (adopt writes it).
 negative_control   = "always"   # [impl] lib/gate/proof-ledger.sh: "always" = every behavioral proof needs a NEGATIVE
                                 #        CONTROL; "full" = only a hard-path diff or a full-lane spec does.
+# inert_dirs = ["research", ".claude/memory", "_meta", "data"]  # project kit config only, read at the merge base: text, data and
+#                                 image files under these directories owe no proof of done. Code there still does.
 lane_gates         = false      # [impl] hooks/ship-gate.sh lane x phase required-gate check plus
                                 #        the no-Lane refusal in adopted repos (ADR-0024)
 understanding_gate = false      # [impl] hooks/anti-rationalization.sh (ADR-0031)
@@ -170,12 +171,6 @@ assets         = "r2"           # [impl] r2 = upload to the proof bucket via bin
 asset_bucket   = "kit-proof-assets"  # [impl] the R2 bucket name; the account id comes from the
                                 #        operator file's proof.account_<owner> routing.
 
-[prove]                         # opt-in formal model checks; inert until a repo declares a model.
-                                #        A repo sets enabled = true and one [prove.<id>] table per
-                                #        model in its .kit.toml. No hook or gate reads this block.
-enabled        = false          # [impl] lib/prove/run.sh; off = every verb but detect refuses
-budget_seconds = "120"          # [impl] per check; a timeout is a FAIL on an opted-in model, never a SKIP
-
 # ---- lanes as data ----------------------------------------------------------
 # One source for which phases each lane runs. `lib/gate/lane-data.sh` reads these blocks; the
 # lane x phase table in docs/WORKFLOW.md is the human view, pinned equal by
@@ -188,56 +183,29 @@ phases = ["build", "review"]
 light  = ["build", "review"]
 
 [lane.normal]                   # [impl] lib/gate/lane-data.sh
-phases = ["think", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship"]
-light  = ["think", "validate", "design-record", "test-plan", "docs"]
+phases = ["think", "spec", "validate", "design-record", "test-plan", "build", "review", "ship"]
+light  = ["think", "validate", "design-record", "test-plan"]
 
 [lane.full]                     # [impl] lib/gate/lane-data.sh
-phases = ["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "docs", "ship", "reflect"]
-light  = ["ui-design"]
+phases = ["think", "design", "design-critique", "ui-design", "spec", "validate", "design-record", "test-plan", "build", "review", "ship", "reflect"]
+light  = ["think", "design", "design-critique", "ui-design", "design-record", "reflect"]
 
 [lane.bug]                      # [impl] lib/gate/lane-data.sh
 phases = ["test-plan", "build", "review", "ship", "debug"]
 light  = ["test-plan", "ship"]
 
 [lane.backfill]                 # [impl] lib/gate/lane-data.sh
-phases = ["think", "spec", "validate", "review", "docs"]
+phases = ["think", "spec", "validate", "review"]
 light  = ["think", "spec", "validate", "review"]
 
 [lanes]                         # [impl] lib/classify/lane-classify.sh, lib/gate/lane-data.sh
 default          = "normal"     #        the lane classify returns when no rule picks another
 extra_hard_paths = ""           #        ERE over changed paths; ADDS to the built-in hard paths, never removes
 
-[adopt]                         # [impl] lib/adopt.sh; read at adopt time, never by a hook
-single_source = false           #        Default for `--single-source` when neither that flag nor
-                                 #        `--no-single-source` is passed: folds an existing
-                                 #        CLAUDE.md into AGENTS.md and targets the operate-contract
-                                 #        block at AGENTS.md instead of CLAUDE.md. An explicit flag
-                                 #        always wins over this knob. Root-only (a project
-                                 #        .kit.toml never sets it): it changes what adopt writes
-                                 #        into the target, and a project toml rides inside an
-                                 #        untrusted PR.
-agents_only   = false           # [impl] true = AGENTS.md is this repo's ONE instruction file. adopt,
-                                 #        fresh or --refresh, never creates, restores or edits
-                                 #        CLAUDE.md; an existing CLAUDE.md is left exactly as found.
-                                 #        The operate-contract block goes into AGENTS.md instead (the
-                                 #        block --single-source writes), and `adopt --check` and the
-                                 #        `wrap adopt` collision checks stop expecting CLAUDE.md. It
-                                 #        wins over --single-source and `single_source`. A project
-                                 #        .kit.toml MAY set it (project > operator > kit-root): it only
-                                 #        picks which file adopt writes inside the repo being adopted.
-                                 #        Needs Claude Code v2.1.277 or later, which reads AGENTS.md
-                                 #        directly when no CLAUDE.md exists in the working directory
-                                 #        or above it; before v2.1.281 some sessions (Bedrock,
-                                 #        telemetry off) read only CLAUDE.md. Source:
-                                 #        https://code.claude.com/docs/en/memory ("AGENTS.md").
-                                 #        Default false: the CLAUDE.md `@AGENTS.md` loader, as today.
-
-[output]                        # [impl] lib/adopt.sh step 6b (SPEC-252); read at adopt time, never by a hook
-style = ""                      #        Claude Code output style for adopted projects. A name under
-                                #        output-styles/ (adhd) is copied into <project>/.claude/output-styles/
-                                #        and set as .outputStyle in <project>/.claude/settings.json; any
-                                #        other name sets the key only. "" leaves the project's setting alone.
-                                #        The /output-style picker writes settings.local.json, which outranks it.
+[output]                        # [impl] install.sh step 6b (SPEC-252); read at install time, never by a hook
+style = ""                      #        Claude Code output style for this operator. A name under
+                                #        output-styles/ is set as .outputStyle in ~/.claude/settings.json.
+                                #        "" leaves the setting alone.
 
 [features]                      # harness-adjacent toggles (kept as one control surface)
 auto_improvement = false        # [impl] `reflect propose` (SPEC-195): read-plane loop over the
@@ -267,7 +235,7 @@ attestation      = false        # [design] docs/runs/<rid>.md branch-riding + `a
 ci_recheck       = false        # [design] report-only GitHub Action, always exit 0
 spec_reservation = false        # [design] pushed spec-stub branch = SPEC-number reservation
 policy           = false        # [design] git-tracked [policy]: path fences, guarded verbs
-onboarding       = false        # [design] adopt --with team -> TEAM.md
+onboarding       = false        # [design] TEAM.md
 pilot            = false        # [design] end-to-end UAT (held)
 
 # --- sync: two-way spoke mirror for the kanban board (`board sync`) ----------
@@ -310,13 +278,6 @@ hermes_workspace = ""           # [impl] workspace for every relayed task, e.g. 
 notion_taskboard_pull_db          = ""  # [impl] source Notion database id
 notion_taskboard_pull_props       = ""  # [impl] JSON prop-name overrides {title,status,notes,queue}
 notion_taskboard_pull_done_option = ""  # [impl] Status option never pulled; default Done
-
-[observe]                       # the bench/observability plane (lib/bench)
-# Scope of the exported fleet payload. Empty = PERSONAL (everything on this
-# host). Non-empty = TEAM: a hard allowlist of repos, filtered before any
-# metric, so a shared payload cannot leak other projects' numbers.
-repos = ""                      # [impl] comma list, e.g. "dwarves-kit,webapp"; CLI --repos overrides
-push_url = ""                   # [impl] gateway base for `export --push` (FORGE_ADMIN_TOKEN in env)
 
 [session_report]                # `session-report` (lib/session/observe/bin/session-report); operator-only, root-only reads
 url          = ""               # [impl] infra-mon base URL; empty = session-report exits 2 with a one-line message. --url and $SESSION_REPORT_URL beat it
@@ -716,19 +677,6 @@ root = ""                       # [consumer] absolute or ~-prefixed path to the 
                                  #        devkit-only install today. Filled, repo knowledge
                                  #        files land under `<root>/projects/<repo-basename>/`.
                                  #        `~` expands the same way `wrap.activity_log` does.
-
-[understand]                    # the Understanding gate's teacher seam (ADR-0036)
-teach = ""                      # [consumer] name of a skill that PAYS the understanding debt
-                                 #        the gate recorded: an explainer for `/kit:explain`, a
-                                 #        quiz for `/kit:quiz-gate`, a paydown session for the
-                                 #        weekend batch. Read from the operator `kit.toml` or the
-                                 #        KIT-ROOT `kit.toml` ONLY; a project `.kit.toml` is
-                                 #        never read for this key, because it names code the
-                                 #        command runs. Empty means no teacher: the gate still
-                                 #        records the debt (unchanged), and the command prints
-                                 #        `skipped: no teacher` plus the gathered material's path
-                                 #        instead of teaching badly. Filled by learning-kit's
-                                 #        `understand` lane, or the operator directly.
 
 [harvest]                       # the scheduled transcript sweep (hooks/harvest_sweep.py, run as
                                 #        `hooks/harvest.py --sweep`). Install it per host with

@@ -21,7 +21,7 @@ Onboarding ships as the reference preset. Mixes the kit's loop (bounded-revise e
 
 Three kit shapes compose here; keep their roles straight:
 
-- **Loop**: the bounded-revise engine (Evaluator-Optimizer lineage; worked sibling: `/kit:test-plan-review-team`). Rounds, two-tier scan, severity-aware convergence, hard cap, honest halt. - **Goal**: the probe card is a goal contract (outcome + acceptance criteria + verification command + termination-on-blocker), and the probe agent runs under it. A gauntlet run therefore also validates the card template itself. - **Eval**: the persisted run record is an eval artifact, metrics (severity trajectory, rounds-to-unaided-pass, intervention count), seed data (the card), and a defended verdict, in the lab-report spirit.
+- **Loop**: the bounded-revise engine (Evaluator-Optimizer lineage). Rounds, two-tier scan, severity-aware convergence, hard cap, honest halt. - **Goal**: the probe card is a goal contract (outcome + acceptance criteria + verification command + termination-on-blocker), and the probe agent runs under it. A gauntlet run therefore also validates the card template itself. - **Eval**: the persisted run record is an eval artifact, metrics (severity trajectory, rounds-to-unaided-pass, intervention count), seed data (the card), and a defended verdict, in the lab-report spirit.
 
 ## The four slots (what a preset supplies)
 
@@ -117,9 +117,9 @@ free. Point the user at `docs/guides/gauntlet.md` for the full checklist.
   The phase name stays the literal `gauntlet` for every preset; the preset is
   recorded in ROUNDS.md, never in the phase name or the marker.
 - At loop start, and after any context loss, run `bash lib/loop/ql-verdict.sh resume <run-dir>/ROUNDS.md` and continue from the printed `round=` and `clean_streak=` (the two-pass SOLID rule reads the streak). Never count rounds in context.
-- After each round's scoring, emit the observe-parseable marker:
-  `[[QL-VERDICT round=N clean=<K==0> findings=K]]` (same grammar as
-  test-plan-review-team, byte-identical across presets; observe needs no change).
+- After each round's scoring, emit the verdict marker:
+  `[[QL-VERDICT round=N clean=<K==0> findings=K]]` (byte-identical
+  across presets).
 - ROUNDS.md's per-round row carries wall-clock and token cost; the run record IS
   the economics telemetry.
 - On RECONSIDER, write one debt row so the weekend paydown surfaces it:
@@ -272,8 +272,7 @@ tools (use the eval experiment shape), or an artifact with no cold consumer.
 
 ## Lineage
 
-Engine: the kit's bounded-revise pattern (`/kit:test-plan-review-team`,
-Evaluator-Optimizer lineage per `skills/loop-engineering`). The synthetic-user
+Engine: the kit's bounded-revise pattern (Evaluator-Optimizer lineage). The synthetic-user
 probe is documentation-testing practice (a fresh agent as the test oracle for
 docs); the two-tier cost routing and severity-aware convergence come from the
 kit; the frozen-seed + persisted-run-record shape comes from the eval

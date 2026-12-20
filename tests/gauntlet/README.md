@@ -9,7 +9,7 @@ gaps). Guide: `docs/guides/gauntlet.md` (how to run one); engine:
 
 | Input | Value |
 |---|---|
-| Surface globs | `README.md`, `docs/MANUAL.md`, `docs/guides/**`, `commands/onboard.md`, `commands/adopt.md` |
+| Surface globs | `README.md`, `docs/MANUAL.md`, `docs/guides/**` |
 | Tier 1 | `bash tests/gauntlet/tier1.sh` |
 | Clean room | `bash tests/gauntlet/cleanroom/run.sh` (kit arrives as a tarball, NOT pre-installed; installing is part of day one) |
 | Seed card | `seed-card-user.md` (adopt into the fixture repo, ship one tiny-lane change through the loop) |
@@ -43,7 +43,7 @@ the reconciled matrix, currently J1-J11.
 ### Campaign shape (SPEC-227 P5)
 
 A multi-row run is a CAMPAIGN, not a new engine: a worklist over the gauntlet
-engine, the campaign shape from `skills/loop-engineering`. One campaign =
+engine, the campaign shape of a bounded loop. One campaign =
 one pass over the whole matrix.
 
 - **Run order comes from `scenarios.md`**, top to bottom (row order IS blast

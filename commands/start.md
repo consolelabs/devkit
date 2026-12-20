@@ -151,7 +151,7 @@ When `$ARGUMENTS` is `--full`, append these blocks after the standard output:
    - Ship: `/kit:docs`, `/kit:ship`
    - Land: `/kit:wrap`
    - Reflect: `/kit:retro`
-   - Utility: `/kit:start`, `/kit:kit-health`
+   - Utility: `/kit:start`
 
 ## Source
 

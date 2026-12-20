@@ -65,18 +65,6 @@ else
   FAIL=$((FAIL + 1))
 fi
 
-# (f) kit-health carries the recorded running-goal-registry carve-out (so it does not
-#     flag the registry as runtime duplication).
-TOTAL=$((TOTAL + 1))
-if grep -qi 'running-goal registry' "$KIT_DIR/commands/kit-health.md" 2>/dev/null \
-   && grep -q 'cross-session registry decision' "$KIT_DIR/commands/kit-health.md" 2>/dev/null; then
-  echo -e "  ${GREEN}PASS${NC} kit-health carries the running-goal-registry carve-out (cross-session registry decision)"
-  PASS=$((PASS + 1))
-else
-  echo -e "  ${RED}FAIL${NC} kit-health must record the running-goal-registry carve-out citing the cross-session registry decision"
-  FAIL=$((FAIL + 1))
-fi
-
 # (g) ADR-0022 is cross-referenced from architecture.md (the concurrency boundary).
 TOTAL=$((TOTAL + 1))
 if grep -q 'ADR-0022' "$KIT_DIR/docs/reference/architecture.md" 2>/dev/null; then
@@ -188,7 +176,6 @@ assert_true "ADR-0024 (gate ledger + ship enforcement) exists" "$([ -f "$KIT_DIR
 assert_true "ship-gate registered in hooks.json (plugin path)" "$(grep -q 'hooks/ship-gate.sh' "$KIT_DIR/hooks/hooks.json" && echo 0 || echo 1)"
 assert_true "ship-gate registered in settings.json (bash-install path)" "$(grep -q 'hooks/ship-gate.sh' "$KIT_DIR/settings.json" && echo 0 || echo 1)"
 assert_true "PHILOSOPHY records the ADR-0024 ship-boundary bend" "$(grep -q 'ADR-0024' "$KIT_DIR/docs/reference/PHILOSOPHY.md" && echo 0 || echo 1)"
-assert_true "kit-health records the ship-gate carve-out" "$(grep -q 'ship-gate' "$KIT_DIR/commands/kit-health.md" && echo 0 || echo 1)"
 
 # The lane×phase matrix is the single source for the lane->gate map; every value
 # cell must be one of the three tokens so gate-ledger.sh can parse it (ADR-0024).

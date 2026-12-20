@@ -38,8 +38,7 @@ cd devkit && bash install.sh
 
 `install.sh` installs devkit in `~/.claude/devkit` and creates a `~/.claude/dwarves-kit` symlink for existing installs. It reads operator config from `~/.config/devkit/` with a fallback to `~/.config/dwarves-kit/`. It also links the portable `kit-*` skill adapters into `~/.agents/skills/` for Antigravity, Codex, and Devin.
 
-Open your repo and run `/kit:onboard` (or `kit-onboard` on non-Claude runtimes). It adopts the repo and picks modules, and it previews every write; a decline changes nothing.
-Then run `/kit:start` at the top of each session. It reads where the repo stands and names the next command.
+Run `/kit:start` at the top of each session. It reads where the repo stands and names the next command.
 
 See [Install options and modules](docs/reference/install.md) and [Multi-runtime setup](docs/guides/runtimes.md) for install modes, module selection, and runtime manifests.
 
@@ -49,7 +48,6 @@ See [Install options and modules](docs/reference/install.md) and [Multi-runtime 
 |---|---|
 | See the whole loop once, start to finish | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) |
 | Wire Claude Code, Antigravity, Codex, or Devin | [`docs/guides/runtimes.md`](docs/guides/runtimes.md) |
-| Try the kit on a repo, and know what it writes | [`docs/guides/adopt.md`](docs/guides/adopt.md) |
 | Ship one change and see what happens when | [`docs/guides/spine.md`](docs/guides/spine.md) |
 | Get a change reviewed before it ships | [`docs/guides/review.md`](docs/guides/review.md) |
 | Run several pieces of work at once | [`docs/guides/mega-goal.md`](docs/guides/mega-goal.md) |
@@ -77,8 +75,8 @@ This kit owns the first row; the other rows are the kits it hands off to. The de
 
 | Kit | Learner or plane | What it owns | The seam it fills |
 |---|---|---|---|
-| devkit | the process plane: the system changes | gates, ledgers, the landing step, `reflect`, and the understanding gate (the DEBT record, the nudge, `explain` and `quiz-gate` as entry points that gather the material) | none; it declares the seams the other two fill |
-| learning-kit | a human learning: paying an understanding debt, or studying outside material | the `understand` teacher, the `study` lane, the one concept ledger and its flush | `understand.teach`, `wrap.after` |
+| devkit | the process plane: the system changes | gates, ledgers, the landing step, `reflect`, and the understanding gate (the DEBT record) | none; it declares the seams the other two fill |
+| learning-kit | a human learning: paying an understanding debt, or studying outside material | the `understand` teacher, the `study` lane, the one concept ledger and its flush | `wrap.after` |
 | context-kit | the knowledge tree a human and an agent share | writing knowledge into the tree and the tree's page contract | `knowledge.root` |
 
 ## Who it is for

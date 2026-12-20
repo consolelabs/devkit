@@ -41,23 +41,17 @@ trap cleanup EXIT
 echo "=== gate-vocab-recording (ID-091) ==="
 echo "--- Section A: static sweep -- every full-lane required name has a real owner ---"
 
-echo "=== AC1: full-lane required set is the expected 12 names (live from WORKFLOW.md) ==="
+echo "=== AC1: full-lane required set is the expected 6 names (live from kit.toml) ==="
 REQUIRED_FULL="$(bash "$GL" required full)"
-EXPECTED_REQUIRED="think
-design
-design-critique
-spec
+EXPECTED_REQUIRED="spec
 validate
-design-record
 test-plan
 build
 review
-docs
-ship
-reflect"
+ship"
 SORTED_REQ="$(printf '%s\n' "$REQUIRED_FULL" | sort)"
 SORTED_EXP="$(printf '%s\n' "$EXPECTED_REQUIRED" | sort)"
-assert_eq "required full = the 12 measure-twice matrix rows, normalized" "$SORTED_REQ" "$SORTED_EXP"
+assert_eq "required full = the 6 measure-twice matrix rows, normalized" "$SORTED_REQ" "$SORTED_EXP"
 
 echo ""
 echo "=== AC2: each required name has a command that records it by its OWN literal name ==="
@@ -73,7 +67,6 @@ declare -A OWNER=(
   [test-plan]='test-plan.md:test-plan'
   [build]='execute.md:build'
   [review]='review.md:review'
-  [docs]='docs.md:Docs'
   [ship]='ship.md:Ship'
   [reflect]='retro.md:Reflect'
 )

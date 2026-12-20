@@ -30,7 +30,7 @@ fi
 B="$TMP/dup.md"
 printf '## Active queue\n\n%s\n| ID-401 | a | src | queued |\n| ID-401 | a mirror | src | shipped |\n' "$HDR" > "$B"
 out="$(bash "$BL" lint "$B")"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q 'duplicate-id.*ID-401.*2 rows'; then
+if [ "$rc" -eq 0 ] && grep -q 'duplicate-id.*ID-401.*2 rows' <<<"$out"; then
   pass "duplicate id reported: $out"
 else
   fail "duplicate id missed: rc=$rc out=[$out]"
@@ -40,7 +40,7 @@ fi
 B="$TMP/cells.md"
 printf '## Active queue\n\n%s\n| ID-500 | a | src | queued | stray |\n' "$HDR" > "$B"
 out="$(bash "$BL" lint "$B")"
-if printf '%s\n' "$out" | grep -q 'cell-count.*found 5'; then
+if grep -q 'cell-count.*found 5' <<<"$out"; then
   pass "extra cell reported: $out"
 else
   fail "extra cell missed: [$out]"
@@ -50,7 +50,7 @@ fi
 B="$TMP/escape.md"
 printf '## Active queue\n\n%s\n| ID-021 | a | src | queued \\| more |\n' "$HDR" > "$B"
 out="$(bash "$BL" lint "$B")"
-if printf '%s\n' "$out" | grep -q 'escaped-pipe' && printf '%s\n' "$out" | grep -q 'unknown-status'; then
+if grep -q 'escaped-pipe' <<<"$out" && grep -q 'unknown-status' <<<"$out"; then
   pass "status-cell escape reported: $out"
 else
   fail "status-cell escape missed: [$out]"
@@ -70,7 +70,7 @@ fi
 B="$TMP/status.md"
 printf '## Active queue\n\n%s\n| ID-777 | a | src | in-flight |\n' "$HDR" > "$B"
 out="$(bash "$BL" lint "$B")"
-if printf '%s\n' "$out" | grep -q 'unknown-status.*in-flight'; then
+if grep -q 'unknown-status.*in-flight' <<<"$out"; then
   pass "unknown status reported: $out"
 else
   fail "unknown status missed: [$out]"
@@ -80,7 +80,7 @@ fi
 B="$TMP/badid.md"
 printf '## Active queue\n\n%s\n| not-an-id | a | src | queued |\n' "$HDR" > "$B"
 out="$(bash "$BL" lint "$B")"
-if printf '%s\n' "$out" | grep -q 'id-format'; then
+if grep -q 'id-format' <<<"$out"; then
   pass "non-id first cell reported: $out"
 else
   fail "non-id first cell missed: [$out]"
@@ -108,7 +108,7 @@ fi
 
 # ---- 8. a missing file refuses with exit 1 ----
 out="$(bash "$BL" lint "$TMP/absent.md" 2>&1)"; rc=$?
-if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q 'no readable file'; then
+if [ "$rc" -eq 1 ] && grep -q 'no readable file' <<<"$out"; then
   pass "missing file refuses: rc=1"
 else
   fail "missing file: rc=$rc out=[$out]"

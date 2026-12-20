@@ -63,16 +63,16 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMP"' 
 # green (found 2026-07-15). A declared module now MUST have a lib/<name>/ home, even if that
 # home holds only its docs: the missing home is itself the finding, not an excuse to skip it.
 # A module's home is not always lib/<its-own-name>: several are FEATURES of another lib
-# (quiz_gate lives in lib/gate/, weekend_batch in lib/reflect/, bridge in lib/board/), and one
+# (weekend_batch lives in lib/reflect/, bridge in lib/board/), and one
 # is an agent, not a lib at all. This map is the honest resolution; without it the lint either
 # skipped them (the old blind spot: money_gate went its whole lifetime unspecced while C3 stayed
 # green) or reported a phantom lib/<name> that was never supposed to exist.
 module_home() {  # module_home <module> -> its dir, or "" for "documented elsewhere by design"
   case "$1" in
-    quiz-gate)      echo "lib/gate" ;;        # lib/gate/quiz-gate.sh
     weekend-batch)  echo "lib/reflect" ;;     # lib/reflect/weekend-batch.sh (renamed from lib/learn by ADR-0036)
     bridge)         echo "lib/board" ;;       # lib/adapters/hermes/board-mirror.sh + board-writeback.sh; the home stays lib/board (board.sh)
     worktree)       echo "lib/worktree-provision" ;;
+    cosmetic)       echo "" ;;                # hooks only, in hooks/; asserted in tests/test-hooks.sh
     advisor)        echo "" ;;                # an AGENT (agents/advisor.md), not a lib module
     *)              for d in "lib/$1" "lib/${1//-/_}"; do [ -d "$d" ] && { echo "$d"; return; }; done
                     echo "lib/$1" ;;          # no home: emit the expected path so C3/C4 REPORT it
@@ -378,7 +378,7 @@ mkdir -p "$TMP/nc/bin" "$TMP/nc/tests" "$TMP/nc/lib"
 printf "x = os.environ.get('CC_SNEAKY_ONE')\ny = os.environ[\"CC_SNEAKY_TWO\"]\n" > "$TMP/nc/plant.py"
 printf 'export CC_SNEAKY_THREE=1\n' > "$TMP/nc/plant.sh"
 nc1="$(cc_env "$TMP/nc")"
-[ "$(echo "$nc1" | grep -c CC_SNEAKY)" -eq 3 ] && ok "C1 catches all three unexpected CC_* shapes" || bad "C1 vacuous on unexpected shapes" "(caught: $nc1)"
+[ "$(grep -c CC_SNEAKY <<<"$nc1")" -eq 3 ] && ok "C1 catches all three unexpected CC_* shapes" || bad "C1 vacuous on unexpected shapes" "(caught: $nc1)"
 # and a NEW CC_SI_* must NOT be grandfathered by the stem
 printf 'z=${CC_SI_BRAND_NEW_FOSSIL}\n' > "$TMP/nc/plant2.sh"
 { trap '' PIPE; echo "$(cc_env "$TMP/nc")" 2>/dev/null || :; } | grep -q CC_SI_BRAND_NEW_FOSSIL && ok "C1 does not blanket-exempt the CC_SI_ namespace" || bad "C1 grandfathers a NEW CC_SI_ var"

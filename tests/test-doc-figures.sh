@@ -46,10 +46,10 @@ echo "== committed state =="
 chk "docs/figures holds MODEL.md and MANIFEST.tsv" "$?"
 OUT=$(bash "$DF" check 2>&1); RC=$?
 chk "check passes on the committed repo" "$RC"
-[ "$(cut -f1 "$FIG/MANIFEST.tsv" | tr '\n' ' ')" = "adopt debug execute gauntlet lanes loop push-gate review several-pieces sm-classify sm-gate-ledger sm-install sm-wrap-worktree v-model wrap " ]
-chk "the manifest holds exactly the fifteen agreed ids, sorted" "$?"
+[ "$(cut -f1 "$FIG/MANIFEST.tsv" | tr '\n' ' ')" = "debug execute gauntlet lanes loop push-gate review several-pieces sm-classify sm-gate-ledger sm-install sm-wrap-worktree v-model wrap " ]
+chk "the manifest holds exactly the fourteen agreed ids, sorted" "$?"
 n=0; for id in $(cut -f1 "$FIG/MANIFEST.tsv"); do [ -s "$FIG/$id.png" ] && n=$((n+1)); done
-chk "every manifest id has a non-empty PNG" "$([ "$n" -eq 15 ]; echo $?)"
+chk "every manifest id has a non-empty PNG" "$([ "$n" -eq 14 ]; echo $?)"
 
 echo "== a clean copy passes =="
 R=$(fresh clean); run "$R"
@@ -62,40 +62,40 @@ R=$(fresh edited)
 sed -i.bak 's/^title: The loop$/title: The loop, edited/' "$R/docs/figures/MODEL.md"
 run "$R"
 chk "check exits 1 after a block edit" "$([ "$RC" -eq 1 ]; echo $?)"
-chk "the problem line names the sheet" "$(printf '%s\n' "$OUT" | grep -qE '^loop: sheet changed since the last render'; echo $?)"
+chk "the problem line names the sheet" "$(grep -qE '^loop: sheet changed since the last render' <<<"$OUT"; echo $?)"
 chk "the other sheets are not blamed" "$([ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" -eq 1 ]; echo $?)"
 
 echo "== a sheet missing from the manifest, and a manifest entry with no sheet =="
 R=$(fresh newsheet)
 printf '\n```uml\nid: extra\ntype: state\ntitle: Extra\nlevel: L1\nstates:\n  - {name: a}\n  - {name: b}\ntransitions:\n  - {from: a, to: b, event: go}\n```\n' >> "$R/docs/figures/MODEL.md"
 run "$R"
-chk "a new sheet with no render fails" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^extra: in the model, not in MANIFEST.tsv'; echo $?)"
+chk "a new sheet with no render fails" "$([ "$RC" -eq 1 ] && grep -qE '^extra: in the model, not in MANIFEST.tsv' <<<"$OUT"; echo $?)"
 R=$(fresh ghost)
 printf 'ghost\t0000\n' >> "$R/docs/figures/MANIFEST.tsv"
 run "$R"
-chk "a manifest id with no sheet fails" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^ghost: in MANIFEST.tsv, not in the model'; echo $?)"
-chk "a manifest id with no PNG fails too" "$(printf '%s\n' "$OUT" | grep -qE '^ghost: .*ghost.png is missing'; echo $?)"
+chk "a manifest id with no sheet fails" "$([ "$RC" -eq 1 ] && grep -qE '^ghost: in MANIFEST.tsv, not in the model' <<<"$OUT"; echo $?)"
+chk "a manifest id with no PNG fails too" "$(grep -qE '^ghost: .*ghost.png is missing' <<<"$OUT"; echo $?)"
 
 echo "== a missing PNG =="
 R=$(fresh nopng)
 mv "$R/docs/figures/gauntlet.png" "$TMPD/gauntlet.png.gone"
 run "$R"
 chk "check exits 1 when a PNG is missing" "$([ "$RC" -eq 1 ]; echo $?)"
-chk "the problem line names the figure" "$(printf '%s\n' "$OUT" | grep -qE '^gauntlet: .*gauntlet.png is missing'; echo $?)"
+chk "the problem line names the figure" "$(grep -qE '^gauntlet: .*gauntlet.png is missing' <<<"$OUT"; echo $?)"
 R=$(fresh straypng)
 cp "$R/docs/figures/loop.png" "$R/docs/figures/stray.png"
 run "$R"
-chk "a PNG the manifest does not list fails" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^stray: .*not in MANIFEST.tsv'; echo $?)"
+chk "a PNG the manifest does not list fails" "$([ "$RC" -eq 1 ] && grep -qE '^stray: .*not in MANIFEST.tsv' <<<"$OUT"; echo $?)"
 
 echo "== doc references =="
 R=$(fresh badreadme)
 printf '\n![x](docs/figures/no-such-figure.png)\n' >> "$R/README.md"
 run "$R"
-chk "an unknown id in README.md fails" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^README.md:[0-9]+: figures/no-such-figure.png names no manifest id'; echo $?)"
+chk "an unknown id in README.md fails" "$([ "$RC" -eq 1 ] && grep -qE '^README.md:[0-9]+: figures/no-such-figure.png names no manifest id' <<<"$OUT"; echo $?)"
 R=$(fresh badguide)
 printf '\n![x](../figures/nope.png)\n' >> "$R/docs/guides/g.md"
 run "$R"
-chk "an unknown id in docs/guides fails and the line names the file" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^docs/guides/g.md:[0-9]+: figures/nope.png names no manifest id'; echo $?)"
+chk "an unknown id in docs/guides fails and the line names the file" "$([ "$RC" -eq 1 ] && grep -qE '^docs/guides/g.md:[0-9]+: figures/nope.png names no manifest id' <<<"$OUT"; echo $?)"
 R=$(fresh datedrecord)
 mkdir -p "$R/docs/verification"
 printf '\nThe negative test used `figures/nope.png`.\n' > "$R/docs/verification/proof.md"
@@ -113,11 +113,11 @@ run "$R"
 chk "a manifest of 16-hex digests passes (render writes these)" "$RC"
 awk -F'\t' -v OFS='\t' '$1 == "loop" { $2 = substr($2, 1, 15) "x" } 1' "$R/docs/figures/MANIFEST.tsv" >"$R/m" && mv -f "$R/m" "$R/docs/figures/MANIFEST.tsv"
 run "$R"
-chk "a wrong 16-hex digest fails and names the sheet" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^loop: sheet changed since the last render'; echo $?)"
+chk "a wrong 16-hex digest fails and names the sheet" "$([ "$RC" -eq 1 ] && grep -qE '^loop: sheet changed since the last render' <<<"$OUT"; echo $?)"
 R=$(fresh odd)
 awk -F'\t' -v OFS='\t' '$1 == "loop" { $2 = substr($2, 1, 20) } 1' "$R/docs/figures/MANIFEST.tsv" >"$R/m" && mv -f "$R/m" "$R/docs/figures/MANIFEST.tsv"
 run "$R"
-chk "a digest that is neither 16 nor 64 hex fails" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^loop: sheet changed'; echo $?)"
+chk "a digest that is neither 16 nor 64 hex fails" "$([ "$RC" -eq 1 ] && grep -qE '^loop: sheet changed' <<<"$OUT"; echo $?)"
 
 echo "== rendered SVG figures =="
 svgfig() { printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="10" height="10"%s/>\n' "$2" > "$1"; }
@@ -131,28 +131,28 @@ run "$R"
 chk "a hand-drawn SVG beside the figures is left alone" "$RC"
 svgfig "$R/docs/figures/gone.svg" ' data-doc-figures="gone"'
 run "$R"
-chk "a rendered SVG the manifest does not list fails" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^gone: .*gone.svg is not in MANIFEST.tsv'; echo $?)"
+chk "a rendered SVG the manifest does not list fails" "$([ "$RC" -eq 1 ] && grep -qE '^gone: .*gone.svg is not in MANIFEST.tsv' <<<"$OUT"; echo $?)"
 R=$(fresh svghand)
 mv "$R/docs/figures/loop.png" "$TMPD/loop2.png.gone"
 svgfig "$R/docs/figures/loop.svg" ''
 run "$R"
-chk "a hand-drawn <id>.svg does not count as the rendered figure" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^loop: .*loop.png is missing'; echo $?)"
+chk "a hand-drawn <id>.svg does not count as the rendered figure" "$([ "$RC" -eq 1 ] && grep -qE '^loop: .*loop.png is missing' <<<"$OUT"; echo $?)"
 R=$(fresh svgboth)
 svgfig "$R/docs/figures/loop.svg" ' data-doc-figures="loop"'
 run "$R"
-chk "both <id>.png and a rendered <id>.svg fail as a stale pair" "$([ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -qE '^loop: both loop.png and loop.svg are rendered'; echo $?)"
+chk "both <id>.png and a rendered <id>.svg fail as a stale pair" "$([ "$RC" -eq 1 ] && grep -qE '^loop: both loop.png and loop.svg are rendered' <<<"$OUT"; echo $?)"
 
 echo "== render flags (no browser) =="
 R=$(fresh flags)
 OUT=$(DOC_FIGURES_ROOT="$R" bash "$DF" render --format gif 2>&1); RC=$?
-chk "render refuses an unknown --format" "$([ "$RC" -ne 0 ] && printf '%s\n' "$OUT" | grep -q 'png or svg'; echo $?)"
+chk "render refuses an unknown --format" "$([ "$RC" -ne 0 ] && grep -q 'png or svg' <<<"$OUT"; echo $?)"
 OUT=$(DOC_FIGURES_ROOT="$R" bash "$DF" render --fz 9 2>&1); RC=$?
-chk "render refuses an fz outside 0.5 to 3" "$([ "$RC" -ne 0 ] && printf '%s\n' "$OUT" | grep -q 'fz must be'; echo $?)"
+chk "render refuses an fz outside 0.5 to 3" "$([ "$RC" -ne 0 ] && grep -q 'fz must be' <<<"$OUT"; echo $?)"
 printf -- '---\nfz: big\n---\n' | cat - "$R/docs/figures/MODEL.md" > "$R/m" && mv -f "$R/m" "$R/docs/figures/MODEL.md"
 OUT=$(DOC_FIGURES_ROOT="$R" bash "$DF" render 2>&1); RC=$?
-chk "render refuses a non-numeric fz in the front matter" "$([ "$RC" -ne 0 ] && printf '%s\n' "$OUT" | grep -q 'fz must be.*big'; echo $?)"
+chk "render refuses a non-numeric fz in the front matter" "$([ "$RC" -ne 0 ] && grep -q 'fz must be.*big' <<<"$OUT"; echo $?)"
 OUT=$(DOC_FIGURES_ROOT="$R" DOC_FIGURES_FORMAT=jpg bash "$DF" render 2>&1); RC=$?
-chk "DOC_FIGURES_FORMAT is validated like --format" "$([ "$RC" -ne 0 ] && printf '%s\n' "$OUT" | grep -q 'jpg'; echo $?)"
+chk "DOC_FIGURES_FORMAT is validated like --format" "$([ "$RC" -ne 0 ] && grep -q 'jpg' <<<"$OUT"; echo $?)"
 
 echo "== UTF-8 charset before the title =="
 # charset_first <html>: exit 0 when a <meta charset="utf-8"> (any case) precedes the first <title>. A page without

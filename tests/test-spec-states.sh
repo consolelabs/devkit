@@ -322,11 +322,11 @@ want_file "set: an alias of the target state counts as the same state" "$f" $'# 
 
 f="$(wf w-reopen $'# T\nStatus: SHIPPED (v1.2)')"
 set_rc "$f" DRAFT
-if [ "$RC" = 0 ] && printf '%s' "$ERR" | grep -q "reopens from terminal 'SHIPPED' to 'DRAFT'"; then pass "set: leaving a terminal state prints the reopen notice"; else fail "set: reopen rc=$RC err=$ERR"; fi
+if [ "$RC" = 0 ] && grep -q "reopens from terminal 'SHIPPED' to 'DRAFT'" <<<"$ERR"; then pass "set: leaving a terminal state prints the reopen notice"; else fail "set: reopen rc=$RC err=$ERR"; fi
 want_file "set: the reopen still writes" "$f" $'# T\nStatus: DRAFT'
 f="$(wf w-reopen2 $'# T\nStatus: PARKED')"
 set_rc "$f" VALIDATED
-printf '%s' "$ERR" | grep -q "reopens from terminal 'PARKED'" && pass "set: PARKED is terminal too" || fail "set: parked reopen err=$ERR"
+grep -q "reopens from terminal 'PARKED'" <<<"$ERR" && pass "set: PARKED is terminal too" || fail "set: parked reopen err=$ERR"
 f="$(wf w-forward $'# T\nStatus: VALIDATED')"
 set_rc "$f" SHIPPED
 [ -z "$ERR" ] && pass "set: a forward move prints no notice" || fail "set: forward notice err=$ERR"

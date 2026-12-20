@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # always: a doc edit anywhere can add a HARD mark with no code behind it
 # test-meta-hard-claims.sh -- a HARD claim exists only when code enforces it.
 # Run: bash tests/test-meta-hard-claims.sh   (standalone, or via the tests/test-meta.sh runner)
@@ -130,7 +131,7 @@ assert_eq "every registry row is real (enforcer, rule, test, needle, gate)" "" "
 [ -z "$PROBLEMS" ] || printf '%s\n' "$PROBLEMS" | sed 's/^/    /'
 
 # The five enforcers the docs lean on hardest must be present.
-for hook in safety-gate ship-gate board-row-gate commit-format secrets-guard anti-rationalization tool-policy-guard; do
+for hook in safety-gate ship-gate board-row-gate commit-format secrets-guard anti-rationalization; do
   assert_true "registry names the $hook rule family" "$(cut -f1 "$REG" | grep -q "^$hook\." ; echo $?)"
 done
 assert_true "registry carries the ship-gate review_verdict rule" "$(cut -f1 "$REG" | grep -q '^ship-gate.review-verdict$'; echo $?)"

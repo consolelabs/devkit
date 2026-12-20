@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-board-atomic-mint.sh -- board row id minting is serialized by the shared
 # per-board flock (sync_core.board_lock), so concurrent sessions can never mint
 # the same id and a union merge can never land duplicate rows.
@@ -58,7 +59,7 @@ wait
 
 minted="$(cat "$TMPD/one/cap."*.out | grep -oE 'filed: ID-[0-9]+' | grep -oE '[0-9]+' | awk '{print $1+0}')"
 uniq_count="$(printf '%s\n' "$minted" | sort -n | uniq | grep -c .)"
-chk "six captures each report a minted id" "$([ "$(printf '%s\n' "$minted" | grep -c .)" -eq 6 ]; echo $?)"
+chk "six captures each report a minted id" "$([ "$(grep -c . <<<"$minted")" -eq 6 ]; echo $?)"
 chk "all six minted ids are unique" "$([ "$uniq_count" -eq 6 ]; echo $?)"
 chk "no id collides with the pre-existing 1-3" \
     "$(printf '%s\n' "$minted" | awk '$1 <= 3 {bad=1} END{exit bad+0}'; echo $?)"
@@ -99,7 +100,7 @@ elapsed=$(( $(date +%s) - start ))
 wait "$holder"
 
 chk "blocked capture minted ID-5, not the taken ID-4" \
-    "$(printf '%s' "$out" | grep -q 'filed: ID-5'; echo $?)"
+    "$(grep -q 'filed: ID-5' <<<"$out"; echo $?)"
 chk "capture waited for the holder (>=1s elapsed)" "$([ "$elapsed" -ge 1 ]; echo $?)"
 chk "both rows survive: holder's ID-4 and capture's ID-5" \
     "$(board_ids "$BOARD2" | grep -qx 4 && board_ids "$BOARD2" | grep -qx 5; echo $?)"

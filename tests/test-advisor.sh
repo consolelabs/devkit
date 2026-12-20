@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-advisor.sh -- SPEC-091, kit-hardening SG-03.
 # Validates the generic advisor: two modes, additive (specialists still run),
 # kit-default, tier knob, and that it passes the SG-01 effectiveness gate.
@@ -50,10 +51,10 @@ grep -qE '^model: *sonnet *$' "$A"; assert "AC5: advisor model defaults to sonne
 grep -qiE 'config knob|tier knob|cheap-first' "$A"; assert "AC5: agent documents the model tier as a config knob" $?
 
 # AC6 [gated]: passes the SG-01 effectiveness gate
-if bash "$KIT_DIR/tests/test-agent-effectiveness.sh" "$A" >/dev/null 2>&1; then
-  assert "AC6: advisor passes the SG-01 agent-effectiveness gate" 0
+if bash "$KIT_DIR/tests/lib/agent-gate.sh" "$A" >/dev/null 2>&1; then
+  assert "AC6: advisor passes the read-only agent gate" 0
 else
-  assert "AC6: advisor passes the SG-01 agent-effectiveness gate" 1
+  assert "AC6: advisor passes the read-only agent gate" 1
 fi
 
 

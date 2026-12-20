@@ -1,0 +1,12 @@
+- removed: `/kit:adopt`, `lib/adopt.sh`, the AGENTS pointer template, `bin/wrap adopt` and the `[adopt]` config keys. Use `repokit init` for repo setup. Existing adopt markers still work, and the ship-gate reads them as before.
+- removed: `/kit:onboard`, with no replacement. `lib/onboard-detect.sh` stays because `install.sh` uses it.
+- removed: `/kit:quiz-gate`, `/kit:pitch`, `lib/pitch.sh`, `lib/gate/quiz-gate.sh`, the `quiz_gate` module and the `understand.teach` seam, with no replacement. `/kit:ship` and `/kit:wrap` still record the understanding-debt marker.
+- removed: `/kit:prototype`, with no replacement.
+- removed: `/kit:test-plan-review-team`, with no replacement. `/kit:test-write` now needs only a `## Test plan`.
+- removed: `/kit:ui-design` and `/kit:visual-team`. Use the impeccable skill.
+- removed: `/kit:kit-health`. Use the registry check in `tests/test-meta.sh` and ship-gate.
+- removed: the `loop-engineering` skill, with no replacement.
+- removed: `lib/prove` and the `[prove]` config keys. Use `lib/formal`.
+- removed: the `stats ceremony` verb, with no replacement. The `ceremony_share` anomaly stays in `stats anomalies`.
+- removed: the `lib/cosmetic` docs folder. The `cosmetic` module and its hooks stay.
+- removed: the `get-api-docs` skill. A spec with `research (outside:)` depth now runs the web research pass alone.

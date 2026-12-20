@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # host-state-guard.sh -- fail when a test run changes the REAL kit state on the host.
 #
-# WHY: lib/adopt.sh and install.sh run lib/telemetry/kit-migrate.sh, which writes under
+# WHY: install.sh runs lib/telemetry/kit-migrate.sh, which writes under
 # ${XDG_STATE_HOME:-$HOME/.local/state}/{devkit,dwarves-kit}. A suite that leaves HOME or
 # XDG_STATE_HOME pointing at the real host wrote migration sentinels into a developer's live
 # state. Isolating each suite is the fix; this guard is the check that an isolation did not rot.
@@ -130,7 +130,7 @@ hsg_report() {
       sus="$(hsg_suspects "$diff" "$windows" | tr '\n' ' ')"
       echo "  suspect suites (running when a changed file was written): ${sus:-none matched by mtime, any suite in this run}"
     fi
-    echo "  fix: isolate HOME and XDG_STATE_HOME in the suite (see tests/test-adopt.sh); a live kit hook on this host can also"
+    echo "  fix: isolate HOME and XDG_STATE_HOME in the suite (see tests/test-host-state-guard.sh); a live kit hook on this host can also"
     echo "       write here: KIT_HOST_STATE_GUARD_IGNORE=<regex> drops known paths, KIT_HOST_STATE_GUARD=off skips the guard"
   } >&2
   return 1

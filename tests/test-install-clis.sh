@@ -38,7 +38,6 @@ echo "== opted-in module hooks reach settings.json (money_gate + prose_rag) =="
 H5="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 HOME="$H5" bash "$KIT_DIR/install.sh" --with money_gate,prose_rag >${TMPDIR:-/tmp}/kitcli-h5.log 2>&1
 assert_true "money-gate.sh wired on opt-in" "$(grep -q 'money-gate.sh' "$H5/.claude/settings.json"; echo $?)"
-assert_true "prose-rag.sh wired on opt-in" "$(grep -q 'prose-rag.sh' "$H5/.claude/settings.json"; echo $?)"
 assert_true "prose-rag CLI shim present via prose_rag module" "$([ -x "$H5/.local/bin/prose-rag" ]; echo $?)"
 
 echo "== board module exposes the board CLI (promote = the human gate, ex add-backlog) =="

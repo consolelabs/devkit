@@ -4,6 +4,7 @@
 # pushes. The PreToolUse hook never sees either from inside the wrap script.
 # Shares the harness in tests/lib/wrap-stub.sh (gh stub, fixtures, chk).
 # modules under test: lib/wrap/wrap-merge.sh lib/wrap/wrap-common.sh hooks/ship-gate.sh
+# shellcheck disable=SC2034,SC2319  # the chk "$([ ... ]; echo $?)" idiom reads the condition status on purpose
 KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$KIT_DIR/tests/lib/wrap-stub.sh"
 
@@ -156,6 +157,48 @@ chk_has "merge_adopted_stale_local_branch: the gate blocked the merge" "$out" "M
 chk_has "merge_adopted_stale_local_branch: the bad head is the reason" "$out" "fixture git identity"
 chk "merge_adopted_stale_local_branch: no pr merge call" "$([ "$(mg_merged)" -eq 1 ]; echo $?)"
 
+echo "--- merge_fetches_base: the gate reads the proof against origin/main as it is now, not as this clone last saw it"
+# Another PR lands lib/app.sh with its proof on main, and feat/gate takes that main in. The clone has not fetched
+# since, so behind its old origin/main the other proof looks like part of feat/gate.
+mg_build_behind() { # mg_build_behind <name>
+  local name="$1" work="$TMPD/mg-work-$1" w2="$TMPD/mg-up-$1" c
+  mkdir -p "$work/docs/verification" "$work/lib"; git -C "$work" init -q
+  git -C "$work" symbolic-ref HEAD refs/heads/main
+  git -C "$work" config user.email dev@dwarves.foundation; git -C "$work" config user.name dev
+  printf 'marker\n' > "$work/docs/verification/README.md"; printf '[gate]\nproof_of_done = true\n' > "$work/.kit.toml"
+  git -C "$work" add -A; git -C "$work" commit -qm "chore: base"
+  git clone -q --bare "$work" "$TMPD/mg-bare-$name"
+  MG="$TMPD/mg-clone-$name"; git clone -q "$TMPD/mg-bare-$name" "$MG"; gitc "$MG"
+  git -C "$MG" remote set-head origin main >/dev/null 2>&1
+  git clone -q "$TMPD/mg-bare-$name" "$w2"; git -C "$w2" config user.email dev@dwarves.foundation; git -C "$w2" config user.name dev
+  git -C "$w2" switch -q -c feat/gate; mkdir -p "$w2/lib"; echo 'echo gate' > "$w2/lib/gate.sh"
+  git -C "$w2" add -A; git -C "$w2" commit -qm "feat: unproven change"
+  git -C "$w2" switch -q main; mkdir -p "$w2/lib"; echo 'echo app' > "$w2/lib/app.sh"
+  printf 'Command: bash lib/app.sh\nExit: 0\nOutput:\napp\nVerdict: PASS\n\n## NEGATIVE CONTROL\nResult: RED as expected\n' > "$w2/docs/verification/app.md"
+  git -C "$w2" add -A; git -C "$w2" commit -qm "feat: app, with its proof"
+  git -C "$w2" switch -q feat/gate; git -C "$w2" merge -q --no-edit main
+  for c in main feat/gate; do git -C "$TMPD/mg-bare-$name" fetch -q "$w2" "+$c:$c"; done
+  MG_TIP="$(git -C "$w2" rev-parse HEAD)"
+  git -C "$MG" fetch -q origin "+refs/heads/feat/gate:refs/remotes/origin/feat/gate"   # the head is here; origin/main stays old
+}
+mg_build_behind f1
+chk "merge_fetches_base: the clone starts behind origin" \
+  "$([ "$(git -C "$MG" rev-parse origin/main)" != "$(git -C "$TMPD/mg-bare-f1" rev-parse main)" ]; echo $?)"
+out="$(mg_merge 89 DWARVES_KIT_LOG_DIR="$TMPD/f1-log")"; rc=$?
+chk "merge_fetches_base: exits 2" "$([ "$rc" -eq 2 ]; echo $?)"
+chk_has "merge_fetches_base: the missing proof is the reason" "$out" "no committed proof"
+chk "merge_fetches_base: no pr merge call" "$([ "$(mg_merged)" -eq 1 ]; echo $?)"
+chk "merge_fetches_base: origin/main is the one on the remote" \
+  "$([ "$(git -C "$MG" rev-parse origin/main)" = "$(git -C "$TMPD/mg-bare-f1" rev-parse main)" ]; echo $?)"
+
+echo "--- merge_base_fetch_fails: no fresh origin/main, no merge"
+mg_build g6
+git -C "$MG" remote set-url origin "$TMPD/mg-no-such-remote"
+out="$(mg_merge 90 WRAP_LAND_SHIP_GATE="$GATES/pass.sh")"; rc=$?
+chk "merge_base_fetch_fails: exits 2" "$([ "$rc" -eq 2 ]; echo $?)"
+chk_has "merge_base_fetch_fails: says why" "$out" "could not fetch origin/main"
+chk "merge_base_fetch_fails: no pr merge call" "$([ "$(mg_merged)" -eq 1 ]; echo $?)"
+
 echo "--- merge_gate_interrupt: a TERM while the gate runs leaves no scratch worktree and no merge"
 cat > "$GATES/term.sh" <<'GATE'
 #!/usr/bin/env bash
@@ -209,6 +252,28 @@ chk "remerge_push_runs_gate: origin still holds the original tip" \
 chk "remerge_push_runs_gate: the local branch is back at the original tip" \
   "$([ "$(git -C "$RM" rev-parse feat/gate)" = "$RM_TIP" ]; echo $?)"
 chk "remerge_push_runs_gate: no pr merge call" "$([ "$(mg_merged)" -eq 1 ]; echo $?)"
+
+# The stage is explicit, never ambient: KIT_SHIP_GATE_STAGE=push in the caller's environment must not defer the
+# merge-time ledger rules (a stub gate records the stage it was run with).
+cat > "$GATES/stage.sh" <<'GATE'
+#!/usr/bin/env bash
+cat >/dev/null
+printf '%s' "${KIT_SHIP_GATE_STAGE-UNSET}" > "$(dirname "$0")/stage.seen"
+exit 0
+GATE
+chmod +x "$GATES/stage.sh"
+stage_seen() { # stage_seen <ambient|-> [4th-arg]: the stage the gate saw; "-" leaves the env unset
+  : > "$GATES/stage.seen"
+  ( SELF_DIR="$KIT_DIR/lib/wrap"; source "$KIT_DIR/lib/wrap/wrap-common.sh"
+    if [ "$1" = - ]; then unset KIT_SHIP_GATE_STAGE; else export KIT_SHIP_GATE_STAGE="$1"; fi
+    WRAP_LAND_SHIP_GATE="$GATES/stage.sh" _ship_gate_check "$MG" feat/gate "STAGE TEST" ${2:+"$2"} >/dev/null 2>&1 )
+  cat "$GATES/stage.seen"
+}
+chk "stage: default is merge with no ambient value" "$([ "$(stage_seen -)" = merge ]; echo $?)"
+chk "stage: ambient KIT_SHIP_GATE_STAGE=push cannot defer the merge gate" "$([ "$(stage_seen push)" = merge ]; echo $?)"
+chk "stage: ambient garbage cannot change it either" "$([ "$(stage_seen whatever)" = merge ]; echo $?)"
+chk "stage: an explicit 4th argument push is honored (draft land)" "$([ "$(stage_seen merge push)" = push ]; echo $?)"
+chk "stage: an explicit 4th argument beats an ambient push" "$([ "$(stage_seen push merge)" = merge ]; echo $?)"
 
 echo "---"
 echo "test-wrap-merge-gate: $PASS passed, $FAIL FAILED"

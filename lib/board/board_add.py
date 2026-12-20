@@ -2,8 +2,7 @@
 """board_add.py -- the writer for NEW board rows (`backlog.sh add`).
 
 Every caller that files one row goes through `add_rows` / `add_rows_locked`: `board capture`,
-`board promote`, `/kit:assign` freeform, `/kit:wayfind`'s umbrella row, and `web-drift`'s
-consumer rows. (`board sync` intake mints a bulk batch in sync_core under the same lock.) The id is minted from a fresh read INSIDE the board lock (sync_core.board_lock:
+`board promote`, `/kit:assign` freeform, and `/kit:wayfind`'s umbrella row. (`board sync` intake mints a bulk batch in sync_core under the same lock.) The id is minted from a fresh read INSIDE the board lock (sync_core.board_lock:
 the same address set/dedupe/capture/sync flock), so two sessions can never mint one id. The
 row is written in the target table's OWN column count, read from its header, so a 6-column
 board is not handed 4-cell rows.

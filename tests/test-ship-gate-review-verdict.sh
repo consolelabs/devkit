@@ -42,7 +42,7 @@ case_push() { # $1=label $2=slug $3=spec-body $4=expected-rc $5=grep-pattern-or-
   else no "$1 (want rc=$4 /$5/; got rc=$rc, stderr: $(tr '\n' ' ' < "$e"))"; fi
 }
 
-BLOCK='BLOCKED: ship-gate. The .## Review. section of spec'
+BLOCK='BLOCKED: ship-gate. The last review of'
 
 # the verdict values the review commands write
 case_push "DO NOT SHIP blocks and names the spec" v1 '\n## Review\n\n### Verdict: DO NOT SHIP\n' 2 "$BLOCK .v1.*DO NOT SHIP"
@@ -137,7 +137,7 @@ case_ledger() { # $1=label $2=slug $3=spec-body $4=expected-rc $5=grep-pattern-o
   if [ "$rc" = "$want" ] && { [ -z "$pat" ] || grep -q -- "$pat" "$e"; }; then ok "$label"
   else no "$label (want rc=$want /$pat/; got rc=$rc, stderr: $(tr '\n' ' ' < "$e"))"; fi
 }
-MISMATCH='BLOCKED: ship-gate. The spec .*disagree on the review verdict'
+MISMATCH='BLOCKED: ship-gate. The spec and the recorded review of this change say different things'
 case_ledger "ledger DO NOT SHIP, spec edited to SHIP: blocks and names both" l1 '\n## Review\n\n### Verdict: SHIP\n' 2 "$MISMATCH" "DO NOT SHIP findings=3 rejected=0 actor=t"
 case_ledger "the mismatch message shows the ledger verdict and says to re-run review" l1b '\n## Review\n\n### Verdict: SHIP\n' 2 'run ledger says: *DO NOT SHIP' "DO NOT SHIP findings=3"
 case_ledger "the mismatch message says to re-run review" l1c '\n## Review\n\n### Verdict: SHIP\n' 2 'Re-run /kit:review' "DO NOT SHIP findings=3"

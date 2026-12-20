@@ -54,8 +54,8 @@
 #   backlog.sh add [--notes TEXT] [--mid VALUE]... [--status STATE] [--section HEADING] [--] <title>
 #                                  -> mint the next id and write ONE new row, under the shared
 #                                    board lock (the verb that files a new row: `board capture`,
-#                                    `board promote`, /kit:assign freeform, /kit:wayfind and
-#                                    web-drift all call it). Prints the id. The row is written in
+#                                    `board promote`, /kit:assign freeform and /kit:wayfind
+#                                    all call it). Prints the id. The row is written in
 #                                    the target table's own column count, read from its header:
 #                                    --mid fills the cells between the title and the status in
 #                                    order (--notes is the first), unfilled cells stay empty.
@@ -216,6 +216,7 @@ _mk_tmp() {
   _BOARD_TMP=""
   trap '[ -z "${_BOARD_TMP:-}" ] || rm -f "$_BOARD_TMP"' EXIT
   for s in TERM INT HUP; do
+    # shellcheck disable=SC2064 # reason: $s must expand when the trap is set, one trap per signal
     trap "[ -z \"\${_BOARD_TMP:-}\" ] || rm -f \"\$_BOARD_TMP\"; trap - $s; kill -$s \$\$" "$s"
   done
   _BOARD_TMP="$(mktemp "$1.tmp.XXXXXX")"

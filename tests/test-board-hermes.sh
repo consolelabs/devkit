@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-board-hermes.sh -- lib/adapters/hermes/link.py: `board hermes link` and `check`,
 # the sweep leg that records link drift, and the brief's decision line for a stale link.
 #
@@ -35,8 +36,8 @@ PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); printf "  ok   %s\n" "$1"; }
 bad() { FAIL=$((FAIL+1)); printf "  FAIL %s\n" "$1"; }
 eq()  { [ "$2" = "$3" ] && ok "$1" || bad "$1 (got '$2', want '$3')"; }
-has() { printf '%s' "$2" | grep -qF -- "$3" && ok "$1" || bad "$1 (missing '$3' in '$2')"; }
-lacks() { printf '%s' "$2" | grep -qF -- "$3" && bad "$1 (found '$3' in '$2')" || ok "$1"; }
+has() { grep -qF -- "$3" <<<"$2" && ok "$1" || bad "$1 (missing '$3' in '$2')"; }
+lacks() { grep -qF -- "$3" <<<"$2" && bad "$1 (found '$3' in '$2')" || ok "$1"; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'command rm -rf "$WORK"' EXIT
@@ -246,6 +247,7 @@ env HOME="$WORK/sw/home" DWARVES_HERMES_LINKS="$DWARVES_HERMES_LINKS" PATH="$PAT
   --health-state-file "$SWH" --cluster-map "c1=r1" >/dev/null 2>&1
 eq "the sweep recorded the link check" "$(jq -r '.hermes_links | length' "$SWH" 2>/dev/null)" "1"
 eq "fresh" "$(jq -r '.hermes_links[0].stale' "$SWH" 2>/dev/null)" "false"
+# shellcheck disable=SC2034 # captured, no check reads it; left as it was
 before="$(cksum < "$DWARVES_HERMES_LINKS")"
 env HOME="$WORK/sw/home" DWARVES_HERMES_LINKS="$WORK/none.json" PATH="$PATH" \
   "$SWEEP" --registry "$WORK/boards.txt" --board-cmd "$WORK/swboard" --state-file "$WORK/sw/digest.json" \

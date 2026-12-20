@@ -25,15 +25,6 @@ lib/adapters/tests/test_notion_taskboard.py	4
 lib/adapters/tests/test_notion_taskboard_pull.py	4
 lib/adapters/tests/test_ntn.py	4
 lib/adapters/tests/test_reminders.py	5
-lib/bench/dashboard.py	3
-lib/bench/report.py	1
-lib/bench/suites/smoke-code/tasks/dedup-urls/check.py	1
-lib/bench/suites/smoke-code/tasks/parse-semver/check.py	1
-lib/bench/tests/test_bench.py	1
-lib/bench/tests/test_dashboard.py	1
-lib/bench/tests/test_report.py	1
-lib/bench/tests/test_viewer.py	1
-lib/bench/viewer.py	1
 lib/board/bin/add-backlog	2
 lib/board/board_add.py	1
 lib/gate/lane-data.sh	1
@@ -62,8 +53,6 @@ lib/sync/tests/test_atomic_write_mode.py	1
 lib/sync/tests/test_cockpit.py	1
 lib/sync/tests/test_core.py	2
 lib/sync/tests/test_prefix.py	2
-lib/webcheck/tests/test_webcheck.py	3
-lib/webcheck/webcheck.py	1
 lib/wrap/wrap-apply.sh	2
 lib/wrap/wrap-common.sh	10
 lib/wrap/wrap-land.sh	4

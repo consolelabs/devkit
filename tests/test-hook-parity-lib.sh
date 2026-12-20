@@ -173,7 +173,7 @@ CASES="$FAKE/cases.jsonl"; EXPECTED="$FAKE/expected.jsonl"
 jq -n -c '{name:"mismatch-case", env:{FAKE_EXIT:"0"}, payload:"hi"}' > "$CASES"
 jq -n -c '{name:"mismatch-case", rc:99, stdout:"nope", stderr:"nope", log:"", stray:""}' > "$EXPECTED"
 out=$(hp_check "$CASES" "$EXPECTED" bash "$FAKE/fake-hook.sh" 2>&1); rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q "FAIL mismatch-case" && echo "$out" | grep -q "0 passed, 1 failed"; then
+if [ "$rc" -ne 0 ] && grep -q "FAIL mismatch-case" <<<"$out" && grep -q "0 passed, 1 failed" <<<"$out"; then
   ok=1
 else
   ok=0
@@ -183,7 +183,7 @@ check "hp_check reports FAIL and returns non-zero on a mismatch" "$ok"
 jq -n -c '{name:"match-case", env:{FAKE_EXIT:"0"}, payload:"hi"}' > "$CASES"
 hp_run_case "$(head -1 "$CASES")" bash "$FAKE/fake-hook.sh" > "$EXPECTED"
 out=$(hp_check "$CASES" "$EXPECTED" bash "$FAKE/fake-hook.sh" 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q "1 passed, 0 failed"; then ok=1; else ok=0; fi
+if [ "$rc" -eq 0 ] && grep -q "1 passed, 0 failed" <<<"$out"; then ok=1; else ok=0; fi
 check "hp_check passes and returns zero on a match" "$ok"
 
 # --- hp_gen_expected: extracts a rev's hooks/<name>.sh (+ .py) and runs cases through it ---

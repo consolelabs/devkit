@@ -1,0 +1,10 @@
+- removed: the `auto-format` hook. Use the repo's pre-commit hook and `repokit check`.
+- removed: the `prose-rag` recall hook and `PROSE_RAG_INJECT`. Use the `prose-rag` skill and `bin/prose-rag`, which stay with the `prose_rag` module.
+- removed: the `statusline` script. Use your own statusline script; a re-run of `install.sh` drops the old `statusLine` entry.
+- removed: the `codebase-index` hook, with no replacement.
+- removed: the `citation-guard` hook, with no replacement; review checks proof.
+- removed: the `tool-policy-guard` hook and `KIT_TOOL_POLICY`, with no replacement. An existing `tool-policy.json` is left in place and has no effect.
+- removed: the `slop-cleaner` hook. Use `kit:slop-stripper`, which `/kit:ship` runs.
+- removed: `lib/explain.sh`, with no replacement.
+- cli: Codex needs re-approval on each host after this update: `bash lib/codex/approve.sh update`. It now lists 9 hooks.
+- cli: after updating, re-run `install.sh`. It deletes the seven removed hook files from the installed hooks folder and rewrites the kit rows of an agy or Devin config that runs this install. For a config that runs another checkout, run `bin/agent-hooks install --runtime agy` or `--runtime devin`.

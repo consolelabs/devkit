@@ -118,7 +118,7 @@ cmd_check() {
   done <<<"$table"
   while IFS= read -r id; do
     [ -n "$id" ] || continue
-    printf '%s\n' "$model_ids" | grep -qxF -- "$id" || problem "$id: in MANIFEST.tsv, not in the model"
+    grep -qxF -- "$id" <<<"$model_ids" || problem "$id: in MANIFEST.tsv, not in the model"
     # A figure is <id>.png, or <id>.svg from render --format svg (it carries the marker; a hand-drawn SVG does not).
     if [ -f "$outdir/$id.png" ] && rendered_svg "$outdir/$id.svg"; then problem "$id: both $id.png and $id.svg are rendered; remove the stale one"
     elif [ ! -f "$outdir/$id.png" ] && ! rendered_svg "$outdir/$id.svg"; then problem "$id: $outdir/$id.png is missing"; fi
@@ -129,7 +129,7 @@ cmd_check() {
     [ -e "$f" ] || continue
     case $f in *.svg) rendered_svg "$f" || continue ;; esac
     id=$(basename "$f"); id=${id%.*}
-    printf '%s\n' "$manifest_ids" | grep -qxF -- "$id" || problem "$id: $f is not in MANIFEST.tsv"
+    grep -qxF -- "$id" <<<"$manifest_ids" || problem "$id: $f is not in MANIFEST.tsv"
   done
 
   # Every figures/<id>.png reference in README.md and the living docs names a manifest id.
@@ -143,7 +143,7 @@ cmd_check() {
     while IFS=: read -r line ref; do
       [ -n "$ref" ] || continue
       id=${ref#figures/}; id=${id%.png}
-      printf '%s\n' "$manifest_ids" | grep -qxF -- "$id" || problem "${file#"$root"/}:$line: figures/$id.png names no manifest id"
+      grep -qxF -- "$id" <<<"$manifest_ids" || problem "${file#"$root"/}:$line: figures/$id.png names no manifest id"
     done < <(grep -noE 'figures/[A-Za-z0-9_-]+\.png' "$file" || true)
   done
   [ "$bad" -eq 0 ] || exit 1

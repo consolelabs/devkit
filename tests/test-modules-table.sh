@@ -2,13 +2,13 @@
 # shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-modules-table.sh -- lib/config/modules.tsv is the ONE module table.
 #
-# install.sh and lib/adopt.sh both read it through lib/config/modules.sh; neither keeps a private
+# install.sh reads it through lib/config/modules.sh; it keeps no private
 # copy. This suite pins every other surface to the table so a drift has nowhere to hide:
 #   T1  the table is well formed (4 columns, core|opt-in, unique names, no folded `bridge`)
 #   T2  kit.toml [modules] defaults and the module-registry rows mirror the default column
 #   T3  every hook in settings.json and hooks/hooks.json sits in exactly one module, under the event
 #       the table names; every table hook exists on disk
-#   T4  install.sh and adopt.sh define no table of their own and source the shared reader
+#   T4  install.sh defines no table of its own and sources the shared reader
 #   T5  NEGATIVE CONTROL: the T3 check, run on a planted table, names each planted fault
 #
 # Run: bash tests/test-modules-table.sh
@@ -90,7 +90,7 @@ assert_true "core set is exactly board and update_check (spine is not a toggle) 
 KNOWN="$(bash -c "source '$KIT_DIR/lib/config/modules.sh'; kit_modules_known")"
 case " $KNOWN " in *" spine "*) SPINE_TOGGLE=1 ;; *) SPINE_TOGGLE=0 ;; esac
 assert_true "spine is not a toggleable module" "$SPINE_TOGGLE"
-for m in session advisor cosmetic money_gate prose_rag queue stats worktree sync quiz_gate weekend_batch; do
+for m in session advisor cosmetic money_gate prose_rag queue stats worktree sync weekend_batch; do
   assert_true "$m is opt-in" "$([ "$(bash -c "source '$KIT_DIR/lib/config/modules.sh'; kit_module_default $m")" = "opt-in" ]; echo $?)"
 done
 
@@ -122,18 +122,14 @@ for c in $(awk -F'\t' '/^#/ || NF < 4 || $4 == "-" { next } { print $4 }' "$TABL
   [ -f "$KIT_DIR/bin/$c" ] || MISSING_BIN="$MISSING_BIN $c"
 done
 assert_true "every CLI in the table has a bin/ entrypoint (missing:${MISSING_BIN:- none})" "$([ -z "$MISSING_BIN" ]; echo $?)"
-SL_CMD="$(jq -r '.statusLine.command // ""' "$KIT_DIR/settings.json")"
-assert_true "the statusLine pair in the table matches settings.json statusLine.command" "$({ trap '' PIPE; printf '%s' "$SL_CMD" 2>/dev/null || :; } | grep -q 'statusline\.sh'; echo $?)"
-
 # ============================================================
-echo "== T4 install.sh and adopt.sh keep no table of their own =="
+echo "== T4 install.sh keeps no table of its own =="
 # ============================================================
-for f in install.sh lib/adopt.sh; do
-  assert_true "$f defines no kit_module_hooks / kit_module_clis function" "$(! grep -qE '^kit_module_(hooks|clis)\(\)' "$KIT_DIR/$f"; echo $?)"
-  assert_true "$f has no KIT_KNOWN_MODULES string literal" "$(! grep -qE '^KIT_KNOWN_MODULES="[a-z_ ]+"' "$KIT_DIR/$f"; echo $?)"
-  assert_true "$f sources lib/config/modules.sh" "$(grep -q 'config/modules\.sh' "$KIT_DIR/$f"; echo $?)"
-  assert_true "$f has no HOOKED_MODULES list and no case over module names" "$(! grep -qE '^[[:space:]]*(HOOKED_MODULES=|(board|session|advisor|cosmetic|money_gate|prose_rag)\) )' "$KIT_DIR/$f"; echo $?)"
-done
+f=install.sh
+assert_true "$f defines no kit_module_hooks / kit_module_clis function" "$(! grep -qE '^kit_module_(hooks|clis)\(\)' "$KIT_DIR/$f"; echo $?)"
+assert_true "$f has no KIT_KNOWN_MODULES string literal" "$(! grep -qE '^KIT_KNOWN_MODULES="[a-z_ ]+"' "$KIT_DIR/$f"; echo $?)"
+assert_true "$f sources lib/config/modules.sh" "$(grep -q 'config/modules\.sh' "$KIT_DIR/$f"; echo $?)"
+assert_true "$f has no HOOKED_MODULES list and no case over module names" "$(! grep -qE '^[[:space:]]*(HOOKED_MODULES=|(board|session|advisor|cosmetic|money_gate|prose_rag)\) )' "$KIT_DIR/$f"; echo $?)"
 
 # ============================================================
 echo "== T5 NEGATIVE CONTROL: the check names each planted fault =="

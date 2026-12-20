@@ -132,7 +132,7 @@ R="$TMP/r13"; mkrepo "$R"; mkimg "$R/img.png"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" \
   bash "$BIN" put t13 img.png --name shot
 [ $RC -eq 0 ] && pass "put exits 0" || fail "put rc=$RC ($ERR)"
-printf '%s' "$OUT" | grep -qE '^!\[shot\]\(https://proof\.test/acme/widgets/t13/[0-9a-f]{32}/shot-[0-9a-f]{8}\.webp\)$' \
+grep -qE '^!\[shot\]\(https://proof\.test/acme/widgets/t13/[0-9a-f]{32}/shot-[0-9a-f]{8}\.webp\)$' <<<"$OUT" \
   && pass "prints ![shot](<base>/<owner>/<repo>/<slug>/<rand>/shot-<sha8>.webp)" || fail "bad paste line: $OUT"
 M="$(manifest t13)"
 [ -f "$M" ] && pass "manifest written" || fail "no manifest"
@@ -142,7 +142,7 @@ F13="$(mfile t13)"
 SHA="$(shasum -a 256 "$R/.kit/proof-assets/t13/$F13" 2>/dev/null | awk '{print $1}')"
 { [ -n "$SHA" ] && [ "$(jq -r '.assets[0].sha256' "$M" 2>/dev/null)" = "sha256:$SHA" ]; } \
   && pass "manifest sha256 is sha256:<hex> of the cached bytes" || fail "sha mismatch"
-printf '%s' "$F13" | grep -q "shot-${SHA:0:8}\.webp" \
+grep -q "shot-${SHA:0:8}\.webp" <<<"$F13" \
   && pass "the file name carries the first 8 sha hex (edge-cache bust)" || fail "file=$F13 sha=$SHA"
 RAND_OUT="$(printf '%s' "$OUT" | sed -E 's#.*t13/([0-9a-f]{32})/.*#\1#')"
 { [ -n "$RAND_OUT" ] && [ "$(jq -r '.rand' "$M" 2>/dev/null)" = "$RAND_OUT" ]; } \
@@ -161,8 +161,8 @@ run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv
   && pass "manifest status stays r2 (destination)" || fail "status=$(jq -r '.assets[0].status' "$(manifest t14)" 2>/dev/null)"
 [ "$(cat "$(queue t14)" 2>/dev/null)" = "$(mfile t14)" ] \
   && pass "the .pending queue holds the file name" || fail "queue: $(cat "$(queue t14)" 2>/dev/null)"
-printf '%s' "$ERR" | grep -q queued && pass "one stderr line says queued" || fail "stderr: $ERR"
-printf '%s' "$OUT" | grep -qE '^!\[shot\]\(https://proof\.test/' && pass "the paste line still prints the future url" || fail "no paste line"
+grep -q queued <<<"$ERR" && pass "one stderr line says queued" || fail "stderr: $ERR"
+grep -qE '^!\[shot\]\(https://proof\.test/' <<<"$OUT" && pass "the paste line still prints the future url" || fail "no paste line"
 PRE15="$(cat "$(manifest t14)")"
 
 echo "== 15: flush after the uploader recovers =="
@@ -172,7 +172,7 @@ run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" bash "$BIN" flush
 [ ! -f "$(queue t14)" ] && pass "the .pending queue drains" || fail "queue still there"
 [ "$(cat "$(manifest t14)")" = "$PRE15" ] \
   && pass "flush never rewrites the committed manifest" || fail "manifest changed on flush"
-printf '%s' "$OUT" | grep -qE '^!\[shot\]\(https://proof\.test/acme/widgets/t14/[0-9a-f]{32}/shot-[0-9a-f]{8}\.webp\)$' \
+grep -qE '^!\[shot\]\(https://proof\.test/acme/widgets/t14/[0-9a-f]{32}/shot-[0-9a-f]{8}\.webp\)$' <<<"$OUT" \
   && pass "flush prints the ![name](url) line for what it uploaded" || fail "no paste line: $OUT"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" bash "$BIN" flush
 { [ $RC -eq 0 ] && [ -z "$OUT" ] && [ -z "$ERR" ]; } \
@@ -198,7 +198,7 @@ SZ="$(printf '%s' "$OUT$ERR" | grep -oE '[0-9]+ bytes' | grep -oE '[0-9]+' | hea
 GSIZE="$(wc -c < "$R/big.gif" | tr -d ' ')"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" \
   bash "$BIN" put t17 big.gif --name clip
-{ [ $RC -eq 2 ] && printf '%s' "$OUT$ERR" | grep -q "$GSIZE"; } \
+{ [ $RC -eq 2 ] && grep -q "$GSIZE" <<<"$OUT$ERR"; } \
   && pass "GIF over 2MB: exit 2 with the measured size" || fail "rc=$RC out=[$OUT] err=[$ERR]"
 [ ! -f "$(manifest t17)" ] && pass "an over-cap put writes no manifest" || fail "manifest written on over-cap"
 
@@ -209,7 +209,7 @@ run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv
 L1="$OUT"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" \
   bash "$BIN" put t18 img.png --name shot
-{ [ -n "$OUT" ] && [ "$OUT" = "$L1" ] && printf '%s' "$OUT" | grep -q 't18/'; } \
+{ [ -n "$OUT" ] && [ "$OUT" = "$L1" ] && grep -q 't18/' <<<"$OUT"; } \
   && pass "same key on re-put of identical bytes" || fail "url drifted: $L1 -> $OUT"
 mkimg "$R/img2.png"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv-real.sh" \
@@ -223,7 +223,7 @@ R="$TMP/r19"; mkrepo "$R"; { printf '\xff\xd8\xff\xe0'; head -c 1000 /dev/zero; 
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv-png.sh" \
   bash "$BIN" put t19 img.jpg --name shot
 { [ $RC -eq 0 ] && printf '%s' "$(mfile t19)" | grep -qE '^shot-[0-9a-f]{8}\.png$' \
-  && printf '%s' "$OUT" | grep -q '\.png)'; } \
+  && grep -q '\.png)' <<<"$OUT"; } \
   && pass "PNG path taken: entry file and url carry .png" || fail "rc=$RC file=$(mfile t19) out=$OUT"
 
 echo "== 20: no credential-shaped string in put/flush output =="
@@ -232,8 +232,8 @@ printf 'asset_token_ref = "op://test/proof-token"\n' >> "$KIT_CONFIG_OPERATOR/ki
 STUPATH="$STUB/bin:/usr/bin:/bin:/opt/homebrew/bin"
 run env PATH="$STUPATH" PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" \
   bash "$BIN" put t20 img.png --name shot
-{ [ $RC -eq 0 ] && ! printf '%s' "$OUT$ERR" | grep -q 'FAKE_TOKEN_deadbeef' \
-  && ! printf '%s' "$OUT$ERR" | grep -q 'op://'; } \
+{ [ $RC -eq 0 ] && ! grep -q 'FAKE_TOKEN_deadbeef' <<<"$OUT$ERR" \
+  && ! grep -q 'op://' <<<"$OUT$ERR"; } \
   && pass "put output holds neither the token nor its ref" || fail "leak: rc=$RC out=[$OUT] err=[$ERR]"
 grep -q '^CLOUDFLARE_API_TOKEN=FAKE_TOKEN_deadbeef' "$WRANGLER_ENV" \
   && pass "the token reached the uploader through the env" || fail "wrangler env: $(cat "$WRANGLER_ENV" 2>/dev/null)"
@@ -247,14 +247,14 @@ run env PATH="$STUPATH" PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" \
   bash "$BIN" put t20b img.png --name shot
 rm -f "$UP_FAIL"
 run env PATH="$STUPATH" bash "$BIN" flush
-{ [ $RC -eq 0 ] && ! printf '%s' "$OUT$ERR" | grep -q 'FAKE_TOKEN_deadbeef'; } \
+{ [ $RC -eq 0 ] && ! grep -q 'FAKE_TOKEN_deadbeef' <<<"$OUT$ERR"; } \
   && pass "flush output holds no token" || fail "flush leak/rc=$RC: [$OUT] [$ERR]"
 
 echo "== r2 with no base url: exit 1 naming the key, writing nothing =="
 R="$TMP/rnobase"; mkrepo "$R"; mkimg "$R/img.png"
 run env KIT_CONFIG_OPERATOR="$TMP/op-nobase" PROOF_ASSET_UPLOADER="$STUB/uploader.sh" \
   PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" bash "$BIN" put tnb img.png --name shot
-{ [ $RC -eq 1 ] && printf '%s' "$ERR" | grep -q 'proof.base_url_acme'; } \
+{ [ $RC -eq 1 ] && grep -q 'proof.base_url_acme' <<<"$ERR"; } \
   && pass "missing base url exits 1 naming proof.base_url_<owner>" || fail "rc=$RC err=[$ERR]"
 { [ ! -f "$(manifest tnb)" ] && [ ! -d "$R/.kit" ]; } \
   && pass "writes nothing (no manifest, no cache)" || fail "left files behind"
@@ -271,7 +271,7 @@ echo "== base url trailing slash =="
 R="$TMP/rslash"; mkrepo "$R"; mkimg "$R/img.png"
 run env KIT_CONFIG_OPERATOR="$TMP/op-slash" PROOF_ASSET_UPLOADER="$STUB/uploader.sh" \
   PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" bash "$BIN" put tsl img.png --name shot
-printf '%s' "$OUT" | grep -qE '^!\[shot\]\(https://proof\.test/acme/' \
+grep -qE '^!\[shot\]\(https://proof\.test/acme/' <<<"$OUT" \
   && pass "a trailing slash on the base yields no double slash" || fail "url: $OUT"
 
 echo "== --name keeps every dot (settings.v2 stays settings.v2) =="
@@ -287,7 +287,7 @@ mkdir -p "$R/docs/verification/tbm"
 printf '{"slug":"tbm","rand":"NOTHEX","assets":[]}\n' > "$(manifest tbm)"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" \
   bash "$BIN" put tbm img.png --name shot
-{ [ $RC -eq 0 ] && printf '%s' "$ERR" | grep -qi 'rand' \
+{ [ $RC -eq 0 ] && grep -qi 'rand' <<<"$ERR" \
   && [ "$(jq -r '.rand' "$(manifest tbm)")" != "NOTHEX" ] \
   && printf '%s' "$(jq -r '.rand' "$(manifest tbm)")" | grep -qE '^[0-9a-f]{32}$'; } \
   && pass "a bad manifest rand warns and is replaced" || fail "rc=$RC rand=$(jq -r '.rand' "$(manifest tbm)" 2>/dev/null)"
@@ -296,7 +296,7 @@ mkdir -p "$R/docs/verification/tba"
 printf '{"slug":"tba","rand":"0123456789abcdef0123456789abcdef","assets":{"shot":{}}}\n' > "$(manifest tba)"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" \
   bash "$BIN" put tba img.png --name shot
-{ [ $RC -ne 0 ] && printf '%s' "$ERR" | grep -qi 'assets' \
+{ [ $RC -ne 0 ] && grep -qi 'assets' <<<"$ERR" \
   && [ "$(jq -r '.assets | type' "$(manifest tba)")" = object ]; } \
   && pass "a non-array .assets refuses, manifest untouched" || fail "rc=$RC"
 
@@ -309,7 +309,7 @@ printf 'secret-do-not-upload\n' > "$TMP/outside.txt"
 printf '../../../../outside.txt\n' > "$(queue evil)"
 : > "$UP_LOG"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" bash "$BIN" flush
-{ [ $RC -eq 0 ] && ! grep -q 'outside' "$UP_LOG" && printf '%s' "$ERR" | grep -qi 'unsafe\|invalid\|refus'; } \
+{ [ $RC -eq 0 ] && ! grep -q 'outside' "$UP_LOG" && grep -qi 'unsafe\|invalid\|refus' <<<"$ERR"; } \
   && pass "a traversal queue line is warned, dropped, never uploaded" \
   || fail "rc=$RC up=$(cat "$UP_LOG") err=[$ERR]"
 [ ! -f "$(queue evil)" ] && pass "the bad line leaves the queue" || fail "queue kept the bad line"
@@ -318,7 +318,7 @@ printf '{"slug":"badrand","rand":"ZZZ","assets":[]}\n' > "$R/docs/verification/b
 printf 'x' > "$R/.kit/proof-assets/badrand/shot-01234567.webp"
 printf 'shot-01234567.webp\n' > "$(queue badrand)"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" bash "$BIN" flush badrand
-{ [ $RC -eq 1 ] && [ -s "$(queue badrand)" ] && printf '%s' "$ERR" | grep -qi 'rand\|invalid'; } \
+{ [ $RC -eq 1 ] && [ -s "$(queue badrand)" ] && grep -qi 'rand\|invalid' <<<"$ERR"; } \
   && pass "a bad manifest rand blocks the flush, queue kept" || fail "rc=$RC err=[$ERR]"
 mkdir -p "$R/docs/verification/mismatch" "$R/.kit/proof-assets/mismatch"
 printf '{"slug":"other","rand":"0123456789abcdef0123456789abcdef","assets":[]}\n' \
@@ -353,8 +353,8 @@ run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv
 { [ $RC -eq 0 ] && [ "$(jq -r '.assets[0].status' "$(manifest tloc)" 2>/dev/null)" = local ]; } \
   && pass "entry status local" || fail "rc=$RC status=$(jq -r '.assets[0].status' "$(manifest tloc)" 2>/dev/null)"
 [ "$(wc -l < "$UP_LOG" | tr -d ' ')" = "$BEFORE" ] && pass "no upload attempted in local mode" || fail "uploader ran in local mode"
-printf '%s' "$OUT" | grep -q 'shot' && pass "prints a paste line" || fail "no paste line"
-printf '%s' "$OUT" | grep -qE '^!\[shot\]\(\.kit/proof-assets/tloc/shot-[0-9a-f]{8}\.webp\)$' \
+grep -q 'shot' <<<"$OUT" && pass "prints a paste line" || fail "no paste line"
+grep -qE '^!\[shot\]\(\.kit/proof-assets/tloc/shot-[0-9a-f]{8}\.webp\)$' <<<"$OUT" \
   && pass "local mode prints the cache-path embed" || fail "paste line: $OUT"
 
 echo "== round trip: offline put, commit, flush -> the tree lands clean =="
@@ -364,7 +364,7 @@ run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv
 ( cd "$R" && git add -A && git commit -qm "docs: proof" )
 rm -f "$UP_FAIL"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" bash "$BIN" flush
-{ [ $RC -eq 0 ] && printf '%s' "$OUT" | grep -qE '^!\[shot\]\(https://proof\.test/'; } \
+{ [ $RC -eq 0 ] && grep -qE '^!\[shot\]\(https://proof\.test/' <<<"$OUT"; } \
   && pass "the queued put flushes once the uploader is back" || fail "flush rc=$RC out=[$OUT]"
 PORC="$(cd "$R" && git status --porcelain)"
 [ -z "$PORC" ] && pass "git status --porcelain is empty after the flush" || fail "dirty: $PORC"
@@ -403,7 +403,7 @@ OLD22="$(jq -r '.assets[0].sha256 | sub("^sha256:"; "")' "$(manifest t22)")"
 jq --arg s "$OLD22" '.assets[0].sha256 = $s' "$(manifest t22)" > "$TMP/m22" && mv "$TMP/m22" "$(manifest t22)"
 rm -f "$UP_FAIL"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" bash "$BIN" flush
-{ [ $RC -eq 0 ] && printf '%s' "$OUT" | grep -qE '^!\[shot\]\(https://proof\.test/'; } \
+{ [ $RC -eq 0 ] && grep -qE '^!\[shot\]\(https://proof\.test/' <<<"$OUT"; } \
   && pass "flush drains a queue whose manifest holds the old bare digest" || fail "flush rc=$RC out=[$OUT] err=[$ERR]"
 run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv-webp.sh" \
   bash "$BIN" put t22 img.png --name shot
@@ -414,10 +414,10 @@ run env PROOF_ASSET_UPLOADER="$STUB/uploader.sh" PROOF_ASSET_CONVERT="$STUB/conv
 
 echo "== usage and outside-a-repo guards =="
 OUT="$(bash "$BIN" 2>&1)"; RC=$?
-{ [ $RC -eq 64 ] && printf '%s' "$OUT" | grep -q 'usage: proof-asset'; } && pass "no args -> usage, exit 64" || fail "rc=$RC out=[$OUT]"
+{ [ $RC -eq 64 ] && grep -q 'usage: proof-asset' <<<"$OUT"; } && pass "no args -> usage, exit 64" || fail "rc=$RC out=[$OUT]"
 R="$TMP/notrepo"; rm -rf "$R"; mkdir -p "$R"
 run bash "$BIN" put x f.png
-{ [ $RC -ne 0 ] && printf '%s' "$ERR" | grep -qi 'repo'; } && pass "outside a git repo -> nonzero, says why" || fail "rc=$RC err=[$ERR]"
+{ [ $RC -ne 0 ] && grep -qi 'repo' <<<"$ERR"; } && pass "outside a git repo -> nonzero, says why" || fail "rc=$RC err=[$ERR]"
 
 echo "---"
 [ "$fails" -eq 0 ] && { echo "ALL PASS"; exit 0; } || { echo "FAILS: $fails"; exit 1; }

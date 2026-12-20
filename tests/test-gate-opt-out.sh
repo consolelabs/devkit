@@ -9,6 +9,7 @@
 # on, and the safety gate ignores the block entirely. Runs the REAL hooks with
 # CLAUDE_PLUGIN_ROOT pointed at this checkout, the same path a live push/commit/stop hits.
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; trap 'rm -rf "$TMP"' EXIT
 export CLAUDE_PLUGIN_ROOT="$KIT_DIR" KIT_CONFIG_ROOT="$KIT_DIR" KIT_CONFIG_OPERATOR="$KIT_DIR/tests/fixtures/gates-on"
@@ -41,13 +42,13 @@ echo "== proof_of_done =="
 R="$TMP/proof"; repo "$R"; echo change >> "$R/src/code.sh"; git -C "$R" commit -qam "feat: change"
 hook ship-gate.sh "$R" "$PUSH"; rc=$?
 [ $rc -eq 2 ] && pass "NC: behavioral diff, no proof, no config -> ship-gate BLOCKS" || fail "NC: expected block, got rc=$rc"
-printf '%s' "$ERR" | grep -q "proof_of_done = false" && pass "the BLOCKED message names the opt-out key" || fail "BLOCKED message has no opt-out pointer"
+grep -q "proof_of_done = false" <<<"$ERR" && pass "the BLOCKED message names the opt-out key" || fail "BLOCKED message has no opt-out pointer"
 write_off "$R" proof_of_done
 hook ship-gate.sh "$R" "$PUSH"; rc=$?
-{ [ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q "not applied until the file is committed"; } && pass "NC: uncommitted .kit.toml false -> still BLOCKS, with the commit hint" || fail "uncommitted opt-out applied or no hint (rc=$rc): $ERR"
+{ [ $rc -eq 2 ] && grep -q "not applied until the file is committed" <<<"$ERR"; } && pass "NC: uncommitted .kit.toml false -> still BLOCKS, with the commit hint" || fail "uncommitted opt-out applied or no hint (rc=$rc): $ERR"
 git -C "$R" add .kit.toml; git -C "$R" commit -qm "chore: gate config"
 hook ship-gate.sh "$R" "$PUSH"; rc=$?
-{ [ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q "hard path (kit-config: .kit.toml)"; } && pass "NC: opt-out committed on the branch itself is a hard-path diff -> floor BLOCKS" || fail "branch-level .kit.toml skipped the floor (rc=$rc): $ERR"
+{ [ $rc -eq 2 ] && grep -q "no committed proof" <<<"$ERR"; } && pass "NC: opt-out committed on the branch itself does not switch off its own proof check -> BLOCKS" || fail "branch-level .kit.toml switched the proof check off (rc=$rc): $ERR"
 git -C "$R" reset -q --mixed HEAD~1; rm -f "$R/.kit.toml"; off_base "$R" proof_of_done
 hook ship-gate.sh "$R" "$PUSH"; rc=$?
 [ $rc -eq 0 ] && pass "committed proof_of_done = false -> ship-gate ALLOWS the same push" || fail "proof_of_done=false still blocked (rc=$rc): $ERR"
@@ -69,7 +70,7 @@ L="$TMP/lane"; repo "$L"; mkdir -p "$L/docs/specs"
 printf '# SPEC-001 x\n\nno lane header here\n' > "$L/docs/specs/SPEC-001-x.md"
 git -C "$L" add -A; git -C "$L" commit -qm "docs: spec without lane"
 hook ship-gate.sh "$L" "$PUSH"; rc=$?
-{ [ $rc -eq 2 ] && printf '%s' "$ERR" | grep -q "no 'Lane:' header" && printf '%s' "$ERR" | grep -q "lane_gates = false"; } && pass "NC: spec with no Lane, no config -> BLOCKS on the lane gate, message names lane_gates" || fail "NC lane: rc=$rc: $ERR"
+{ [ $rc -eq 2 ] && grep -q "no 'Lane:' header" <<<"$ERR" && grep -q "lane_gates = false" <<<"$ERR"; } && pass "NC: spec with no Lane, no config -> BLOCKS on the lane gate, message names lane_gates" || fail "NC lane: rc=$rc: $ERR"
 off_base "$L" lane_gates
 hook ship-gate.sh "$L" "$PUSH"; rc=$?
 [ $rc -eq 0 ] && pass "committed lane_gates = false (proof gate still on) -> ship-gate ALLOWS the lane-less spec" || fail "lane_gates=false still blocked (rc=$rc): $ERR"
@@ -112,11 +113,6 @@ bash "$P" enabled not_a_gate "$R" && pass "unknown key -> on" || fail "unknown k
 printf '[gate]\nproof_of_done = true\n' > "$R/.kit.toml"
 bash "$P" enabled proof_of_done "$R" && pass "explicit true -> on" || fail "explicit true read as off"
 bash "$P" >/dev/null 2>&1; rc=$?; [ $rc -eq 64 ] && pass "no verb -> usage, exit 64" || fail "usage exit code $rc"
-
-echo "== adopt seeds the block with the resolved values =="
-A="$TMP/adopt"; bare "$A"
-bash "$KIT_DIR/lib/adopt.sh" "$A" >/dev/null 2>&1
-{ grep -q '^\[dev\.gate\]' "$A/kit.toml" && grep -q '^proof_of_done = true$' "$A/kit.toml"; } && pass "fresh adopt under a gates-on overlay seeds [dev.gate] proof_of_done = true (the preset follows the operator)" || fail "adopt seed shape wrong: $(grep -n 'gate\|proof_of_done' "$A/kit.toml" 2>&1 | head -3)"
 
 echo "== safety gate has no key =="
 S="$TMP/safety"; bare "$S"

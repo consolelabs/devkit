@@ -34,7 +34,7 @@ echo "== empty ref: exit 65, clear error, no ssh =="
 : > "$T/ssh.log"
 OUT="$(run_remote "$T/none")"; RC=$?
 assert_true "exits 65" "$([ "$RC" -eq 65 ]; echo $?)"
-assert_true "error names probe_key_ref" "$(printf '%s' "$OUT" | grep -q 'gauntlet.probe_key_ref is unset'; echo $?)"
+assert_true "error names probe_key_ref" "$(grep -q 'gauntlet.probe_key_ref is unset' <<<"$OUT"; echo $?)"
 assert_true "ssh never called" "$([ ! -s "$T/ssh.log" ]; echo $?)"
 
 echo "== placeholder ref: exit 65 =="

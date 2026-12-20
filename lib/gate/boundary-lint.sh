@@ -7,7 +7,7 @@
 # for a hardcoded dotfiles or ops-toolkit path -- the shape behind the PR #554 regression (a
 # kit test reached into the operator's dotfiles by absolute path); tests/test-weekend-batch.sh
 # already pins the same `dotfiles/home` pattern as its own precedent. Excluded:
-# lib/{plugin-check,webcheck,sync,stats}/ -- each carries real, unrelated "graduated/migrated
+# lib/{plugin-check,sync,stats}/ -- each carries real, unrelated "graduated/migrated
 # from ops-toolkit/tools/X" provenance prose in its own README/SPEC/docs (verified: measured
 # 20+ such hits, zero of them a live path any code reads), which this lint has no mandate to
 # rewrite. A hit in any OTHER module is real; see the engine-learn-seam spec for the
@@ -16,8 +16,7 @@
 # NAME: an explicit, small file list (the seam-adjacent surfaces this repo owns) for a
 # hardcoded consumer-skill name that should route through a config seam instead. NOT a
 # directory-wide scan: `narrate-log`/`deep-understand`/etc. have real, unrelated, legitimate
-# hits elsewhere (commands/pitch.md composes narrate-log for an unrelated feature;
-# tests/test-wrap.sh uses "learning-ledger" as generic fixture text). See
+# hits elsewhere (tests/test-wrap.sh uses "learning-ledger" as generic fixture text). See
 # the engine-learn-seam spec.
 #
 # DENY: executable code and fixtures never carry the operator's identity. The tokens in
@@ -55,7 +54,7 @@ fail=0
 flag() { printf 'boundary-lint: %s\n' "$1" >&2; fail=1; }
 
 path_re='dotfiles/home|ops-toolkit/(tools|_meta)/'
-path_excl=(--exclude-dir=plugin-check --exclude-dir=webcheck --exclude-dir=sync --exclude-dir=stats)
+path_excl=(--exclude-dir=plugin-check --exclude-dir=sync --exclude-dir=stats)
 while IFS= read -r hit; do
   [ -n "$hit" ] || continue
   flag "consumer path hardcoded: $hit"
@@ -68,12 +67,8 @@ done < <(grep -rnE "${path_excl[@]}" "$path_re" \
 name_re='narrate-log|svg-knowledge-diagram|deep-understand|dev-learner|session-closeout|session-distill|learning-ledger'
 # Every commands/*.md file, not the three that existed when this list was written: a NEW
 # command file hardcoding a retired name previously stayed green (the finding this closes).
-# pitch.md is the one documented exception: it composes `narrate-log` for an unrelated
-# feature (a real, legitimate hit, not a boundary violation), so it is excluded by name
-# rather than silently dropped by a narrower glob.
-name_files=("$ROOT/kit.toml" "$ROOT/defaults/kit.toml" "$ROOT/lib/gate/quiz-gate.sh" "$ROOT/lib/gate/README.md")
+name_files=("$ROOT/kit.toml" "$ROOT/defaults/kit.toml" "$ROOT/lib/gate/README.md")
 while IFS= read -r -d '' f; do
-  [ "$(basename "$f")" = "pitch.md" ] && continue
   name_files+=("$f")
 done < <(find "$ROOT/commands" -maxdepth 1 -name '*.md' -print0 2>/dev/null)
 while IFS= read -r -d '' f; do name_files+=("$f"); done \

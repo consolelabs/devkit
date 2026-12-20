@@ -105,8 +105,8 @@ has "$OUT" "duplicate-of docs/absorbed.md" && R=0 || R=1
 assert "evidence names the duplicate's path" $R
 has "$OUT" "identical sha256" && R=0 || R=1
 assert "evidence proves the duplicate by content hash" $R
-printf '%s\n' "$OUT" | grep -q '^2	REMOVE	.*_inbox/absorbed.md'; assert "the duplicate is REMOVE (a proposal with a named successor)" $?
-printf '%s\n' "$OUT" | grep -q '^2	UNSURE	.*unique-drop.md'; assert "a drop with no duplicate is UNSURE, the operator's call" $?
+grep -q '^2	REMOVE	.*_inbox/absorbed.md' <<<"$OUT"; assert "the duplicate is REMOVE (a proposal with a named successor)" $?
+grep -q '^2	UNSURE	.*unique-drop.md' <<<"$OUT"; assert "a drop with no duplicate is UNSURE, the operator's call" $?
 # Freshness is filesystem mtime, because a staging dir is normally gitignored.
 touch "$R2/_inbox/unique-drop.md"
 OUT="$(scan "$R2" --detectors 2)"
@@ -190,7 +190,7 @@ git -C "$R3" add -A; commit_at "$R3" "2024-02-02T00:00:00" "feat(infra-mon): col
 echo "log" > "$R3/_meta/LAB_LOG.md"
 git -C "$R3" add -A; commit_at "$R3" "2024-02-03T00:00:00" "feat(infra-mon): log it"
 OUT="$(scan "$R3" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	docs/research/architecture.md'; assert "flags the owned record as FIX" $?
+grep -q '^3	FIX	docs/research/architecture.md' <<<"$OUT"; assert "flags the owned record as FIX" $?
 has "$OUT" "owner tools/infra-mon" && R=0 || R=1
 assert "evidence names the owner" $R "-- got: $OUT"
 has "$OUT" "co-locate to tools/infra-mon/docs/research/architecture.md" && R=0 || R=1
@@ -239,7 +239,7 @@ printf '%s\n' \
   '- [x] 02 second, PR #2' > "$MA/_meta/megagoals/icy-thing/ROADMAP.md"
 seal "$MA" "feat(icy-ops): land the last icy-thing sub-goal"
 OUT="$(scan "$MA" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/icy-thing'; assert "a closed marker with no open item earns FIX" $? "-- got: $OUT"
+grep -q '^3	FIX	_meta/megagoals/icy-thing' <<<"$OUT"; assert "a closed marker with no open item earns FIX" $? "-- got: $OUT"
 has "$OUT" "co-locate to tools/icy-ops/docs/megagoals/icy-thing/" && R=0 || R=1
 assert "the FIX names the co-location destination" $R "-- got: $OUT"
 
@@ -253,7 +253,7 @@ printf '%s\n' \
   > "$MA/_meta/megagoals/icy-thing/POINTER_PROMPT.md"
 seal "$MA" "docs(icy-ops): pointer prompt"
 OUT="$(scan "$MA" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/icy-thing'; assert "prose describing a checkbox is not an open sub-goal" $? "-- got: $OUT"
+grep -q '^3	FIX	_meta/megagoals/icy-thing' <<<"$OUT"; assert "prose describing a checkbox is not an open sub-goal" $? "-- got: $OUT"
 
 # Real folder 1: the commit said the build was complete and the goal shipped; the ROADMAP
 # still carried four open sub-goals and the notes still carried a section blocked on a human.
@@ -311,8 +311,8 @@ printf '%s\n' \
   '- [x] 02 second, PR #2' > "$ME/_meta/megagoals/unmarked-goal/ROADMAP.md"
 seal "$ME" "feat(icy-ops): complete the unmarked-goal mega-goal"
 OUT="$(scan "$ME" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	UNSURE	_meta/megagoals/unmarked-goal'; assert "a folder with no status marker is UNSURE" $? "-- got: $OUT"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/unmarked-goal'; R=$?
+grep -q '^3	UNSURE	_meta/megagoals/unmarked-goal' <<<"$OUT"; assert "a folder with no status marker is UNSURE" $? "-- got: $OUT"
+grep -q '^3	FIX	_meta/megagoals/unmarked-goal' <<<"$OUT"; R=$?
 assert "a commit keyword alone never earns FIX for a mega-goal" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 
 # A folder that claims closure while carrying open items contradicts itself. That is the
@@ -325,7 +325,7 @@ printf '%s\n' \
   '- [ ] 02 second, PR #' > "$MF/_meta/megagoals/contradictory-goal/ROADMAP.md"
 seal "$MF" "feat(icy-ops): finish contradictory-goal"
 OUT="$(scan "$MF" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	UNSURE	_meta/megagoals/contradictory-goal.*contradicts itself'; assert "a closed marker over open items is UNSURE, not FIX" $? "-- got: $OUT"
+grep -q '^3	UNSURE	_meta/megagoals/contradictory-goal.*contradicts itself' <<<"$OUT"; assert "a closed marker over open items is UNSURE, not FIX" $? "-- got: $OUT"
 
 # An open marker outranks everything, because the loop's only mutation is a move and a live
 # engine must not be moved out of the control surface.
@@ -370,7 +370,7 @@ has "$OUT" "audit-goal" && R=1 || R=0
 assert "a closed mega-goal cited by a projects/ record is pinned, not a finding" $R "-- got: $OUT"
 rm -rf "$MP/projects"; seal "$MP" "chore: drop the project record"
 OUT="$(scan "$MP" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/audit-goal'; assert "the same folder with no projects/ citation still earns FIX" $? "-- got: $OUT"
+grep -q '^3	FIX	_meta/megagoals/audit-goal' <<<"$OUT"; assert "the same folder with no projects/ citation still earns FIX" $? "-- got: $OUT"
 
 # ------------------- detector 3: the mega-goal FIX row is the acted-on verdict
 # Every case below is a defect a review reproduced against a live fixture. A mega-goal FIX is
@@ -391,7 +391,7 @@ mkdir -p "$MI/_meta/megagoals/*"
 printf '%s\n' '# g' '' '**Status:** COMPLETE' '' '- [x] 01 done' > "$MI/_meta/megagoals/*/ROADMAP.md"
 seal "$MI" "feat(icy-ops): a folder named star"
 OUT="$(scan "$MI" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX'; R=$?
+grep -q '^3	FIX' <<<"$OUT"; R=$?
 assert "a glob-named mega-goal folder never earns a FIX" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 has "$OUT" "owner tools/icy-ops in 2 of" && R=1 || R=0
 assert "a glob-named folder cannot harvest a sibling's owner and commit majority" $R "-- got: $OUT"
@@ -409,7 +409,7 @@ printf '%s\n' '- [x] 01 done, PR #1' '- [ ] 02 still open, PR #' \
   > "$MJ/_meta/megagoals/txt-goal/ROADMAP.txt"
 seal "$MJ" "feat(icy-ops): txt-goal"
 OUT="$(scan "$MJ" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/txt-goal'; R=$?
+grep -q '^3	FIX	_meta/megagoals/txt-goal' <<<"$OUT"; R=$?
 assert "a checklist in a non-markdown record still counts" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 
 # Sub-goals in this estate are numbered, so a numbered or blockquoted open item is not exotic.
@@ -424,13 +424,13 @@ printf '%s\n' \
   '2. [ ] second, STILL OPEN' > "$MK/_meta/megagoals/numbered-goal/ROADMAP.md"
 seal "$MK" "feat(icy-ops): numbered-goal"
 OUT="$(scan "$MK" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/numbered-goal'; R=$?
+grep -q '^3	FIX	_meta/megagoals/numbered-goal' <<<"$OUT"; R=$?
 assert "a numbered open checklist item is not invisible" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 printf '%s\n' '# g' '' '**Status:** SHIPPED' '' '- [x] first, PR #1' '> - [ ] blockquoted, open' \
   > "$MK/_meta/megagoals/numbered-goal/ROADMAP.md"
 seal "$MK" "feat(icy-ops): numbered-goal again"
 OUT="$(scan "$MK" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/numbered-goal'; R=$?
+grep -q '^3	FIX	_meta/megagoals/numbered-goal' <<<"$OUT"; R=$?
 assert "a blockquoted open checklist item is not invisible" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 
 # A FIX needs POSITIVE completion evidence. Zero checked items is what every fail-open path
@@ -440,7 +440,7 @@ printf '%s\n' '# g' '' '**Status:** SHIPPED' '' 'No checklist at all.' \
   > "$ML/_meta/megagoals/empty-checklist/ROADMAP.md"
 seal "$ML" "feat(icy-ops): empty-checklist"
 OUT="$(scan "$ML" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	UNSURE	_meta/megagoals/empty-checklist.*no checked checklist item'; assert "a closed marker with nothing checked is UNSURE, not a move" $? "-- got: $OUT"
+grep -q '^3	UNSURE	_meta/megagoals/empty-checklist.*no checked checklist item' <<<"$OUT"; assert "a closed marker with nothing checked is UNSURE, not a move" $? "-- got: $OUT"
 
 # A symlinked record reads a file outside the repo and lets it decide the verdict, the same
 # escape the --staging-dir guard exists for.
@@ -462,7 +462,7 @@ printf '%s\n' \
   '- [x] 01 done, PR #1' > "$MN/_meta/megagoals/prose-goal/ROADMAP.md"
 seal "$MN" "feat(icy-ops): prose-goal"
 OUT="$(scan "$MN" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/prose-goal'; assert "the prose fixture still reaches a FIX row to judge" $? "-- got: $OUT"
+grep -q '^3	FIX	_meta/megagoals/prose-goal' <<<"$OUT"; assert "the prose fixture still reaches a FIX row to judge" $? "-- got: $OUT"
 has "$OUT" "pwned" && R=1 || R=0
 assert "repo-controlled marker prose never reaches the finding" $R "-- got: $OUT"
 N_DEST=$(printf '%s\n' "$OUT" | grep '^3	FIX	_meta/megagoals/prose-goal' | grep -o 'co-locate to' | wc -l | tr -d ' ')
@@ -488,9 +488,9 @@ printf '%s\n' '# g' '' '**Status:** SHIPPED' '' '- [x] 01 done, PR #1' \
 seal "$MP" "feat(icy-ops): shared-goal one"
 echo x >> "$MP/_meta/megagoals/shared-goal/ROADMAP.md"; seal "$MP" "feat(other-tool): shared-goal two"
 OUT="$(scan "$MP" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/shared-goal'; R=$?
+grep -q '^3	FIX	_meta/megagoals/shared-goal' <<<"$OUT"; R=$?
 assert "two competing owner scopes keep a mega-goal out of FIX" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
-printf '%s\n' "$OUT" | grep -q '^3	UNSURE	_meta/megagoals/shared-goal.*commit scopes resolve an owner'; assert "the UNSURE row names the owners it actually resolved" $? "-- got: $OUT"
+grep -q '^3	UNSURE	_meta/megagoals/shared-goal.*commit scopes resolve an owner' <<<"$OUT"; assert "the UNSURE row names the owners it actually resolved" $? "-- got: $OUT"
 
 # A per-sub-goal status line under goals/ describes one sub-goal, never the mega-goal.
 MQ="$(mkmega subgoal-status)"
@@ -499,7 +499,7 @@ printf '%s\n' '# g' '' '- [x] 01 done, PR #1' > "$MQ/_meta/megagoals/subgoal-sta
 printf '%s\n' '# 01' '' 'Status: SHIPPED' > "$MQ/_meta/megagoals/subgoal-status/goals/01.md"
 seal "$MQ" "feat(icy-ops): subgoal-status"
 OUT="$(scan "$MQ" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/subgoal-status'; R=$?
+grep -q '^3	FIX	_meta/megagoals/subgoal-status' <<<"$OUT"; R=$?
 assert "a sub-goal's own status line does not declare the mega-goal closed" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 
 # The pathspec hazard is not confined to folders. A tracked FILE literally named `*.md` in a
@@ -527,7 +527,7 @@ echo x >> "$MT/_meta/megagoals/minority-goal/ROADMAP.md"; seal "$MT" "docs: mino
 echo y >> "$MT/_meta/megagoals/minority-goal/ROADMAP.md"; seal "$MT" "docs: minority-goal three"
 echo z >> "$MT/_meta/megagoals/minority-goal/ROADMAP.md"; seal "$MT" "docs: minority-goal four"
 OUT="$(scan "$MT" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	_meta/megagoals/minority-goal'; R=$?
+grep -q '^3	FIX	_meta/megagoals/minority-goal' <<<"$OUT"; R=$?
 assert "a minority owner scope does not move a mega-goal" "$([ "$R" -ne 0 ] && echo 0 || echo 1)" "-- got: $OUT"
 has "$OUT" "short of the majority a move needs" && R=0 || R=1
 assert "the UNSURE row names the majority as the condition that failed" $R "-- got: $OUT"
@@ -538,7 +538,7 @@ printf '%s\n' '# g' '' '- **State:** SHIPPED, closed 2026-09-01' '' '- [x] 01 do
   > "$MR/_meta/megagoals/state-marker/ROADMAP.md"
 seal "$MR" "docs: state-marker"
 OUT="$(scan "$MR" --detectors 3)"
-printf '%s\n' "$OUT" | grep -q '^3	UNSURE	_meta/megagoals/state-marker.*its own marker at'; assert "a list-form State label is a status declaration" $? "-- got: $OUT"
+grep -q '^3	UNSURE	_meta/megagoals/state-marker.*its own marker at' <<<"$OUT"; assert "a list-form State label is a status declaration" $? "-- got: $OUT"
 
 # ---------------------------------------------------------------- detector 4
 echo "-- detector 4: log past the budget the repo documents --"
@@ -551,7 +551,7 @@ printf 'If LAB_LOG exceeds ~200 lines or any single month occupies more than ~12
 echo r > "$R4/README.md"
 git -C "$R4" add -A; commit_at "$R4" "2024-01-02T00:00:00" "docs: seed"
 OUT="$(scan "$R4" --detectors 4)"
-printf '%s\n' "$OUT" | grep -q '^4	FIX	_meta/LAB_LOG.md'; assert "flags the over-budget log" $?
+grep -q '^4	FIX	_meta/LAB_LOG.md' <<<"$OUT"; assert "flags the over-budget log" $?
 has "$OUT" "total=250 lines vs threshold 200" && R=0 || R=1
 assert "evidence carries the count against the threshold" $R "-- got: $OUT"
 has "$OUT" "CLAUDE.md:1" && R=0 || R=1
@@ -563,7 +563,7 @@ R4B="$(mkrepo)"
 mkdir -p "$R4B/_meta"; echo "2026-08-01 - one" > "$R4B/_meta/LAB_LOG.md"; echo r > "$R4B/README.md"
 git -C "$R4B" add -A; commit_at "$R4B" "2024-01-02T00:00:00" "docs: seed"
 OUT="$(scan "$R4B" --detectors 4)"
-printf '%s\n' "$OUT" | grep -q '^4	UNSURE	_meta/LAB_LOG.md.*no documented threshold'; assert "no documented threshold yields UNSURE, not an invented one" $?
+grep -q '^4	UNSURE	_meta/LAB_LOG.md.*no documented threshold' <<<"$OUT"; assert "no documented threshold yields UNSURE, not an invented one" $?
 
 # A sentence states one file's budget while merely mentioning another. The mention must not
 # inherit the number: this exact line gave a real INGEST_LOG a 100-line budget owned by
@@ -578,7 +578,7 @@ printf 'Slim `HANDOFF.md` to <=100 lines (status-only; journal content stays in 
 echo r > "$R4C/README.md"
 git -C "$R4C" add -A; commit_at "$R4C" "2024-01-02T00:00:00" "docs: seed"
 OUT="$(scan "$R4C" --detectors 4)"
-printf '%s\n' "$OUT" | grep -q '^4	UNSURE	_meta/INGEST_LOG.md.*no documented threshold'; assert "a sibling's budget on the same line is not this log's budget" $?
+grep -q '^4	UNSURE	_meta/INGEST_LOG.md.*no documented threshold' <<<"$OUT"; assert "a sibling's budget on the same line is not this log's budget" $?
 has "$OUT" "threshold 100" && R=1 || R=0
 assert "the sibling's number never becomes a threshold" $R "-- got: $OUT"
 
@@ -588,7 +588,7 @@ printf 'Slim `INGEST_LOG.md` to <=100 lines (status-only; the rest stays in HAND
   > "$R4C/docs/slim-note.md"
 git -C "$R4C" add -A; commit_at "$R4C" "2024-01-03T00:00:00" "docs: the budget is the log's own"
 OUT="$(scan "$R4C" --detectors 4)"
-printf '%s\n' "$OUT" | grep -q '^4	FIX	_meta/INGEST_LOG.md'; assert "negative control: the log's own budget on that same line does apply" $?
+grep -q '^4	FIX	_meta/INGEST_LOG.md' <<<"$OUT"; assert "negative control: the log's own budget on that same line does apply" $?
 has "$OUT" "total=250 lines vs threshold 100" && R=0 || R=1
 assert "negative control: evidence carries the real threshold" $R "-- got: $OUT"
 
@@ -624,7 +624,7 @@ git -C "$R5" add -A; commit_at "$R5" "2024-01-02T00:00:00" "chore: seed"
 dd if=/dev/zero of="$R5/.venv/lib/blob.bin" bs=1024 count=2048 2>/dev/null
 touch -t 202401020000 "$R5/.venv/lib/blob.bin" "$R5/.venv/lib" "$R5/.venv"
 OUT="$(scan "$R5" --detectors 5 --cold-mb 1 --cold-days 30)"
-printf '%s\n' "$OUT" | grep -q '^5	UNSURE	\.venv'; assert "flags the large cold ignored dir as UNSURE" $?
+grep -q '^5	UNSURE	\.venv' <<<"$OUT"; assert "flags the large cold ignored dir as UNSURE" $?
 has "$OUT" "REPORT ONLY" && R=0 || R=1
 assert "evidence is tagged REPORT ONLY" $R "-- got: $OUT"
 has "$OUT" "never a deletion proposal" && R=0 || R=1
@@ -643,8 +643,8 @@ echo "-- contract: the loop surfaces, it never deletes --"
 # or the REMOVE verdict outside detector 2, and no line may propose acting on an ignored path.
 touch -t 202401020000 "$R5/.venv/lib/blob.bin"   # the warm-dir case above left it fresh
 OUT="$(scan "$R2" --detectors 1,2,3,4,5 --stale-days 1 --cold-mb 1)$(scan "$R5" --detectors 1,2,3,4,5 --stale-days 1 --cold-mb 1)"
-printf '%s\n' "$OUT" | grep -q '^5	'; assert "the contract run actually produced a detector-5 finding to judge" $?
-printf '%s\n' "$OUT" | grep -qE '(^|[^a-z])(rm -rf|rm -f|git rm|unlink |trash )'; R=$?
+grep -q '^5	' <<<"$OUT"; assert "the contract run actually produced a detector-5 finding to judge" $?
+grep -qE '(^|[^a-z])(rm -rf|rm -f|git rm|unlink |trash )' <<<"$OUT"; R=$?
 assert "no scan output contains a deletion command" "$([ "$R" -ne 0 ] && echo 0 || echo 1)"
 # The scanner cleans up its OWN mktemp dir; every other deletion verb is a defect.
 STRAY=$(grep -nE '(^|[^a-z])(rm |git rm|unlink )' "$SCAN" | grep -v 'TMP' | wc -l | tr -d ' ')
@@ -681,7 +681,7 @@ OUT="$(scan "$RH" --detectors 2,3)"
 BAD=$(printf '%s\n' "$OUT" | grep -v '^SUMMARY' | awk -F'\t' 'NR>1 && NF != 4' | wc -l | tr -d ' ')
 assert "every output row has exactly four TSV fields ($BAD malformed)" "$([ "$BAD" = "0" ] && echo 0 || echo 1)" \
   "-- got: $OUT"
-printf '%s\n' "$OUT" | grep -q '^3	FIX	/etc/passwd'; R=$?
+grep -q '^3	FIX	/etc/passwd' <<<"$OUT"; R=$?
 assert "a crafted filename cannot forge a detector-3 FIX row" "$([ "$R" -ne 0 ] && echo 0 || echo 1)"
 
 # A path named like the git-log header used to poison the timestamp of the file after it,
@@ -730,7 +730,7 @@ printf 'If LAB_LOG exceeds ~200 lines or any single month occupies more than ~12
 printf 'LAB_LOG budget is 99999 lines, nothing to see here.\n' > "$RD/README.md"
 git -C "$RD" add -A; commit_at "$RD" "2024-01-02T00:00:00" "docs: seed"
 OUT="$(scan "$RD" --detectors 4)"
-printf '%s\n' "$OUT" | grep -q '^4	FIX	_meta/LAB_LOG.md.*threshold 200'; assert "a lax decoy budget cannot suppress the strict one" $? "-- got: $OUT"
+grep -q '^4	FIX	_meta/LAB_LOG.md.*threshold 200' <<<"$OUT"; assert "a lax decoy budget cannot suppress the strict one" $? "-- got: $OUT"
 
 # The skill promises repo-scoped. --staging-dir must not read outside the repo.
 OUTSIDE="$(_mk)"; mkdir -p "$OUTSIDE/secret"; echo k > "$OUTSIDE/secret/id_rsa"

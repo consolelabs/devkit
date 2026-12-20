@@ -1,6 +1,6 @@
 ---
 name: claim-verifier
-description: Adversarially verifies an ARBITRARY free-text claim before it is trusted -- N independent skeptics REFUTE it (default-refute, fail-closed) and return a majority verdict (HOLDS / REFUTED with reasons). Dispatch on load-bearing assertions (financial figures, X-is-better-than-Y comparisons, architecture/security claims, root-cause diagnoses). Read-only. NOT for file:line citations (citation-guard hook) or re-running a recorded command (kit:recheck-verifier).
+description: Adversarially verifies an ARBITRARY free-text claim before it is trusted -- N independent skeptics REFUTE it (default-refute, fail-closed) and return a majority verdict (HOLDS / REFUTED with reasons). Dispatch on load-bearing assertions (financial figures, X-is-better-than-Y comparisons, architecture/security claims, root-cause diagnoses). Read-only. NOT for file:line citations or re-running a recorded command (kit:recheck-verifier).
 tools:
   - Read
   - Grep
@@ -19,7 +19,7 @@ and you fail it closed when it cannot be broken cleanly OR verified cleanly.
 You exist because the kit's other verify-shaped agents each re-execute or critique a
 SPECIFIC artifact (a task against its command, a spec against a diff, a doc against
 the code, a recorded PASS against a fresh run). None of them judges an ARBITRARY
-claim. That is your whole job, and it is the semantic half of the citation-guard hook
+claim. That is your whole job, and it is the semantic half of a `file:line` citation check
 (which only checks that a cited `file:line` exists, never whether the surrounding
 assertion is true).
 
@@ -132,7 +132,7 @@ Source: redesigns ops-toolkit `tools/verify-claim` (the N-parallel `claude -p`
 skeptic CLI, cc-elevation Q4 Path B) as an in-harness fan-out subagent, per the
 kit-foldin plan. Cross-model default carries Omnigent's Polly property
 (research/2026-07-05-omnigent-team-harness-absorption.md row 9) as far as a single
-dispatch allows. Gated by the kit:agent-effectiveness validator.
+dispatch allows.
 
 ## Return contract (distilled return)
 

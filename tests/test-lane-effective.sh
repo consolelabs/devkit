@@ -5,7 +5,9 @@
 #
 # Run: bash tests/test-lane-effective.sh   (exit 0 = all green)
 
+# shellcheck disable=SC2034  # RC, ERR and CONFORM are read inside the eval strings of check()
 set -uo pipefail
+export KIT_SHIP_GATE_STAGE=merge   # these cases pin the merge-stage block; the push stage defers (tests/test-gate-override-all.sh)
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 GL="$KIT_DIR/lib/gate/gate-ledger.sh"
@@ -40,7 +42,7 @@ for good in tiny normal full bug backfill; do
   check "start lane '$good': accepted" '[ "$RC" -eq 0 ] && log "ok-$good" | grep -q "| START | lane=$good "'
 done
 ERR="$(gl start --amend v-am fix normal feature feature r 2>&1 >/dev/null)"; RC=$?
-check "start --amend to an unknown lane: still exit 64" '[ "$RC" -eq 64 ] && printf "%s" "$ERR" | grep -q "tiny normal full bug backfill"'
+check "start --amend to an unknown lane: still exit 64" '[ "$RC" -eq 64 ] && grep -q "tiny normal full bug backfill" <<<"$ERR"'
 check "gate-ledger.sh holds no literal copy of the lane list outside lane-data.sh" '! grep -n "tiny normal full bug backfill" "$KIT_DIR/lib/gate/gate-ledger.sh" | grep -v "^[0-9]*:[[:space:]]*#"'
 
 echo "an overlay lane in lanes.d is declared"

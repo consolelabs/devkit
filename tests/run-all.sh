@@ -12,7 +12,7 @@
 # is sub-second, and the wall clock was the sum of 146 of them. Output stays deterministic
 # because results are collated in glob order after the run, not as each suite finishes.
 #
-# Usage: bash tests/run-all.sh [--all | --only <pattern> | --changed [<base>] | --failed] [--shard <k>/<n>] [--list] [--time] [--no-cache]
+# Usage: bash tests/run-all.sh [--all | --only <pattern> | --changed [<base>] | --failed | --suites <file>] [--shard <k>/<n>] [--list] [--time] [--no-cache]
 #        Any other mode or flag is refused (exit 64, one usage line on stderr) before the host lock
 #        is taken and before any suite starts. -h and --help print this header and exit 0.
 #        Bare (no argument) is --changed: only the suites the diff against <base> touches
@@ -30,6 +30,8 @@
 #        and never runs a suite to find failures, so run it after a red run, in a fix loop. A suite
 #        that failed and later passed is not rerun; a suite no longer on disk is dropped. No history,
 #        or no failed suite: it prints one line and exits 0 with nothing run.
+#        --suites <file> runs exactly the suite paths in <file>, one per line. A line that is not a
+#        suite on disk fails the run (exit 1). The small macOS CI job uses it (tests/lib/macos-small.sh).
 #        --shard <k>/<n> runs only shard k of n (1 <= k <= n), balanced by recorded seconds in
 #        tests/run-all.timings (longest-first greedy bin-packing). Every suite lands in exactly one
 #        shard; a suite absent from the timing file gets a default weight and still lands in a shard.
@@ -135,14 +137,14 @@ if [ "$_ok" -eq 1 ]; then
     --run-one) ;;
     ""|--all|--failed) _ok=$(( ${#_m[@]} <= 1 )) ;;
     --changed) _ok=$(( ${#_m[@]} <= 2 )) ;;
-    --only) _ok=$(( ${#_m[@]} == 2 )) ;;
+    --only|--suites) _ok=$(( ${#_m[@]} == 2 )) ;;
     *) _ok=0 ;;
   esac
   # A flag where a base or a pattern belongs (`--changed --bogus`, `--only --bogus`) is a typo too.
-  case "${_m[0]:-}:${_m[1]:-x}" in --changed:-*|--only:-*) _ok=0 ;; esac
+  case "${_m[0]:-}:${_m[1]:-x}" in --changed:-*|--only:-*|--suites:-*) _ok=0 ;; esac
 fi
 if [ "${_ok:-1}" -ne 1 ]; then
-  echo "run-all: unknown or misplaced argument; usage: bash tests/run-all.sh [--all | --only <pattern> | --changed [<base>] | --failed] [--shard <k>/<n>] [--list] [--time] [--no-cache] | --times <verb> | --help" >&2
+  echo "run-all: unknown or misplaced argument; usage: bash tests/run-all.sh [--all | --only <pattern> | --changed [<base>] | --failed | --suites <file>] [--shard <k>/<n>] [--list] [--time] [--no-cache] | --times <verb> | --help" >&2
   exit 64
 fi
 
@@ -365,6 +367,21 @@ if [ "$MODE" = "--changed" ]; then
     fi
     [ -s "$PICKED" ] || exit 0
   fi
+fi
+
+# --- --suites: the caller names the suites -----------------------------------
+# The list is exact: no always-on lints are added, and a name that is gone stops the run.
+if [ "$MODE" = "--suites" ]; then
+  # A relative list path is resolved from the repo root (this script cd's there).
+  [ -r "${2:-}" ] || { echo "run-all: --suites: cannot read '${2:-}'" >&2; exit 1; }
+  PICKED="$OUTDIR/picked"
+  : >"$PICKED"
+  while IFS= read -r t || [ -n "$t" ]; do
+    [ -n "$t" ] || continue
+    if ! is_suite "$t" || [ ! -f "$t" ]; then echo "run-all: --suites: not a suite on disk: $t" >&2; exit 1; fi
+    printf '%s\n' "$t" >>"$PICKED"
+  done <"$2"
+  [ -s "$PICKED" ] || { echo "run-all: --suites: the list is empty" >&2; exit 1; }
 fi
 
 # --- --failed: pick suites by the history -------------------------------------
@@ -733,7 +750,7 @@ while IFS= read -r t; do
       # of this grep silently matched the word "fail" inside PASSING assertions instead
       # ("## Failure modes", "fail-safe present") and showed no real failure at all.
       _clean="$(sed $'s/\033\[[0-9;]*m//g' "$log")"
-      if printf '%s\n' "$_clean" | grep -qE '(^|[[:space:]])FAIL([[:space:]]|:|$)'; then
+      if grep -qE '(^|[[:space:]])FAIL([[:space:]]|:|$)' <<<"$_clean"; then
         printf '%s\n' "$_clean" | grep -E '(^|[[:space:]])FAIL([[:space:]]|:|$)' | head -20 | sed 's/^/      ! /'
       fi
       sed 's/^/      | /' "$log" | tail -8

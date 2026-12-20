@@ -109,7 +109,7 @@ Anything else is `unverified`: no `identity` key, no such header or meta, or a v
 
 ## Keeping the pin fresh
 
-The kit maintainers own the pin. Playwright is pinned exactly in `package.json` (with a `pinnedOn` date) and `package-lock.json`. Bump the pin at least every 120 days and on any Playwright security release. The age check is the doctor's `pin age` and `state:` lines (`state:` says to bump the pin once it is older than 120 days), and `commands/kit-health.md` runs the doctor when the install root exists. To bump: edit both files, rerun `tests/test-ui-acceptance-verifier.sh` with `UI_VERIFY_REQUIRE=1`, and re-record the live dispatch in `docs/verification/ui-acceptance-verifier.md` in the same pull request. Make the lockfile with `npm install --package-lock-only --ignore-scripts` in a scratch copy of `package.json`, never inside the kit checkout.
+The kit maintainers own the pin. Playwright is pinned exactly in `package.json` (with a `pinnedOn` date) and `package-lock.json`. Bump the pin at least every 120 days and on any Playwright security release. The age check is the doctor's `pin age` and `state:` lines (`state:` says to bump the pin once it is older than 120 days). To bump: edit both files, rerun `tests/test-ui-acceptance-verifier.sh` with `UI_VERIFY_REQUIRE=1`, and re-record the live dispatch in `docs/verification/ui-acceptance-verifier.md` in the same pull request. Make the lockfile with `npm install --package-lock-only --ignore-scripts` in a scratch copy of `package.json`, never inside the kit checkout.
 
 ## Removing it (the orphan list)
 
@@ -119,7 +119,7 @@ All runtime state sits under one install root. A removal reports these paths and
 - `lib/ui-verify/` (this runner, `package.json`, `package-lock.json`, this README)
 - `agents/ui-acceptance-verifier.md` and its row in the "Lens escalation" table of `commands/final-review.md`
 - the `cache ui-verify` entry in `lib/config/data-path.sh` and the `UI_VERIFY_HOME` row in `lib/config/module-registry.md`
-- the doc rows (`docs/MANUAL.md`, `docs/reference/architecture.md`, `docs/reference/workflow-paths.md`, `docs/reference/FEATURES.md`, `commands/kit-health.md`, `docs/reference/PHILOSOPHY.md`, `CHANGELOG.md`)
+- the doc rows (`docs/MANUAL.md`, `docs/reference/architecture.md`, `docs/reference/workflow-paths.md`, `docs/reference/FEATURES.md`, `docs/reference/PHILOSOPHY.md`, `CHANGELOG.md`)
 - `tests/fixtures/ui-verify/` and `tests/test-ui-acceptance-verifier.sh`
 - `docs/verification/ui-acceptance-verifier.md`
 

@@ -226,8 +226,8 @@ expect="$(printf '✨ created\n• [LK-20](<https://github.com/acme/team/blob/ma
 echo "case ticket-link-multi (multiple leading ids in one field value, each wrapped):"
 printf '  + spoke     LK-21 · first row\n  + spoke     LK-22 · second row\n' | parse team state-linkmulti.json
 val="$(field "$(emit alpha state-linkmulti.json)" team)"
-echo "$val" | grep -qF '• [LK-21](<https://github.com/acme/team/blob/main/_meta/BACKLOG.md#:~:text=LK-21>) · first row' && ok "first id wrapped" || bad "first id not wrapped: $val"
-echo "$val" | grep -qF '• [LK-22](<https://github.com/acme/team/blob/main/_meta/BACKLOG.md#:~:text=LK-22>) · second row' && ok "second id wrapped" || bad "second id not wrapped: $val"
+grep -qF '• [LK-21](<https://github.com/acme/team/blob/main/_meta/BACKLOG.md#:~:text=LK-21>) · first row' <<<"$val" && ok "first id wrapped" || bad "first id not wrapped: $val"
+grep -qF '• [LK-22](<https://github.com/acme/team/blob/main/_meta/BACKLOG.md#:~:text=LK-22>) · second row' <<<"$val" && ok "second id wrapped" || bad "second id not wrapped: $val"
 
 echo "case ticket-link-nogithub (non-github remote -> id left unlinked):"
 printf '  + spoke     LK-23 · no github remote here\n' | parse nogithub state-nogithub.json

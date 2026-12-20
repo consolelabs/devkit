@@ -25,7 +25,7 @@ Use this when the kit starts showing you "survival scenarios" or "must NOT happe
 3. **Expect adversarial and recovery rows.** The kit adds these two on purpose, because people skip them: what games the check, and what happens after an interruption.
 4. **Give a reason for every skipped category.** "No concurrent access, because a single daemon writes" is a good skip. Silence is not.
 5. **Check that each row has an actor.** A row with no actor is a category. Ask the kit to name who is acting.
-6. **Defining a new loop?** It is not designed until it has five survival rows: convergence, non-convergence, bad input, interruption and a gamed metric. The `/kit:loop-engineering` skill holds you to this.
+6. **Defining a new loop?** It is not designed until it has five survival rows: convergence, non-convergence, bad input, interruption and a gamed metric.
 7. **Trace a test back to its row.** The same rows flow from the brief to the spec's edge cases, then to the test matrix, then (for contributor-facing surfaces) to gauntlet cards. Any test traces to the situation that justified it.
 
 ## What you will see

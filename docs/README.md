@@ -2,7 +2,7 @@
 
 To use the kit, start with the repo [`README.md`](../README.md) and [`QUICKSTART.md`](QUICKSTART.md). Everything in `docs/` is routed into six audience buckets below so you can jump straight to the layer you need.
 
-Two install-time facts. `lib/adopt.sh` (`/kit:adopt`) seeds `[gate] proof_of_done = true` and `lane_gates = true` into a fresh `.kit.toml`, so an adopted repo starts with both gates on; a raw `install.sh` leaves every gate off. `install.sh` and `lib/adopt.sh` also run the one-time migration of old kit logs into the durable ledger root (`lib/telemetry/kit-migrate.sh`).
+One install-time fact: a raw `install.sh` leaves every gate off, and it runs the one-time migration of old kit logs into the durable ledger root (`lib/telemetry/kit-migrate.sh`).
 
 Maintainers keep the kit's own board, staging buffer, and mega-goals in a private internal repo linked locally as `_meta/`, so a public clone has no `_meta/` directory. External contributors do not need `_meta/`.
 
@@ -11,15 +11,14 @@ Maintainers keep the kit's own board, staging buffer, and mega-goals in a privat
 | Path | What it is |
 |---|---|
 | [`../README.md`](../README.md) | 60-second overview and install one-liner |
-| [`QUICKSTART.md`](QUICKSTART.md) | 5-minute install, adopt, and first `/kit:spec` to ship walkthrough |
-| [`../examples/hello-spec/README.md`](../examples/hello-spec/README.md) | Worked consumer repository showing what `/kit:adopt` writes |
+| [`QUICKSTART.md`](QUICKSTART.md) | 5-minute install, gate setup, and first `/kit:spec` to ship walkthrough |
+| [`../examples/hello-spec/README.md`](../examples/hello-spec/README.md) | Worked consumer repository |
 
 ## 2. User guide
 
 | Path | What it is |
 |---|---|
 | [`guides/README.md`](guides/README.md) | Task-guide index and the 6-section guide shape |
-| [`guides/adopt.md`](guides/adopt.md) | Adopting a repo onto the kit |
 | [`guides/runtimes.md`](guides/runtimes.md) | Wiring Claude Code, Antigravity (`agy`), Codex, and Devin |
 | [`guides/spine.md`](guides/spine.md) | The loop, risk lanes, and what happens at each step |
 | [`guides/grill.md`](guides/grill.md) | Pre-work interview and phase-0 `Done =` |
@@ -79,7 +78,7 @@ Maintainers keep the kit's own board, staging buffer, and mega-goals in a privat
 | [`reference/FEATURES.md`](reference/FEATURES.md) | Generated one-row-per-feature registry |
 | [`reference/hard-rules.tsv`](reference/hard-rules.tsv) | Hard-rule registry and what enforces each rule |
 | [`../lib/README.md`](../lib/README.md) | One-row-per-module index across `lib/` subsystems |
-| [`../lib/config/modules.tsv`](../lib/config/modules.tsv) | Module table read by both `install.sh` and `lib/adopt.sh` |
+| [`../lib/config/modules.tsv`](../lib/config/modules.tsv) | Module table read by `install.sh` |
 | [`impl-playbook/`](impl-playbook/) | Active stack and security checklists cited by review agents |
 
 ## 6. Design

@@ -2,7 +2,7 @@
 # shellcheck disable=SC2319,SC2046 # reason: assert helpers take a status code; rewriting each call is out of scope
 # test-break-it.sh -- SPEC-247, the adversarial prober lens.
 #
-# Like test-agent-effectiveness.sh and test-review-team-plants.sh, we cannot
+# Like test-review-team-plants.sh, we cannot
 # dispatch a live Claude prober in CI. So the suite splits in two:
 #
 #   MECHANISM   -- real exit codes. The fixture pair proves both directions (a
@@ -39,7 +39,7 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
 assert() { TOTAL=$((TOTAL+1)); if [ "$2" -eq 0 ]; then echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1)); else echo -e "  ${RED}FAIL${NC} $1"; FAIL=$((FAIL+1)); fi; }
 
 # Frontmatter tools block only, reporting a read-only VIOLATION if present.
-# Same machine core test-agent-effectiveness.sh uses.
+# Same machine core tests/lib/agent-gate.sh uses.
 tools_violation() {
   awk '/^---$/{c++; next} c==1' "$1" \
     | grep -E '^[[:space:]]*-[[:space:]]*(Edit|Write|NotebookEdit|MultiEdit)[[:space:]]*$|^[[:space:]]*-[[:space:]]*Bash[[:space:]]*$'
@@ -254,10 +254,10 @@ assert "T5-AC2: the ladder states the order is not enforced (open question 1)" $
 # the structural section pins above are what actually catch a gutted prompt.
 echo ""
 echo "--- SG-01 effectiveness gate ---"
-if bash "$KIT_DIR/tests/test-agent-effectiveness.sh" "$A" >/dev/null 2>&1; then
-  assert "T4-AC5: break-it passes the SG-01 agent-effectiveness gate" 0
+if bash "$KIT_DIR/tests/lib/agent-gate.sh" "$A" >/dev/null 2>&1; then
+  assert "T4-AC5: break-it passes the read-only agent gate" 0
 else
-  assert "T4-AC5: break-it passes the SG-01 agent-effectiveness gate" 1
+  assert "T4-AC5: break-it passes the read-only agent gate" 1
 fi
 
 echo ""

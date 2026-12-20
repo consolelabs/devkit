@@ -53,33 +53,33 @@ run_board() { (cd "$T/home-repo" && env -u KIT_BOARDS_REGISTRY "$@"); }
 
 echo "=== R1: env unset -> repo default registry ==="
 out="$(run_board bash "$BOARD" all 2>&1)"
-echo "$out" | grep -q 'HOME-001' && echo "$out" | grep -q 'OTHER-001' && bad "R1 read both" || ok "R1 does not read the env registry"
-echo "$out" | grep -q 'HOME-001' && ok "R1 lists the default registry board" || bad "R1 lists the default registry board"
+grep -q 'HOME-001' <<<"$out" && grep -q 'OTHER-001' <<<"$out" && bad "R1 read both" || ok "R1 does not read the env registry"
+grep -q 'HOME-001' <<<"$out" && ok "R1 lists the default registry board" || bad "R1 lists the default registry board"
 
 echo "=== R2: KIT_BOARDS_REGISTRY beats the repo default ==="
 out="$(cd "$T/home-repo" && KIT_BOARDS_REGISTRY="$T/env-boards.txt" bash "$BOARD" all 2>&1)"
-echo "$out" | grep -q 'OTHER-001' && ok "R2 lists the env registry board" || bad "R2 lists the env registry board"
-echo "$out" | grep -q 'HOME-001' && bad "R2 still read the repo default" || ok "R2 ignores the repo default"
+grep -q 'OTHER-001' <<<"$out" && ok "R2 lists the env registry board" || bad "R2 lists the env registry board"
+grep -q 'HOME-001' <<<"$out" && bad "R2 still read the repo default" || ok "R2 ignores the repo default"
 
 echo "=== R3: --registry beats the env ==="
 out="$(cd "$T/home-repo" && KIT_BOARDS_REGISTRY="$T/env-boards.txt" bash "$BOARD" all --registry "$T/flag-boards.txt" 2>&1)"
-echo "$out" | grep -q 'FLAG-001' && ok "R3 lists the flag registry board" || bad "R3 lists the flag registry board"
-echo "$out" | grep -q 'OTHER-001' && bad "R3 still read the env registry" || ok "R3 ignores the env registry"
+grep -q 'FLAG-001' <<<"$out" && ok "R3 lists the flag registry board" || bad "R3 lists the flag registry board"
+grep -q 'OTHER-001' <<<"$out" && bad "R3 still read the env registry" || ok "R3 ignores the env registry"
 
 echo "=== R4: board queue honors the env ==="
 out="$(cd "$T/home-repo" && KIT_BOARDS_REGISTRY="$T/nope/boards.txt" bash "$BOARD" queue 2>&1)"; rc=$?
 check "R4 queue exits 1 on a missing env registry" "$rc" "1"
-echo "$out" | grep -qF "$T/nope/boards.txt" && ok "R4 names the env registry path" || bad "R4 names the env registry path: $out"
+grep -qF "$T/nope/boards.txt" <<<"$out" && ok "R4 names the env registry path" || bad "R4 names the env registry path: $out"
 
 echo "=== R5: board-mirror-cleanup.py --registry default ==="
 out="$(cd "$T/home-repo" && KIT_BOARDS_REGISTRY="$T/nope/boards.txt" HERMES_HOME="$T/hermes" python3 "$CLEANUP" 2>&1)"
-echo "$out" | grep -qF "$T/nope/boards.txt" && ok "R5 reads the env registry" || bad "R5 reads the env registry: $out"
+grep -qF "$T/nope/boards.txt" <<<"$out" && ok "R5 reads the env registry" || bad "R5 reads the env registry: $out"
 # With a readable registry the script goes on to call `hermes kanban`. A runner has no hermes, so a stub
 # that lists no boards stands in; the run then reaches the header line that names the registry.
 mkdir -p "$T/stub-bin"
 printf '#!/bin/sh\necho "[]"\n' > "$T/stub-bin/hermes"; chmod +x "$T/stub-bin/hermes"
 out="$(cd "$T/home-repo" && env -u KIT_BOARDS_REGISTRY HERMES_HOME="$T/hermes" PATH="$T/stub-bin:$PATH" python3 "$CLEANUP" 2>&1)"
-echo "$out" | grep -qF "registry=$T/home-repo/_meta/boards.txt" && ok "R5 falls back to the repo default" || bad "R5 falls back to the repo default: $out"
+grep -qF "registry=$T/home-repo/_meta/boards.txt" <<<"$out" && ok "R5 falls back to the repo default" || bad "R5 falls back to the repo default: $out"
 
 echo "=== R6: reflect/propose.py cockpit source ==="
 cockpit() {

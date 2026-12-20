@@ -78,7 +78,7 @@ T="$(mktemp -d "$TMPD/dk-pc-alone.XXXXXX")" || exit 1
 cp -R "$KIT/lib/proof-capture" "$T/pc"
 OUT="$(cd "$T" && env -i HOME="$HOME" TMPDIR="$(cd "$TMPD" && pwd -P)" PATH=/usr/bin:/bin:/usr/sbin /bin/bash "$T/pc/tests/test-proof-capture.sh" 2>&1)"; rc=$?
 RECAP="$(printf '%s\n' "$OUT" | tail -n 1)"
-if [ "$rc" = 0 ] && printf '%s' "$RECAP" | grep -q ' 0 failed'; then pass "R1: standalone suite passes ($RECAP)"; else fail "R1: standalone suite failed (rc=$rc): $(printf '%s\n' "$OUT" | grep -E '^FAIL|failed' | head -5)"; fi
+if [ "$rc" = 0 ] && grep -q ' 0 failed' <<<"$RECAP"; then pass "R1: standalone suite passes ($RECAP)"; else fail "R1: standalone suite failed (rc=$rc): $(printf '%s\n' "$OUT" | grep -E '^FAIL|failed' | head -5)"; fi
 
 # ---- R2: no inbound source ------------------------------------------------------------------------
 echo "=== R2: nothing outside the module sources a path inside it ==="
@@ -101,27 +101,27 @@ T3="$(proj_tree full)"
 cp "$KIT/bin/proof-capture" "$T3/bin/proof-capture"; chmod +x "$T3/bin/proof-capture"
 mkdir -p "$T3/lib/proof-capture/bin"; ln -sfn "$KIT/lib/proof-capture/bin/proof-capture" "$T3/lib/proof-capture/bin/proof-capture"
 OUT="$(contract_in "$T3" "redesign the settings page UI")"
-printf '%s\n' "$OUT" | grep -q '^capture: ' && pass "R3: control, shim and module present: a capture: line prints" || fail "R3: control lost its capture: line"
+grep -q '^capture: ' <<<"$OUT" && pass "R3: control, shim and module present: a capture: line prints" || fail "R3: control lost its capture: line"
 # (b) no shim, module present
 T3b="$(proj_tree noshim)"
 mkdir -p "$T3b/lib/proof-capture/bin"; ln -sfn "$KIT/lib/proof-capture/bin/proof-capture" "$T3b/lib/proof-capture/bin/proof-capture"
 OUT="$(contract_in "$T3b" "redesign the settings page UI")"; rc=$?
-if [ "$rc" = 0 ] && printf '%s\n' "$OUT" | grep -qxF "$WANT_VIS" ; then pass "R3b: no shim: contract exits 0 with the same visual: line"; else fail "R3b: no shim: rc=$rc, visual line missing"; fi
-printf '%s\n' "$OUT" | grep -q '^capture:' && fail "R3b: no shim, yet a capture: line printed" || pass "R3b: no shim: no capture: line"
+if [ "$rc" = 0 ] && grep -qxF "$WANT_VIS" <<<"$OUT" ; then pass "R3b: no shim: contract exits 0 with the same visual: line"; else fail "R3b: no shim: rc=$rc, visual line missing"; fi
+grep -q '^capture:' <<<"$OUT" && fail "R3b: no shim, yet a capture: line printed" || pass "R3b: no shim: no capture: line"
 # (b') shim present, module directory gone
 T3c="$(proj_tree nomodule)"
 cp "$KIT/bin/proof-capture" "$T3c/bin/proof-capture"; chmod +x "$T3c/bin/proof-capture"
 OUT="$(contract_in "$T3c" "redesign the settings page UI")"; rc=$?
-if [ "$rc" = 0 ] && printf '%s\n' "$OUT" | grep -qxF "$WANT_VIS"; then pass "R3b: shim without a module: contract exits 0 with the same visual: line"; else fail "R3b: shim without a module: rc=$rc"; fi
-printf '%s\n' "$OUT" | grep -q '^capture:' && fail "R3b: shim without a module, yet a capture: line printed" || pass "R3b: shim without a module: no capture: line"
+if [ "$rc" = 0 ] && grep -qxF "$WANT_VIS" <<<"$OUT"; then pass "R3b: shim without a module: contract exits 0 with the same visual: line"; else fail "R3b: shim without a module: rc=$rc"; fi
+grep -q '^capture:' <<<"$OUT" && fail "R3b: shim without a module, yet a capture: line printed" || pass "R3b: shim without a module: no capture: line"
 # (c) a near-full copy of the kit without lib/proof-capture
 CP="$TMPD/kit-copy"; mkdir -p "$CP"
 ( cd "$KIT" && tar --exclude=./.git --exclude=./lib/proof-capture -cf - . ) | ( cd "$CP" && tar -xf - )
 [ ! -e "$CP/lib/proof-capture" ] && [ -x "$CP/bin/proof-capture" ] && pass "R3c: the copy has the shim and no module directory" || fail "R3c: the copy is not the intended shape"
 OUT="$(cd "$TMPD" && "$CP/bin/proof-capture" run page x y 2>&1)"; rc=$?
-[ "$rc" = 69 ] && printf '%s' "$OUT" | grep -q 'proof-capture: module files missing: ' && pass "R3c: the shim prints the missing-files line and exits 69" || fail "R3c: shim without a module: rc=$rc out=[$OUT]"
+[ "$rc" = 69 ] && grep -q 'proof-capture: module files missing: ' <<<"$OUT" && pass "R3c: the shim prints the missing-files line and exits 69" || fail "R3c: shim without a module: rc=$rc out=[$OUT]"
 OUT="$(KIT_PROJECT_ROOT="$VP" bash "$CP/lib/gate/proof-gate.sh" contract "redesign the settings page UI" 2>&1)"; rc=$?
-if [ "$rc" = 0 ] && printf '%s\n' "$OUT" | grep -qxF "$WANT_VIS" && ! printf '%s\n' "$OUT" | grep -q '^capture:'; then pass "R3c: the copy's contract exits 0, same visual: line, no capture: line"; else fail "R3c: the copy's contract: rc=$rc"; fi
+if [ "$rc" = 0 ] && grep -qxF "$WANT_VIS" <<<"$OUT" && ! grep -q '^capture:' <<<"$OUT"; then pass "R3c: the copy's contract exits 0, same visual: line, no capture: line"; else fail "R3c: the copy's contract: rc=$rc"; fi
 for s in test-modules-table test-bin-forwarders; do
   O="$TMPD/r3c-$s.out"
   ( cd "$CP" && bash "tests/$s.sh" >"$O" 2>&1 ); rc=$?
@@ -139,7 +139,7 @@ shim_lint() {
   [ "$n" -le 6 ] || return 1
   ex="$(printf '%s\n' "$body" | grep -c '^exec ')"
   [ "$ex" = 1 ] || return 1
-  if printf '%s\n' "$body" | grep -qE 'case |if |while |for |shift|getopts|[$]1|[$]#'; then return 1; fi
+  if grep -qE 'case |if |while |for |shift|getopts|[$]1|[$]#' <<<"$body"; then return 1; fi
   [ "$(printf '%s\n' "$body" | grep -c '"[$]@"')" = 1 ] && printf '%s\n' "$body" | grep '"[$]@"' | grep -q '^exec ' || return 1
   return 0
 }
@@ -178,7 +178,7 @@ GATE_OUT="$(bash "$KIT/lib/gate/proof-ledger.sh" check "$D" "$(git -C "$D" rev-p
 # the control: the image is gone, the same proof is blocked with the visual message
 mkdir "$D/.kit/image-gone"; mv "$D"/.kit/proof-assets/ui/*.png "$D/.kit/image-gone/"
 GATE_OUT="$(bash "$KIT/lib/gate/proof-ledger.sh" check "$D" "$(git -C "$D" rev-parse HEAD~1)" vf 2>&1)"; rc=$?
-if [ "$rc" != 0 ] && printf '%s' "$GATE_OUT" | grep -q 'visual proof of done'; then pass "R5: without the image the gate blocks with the visual message"; else fail "R5: the gate did not block (rc=$rc): $GATE_OUT"; fi
+if [ "$rc" != 0 ] && grep -q 'visual proof of done' <<<"$GATE_OUT"; then pass "R5: without the image the gate blocks with the visual message"; else fail "R5: the gate did not block (rc=$rc): $GATE_OUT"; fi
 
 # ---- R6: the contract's capture lines run -------------------------------------------------------------
 echo "=== R6: the capture: lines, taken from the contract output, run against the stubs ==="

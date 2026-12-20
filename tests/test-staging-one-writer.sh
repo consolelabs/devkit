@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319 # each check reads the status of the test just before it, on purpose
 # test-staging-one-writer.sh -- the staging buffer has ONE locked write path.
 #
 # Before: drain flocked `<staging>.lock`, promote took the board lock and rewrote the whole
@@ -34,7 +35,7 @@ chk() {
   if [ "$2" -eq 0 ] 2>/dev/null; then echo -e "  ${GREEN}PASS${NC} $1"; PASS=$((PASS+1))
   else echo -e "  ${RED}FAIL${NC} $1"; FAIL=$((FAIL+1)); fi
 }
-chk_has() { chk "$1" "$(printf '%s' "$2" | grep -qF -- "$3"; echo $?)"; }
+chk_has() { chk "$1" "$(grep -qF -- "$3" <<<"$2"; echo $?)"; }
 
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/dk-staging-one-writer.XXXXXX")" || exit 1
 TMPD="$(cd "$TMPD" && pwd)"
