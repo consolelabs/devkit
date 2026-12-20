@@ -434,7 +434,16 @@ POLICY="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/gate-policy.sh"
 # is the structural fix; this parser is best-effort.
 PREFS="${CLAUDE_PLUGIN_ROOT:-$kit_home}/lib/gate/push-refs.sh"
 [ -f "$PREFS" ] || PREFS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/gate/push-refs.sh"
-PGUARD="${PREFS%/*}/push-guard.sh"   # may git's own pre-push hook decide instead?
+# _verdict: may git's own pre-push hook decide instead? lib/gate/push-guard.sh answers once per run: none (no proven
+# guard), text (nothing is pushed, the command only quotes it), skip (a push, and a way to skip the hook) or hook.
+VERDICT=""
+_verdict() {
+  local code="$CMD_CODE"
+  [ -z "$VERDICT" ] || return 0
+  [ "$SHELL_HD" = 0 ] || code="$CMD_RAW"   # the body goes to a shell
+  if [ "$STAGE$CAP_FAIL" = push0 ]; then VERDICT=$(bash "${PREFS%/*}/push-guard.sh" judge "$ROOT" "$REAL_CWD" "$CMD_RAW" "$code" 2>/dev/null); fi
+  [ -n "$VERDICT" ] || VERDICT=none
+}
 _log() { mkdir -p "$(kit_hook_log_dir)" 2>/dev/null || true; echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | $*" >> "$(kit_hook_log_dir)/ship-gate.log" 2>/dev/null || true; }
 # _stop <code>: refuse. stdin is the message in plain words: what is missing, one "  - " line per item, and one
 # "Fix: <command>" line. The code is printed only by --json. Feed it a heredoc, never a pipe (exit must be ours).
@@ -473,6 +482,26 @@ Fix: git push -u origin <branch>
 Push one branch at a time, as its own call, with the branch name written out.
 (rule: a command that pushes refs the gate cannot account for is refused)
 MSG
+}
+_skip_block() {
+  _log "BLOCKED | push and a way to skip the pre-push hook | $ROOT"
+  _stop push-hook-skipped <<MSG
+This command pushes and also names a way to skip or change git's pre-push hook, such as --no-verify or core.hooksPath. That hook keeps pushes off the default branch.
+Fix: git push -u origin <branch>
+Push as its own call, without that part. If the hook refuses the push, its message says why.
+MSG
+}
+# _unread <reason>: the gate cannot read this push. A proven pre-push guard gets the exact refs and decides; the rules
+# below then read the branch the parser did name, else HEAD, as for any feature push. With no guard it is refused.
+_unread() {
+  _fc_applies || return 0
+  _verdict
+  case "$VERDICT" in
+    text) exit 0 ;;
+    skip) _skip_block ;;
+    hook) _log "ALLOWED | left to the pre-push hook | $ROOT"; DEFER=1 ;;
+    *) _refs_block "$1" ;;
+  esac
 }
 # _net <cmd...>: a call to the network, stopped after 10 seconds. All of them together get 18 seconds, the runs of this
 # hook for a second PR included: Claude Code stops a hook after 30 seconds and then lets the command run.
@@ -632,10 +661,9 @@ if [ "$MERGE_TXT" = 1 ] && ! _merge_gate ${1+"$1"}; then
   { [ "$PUSHING" = 1 ] && [ -n "$ROOT" ] && [ -n "$BRANCH" ]; } || exit 0
 fi
 if [ "$SHELL_HD" = 1 ] && [ "$MERGING" = 0 ]; then
-  _fc_applies && _refs_block "a heredoc or here-string fed to a shell contains a push"
-  exit 0
-fi
-if [ -f "$PREFS" ] && [ "$MERGING" = 0 ]; then
+  _unread "a heredoc or here-string fed to a shell contains a push"
+  [ "$DEFER" = 1 ] || exit 0
+elif [ -f "$PREFS" ] && [ "$MERGING" = 0 ]; then
   DEFNAME=$(git -C "$ROOT" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)
   PUSH_OUT=$(bash "$PREFS" "$ROOT" "$CMD_CODE" "$CURBRANCH" "${DEFNAME#origin/}" 2>/dev/null || true)
   # Whole lines only: the parser's markers start with @@ and a ref name appears only inside a
@@ -646,7 +674,7 @@ if [ -f "$PREFS" ] && [ "$MERGING" = 0 ]; then
   while IFS= read -r _pl; do
     case "$_pl" in
       '@@DEFAULT-PUSH '*) [ -n "$_DPUSH" ] || _DPUSH="$_pl" ;;
-      '@@FORCE') _HAS_BLOCK=1; _BLOCKMSG="a plain force push (use --force-with-lease, which the gate can read)" ;;
+      '@@FORCE') [ "$_HAS_BLOCK" = 1 ] || _BLOCKMSG="a plain force push (use --force-with-lease, which the gate can read)"; _HAS_BLOCK=1 ;;
       '@@DEFAULT') _HAS_DEFHEAD=1 ;;
       '@@NO-VERIFY') _NOVERIFY=1 ;;
       '@@BLOCK '*) [ "$_HAS_BLOCK" = 1 ] || _BLOCKMSG="${_pl#@@BLOCK }"; _HAS_BLOCK=1 ;;
@@ -658,37 +686,30 @@ if [ -f "$PREFS" ] && [ "$MERGING" = 0 ]; then
         esac ;;
     esac
   done <<< "$PUSH_OUT"
-  if [ -n "$_DPUSH" ]; then read -r _ _DBR _DREM <<< "$_DPUSH"; _default_block "$_DBR" "$_DREM"; fi
-  if [ "$_NOVERIFY" = 1 ] && bash "$PGUARD" active "$ROOT" 2>/dev/null; then
-    _log "BLOCKED | push --no-verify | $ROOT"
-    _stop push-hook-skipped <<MSG
---no-verify skips git's pre-push hook, and in this repo that hook keeps pushes off the default branch.
-Fix: git push -u origin <branch>
-Push without --no-verify. If the hook refuses the push, its message says why.
-MSG
+  if [ -n "$_DPUSH" ]; then
+    _verdict; [ "$VERDICT" != text ] || exit 0
+    read -r _ _DBR _DREM <<< "$_DPUSH"; _default_block "$_DBR" "$_DREM"
   fi
-  if [ "$_HAS_BLOCK" = 1 ]; then
-    if _fc_applies; then
-      # Only the steps beside the push were not read. Where git's pre-push hook is guarded, it gets the exact refs and
-      # decides; the rules below then read HEAD, as a notice or a refusal, like for any feature push.
-      [ "$STAGE$CAP_FAIL" = push0 ] && bash "$PGUARD" covers "$ROOT" "$REAL_CWD" "$CMD_RAW" <<< "$PUSH_OUT" 2>/dev/null || _refs_block "$_BLOCKMSG"
-      _log "ALLOWED | left to the pre-push hook | $ROOT"; DEFER=1
-    fi
-  elif [ -z "$PUSH_OUT" ]; then
-    _fc_applies && _refs_block "the command parser gave no answer"
-  else
-    if [ "$_NREF" -gt 1 ]; then
-      _fc_applies && _refs_block "it pushes more than one branch"
-    elif [ "$_NREF" = 1 ]; then
-      read -r _ PHEAD BRANCH <<< "$_FIRSTREF"
-      # A plain feature push opens a PR and is reversible. A +refspec rewrites the branch as --force does.
-      [ "$STAGE$_HAS_DEFHEAD$CAP_FAIL" != push00 ] || [[ $CMD_CODE =~ [[:space:]][^[:space:][:alnum:]]*[+] ]] || DEFER=1
-    elif [ "$_HAS_DEFHEAD" = 1 ]; then :   # gh pr create from a default branch: every check below reads HEAD
-    elif [ "$_NDEL" -gt 0 ] && [ "$CAP_FAIL" = 0 ]; then
-      exit 0   # the push only deletes plain-named non-default branches: no commit is sent
-    else
-      _fc_applies && _refs_block "the command parser named no branch"   # an answer it does not know
-    fi
+  if [ "$_NOVERIFY" = 1 ]; then _verdict; [ "$VERDICT" != skip ] || _skip_block; fi
+  if [ "$_HAS_BLOCK" = 1 ]; then _unread "$_BLOCKMSG"
+  elif [ -z "$PUSH_OUT" ]; then _unread "the command parser gave no answer"
+  elif [ "$_NREF" -gt 1 ]; then _unread "it pushes more than one branch"
+  elif [ "$_NREF" = 1 ]; then
+    read -r _ PHEAD BRANCH <<< "$_FIRSTREF"
+    # A plain feature push opens a PR and is reversible. A +refspec rewrites the branch as --force does.
+    [ "$STAGE$_HAS_DEFHEAD$CAP_FAIL" != push00 ] || [[ $CMD_CODE =~ [[:space:]][^[:space:][:alnum:]]*[+] ]] || DEFER=1
+  elif [ "$_HAS_DEFHEAD" = 1 ]; then :   # gh pr create from a default branch: every check below reads HEAD
+  elif [ "$_NDEL" -gt 0 ] && [ "$CAP_FAIL" = 0 ]; then
+    exit 0   # the push only deletes plain-named non-default branches: no commit is sent
+  else _unread "the command parser named no branch"   # an answer it does not know
+  fi
+  if [ "$VERDICT" = hook ] && [ "$_NREF" = 1 ]; then read -r _ PHEAD BRANCH <<< "$_FIRSTREF"
+  elif [ "$VERDICT" = hook ] && [ "$_NREF" -gt 1 ]; then   # one run of this hook per branch
+    while read -r _ _ _pl; do
+      [ -n "$_pl" ] || continue
+      jq -n --arg cwd "$ROOT" --arg c "git push origin $_pl" '{cwd: $cwd, tool_input: {command: $c}}' | bash "${BASH_SOURCE[0]}" ${1+"$1"} || exit 2
+    done <<< "$_SEENREFS"
+    exit 0
   fi
 fi
 SLUG="${BRANCH#*/}"   # strip the type/ prefix (feat/, docs/, ...)
