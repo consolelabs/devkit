@@ -22,7 +22,11 @@ LOCK="$TMPD/lock"
 export KIT_SUITE_SWAPUSAGE='total = 0.00M  used = 0.00M  free = 0.00M'
 HIGH_SWAP='total = 28672.00M  used = 27648.00M  free = 1024.00M  (encrypted)'
 
-# job.sh locks (run_lock_exec), then reports what it saw. hold.sh does the same and then holds for 2s.
+# await <command...>: poll until the command succeeds. The 60 s cap only stops a broken run from hanging.
+await() { local n=600; while ! "$@" >/dev/null 2>&1; do n=$((n - 1)); [ "$n" -gt 0 ] || return 1; sleep 0.1; done; }
+
+# job.sh locks (run_lock_exec), then reports what it saw. hold.sh does the same and then holds until a second
+# run says it is waiting.
 for j in job hold; do
   cat >"$TMPD/$j.sh" <<EOF
 #!/usr/bin/env bash
@@ -31,7 +35,7 @@ run_lock_exec "\$0" "\$@"
 echo "ran held=\${KIT_TEST_LOCK_HELD:-unset} lock=\$([ -d "$LOCK" ] && echo present || echo absent)"
 EOF
 done
-printf 'sleep 2\ntouch "%s/hold.done"\n' "$TMPD" >>"$TMPD/hold.sh"
+printf 'n=0; while ! grep -q "waiting for test lock" "%s/err" 2>/dev/null && [ "$n" -lt 600 ]; do sleep 0.1; n=$((n + 1)); done\ntouch "%s/hold.done"\n' "$TMPD" "$TMPD" >>"$TMPD/hold.sh"
 echo 'if [ -f "'"$TMPD"'/hold.done" ]; then echo after-holder; fi' >>"$TMPD/job.sh"
 
 # acq.sh takes the lock in-process (run_lock_acquire), the way run-all.sh does.
@@ -67,9 +71,10 @@ chk_has "the default lock is released" "$out" "released"
 
 echo
 echo "=== a second run waits for the first ==="
+: >"$TMPD/err" # hold.sh reads it for the waiter's line, so nothing older may be in it
 env -u CI -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK" bash "$TMPD/hold.sh" >/dev/null 2>&1 &
 holder=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$LOCK/info" ] && break; sleep 0.5; done
+await test -f "$LOCK/info"
 out="$(run_job KIT_TEST_LOCK_WAIT=30)"; rc=$?
 wait "$holder"
 chk "the waiter exits 0" "$rc"
@@ -200,14 +205,14 @@ echo
 echo "=== signals release the lock ==="
 # signalled <signal> <target: group|pid> <script> [env...]: start the script waiting on high swap, signal it.
 signalled() {
-  local sig="$1" target="$2" script="$3" p n=0; shift 3
+  local sig="$1" target="$2" script="$3" p; shift 3
   rm -rf "$LOCK"; : >"$TMPD/serr"
   set -m
-  env -u CI -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK" KIT_SUITE_GATE_POLL=1 KIT_TEST_LOCK_WAIT=15 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" "$@" \
+  env -u CI -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK" KIT_SUITE_GATE_POLL=1 KIT_TEST_LOCK_WAIT=60 KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" "$@" \
     perl -e '$SIG{$_} = "DEFAULT" for qw(INT TERM HUP); exec @ARGV' bash "$script" >/dev/null 2>"$TMPD/serr" &
   p=$!
   set +m
-  while ! grep -q 'waiting on swap' "$TMPD/serr" && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  await grep -q 'waiting on swap' "$TMPD/serr"
   if [ "$target" = group ]; then kill -"$sig" -- "-$p" 2>/dev/null; else kill -"$sig" "$p" 2>/dev/null; fi
   wait "$p" 2>/dev/null; rc=$?
   chk "$sig to the $target during the swap wait: it was waiting" "$(grep -q 'waiting on swap' "$TMPD/serr"; echo $?)"
@@ -242,11 +247,13 @@ for var in KIT_TEST_LOCK_WAIT KIT_TEST_LOCK_POLL KIT_SUITE_GATE_POLL; do
   chk "$var=2s: the run still goes (exit 0)" "$rc"
   chk_rc "$var=2s: one warning line" "$(grep -c "run-lock: $var=2s is not a usable number, using " "$TMPD/err")" 1
 done
-fake_holder "$$"; ( sleep 3; rm -rf "$LOCK" ) &
+fake_holder "$$"; : >"$TMPD/err"
+( await grep -q 'waiting for test lock' "$TMPD/err"; rm -rf "$LOCK" ) &
 freer=$!
 out="$(bounded KIT_TEST_LOCK_WAIT=2s)"; rc=$?
 wait "$freer"
 chk "a bad wait time with a held lock waits on the default, then runs (exit 0)" "$rc"
+chk_has "it did wait for the holder" "$(cat "$TMPD/err")" "waiting for test lock held by pid $$"
 chk_no "no shell error from the bad value" "$(cat "$TMPD/err")" "integer expected"
 fake_holder "$$"
 out="$(bounded KIT_TEST_LOCK_POLL=0 KIT_TEST_LOCK_WAIT=3)"; rc=$?
@@ -259,20 +266,29 @@ chk_has "it gave up after the budget" "$(cat "$TMPD/err")" "gave up after 3s wai
 
 echo
 echo "=== many waiters on one dead lock ==="
-# Each waiter stalls right after it sees the holder pid is dead, waiter N for N x 0.2 s, so all of them have
-# seen the same dead pid before any of them acts. Each records how many waiters hold the lock beside it.
+# Each waiter stops right after it first sees the holder pid is dead until all 8 have seen it, then waiter N
+# stalls N x 0.2 s more, so they act one after another. A holder lets go only once all 8 have acted. Each
+# records how many waiters hold the lock beside it.
 cat >"$TMPD/race.sh" <<EOF
 #!/usr/bin/env bash
 source "$KIT_DIR/tests/lib/run-lock.sh"
-kill() { builtin kill "\$@"; local r=\$?; [ "\$r" -eq 0 ] || sleep "\$STALL"; return "\$r"; }
+# all <dir>: wait until 8 waiters have left their mark in it (60 s cap against a hang).
+all() { local n=0; while [ "\$(ls "$TMPD/\$1" | wc -l)" -lt 8 ] && [ "\$n" -lt 1200 ]; do sleep 0.05; n=\$((n + 1)); done; }
+kill() {
+  builtin kill "\$@"; local r=\$?
+  [ "\$r" -ne 0 ] || return 0
+  : >"$TMPD/seen/\$\$"; all seen
+  sleep "\$STALL"; : >"$TMPD/acted/\$\$"
+  return "\$r"
+}
 run_lock_acquire || exit \$?
 mkdir "$TMPD/in/\$\$"
 ls "$TMPD/in" | wc -l | tr -d ' ' >>"$TMPD/held.log"
-sleep 2
+all acted
 rmdir "$TMPD/in/\$\$"
 run_lock_release
 EOF
-rm -rf "$LOCK"; mkdir -p "$TMPD/in"; : >"$TMPD/held.log"; : >"$TMPD/race.err"
+rm -rf "$LOCK"; mkdir -p "$TMPD/in" "$TMPD/seen" "$TMPD/acted"; : >"$TMPD/held.log"; : >"$TMPD/race.err"
 fake_holder "$deadpid"
 pids=""
 for n in 1 2 3 4 5 6 7 8; do
@@ -326,9 +342,10 @@ trap 'run_lock_release' EXIT
 run_lock_acquire || exit \$?
 echo started
 EOF
-( sleep 2; echo 'total = 28672.00M  used = 15360.00M  free = 13312.00M' >"$TMPD/swapfile" ) &
+: >"$TMPD/err"
+( await grep -q 'waiting on swap' "$TMPD/err"; echo 'total = 28672.00M  used = 15360.00M  free = 13312.00M' >"$TMPD/swapfile" ) &
 dropper=$!
-out="$(env -u CI -u KIT_TEST_LOCK_HELD -u KIT_SUITE_SWAPUSAGE KIT_SUITE_LOCK="$LOCK" KIT_SUITE_GATE_POLL=1 KIT_TEST_LOCK_WAIT=30 bash "$TMPD/drop.sh" 2>"$TMPD/err")"; rc=$?
+out="$(env -u CI -u KIT_TEST_LOCK_HELD -u KIT_SUITE_SWAPUSAGE KIT_SUITE_LOCK="$LOCK" KIT_SUITE_GATE_POLL=1 KIT_TEST_LOCK_WAIT=60 bash "$TMPD/drop.sh" 2>"$TMPD/err")"; rc=$?
 wait "$dropper"
 chk "used swap drops below 16 while waiting: the run starts (exit 0)" "$([ "$rc" = 0 ] && [ "$out" = started ]; echo $?)"
 chk_has "it had been waiting on swap" "$(cat "$TMPD/err")" "waiting on swap: 27.00 GB of swap in use"

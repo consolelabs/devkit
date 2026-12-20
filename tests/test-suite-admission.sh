@@ -25,11 +25,18 @@ mkkit() {  # $1 = dir: a kit-shaped tree with the REAL run-all.sh, run-lock.sh a
   cp "$DIR/tests/lib/run-lock.sh" "$DIR/tests/lib/job-count.sh" "$DIR/tests/lib/suites.sh" "$DIR/tests/lib/timeout.sh" "$1/tests/lib/"
   cp "$DIR/lib/host/load-warn.sh" "$1/lib/host/"
 }
-# stub_suite <kit> <name> <seconds> <rc>: logs start, whether the host lock exists, end.
+# stub_suite <kit> <name> <seconds> <rc>: logs start, whether the host lock exists, end. Before it sleeps it
+# can wait for an event, so a case never rests on how fast a second run starts: SA_MEET=<n> until n runs have
+# started this suite, SA_GATE=<file> until that file shows a waiting run. The 60 s cap only stops a hang.
 stub_suite() {
   cat >"$1/tests/test-$2.sh" <<EOF
 #!/usr/bin/env bash
 echo "start $2 lock=\$([ -f "\$SA_LOCK/info" ] && echo present || echo absent)" >>"\$SA_LOG"
+n=0
+while [ "\$n" -lt 600 ]; do
+  if [ "\$(grep -c "^start $2 " "\$SA_LOG")" -ge "\${SA_MEET:-1}" ] && { [ -z "\${SA_GATE:-}" ] || grep -q 'waiting for test lock' "\$SA_GATE"; }; then break; fi
+  sleep 0.1; n=\$((n + 1))
+done
 sleep $3
 echo "end $2" >>"\$SA_LOG"
 exit $4
@@ -46,10 +53,11 @@ ra() {
   shift
   env -u CI -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD \
     KIT_RUN_ALL=1 RUN_ALL_JOBS=4 KIT_SUITE_LOCK="$LOCK" KIT_TEST_LOCK_POLL=1 KIT_SUITE_GATE_POLL=1 KIT_SUITE_LOCK_MIN=2 \
-    SA_LOG="$LOG" SA_LOCK="$LOCK" ${envs[@]+"${envs[@]}"} bash "$K/tests/run-all.sh" "$@"
+    SA_LOG="$LOG" SA_LOCK="$LOCK" ${envs[@]+"${envs[@]}"} \
+    perl -e '$SIG{$_} = "DEFAULT" for qw(INT TERM HUP); exec @ARGV' bash "$K/tests/run-all.sh" "$@" # a nohup or launchd parent ignores HUP
 }
-wait_for() {  # wait_for <secs> <test command...>
-  local n=$(($1 * 10)); shift
+wait_for() {  # wait_for <test command...>: poll until it succeeds; the 60 s cap only stops a hang
+  local n=600
   while [ "$n" -gt 0 ]; do "$@" && return 0; sleep 0.1; n=$((n - 1)); done
   return 1
 }
@@ -91,7 +99,7 @@ for sig in INT TERM HUP; do
   stub_suite "$K" alpha 20 0; stub_suite "$K" beta 20 0
   ra -- --all >/dev/null 2>&1 &
   RP=$!
-  if wait_for 15 lock_present && wait_for 15 log_has 'start beta'; then
+  if wait_for lock_present && wait_for log_has 'start beta'; then
     kill -"$sig" -- "-$RP" 2>/dev/null
     wait "$RP" 2>/dev/null; RC=$?
     if [ "$RC" -ne 0 ] && [ ! -d "$LOCK" ]; then ok "SIG$sig: run ended (rc=$RC), lock released"; else no "SIG$sig rc=$RC lock=$([ -d "$LOCK" ] && echo present || echo gone)"; fi
@@ -103,9 +111,9 @@ for sig in INT TERM HUP; do
 done
 for sig in INT TERM HUP; do
   : >"$LOG"; : >"$TMP/o1"
-  ra KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=15 -- --all >"$TMP/o1" 2>&1 &
+  ra KIT_SUITE_SWAPUSAGE="$HIGH_SWAP" KIT_TEST_LOCK_WAIT=60 -- --all >"$TMP/o1" 2>&1 &
   RP=$!
-  wait_for 10 grep -q 'waiting on swap' "$TMP/o1"
+  wait_for grep -q 'waiting on swap' "$TMP/o1"
   kill -"$sig" -- "-$RP" 2>/dev/null
   wait "$RP" 2>/dev/null; RC=$?
   if [ "$RC" -ne 0 ] && [ "$RC" -ne 75 ] && [ ! -e "$LOCK" ] && [ ! -s "$LOG" ]; then ok "SIG$sig during the swap wait: run ended (rc=$RC), lock released"; else no "SIG$sig swap wait rc=$RC lock=$([ -e "$LOCK" ] && echo present || echo gone) o1=$(cat "$TMP/o1")"; fi
@@ -124,19 +132,19 @@ else no "rc=$RC out=$OUT log=$(cat "$LOG")"; fi
 
 echo "[6] NEGATIVE CONTROL: two parallel runs OVERLAP with the lock off (one suite at a time per run, so any overlap is between the runs)"
 : >"$LOG"
-ra RUN_ALL_JOBS=1 KIT_SUITE_LOCK=off -- --all >"$TMP/o1" 2>&1 &
+ra RUN_ALL_JOBS=1 KIT_SUITE_LOCK=off SA_MEET=2 -- --all >"$TMP/o1" 2>&1 &
 P1=$!
-ra RUN_ALL_JOBS=1 KIT_SUITE_LOCK=off -- --all >"$TMP/o2" 2>&1 &
+ra RUN_ALL_JOBS=1 KIT_SUITE_LOCK=off SA_MEET=2 -- --all >"$TMP/o2" 2>&1 &
 P2=$!
 wait "$P1"; R1=$?; wait "$P2"; R2=$?
 if [ "$R1" -eq 0 ] && [ "$R2" -eq 0 ] && overlapped; then ok "lock off: suites of the two runs ran at the same time ($(tr '\n' ',' <"$LOG" | sed 's/ lock=[a-z]*//g'))"
 else no "lock off did not overlap (the control is void): $R1/$R2 log=$(cat "$LOG")"; fi
 
 echo "[7] two parallel runs SERIALIZE with the lock on, and the second says who it waits for"
-: >"$LOG"
-ra RUN_ALL_JOBS=1 -- --all >"$TMP/o1" 2>&1 &
+: >"$LOG"; : >"$TMP/o2"
+ra RUN_ALL_JOBS=1 SA_GATE="$TMP/o2" -- --all >"$TMP/o1" 2>&1 &
 P1=$!
-wait_for 15 lock_present
+wait_for lock_present
 ra RUN_ALL_JOBS=1 -- --all >"$TMP/o2" 2>&1 &
 P2=$!
 wait "$P1"; R1=$?; wait "$P2"; R2=$?
