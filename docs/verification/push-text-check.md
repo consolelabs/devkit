@@ -90,8 +90,8 @@ Command: replay3.py <kit tree> off,repo,live
 Exit: 0
 Output:
 guard off  | false blocks 2491 of 2951 | true blocks 6 of 8
-guard repo | false blocks 143 of 2951 | true blocks 5 of 8
-guard live | false blocks 92 of 2951 | true blocks 3 of 8
+guard repo | false blocks 142 of 2951 | true blocks 5 of 8
+guard live | false blocks 91 of 2951 | true blocks 3 of 8
 ```
 
 With no guard, each of the 2,959 commands has the same exit code as before this change.
@@ -99,8 +99,8 @@ With no guard, each of the 2,959 commands has the same exit code as before this 
 | False blocks of 2,951 | Before | After |
 |---|---|---|
 | No guard | 2,491 | 2,491 |
-| Guarded repo hook only | 1,462 | 143 |
-| Config hook | 2,491, or 1,462 where the same hook is also the global `core.hooksPath` | 92 |
+| Guarded repo hook only | 1,462 | 142 |
+| Config hook | 2,491, or 1,462 where the same hook is also the global `core.hooksPath` | 91 |
 
 True blocks: three of the eight are no longer refused by the gate. One pushes `"$M:refs/heads/master"`; the git hook refuses that shape (the `c1: .. subst` cases of the bypass list). The other two push a feature branch, one by name and one as `HEAD`; the hook reads the ref.
 
@@ -112,7 +112,7 @@ Every cause that is left with the config hook:
 | `HOME=` or `GIT_CONFIG*` beside a push | 22 | git finds the config hook through `HOME`; another one switches it off |
 | a skip word only in a heredoc text, such as a proof file with `env -i HOME=..` | 17 | the command is read as written; a heredoc can feed a program |
 | a readable push to the default branch | 13 | rule 1; 2 pushed to a real `master`, 4 set up a scratch repo, 7 hand the text to a test program |
-| a hook path or `core.hooksPath` beside a push, mostly `git -c core.hooksPath=.. commit` and then a push | 11 | it names the hook |
+| a hook path or `core.hooksPath` beside a push, mostly `git -c core.hooksPath=.. commit` and then a push | 10 | it names the hook |
 | `git push --no-verify` | 6 | it skips the hook |
 | an `ssh` step with a variable beside a push | 1 | the push may run on another machine |
 
