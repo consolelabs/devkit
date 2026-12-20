@@ -62,6 +62,33 @@ Verdict: PASS (the control is red)
 
 `SHIP on main, DO NOT SHIP on the PR` is refused on master too: the verdict rule already read the PR's text when the checkout held a file of the same name. `no spec at all` passes on both.
 
+## The older suites
+
+```
+Command: RUN_ALL_JOBS=2 bash tests/run-all.sh --changed --time
+Exit: 1
+Output:
+run-all: FAILED -> test-active-spec-pick test-meta-hard-claims test-sync-generated
+run-all: 122 suites (120 run, 2 cached), 0 skipped for missing tooling
+```
+
+The three failures had two causes. The first suite runs the spec block of the hook with no head set, which now takes the old path. The registry `docs/reference/hard-rules.tsv` quotes a call that has one more argument now. After the fix, those three suites and the suites of the merge gate ran again:
+
+```
+Command: for each suite: bash tests/test-<suite>.sh
+Exit: 0 (each)
+Output:
+active-spec-pick rc=0
+meta-hard-claims rc=0
+sync-generated rc=0
+ship-gate-spec-pick rc=0
+ship-gate-review-verdict rc=0
+codex-hooks rc=0
+hooks rc=0
+ship-gate-bypasses-merge: passed 389, failed 0
+ship-gate-feature-push: passed 69, failed 0
+```
+
 ## Time per merge call
 
 The new step alone (compare the commits, make the temp dir, list the tree, copy the spec), 40 runs in this repo with about 2,500 files:
@@ -96,4 +123,4 @@ With a spec, the hook now also runs the lane checks that it skipped before. That
 
 ## Rollback
 
-Revert the commit and run `bash lib/codex/repin.sh`.
+Revert the commits and run `bash lib/codex/repin.sh`.
