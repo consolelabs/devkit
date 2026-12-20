@@ -118,7 +118,6 @@ else no "missing: $MISSING dupes: $DUPES"; fi
 
 echo "[8] real tree: every Python test under lib/ is reached by a tests/test-*.sh"
 ORPH=""
-# shellcheck disable=SC2044  # paths under lib/ hold no spaces
 # shellcheck disable=SC2044 # reason: kit test paths hold no spaces
 for py in $(find lib -path '*/tests/test_*.py' -type f -not -path '*/fixtures/*'); do
   d="$(dirname "$py")"

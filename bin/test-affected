@@ -48,9 +48,7 @@
 # cores / 2, minimum 2; 0 turns the gate off); KIT_TEST_SLOT_DIR=<dir> moves the slots (default
 # dwarves-kit-test-slots under the per-user temp dir, else ${TMPDIR:-/tmp}). A worker that has to wait notes it in the suite's log; the
 # suite's time limit starts once it runs.
-# Admission: two or more suites to run take the host lock and wait while the host is busy (tests/lib/run-lock.sh;
-# KIT_SUITE_LOCK=off skips it, CI skips it).
-# Exit: 0 all green, 1 any FAIL or TIMEOUT, 2 usage or no base, 75 gave up waiting for the host lock.
+# Exit: 0 all green, 1 any FAIL or TIMEOUT, 2 usage or no base.
 set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Avoid parallel read-only git calls taking optional locks and rewriting .git/index.
@@ -664,14 +662,6 @@ run_batch() {  # $1 = rank file, $2 = jobs
     | xargs -n 3 -P "$2" "$BASH" "$SELF" --run-one "$RES" || true
 }
 NPAR="$(wc -l <"$TMP/rank.par" | tr -d ' ')"; NSER="$(wc -l <"$TMP/rank.ser" | tr -d ' ')"
-# Admission control (tests/lib/run-lock.sh), same as tests/run-all.sh: two or more suites to run take the host
-# lock and wait out a busy host; exit 75 when it gives up. A fixture kit without the helper runs ungated.
-if [ $((NPAR + NSER)) -gt 1 ] && [ -f "$SELF_DIR/../tests/lib/run-lock.sh" ]; then
-  # shellcheck source=tests/lib/run-lock.sh
-  . "$SELF_DIR/../tests/lib/run-lock.sh"
-  _RL_CMD="$SELF $*" run_lock_acquire || exit $?
-  trap 'rm -rf "$TMP"; run_lock_release' EXIT
-fi
 if [ $((NPAR + NSER)) -gt 0 ]; then
   note="$((NPAR + NSER)) to run, $JOBS at a time"
   [ "$HALVED" = 1 ] && note="$note (halved: host load is over the load-warn threshold)"

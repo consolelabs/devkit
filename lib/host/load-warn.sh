@@ -12,15 +12,11 @@
 #                              or cannot be read. For a caller that scales its work down on a loaded host
 #                              (bin/test-affected halves its job count); the one place that reads the
 #                              threshold, so no caller copies the config lookup.
-#   load-warn.sh --load        print the 1-minute load average and nothing else (empty when unreadable).
-#                              tests/lib/run-lock.sh reads it for its busy-host gate.
-# Test seams: KIT_LOAD_STUB=<number> replaces the real load average; KIT_LOAD_STUB_FILE=<file> reads the
-# number from a file on every call, so a test can change the load while a run waits.
+# Test seam: KIT_LOAD_STUB=<number> replaces the real load average.
 set -u
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 _load1() {
-  if [ -n "${KIT_LOAD_STUB_FILE:-}" ]; then head -n 1 "$KIT_LOAD_STUB_FILE" 2>/dev/null; return; fi
   if [ -n "${KIT_LOAD_STUB:-}" ]; then printf '%s' "$KIT_LOAD_STUB"; return; fi
   if [ -r /proc/loadavg ]; then awk '{print $1}' /proc/loadavg; return; fi
   if command -v sysctl >/dev/null 2>&1; then
@@ -56,6 +52,5 @@ main() {
 }
 
 if [ "${1:-}" = "--over" ]; then _over; exit $?; fi
-if [ "${1:-}" = "--load" ]; then _load1 2>/dev/null; exit 0; fi
 main "$@"
 exit 0

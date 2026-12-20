@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-suite-admission.sh -- tests/run-all.sh and bin/test-affected wait their turn on a shared host:
-# the host lock (tests/lib/run-lock.sh) is taken for a multi-suite run and released on pass, failure, INT
-# and TERM; a second run waits; a one-suite run takes no lock; a busy host (load) holds the run back and a
-# timeout exits 75; KIT_SUITE_LOCK=off and CI skip it. Negative control: with the lock off, two parallel
-# runs overlap; with it on, they serialize. Tiny stub suites in a fixture kit, never the real suites.
-# modules under test: tests/run-all.sh bin/test-affected tests/lib/run-lock.sh
+# test-suite-admission.sh -- tests/run-all.sh waits its turn on a shared host: the host lock
+# (tests/lib/run-lock.sh) is taken for a multi-suite run and released on pass, failure, INT and TERM; a
+# second run waits; a one-suite run takes no lock; a loaded host does not hold a run back; short swap does,
+# and a timeout exits 75; KIT_SUITE_LOCK=off and CI skip it. Negative control: with the lock off, two
+# parallel runs overlap; with it on, they serialize. Tiny stub suites in a fixture kit, never the real suites.
+# modules under test: tests/run-all.sh tests/lib/run-lock.sh
 set -uo pipefail
 export KIT_CONFIG_OPERATOR="${TMPDIR:-/tmp}/kit-no-operator.$$"
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,6 +16,8 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 LOCK="$TMP/host.lock"
 LOG="$TMP/suites.log"
+export KIT_SUITE_SWAPUSAGE='total = 0.00M  used = 0.00M  free = 0.00M'  # a swapping host cannot change a result
+SHORT_SWAP='total = 8192.00M  used = 7000.00M  free = 1192.00M'
 
 mkkit() {  # $1 = dir: a kit-shaped tree with the REAL run-all.sh, run-lock.sh and load-warn.sh
   mkdir -p "$1/tests/lib" "$1/lib/host" "$1/bin"
@@ -37,13 +39,13 @@ K="$TMP/kit"; mkkit "$K"
 stub_suite "$K" alpha 2 0
 stub_suite "$K" beta 2 0
 
-# ra <env assignments...> -- <run-all args...>: a clean env, a private lock path, a quiet host, fast polls.
+# ra <env assignments...> -- <run-all args...>: a clean env, a private lock path, healthy swap, fast polls.
 ra() {
   local envs=()
   while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do envs+=("$1"); shift; done
   shift
-  env -u CI -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD -u KIT_LOAD_STUB_FILE -u KIT_SUITE_SWAPUSAGE \
-    KIT_RUN_ALL=1 RUN_ALL_JOBS=4 KIT_SUITE_LOCK="$LOCK" KIT_TEST_LOCK_POLL=1 KIT_SUITE_GATE_POLL=1 KIT_LOAD_STUB=0 \
+  env -u CI -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD \
+    KIT_RUN_ALL=1 RUN_ALL_JOBS=4 KIT_SUITE_LOCK="$LOCK" KIT_TEST_LOCK_POLL=1 KIT_SUITE_GATE_POLL=1 \
     SA_LOG="$LOG" SA_LOCK="$LOCK" ${envs[@]+"${envs[@]}"} bash "$K/tests/run-all.sh" "$@"
 }
 wait_for() {  # wait_for <secs> <test command...>
@@ -133,73 +135,33 @@ if [ "$R1" -eq 0 ] && [ "$R2" -eq 0 ] && ! overlapped && [ "$(grep -c '^start' "
 else no "$R1/$R2 overlapped=$(overlapped && echo yes || echo no) log=$(cat "$LOG") o2=$(cat "$TMP/o2")"; fi
 [ ! -d "$LOCK" ] && ok "the lock is gone after both" || no "lock left behind"
 
-echo "[8] a busy host (load 45) holds the run back until the load falls"
-LF="$TMP/load"; echo 45 >"$LF"
+echo "[8] a loaded host (load 99) does not hold a run back"
 : >"$LOG"
-ra KIT_LOAD_STUB_FILE="$LF" -- --all >"$TMP/o1" 2>&1 &
-P1=$!
-wait_for 10 grep -q 'calm down' "$TMP/o1"
-SLEPT="$(cat "$LOG")"
-echo 5 >"$LF"
-wait "$P1"; R1=$?
-if [ "$R1" -eq 0 ] && [ -z "$SLEPT" ] && grep -q 'waiting for the host to calm down: 1-min load 45 is 30 or more' "$TMP/o1" && [ "$(grep -c '^start' "$LOG")" = 2 ]; then ok "no suite started at load 45; both ran once it fell to 5"
-else no "rc=$R1 before-drop-log=[$SLEPT] o1=$(cat "$TMP/o1")"; fi
+OUT="$(ra KIT_LOAD_STUB=99 KIT_TEST_LOCK_WAIT=1 -- --all 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ] && ! grep -q 'waiting' <<<"$OUT"; then ok "both suites ran at once, no wait line"; else no "rc=$RC log=$(cat "$LOG") out=$OUT"; fi
 
-echo "[9] load that never falls: exit 75, no suite ran, the lock is released"
-echo 45 >"$LF"; : >"$LOG"
-OUT="$(ra KIT_LOAD_STUB_FILE="$LF" KIT_TEST_LOCK_WAIT=2 -- --all 2>&1)"; RC=$?
-if [ "$RC" -eq 75 ] && [ ! -s "$LOG" ] && [ ! -d "$LOCK" ] && grep -q 'gave up after' <<<"$OUT"; then ok "exit 75, nothing ran, lock released"
+echo "[9] swap stays short: exit 75, no suite ran, the lock is released"
+: >"$LOG"
+OUT="$(ra KIT_SUITE_SWAPUSAGE="$SHORT_SWAP" KIT_TEST_LOCK_WAIT=2 -- --all 2>&1)"; RC=$?
+if [ "$RC" -eq 75 ] && [ ! -s "$LOG" ] && [ ! -d "$LOCK" ] && grep -q 'gave up after 2s waiting on swap: swap has 1.16 GB free of 8.00 GB' <<<"$OUT"; then ok "exit 75, nothing ran, lock released, swap figures named"
 else no "rc=$RC log=$(cat "$LOG") out=$OUT"; fi
-OUT="$(ra KIT_LOAD_STUB_FILE="$LF" -- --list 2>&1)"; RC=$?
-[ "$RC" -eq 0 ] && ok "--list ignores the busy host and takes no lock" || no "--list rc=$RC out=$OUT"
+OUT="$(ra KIT_SUITE_SWAPUSAGE="$SHORT_SWAP" -- --list 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok "--list ignores short swap and takes no lock" || no "--list rc=$RC out=$OUT"
 
 echo "[10] opt-outs: KIT_SUITE_LOCK=off and CI skip the lock and the gate"
 mkdir "$LOCK"; printf '%s\nother run\n2026-01-01 00:00:00\n' "$$" >"$LOCK/info"
 : >"$LOG"
-OUT="$(ra KIT_SUITE_LOCK=off KIT_LOAD_STUB_FILE="$LF" KIT_TEST_LOCK_WAIT=2 -- --all 2>&1)"; RC=$?
-if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ]; then ok "KIT_SUITE_LOCK=off ran at load 45 beside a held lock"; else no "rc=$RC out=$OUT"; fi
+OUT="$(ra KIT_SUITE_LOCK=off KIT_SUITE_SWAPUSAGE="$SHORT_SWAP" KIT_TEST_LOCK_WAIT=2 -- --all 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ]; then ok "KIT_SUITE_LOCK=off ran with short swap beside a held lock"; else no "rc=$RC out=$OUT"; fi
 rm -rf "$LOCK"
 H="$TMP/home"; mkdir -p "$H/.local/state/mini-suite.lock"; printf '%s\nother run\n2026-01-01 00:00:00\n' "$$" >"$H/.local/state/mini-suite.lock/info"
 : >"$LOG"
-OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD HOME="$H" CI=true RUN_ALL_JOBS=4 KIT_LOAD_STUB_FILE="$LF" KIT_TEST_LOCK_WAIT=2 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
-if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ] && ! grep -q 'waiting' <<<"$OUT"; then ok "CI=true ran at load 45 beside a held default lock"; else no "rc=$RC out=$OUT"; fi
+OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD HOME="$H" CI=true RUN_ALL_JOBS=4 KIT_SUITE_SWAPUSAGE="$SHORT_SWAP" KIT_TEST_LOCK_WAIT=2 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
+if [ "$RC" -eq 0 ] && [ "$(grep -c '^start' "$LOG")" = 2 ] && ! grep -q 'waiting' <<<"$OUT"; then ok "CI=true ran with short swap beside a held default lock"; else no "rc=$RC out=$OUT"; fi
 : >"$LOG"
-OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD -u CI HOME="$H" KIT_RUN_ALL=1 RUN_ALL_JOBS=4 KIT_LOAD_STUB=0 KIT_TEST_LOCK_WAIT=1 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
+OUT="$(env -u KIT_SUITE_LOCK -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD -u CI HOME="$H" KIT_RUN_ALL=1 RUN_ALL_JOBS=4 KIT_TEST_LOCK_WAIT=1 SA_LOG="$LOG" SA_LOCK="$H/.local/state/mini-suite.lock" bash "$K/tests/run-all.sh" --all 2>&1)"; RC=$?
 if [ "$RC" -eq 75 ] && [ ! -s "$LOG" ]; then ok "without CI the same default lock holds the run back (exit 75)"; else no "rc=$RC out=$OUT"; fi
 rm -rf "$H"
-
-echo "[11] bin/test-affected takes the same lock for a multi-suite run"
-F="$TMP/ta"; mkdir -p "$F/bin" "$F/lib/host" "$F/tests/lib" "$F/lib/thing"
-cp "$DIR/bin/test-affected" "$F/bin/test-affected"; cp "$DIR/lib/host/load-warn.sh" "$F/lib/host/"
-cp "$DIR/tests/lib/run-lock.sh" "$DIR/tests/lib/job-count.sh" "$DIR/tests/lib/suites.sh" "$DIR/tests/lib/timeout.sh" "$DIR/tests/lib/test-cache.sh" "$F/tests/lib/"
-echo 'echo one' >"$F/lib/thing/engine.sh"
-for n in one two; do
-  cat >"$F/tests/test-$n.sh" <<EOF
-#!/usr/bin/env bash
-# names lib/thing/engine.sh
-echo lib/thing/engine.sh >/dev/null
-echo "start $n lock=\$([ -f "\$SA_LOCK/info" ] && echo present || echo absent)" >>"\$SA_LOG"
-exit 0
-EOF
-done
-git -C "$F" init -q . 2>/dev/null && git -C "$F" add -A && git -C "$F" -c user.name=t -c user.email=t@example.com commit -q -m base
-echo 'echo two' >"$F/lib/thing/engine.sh"
-ta() { ( cd "$F" && env -u CI -u KIT_TEST_LOCK -u KIT_TEST_LOCK_HELD KIT_SUITE_LOCK="$LOCK" KIT_TEST_LOCK_POLL=1 KIT_LOAD_STUB=0 SA_LOG="$LOG" SA_LOCK="$LOCK" "$@" bash bin/test-affected --base HEAD --no-cache 2>&1 ); }
-: >"$LOG"
-OUT="$(ta)"; RC=$?
-if [ "$RC" -eq 0 ] && [ "$(grep -c 'lock=present' "$LOG")" = 2 ] && [ ! -d "$LOCK" ]; then ok "two suites: both saw the lock, released after"; else no "rc=$RC log=$(cat "$LOG") out=$OUT"; fi
-mkdir "$LOCK"; printf '%s\nother run\n2026-01-01 00:00:00\n' "$$" >"$LOCK/info"
-: >"$LOG"
-OUT="$(ta KIT_TEST_LOCK_WAIT=1)"; RC=$?
-if [ "$RC" -eq 75 ] && [ ! -s "$LOG" ] && grep -q 'gave up after' <<<"$OUT"; then ok "held lock: waits, gives up with 75, runs nothing"; else no "rc=$RC log=$(cat "$LOG") out=$OUT"; fi
-rm -rf "$LOCK"
-rm -f "$F/tests/test-two.sh"; git -C "$F" add -A; git -C "$F" -c user.name=t -c user.email=t@example.com commit -q -m drop
-echo 'echo three' >"$F/lib/thing/engine.sh"
-mkdir "$LOCK"; printf '%s\nother run\n2026-01-01 00:00:00\n' "$$" >"$LOCK/info"
-: >"$LOG"
-OUT="$(ta KIT_TEST_LOCK_WAIT=1)"; RC=$?
-if [ "$RC" -eq 0 ] && grep -q 'start one' "$LOG"; then ok "one suite: no lock taken, ran beside a held lock"; else no "rc=$RC log=$(cat "$LOG") out=$OUT"; fi
-rm -rf "$LOCK"
 
 echo
 if [ "$fail" -gt 0 ]; then echo "test-suite-admission: $pass passed, $fail FAILED" >&2; exit 1; fi

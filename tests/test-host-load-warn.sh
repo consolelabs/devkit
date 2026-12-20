@@ -93,14 +93,6 @@ OUT="$(KIT_LOAD_STUB=abc bash "$LW" --over 2>&1)"; RC=$?
 OUT="$(KIT_LOAD_STUB=50 KIT_LOAD_WARN=lots bash "$LW" --over 2>&1)"; RC=$?
 [ "$RC" -eq 1 ] && [ -z "$OUT" ] && ok "junk threshold: exit 1" || no "rc=$RC out=$OUT"
 
-echo "[12] --load prints the load only; KIT_LOAD_STUB_FILE is re-read on every call"
-OUT="$(KIT_LOAD_STUB=7.5 bash "$LW" --load 2>&1)"; RC=$?
-[ "$RC" -eq 0 ] && [ "$OUT" = "7.5" ] && ok "--load prints the stubbed load" || no "rc=$RC out=$OUT"
-LF="$TMP/loadfile"; echo 41 >"$LF"
-OUT="$(KIT_LOAD_STUB_FILE="$LF" bash "$LW" --load 2>&1)"; [ "$OUT" = "41" ] && ok "stub file: first value" || no "out=$OUT"
-echo 3 >"$LF"
-OUT="$(KIT_LOAD_STUB_FILE="$LF" bash "$LW" --load 2>&1)"; [ "$OUT" = "3" ] && ok "stub file: the changed value" || no "out=$OUT"
-
 echo
 echo "load-warn: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

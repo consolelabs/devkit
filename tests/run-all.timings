@@ -223,7 +223,7 @@ test-reaper-delta 4
 test-reflect-propose 4
 test-repokit-harness 4
 test-run-all-changed 4
-test-run-lock 21
+test-run-lock 45
 test-ship-gate-identities 4
 test-subagent-panes 4
 test-suite-admission 41
