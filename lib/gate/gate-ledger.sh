@@ -767,7 +767,8 @@ _check_cache_put() {  # <prefix> <fp> <ctime> <result>
     trap 'exit 143' TERM
     trap 'exit 130' INT
     set -C
-    until printf '%s\n' "$me" > "$lock" 2>/dev/null; do
+    # no write onto a folder lock: bash drops O_EXCL there, and a mid-open move leaves an empty, unowned lock
+    until [ ! -d "$lock" ] && printf '%s\n' "$me" > "$lock" 2>/dev/null; do
       [ "$SECONDS" -lt "$stall_dl" ] && [ "$SECONDS" -lt "$max_dl" ] || exit 0
       holder=""
       if [ -f "$lock" ]; then IFS= read -r holder < "$lock" 2>/dev/null || true
