@@ -1,24 +1,41 @@
 # Proof: suite-admission-lock
 
-`tests/run-all.sh` waits its turn on a shared host. A run of two or more suites takes the host lock `$HOME/.local/state/mini-suite.lock`, then waits while macOS free swap is under 4 GB (checked once the swap file is 4 GB or larger). The load average never holds a run back. It gives up with exit 75 after `KIT_TEST_LOCK_WAIT` (1800 s). A one-suite run, `bin/test-affected`, `KIT_SUITE_LOCK=off` and CI take no lock. `tests/test-wrap.sh` runs its set under the same lock, as it did before.
+`tests/run-all.sh` waits its turn on a shared host. A run of two or more suites takes the host lock `$HOME/.local/state/mini-suite.lock`, then waits while macOS swap in use is 16 GB or more. The load average never holds a run back. It gives up with exit 75 after `KIT_TEST_LOCK_WAIT` (1800 s). A one-suite run, `bin/test-affected`, `KIT_SUITE_LOCK=off` and CI take no lock. `tests/test-wrap.sh` runs its set under the same lock, as it did before.
 
-## Lock and swap unit suite
+Swap in use is the signal because free swap stays small on a healthy Mac: swap files are added on demand, and 30 readings from one Mac over several days never passed 1.7 GB free.
+
+## Unit suite
 
 Command: `bash tests/test-run-lock.sh`
 Exit: 0
 Output:
 ```text
-=== many waiters on one dead lock ===
+  PASS a folder with only a text file named info: nothing changed
+  PASS a folder with only an empty info file: nothing changed
+  PASS a dead-pid info beside another file: nothing changed
+  PASS a symlink to a folder: nothing changed
+  PASS an info that is a symlink: nothing changed
+  PASS a plain file: nothing changed
+  PASS INT to the group during the swap wait: it was waiting
+  PASS INT to the group: the run ended (rc=130) and the lock is gone
+  PASS TERM to the group during the swap wait: it was waiting
+  PASS TERM to the group: the run ended (rc=143) and the lock is gone
+  PASS HUP to the group during the swap wait: it was waiting
+  PASS HUP to the group: the run ended (rc=129) and the lock is gone
+  PASS TERM to the pid during the swap wait: it was waiting
+  PASS TERM to the pid: the run ended (rc=143) and the lock is gone
+  PASS INT between mkdir and the info write: the run ends and leaves no lock (rc=130)
+  PASS TERM between mkdir and the info write: the run ends and leaves no lock (rc=143)
+  PASS HUP between mkdir and the info write: the run ends and leaves no lock (rc=129)
   8 waiters: 8 held the lock, at most 1 at the same time, 0 failed
   PASS all 8 waiters got the lock in turn
   PASS never more than 1 held it at the same time
   PASS the dead lock was reclaimed exactly once
-
-=== the load average never holds a run back ===
-  PASS load 99: the run starts at once (exit 0)
-  PASS under the lock
-  PASS and prints no wait line
-test-run-lock: all 86 passed
+  PASS total 3 GB, used 1.7: runs at once
+  PASS total 10 GB, used 8.7: runs at once
+  PASS total 28 GB, used 27: waits, then exit 75
+  PASS used swap drops below 16 while waiting: the run starts (exit 0)
+test-run-lock: all 127 passed
 ```
 
 ## Admission suite (stub suites in a fixture kit)
@@ -27,69 +44,68 @@ Command: `bash tests/test-suite-admission.sh`
 Exit: 0
 Output:
 ```text
+  ok: SIGINT: run ended (rc=130), lock released
+  ok: SIGTERM: run ended (rc=143), lock released
+  ok: SIGHUP: run ended (rc=129), lock released
+  ok: SIGINT during the swap wait: run ended (rc=130), lock released
+  ok: SIGTERM during the swap wait: run ended (rc=143), lock released
+  ok: SIGHUP during the swap wait: run ended (rc=129), lock released
 [7] two parallel runs SERIALIZE with the lock on, and the second says who it waits for
   ok: no overlap, 4 suite starts, the waiter named the holder
-  ok: the lock is gone after both
 [8] a loaded host (load 99) does not hold a run back
-  ok: both suites ran at once, no wait line
-[9] swap stays short: exit 75, no suite ran, the lock is released
-  ok: exit 75, nothing ran, lock released, swap figures named
-  ok: --list ignores short swap and takes no lock
-test-suite-admission: all 16 passed
+[9] swap stays high: exit 75, no suite ran, the lock is released
+  ok: exit 75, nothing ran, lock released, used swap and limit named
+test-suite-admission: all 20 passed
 ```
 
 ## Red on the previous head
 
-The new unit suite against `tests/lib/run-lock.sh` and `lib/host/load-warn.sh` of 32604aea, with `KIT_LOAD_STUB=0` so the old load gate stays out of the other cases.
+Both suites of this head against the code of a17d7287.
 
-Command: `bash tests/test-run-lock.sh` (old lock code)
+Command: `bash tests/test-run-lock.sh` (a17d7287 code, chosen lines)
 Exit: 1
 Output:
 ```text
-=== a lock with no holder info ===
-  FAIL the wait line says it has no holder info
-  FAIL an old lock with no info file is reclaimed (exit 0)
-  FAIL an old lock with an empty info file is reclaimed (exit 0)
-  PASS KIT_TEST_LOCK_WAIT=2s: the run still goes (exit 0)
-  FAIL KIT_TEST_LOCK_WAIT=2s: one warning line
-  PASS KIT_TEST_LOCK_POLL=2s: the run still goes (exit 0)
-  FAIL KIT_TEST_LOCK_POLL=2s: one warning line
-  PASS KIT_SUITE_GATE_POLL=2s: the run still goes (exit 0)
-  FAIL KIT_SUITE_GATE_POLL=2s: one warning line
-  8 waiters: 8 held the lock, at most 8 at the same time, 0 failed
-  PASS all 8 waiters got the lock in turn
-  FAIL never more than 1 held it at the same time
-  FAIL the dead lock was reclaimed exactly once
-  FAIL load 99: the run starts at once (exit 0)
-  FAIL the wait line gives the swap figures
-test-run-lock: 64 passed, 22 FAILED of 86
+  FAIL a folder with only a text file named info: nothing changed
+  FAIL a symlink to a folder: nothing changed
+  FAIL 'relative/lock': the default lock is used, so its holder blocks (exit 75)
+  FAIL 'relative/lock': one warning line
+  FAIL '-lock': the default lock is used, so its holder blocks (exit 75)
+  FAIL '-lock': one warning line
+  FAIL trailing slashes: a dead lock is still reclaimed (exit 0)
+  FAIL INT to the group: the run ended (rc=130) and the lock is gone
+  FAIL TERM to the group: the run ended (rc=143) and the lock is gone
+  FAIL HUP to the group: the run ended (rc=129) and the lock is gone
+  FAIL TERM to the pid: the run ended (rc=143) and the lock is gone
+  FAIL TERM between mkdir and the info write: the run ends and leaves no lock (rc=143)
+  FAIL total 10 GB, used 8.7: runs at once
+  FAIL the wait line shows used swap and the limit
+test-run-lock: 88 passed, 39 FAILED of 127
 ```
 
-## Two real runs started together, host load stubbed at 99
+Command: `bash tests/test-suite-admission.sh` (a17d7287 code)
+Exit: 1
+Output:
+```text
+  FAIL: SIGINT swap wait rc=130 lock=present
+  FAIL: SIGTERM swap wait rc=143 lock=present
+  FAIL: SIGHUP swap wait rc=129 lock=present
+test-suite-admission: 16 passed, 4 FAILED
+```
 
-Command: two copies of `RUN_ALL_NO_CACHE=1 KIT_LOAD_STUB=99 bash tests/run-all.sh --only run-all-time` at once, real lock path, each line stamped with the time.
+## Two real runs started together
+
+Command: two copies of `RUN_ALL_NO_CACHE=1 bash tests/run-all.sh --only run-all-time` at once, a private lock path, the real swap reading (1.7 GB in use), each line stamped with the time.
 Exit: 0
 Output:
 ```text
 --- run that got the lock
-10:27:06 run-all: 3 suites, 4 at a time, 0 serial
-10:27:22 run-all: all 3 suites passed, 0 skipped for missing tooling
+11:07:54 run-all: 3 suites, 4 at a time, 0 serial
+11:08:09 run-all: all 3 suites passed, 0 skipped for missing tooling
 --- run that waited
-10:27:06 waiting for test lock held by pid 78858: <kit>/tests/run-all.sh --only run-all-time (since 2026-12-20 10:27:06)
-10:27:23 run-all: 3 suites, 4 at a time, 0 serial
-10:27:37 run-all: all 3 suites passed, 0 skipped for missing tooling
-```
-
-## `tests/test-test-affected.sh` on a loaded host
-
-On 32604aea it took 1697 s, because `bin/test-affected` waited on the load gate. Now it takes no lock:
-
-Command: `bash tests/test-test-affected.sh` (1-minute load 48)
-Exit: 0
-Output:
-```text
-test-test-affected: 75 passed, 0 failed
-32 s wall
+11:07:54 waiting for test lock held by pid 56793: <kit>/tests/run-all.sh --only run-all-time (since 2026-12-20 11:07:54)
+11:08:10 run-all: 3 suites, 4 at a time, 0 serial
+11:08:26 run-all: all 3 suites passed, 0 skipped for missing tooling
 ```
 
 ## Negative control: reclaim without the flock
@@ -98,12 +114,12 @@ test-test-affected: 75 passed, 0 failed
 Command: bash tests/test-run-lock.sh
 Exit: 0 (green before mutation)
 Output:
-  test-run-lock: all 86 passed
+  test-run-lock: all 127 passed
 Mutation: in _rl_reclaim, drop the flock and the second look (why=unchecked)
 Changed: tests/lib/run-lock.sh
 Exit: 1 (under mutation, RED expected)
 Output:
-  test-run-lock: 83 passed, 3 FAILED of 86
+  test-run-lock: 125 passed, 2 FAILED of 127
 Restore: git checkout HEAD -- tests/lib/run-lock.sh
 Exit: 0 (green after restore)
 Verdict: PASS
