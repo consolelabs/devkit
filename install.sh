@@ -319,7 +319,7 @@ kit_link_agent_skills() {
 }
 
 # What an old install root may hold: the files the installer wrote there, and the data hooks keep there.
-KIT_LEGACY_OWNED="AGENTS.md WORKFLOW.md VERSION bin docs hooks lib integrations settings.json kit.toml INSTALL-MANIFEST INSTALL-STAMP .DS_Store"
+KIT_LEGACY_OWNED="AGENTS.md WORKFLOW.md VERSION bin docs hooks lib integrations policy settings.json kit.toml INSTALL-MANIFEST INSTALL-STAMP .DS_Store"
 KIT_LEGACY_DATA="logs state tool-policy.json"
 
 # kit_merge_tree <src> <dst> <check|apply> -- move each entry of <src> into <dst>, never over one.

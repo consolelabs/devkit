@@ -234,7 +234,7 @@ Recommended next steps:
 3. /kit:ship -- commit and PR (include the implementation-notes path in the PR body)
 ```
 
-<!-- review-loop --> Read review lanes, blocking kinds, and `[rounds] max` from `policy/review-policy.toml` (per `docs/standards/review.md` and `docs/patterns/review-fix-loop.md`). On the FULL lane, step 1 is not a suggestion: run `/kit:review-team` by default before docs and ship, and drive its Step 5b bounded loop (re-review each fix batch with the same reviewer, fix-only, capped at `[rounds] max`). The verdict stays advisory; the loop runs without an operator prompt. Code PRs at or under `[size] light_max_lines` with no `[lanes.full] always_full` area still get `[lanes.light]` (one light other-provider pass, `subagents = false`); only `[lanes.mechanical]` skips AI review.
+<!-- review-loop --> Policy: `policy/review-policy.toml` (`docs/standards/review.md`, `docs/patterns/review-fix-loop.md`). FULL: run `/kit:review-team` Step 5b (fix-only re-review, cap `[rounds] max`). Code <= `light_max_lines`: `[lanes.light]`. Only `[lanes.mechanical]` skips AI review.
 
 Record the build gate: `bash lib/gate/gate-ledger.sh record <rid> build ran "tasks=<N>/<N> verified=<N> tests=<pass|fail>"` (add `result=PARTIAL` when the PARTIAL rule applied). This is Build's own phase-owner record, the convention every phase owner uses.
 
