@@ -36,6 +36,7 @@
 #   MUTATION_SMOKE_BASE      base git ref for the diff (default: merge-base w/ origin/master, else HEAD)
 #   MUTATION_SMOKE_TEST_CMD  override the detected test command
 #   MUTATION_SMOKE_MAX       cap on mutations attempted (default 5)
+#   MUTATION_SMOKE_ALL       1 = go on after a survivor and report every one, up to the cap
 #   MUTATION_SMOKE_RID       run id for the ledger marker (default: gate-ledger.sh rid)
 
 set -uo pipefail   # NB: no -e; the whole point is to run a suite that may fail and keep going.
@@ -212,7 +213,7 @@ run() {  # [<base>]
     rm -f "$cand_file"; return 0
   fi
 
-  local attempts=0 file lineno orig mut rc
+  local attempts=0 survivors=0 file lineno orig mut rc
   while IFS="$(printf '\t')" read -r file lineno orig mut; do
     [ "$attempts" -ge "$MAX" ] && break
     [ -f "$file" ] || continue
@@ -225,18 +226,25 @@ run() {  # [<base>]
     cp "$CUR_BK" "$file"; rm -f "$CUR_BK"; CUR_FILE=""; CUR_BK=""
 
     if [ "$rc" -eq 0 ]; then
-      # SURVIVOR: the suite stayed green on mutated code -> it does not bite here. Flag + stop.
+      # SURVIVOR: the suite stayed green on mutated code -> it does not bite here. Flag, then
+      # stop unless MUTATION_SMOKE_ALL asks for every survivor.
       echo "[MUTATION-SMOKE] WARN: suite did NOT bite -- a mutation survived (a possible false proof)." >&2
       echo "[MUTATION-SMOKE]   file: $file:$lineno" >&2
       echo "[MUTATION-SMOKE]   was:  $orig" >&2
       echo "[MUTATION-SMOKE]   mut:  $mut" >&2
       echo "[MUTATION-SMOKE]   (advisory: exit 0, nothing blocked. The suite runs this line but asserts nothing the mutation breaks.)" >&2
       _record flag "file=$(printf '%s' "$file" | tr ' ' '_')" "line=$lineno" "attempts=$attempts"
+      survivors=$((survivors+1))
+      [ "${MUTATION_SMOKE_ALL:-}" = 1 ] && continue
       rm -f "$cand_file"; return 0
     fi
     # CAUGHT: the suite went red -> it bit this mutation. Good; keep probing up to the cap.
   done < "$cand_file"
 
+  if [ "$survivors" -gt 0 ]; then
+    echo "[MUTATION-SMOKE] $survivors of $attempts mutations survived (cap $MAX)." >&2
+    rm -f "$cand_file"; return 0
+  fi
   echo "[MUTATION-SMOKE] OK: suite bit every attempted mutation ($attempts tried, cap $MAX) -- it appears to bite." >&2
   _record clean "attempts=$attempts"
   rm -f "$cand_file"; return 0

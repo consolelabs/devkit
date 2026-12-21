@@ -25,5 +25,9 @@ claude_light = { agent = "claude", model = "sonnet" }
 claude_full = { agent = "claude", model = "opus" }    # only for lanes.full always_full kinds
 never = ["gemini-pro-orchestrator-neon"]               # about 8x cost per review, no better catch rate
 pick_rule = "cheapest model in the other family whose measured first-review catch rate is within 5 points of the best, over at least 20 reviews; re-picked monthly"
+[review_shape]               # lib/review/pack-review.sh; standard in docs/standards/review.md
+default = "packed"
+agentic_for = ["security", "money", "deletion", "live_system"]   # full tool-using review
+agentic_when_verdict = "NEEDS_CONTEXT"
 [spec]
 acceptance_commands_required = true  # builder specs list exact test commands; the builder runs them before opening the PR; the reviewer checks the diff against the spec and those results
