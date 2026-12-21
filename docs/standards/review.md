@@ -28,7 +28,7 @@ Rules across code lanes:
 
 - First check `orca bot work list` before starting a review in Orca.
 - Review runs against the exact `headRefOid` with proof and a negative control.
-- On approval, record it with `repokit pr approve <repo#N> --sha <oid> --description '...' --reviewer-provider <provider>`.
+- On approval, record it with `repokit pr record-review <repo#N> --sha <oid> --lane light|full --description '...' --reviewer-provider <provider>`.
 - `wrap land` requires a checked PR.
 
 ## What blocks
