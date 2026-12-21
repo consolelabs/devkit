@@ -34,6 +34,7 @@ devkit/
   integrations/              Optional external surface add-ons (`agent-skills/`, `claude-code/`, `hermes/`)
   lib/                       Standalone implementation modules (full module index in lib/README.md)
   output-styles/             Optional agent communication style presets
+  policy/                    Machine-readable policies (`review-policy.toml`) read by gates and review commands
   scripts/                   Multi-contributor harness scripts (`check.sh`, `doctor.sh`, `pr-shape.sh`, `check-owners.sh`, `secret-scan.sh`, `pr-merge.sh`, `release-notes.sh`)
   templates/                 Consumer starter guide (`GUIDE.template.md`) and path-scoped `rules/`
   tests/                     Hermetic bash test suites, fixtures, sharded `run-all.sh`, and `gauntlet/`

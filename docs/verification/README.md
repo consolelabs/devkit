@@ -245,8 +245,8 @@ existing reviewer dispatch (`/kit:verify`, `/kit:review-team`) , not a new orche
 
 - **Produce -> critique -> revise.** A producer makes the artifact; a **distinct** reviewer
   (never self-review) adversarially critiques and lists actionable findings.
-- **Bounded.** The loop stops when findings reach zero (`clean`) OR a hard round cap is hit
-  (default 3). It never runs unbounded.
+- **Bounded.** The loop stops when findings reach zero (`clean`) OR `[rounds] max` in
+  `policy/review-policy.toml` is hit (see `docs/standards/review.md`). It never runs unbounded.
 - **Falsifiable, machine-readable verdict.** Each round's reviewer ends with a verdict
   marker `[[QL-VERDICT round=N clean=BOOL findings=K]]`. Across rounds the finding count
   must **strictly fall** , a loop where findings do not decrease is a finding, not a pass.

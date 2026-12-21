@@ -90,6 +90,7 @@ It is bash and markdown, with no UI and no server. It targets one engineer or on
 |---|---|
 | [`docs/MANUAL.md`](docs/MANUAL.md) | The command reference: every command, agent and recovery path |
 | [`docs/reference/workflow-paths.md`](docs/reference/workflow-paths.md) | Every entry point, the flow topology, and the five stages |
+| [`docs/standards/review.md`](docs/standards/review.md) | The review standard and [`policy/review-policy.toml`](policy/review-policy.toml) |
 | [`docs/guides/runtimes.md`](docs/guides/runtimes.md) | Wiring Claude Code, Antigravity, Codex, and Devin |
 | [`docs/reference/install.md`](docs/reference/install.md) | Install layers, the module table, plugin, Codex and bash install |
 | [`docs/reference/skills.md`](docs/reference/skills.md) | The skills roster |

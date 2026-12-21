@@ -6,6 +6,7 @@ Skills have no slash command. Claude loads one when your intent matches its desc
 |-------|-------------|
 | backlog-audit | Audits a repo's `_meta/BACKLOG.md` Active queue (audit-loop instance, general-purpose): row `Status` verdicted against its `Target artifact` spec's own `Status:` header or a git-log match, fixes behind a PR gate |
 | backlog-reconcile | Alias stub (`disable-model-invocation: true`) for `backlog-audit` |
+| blast-radius | Finds hidden readers past grep, proves the safety fact on the 5-rung proof ladder, migrates renames and config keys with expand and contract, and slices wide changes by owner (policy in `policy/review-policy.toml`) |
 | doc-audit | Whole-estate doc audit (audit-loop instance): enumerates every living doc, verdicts each claim against the live repo, fixes drift behind a PR gate |
 | doc-drift | Alias stub (`disable-model-invocation: true`) for `doc-audit` |
 | ci-drift | Whole-estate CI audit (audit-loop instance): enumerates every workflow + GitHub-side state (enabled, secrets/vars, runners, releases, environment policy), verdicts each against the live repo, fixes drift behind a PR gate |

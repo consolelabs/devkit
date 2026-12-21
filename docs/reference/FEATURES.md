@@ -82,6 +82,7 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 |---|---|---|
 | `backlog-audit` | `[I]` | Use to audit a repo's `_meta/BACKLOG.md` Active queue against reality (formerly backlog-reconcile), "audit the backlog", "reconcile the boa… |
 | `backlog-reconcile` | `[H]` | Alias for kit:backlog-audit. |
+| `blast-radius` | `[I]` | Use before changing shared code, interfaces, config keys, wire formats, or running a wide rename: find hidden readers, prove safety on the … |
 | `ci-drift` | `[I]` | Use for the whole-estate CI audit, "audit the CI", "are the runners clean", "check the release pipeline", "ci drift", "stale workflows / se… |
 | `doc-audit` | `[I]` | Use for the whole-estate doc audit (formerly doc-drift), "run the doc-audit loop", "audit the docs against the code", "are the docs still t… |
 | `doc-drift` | `[H]` | Alias for kit:doc-audit. |

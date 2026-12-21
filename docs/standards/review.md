@@ -1,0 +1,71 @@
+# Review standard
+
+Single machine-readable source: [`policy/review-policy.toml`](../../policy/review-policy.toml) (installed at `~/.claude/devkit/policy/review-policy.toml`). Change thresholds, lane rules, blocker kinds, or round caps there, not in prose or command copies.
+
+## Why this standard exists
+
+A measurement from 14 to 20 Dec showed that skipping AI review on small code PRs saved under 1% of tokens and let 2 to 3 real bugs a week through, 4 of 7 in security areas. Mechanical diffs skip AI review. Every code PR gets at least one independent pass from the other provider.
+
+## The easy path
+
+No PR and no review when a change is small and undoable in a minute. Do it in chat yourself: back up, try one, check it, then finish the rest. No worker and no AI review.
+
+If it runs over `easy.max_minutes` (10 min in `policy/review-policy.toml`), stop and say why.
+
+Secrets, money, data loss, root, and core jobs never take the easy path. They get full care.
+
+## Lanes
+
+Split PRs over `size.split_over_lines` (2000 lines) before review.
+
+| Lane | Matches | AI review | What runs |
+|---|---|---|---|
+| `mechanical` | `docs`, `format`, `lockfile`, `generated`, `merge-main-only` (approved PR that only merged the default branch) | None | Lead reads the diff and runs `repokit pr run-check <repo#N> --cmd '<cmd>'` (or keeps approval on a clean default-branch merge) |
+| `light` | Code at or under `size.light_max_lines` (200 lines) with no `always_full` area | 1 reviewer, other provider, `subagents = false` | One light pass on exact `headRefOid` with proof and negative control |
+| `full` | Code over `size.light_max_lines`, or any `lanes.full.always_full` area (`security`, `money`, `deletion`, `live-system`) | 1 reviewer, other provider | Full first review on exact `headRefOid` with proof and negative control |
+
+Rules across code lanes:
+
+- First check `orca bot work list` before starting a review in Orca.
+- Review runs against the exact `headRefOid` with proof and a negative control.
+- On approval, record it with `repokit pr approve <repo#N> --sha <oid> --description '...' --reviewer-provider <provider>`.
+- `wrap land` requires a checked PR.
+
+## What blocks
+
+Only the kinds in `[blockers] kinds` in `policy/review-policy.toml` block merge:
+
+- `failing-test`
+- `prod-break`
+- `data-loss`
+- `security-hole`
+
+Everything else is a non-blocking note.
+
+## The round cap
+
+`[rounds] max` in `policy/review-policy.toml` sets the cap at 2 rounds:
+
+1. Round 1 lists every blocker together.
+2. Round 2 uses the same reviewer and checks fixes only (no scope expansion).
+3. If a blocker still fails after round 2, cut what fails. Do not open a third round.
+
+## Wide-rename rule
+
+- Keep renames in a rename-only commit (no behavior edits mixed in).
+- Find readers beyond grep: strings, docs, config, other repos, wire formats, and scheduled jobs.
+- Change 1 target by hand, script the rest, and rerun the script on that 1 target.
+- Run readers' checks after the first target, then after all targets.
+- For live renames and config keys, follow expand and contract in [`skills/blast-radius/SKILL.md`](../../skills/blast-radius/SKILL.md).
+
+## References
+
+- **gstack** (`garrytan/gstack`): separates blocker (`CRITICAL`) findings from informational suggestions, enforces a 2-round review cap (blocking a third full review round), and adds a cross-model second opinion (`/codex`).
+- **pstack** (Cursor plugins, `cursor/plugins` `pstack/skills/blast-radius`, Lauren Tan): blast-radius skill and its 5-rung "How sure are you" proof ladder (said so, pointed at the line, showed the bad case cannot happen, ran it, reproduced it in the running app).
+- **superpowers** (`obra/superpowers`): isolated subagent code review with severity triage and an explicit ban on skipping review on small code changes. Whether it defines a separate mechanical-diff skip list is unconfirmed (`[needs fact]`).
+- **compound-engineering** (`EveryInc/compound-engineering-plugin`): parallel subagent review with repo-owned review criteria (`REVIEW.md`) to skip mechanical diffs and classify fixes versus advisory notes.
+- **Google, *Software Engineering at Google*, Chapter 22, "Large-Scale Changes"** (Hyrum Wright): atomic repo-wide changes stop scaling as codebases grow, so wide changes are automated, sharded by code owner (`OWNERS`), and each shard is tested and merged independently after coexistence and deprecation.
+- **Martin Fowler, "Parallel Change"** (Expand and Contract): three non-breaking phases: expand (add the new interface or key beside the old), migrate (move readers incrementally), and contract (remove the old once unused).
+- **ast-grep**: Tree-sitter concrete syntax tree structural search and replace across 20+ languages.
+- **Comby**: lightweight delimiter-aware structural matching across languages and config or text formats.
+- **OpenRewrite**: type-resolved semantic AST refactoring recipes, primarily for Java/JVM, C#, YAML, XML, and build files.

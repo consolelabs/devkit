@@ -24,6 +24,10 @@ out="$(HOME="$HOME_SB1" CLAUDE_DIR="$TMP" bash "$KIT_DIR/install.sh" 2>&1)"
 [ -L "$TMP/dwarves-kit/lib" ];         chk "lib symlink created" $?
 [ -L "$TMP/dwarves-kit/WORKFLOW.md" ]; chk "WORKFLOW.md symlink created" $?
 [ -L "$TMP/dwarves-kit/docs/WORKFLOW.md" ]; chk "docs/WORKFLOW.md symlink created (SPEC-185 bulk)" $?
+[ -L "$TMP/dwarves-kit/policy" ];           chk "policy symlink created" $?
+[ -f "$TMP/dwarves-kit/policy/review-policy.toml" ]; chk "policy/review-policy.toml resolves through compat symlink" $?
+[ -L "$TMP/dwarves-kit/docs/standards" ];   chk "docs/standards symlink created" $?
+[ -f "$TMP/dwarves-kit/docs/standards/review.md" ]; chk "docs/standards/review.md resolves through compat symlink" $?
 [ -L "$TMP/dwarves-kit/AGENTS.md" ];   chk "AGENTS.md symlink created" $?
 # kit-config.sh reads the kit-root kit.toml and gate-ledger reads VERSION from
 # ~/.claude/dwarves-kit by default, so the farm must carry both.

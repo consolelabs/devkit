@@ -459,7 +459,8 @@ read-only agent gate (`tests/lib/agent-gate.sh`).
 also runs at the DESIGN-TIME pass (the spec stage), not only at the ship boundary, so
 the full lane gets a generative pass while a fix is still one spec edit. Critique
 (P5) drives the bounded review-fix loop: after a fix batch clears the convergent
-findings, `/kit:review-team` re-runs over the fix diff, up to two rounds, because a
+findings, `/kit:review-team` re-runs over the fix diff, capped at `[rounds] max` in
+`policy/review-policy.toml` (per `docs/standards/review.md`), because a
 fix batch can reopen the bug it fixed. Both the design-time pass and the loop are
 default-run on the full lane and opt-in below it (the scaling gate). Foundation:
 `docs/patterns/review-fix-loop.md`.
@@ -644,7 +645,7 @@ those surfaces alone would not know either ran, or was skipped, this run).
 
 **Front-door advisory (push-time, hook-invoked).** `lib/gate/front-door-advisory.sh` is the third advisory signal and the only one `hooks/ship-gate.sh` calls itself: on a push or PR that every blocking check has allowed (it is called from `_floor_check`) and whose pushed commit is HEAD, it runs `skill-manifest check <repo> --base <merge base>` when the repo has `skills/*/SKILL.md` declaring `metadata.front_door` and the binary is on PATH (or `SKILL_MANIFEST_BIN`), bounded at `FRONT_DOOR_TIMEOUT_S` (default 5). One `[advisory] [front-door]` line per changed front-door path whose skill folder did not change rides the exit-0 `systemMessage`, framed as data and cut at 300 chars. ALWAYS exits 0, silent otherwise, no ledger record; other `skill-manifest` problem classes are ignored. Proof: `tests/test-front-door-advisory.sh`.
 
-**Size gate.** `/kit:battery` first runs `lib/gate/battery-gate.sh`: a diff under 150 changed lines (markdown and `docs/verification/**` excluded) with no hard path prints `SKIP` and the change owes a proof of done instead of the battery. A normal lane alone never triggers the battery; only an explicit operator ask overrides.
+**Size gate.** `/kit:final-review` (`/kit:battery`) first runs `lib/gate/battery-gate.sh`, reading `[size] light_max_lines` and `split_over_lines` from `policy/review-policy.toml`: a diff over `split_over_lines` prints `SPLIT` (split before review), and a diff at or under `light_max_lines` (markdown and `docs/verification/**` excluded) with no hard path prints `SKIP` (run `[lanes.light]` plus proof of done instead of the battery, or the full lane when touching a `money`, `deletion`, or `live-system` area). A normal lane alone never triggers the battery; only an explicit operator ask or an `[lanes.full] always_full` area overrides.
 
 **The three-rung ladder.** The rungs run in this order: **coverage** (the green
 suite, `/kit:battery` leg 1 plus `coverage-delta` above), then **probe** (`break-it`, the
