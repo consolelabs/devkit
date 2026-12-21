@@ -33,7 +33,7 @@ agentic_when_verdict = "NEEDS_CONTEXT"
 [review_shape.same_family]   # a small Claude build of dev, tooling or tests, CI green: a fresh Claude session may review it
 role = "claude_same"
 max_lines = 200
-# Matched against changed paths and lines; a hit keeps Gemini (security, money, deletion, secrets, live, prod, harness, CI).
-never_match = 'secret|token|passw|credential|crypto|\.env|(^|[^a-z])(auth|prod|live|cron)([^a-z]|$)|payment|billing|invoice|money|price|payroll|delete|destroy|truncate|drop +(table|database)|rm +-|deploy|infra|terraform|launchd|systemd|\.github/|\.githooks/|\.claude/|hooks/|harness|lib/gate/|policy/|scripts/|install\.sh'
+# Matched against diff headers, binary markers and changed lines; a hit keeps Gemini. Broad on purpose.
+never_match = '^Binary files |secur|auth|guard|secret|token|passw|credential|crypto|\.env|(^|[^a-z])(prod|live|cron|(dev)?ops([^a-z]|$))|crontab|payment|billing|invoice|money|price|payroll|delete|destroy|truncate|drop +(table|database)|rm +-|deploy|infra|terraform|launchd|systemd|\.github/|\.githooks/|\.claude/|\.agents/|agents\.md|claude\.md|commands/|hooks/|harness|lib/(gate|review)/|policy/|scripts/|install\.sh'
 [spec]
 acceptance_commands_required = true  # builder specs list exact test commands; the builder runs them before opening the PR; the reviewer checks the diff against the spec and those results

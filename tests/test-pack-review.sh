@@ -64,6 +64,7 @@ mv "$FX/in.$$" "$FX/prompt.$pass"
 [ "$pass" = b ] && [ -n "${FAKE_OUT_B:-}" ] && FAKE_OUT="$FAKE_OUT_B"
 [ "$pass" = b ] && FAKE_MODE="${FAKE_MODE_B:-${FAKE_MODE:-ok}}"
 case "${FAKE_MODE:-ok}" in
+  hang) sleep 25 & echo "$$ $!" >>"$FX/pids"; wait ;;
   garbage) echo 'sorry, I cannot do that'; exit 0 ;;
   tool) echo '{"event":"step_update","step_update":{"step_type":"tool","tool_name":"run_command"}}' ;;
 esac
@@ -135,6 +136,19 @@ FAKE_OUT='{"verdict":"LGTM","blockers":[],"missing_tests":[],"notes":[]}' run
 check "unknown verdict exits 2" test "$RC" -eq 2
 FAKE_OUT="${REQ/REQUEST_CHANGES/APPROVE}" run
 check "APPROVE with a blocker exits 2" test "$RC" -eq 2
+echo "=== TERM mid-run ==="
+rm -f "$FX"/*
+FAKE_MODE=hang bash "$SCRIPT" 'o/r#1' >"$T/out" 2>"$T/err" &
+SP=$!
+for _ in $(seq 1 150); do [ "$(cat "$FX/pids" 2>/dev/null | wc -w)" -ge 4 ] && break; sleep 0.2; done
+PIDS="$(cat "$FX/pids" 2>/dev/null)"
+kill -TERM "$SP"; wait "$SP"; RC=$?
+sleep 1
+alive() { local p n=0; for p in $PIDS; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo "$n"; }
+check "both passes were running" test "$(wc -w <<<"$PIDS")" -eq 4
+check "TERM exits 2" test "$RC" -eq 2
+check "no pass child is left" test "$(alive)" -eq 0
+for p in $PIDS; do kill -KILL "$p" 2>/dev/null; done
 echo "=== role pick ==="
 run --role claude_light
 check "claude role exits 0" test "$RC" -eq 0
@@ -161,6 +175,16 @@ check "a 150-line Claude tooling PR routes to claude_same" test ! -e "$FX/agy.ar
 check "claude_same runs the policy model" has "$FX/claude.args" 'opus'
 FAKE_DIFF="$T/secret.diff" same
 check "the same PR on a secrets path routes to gemini" gemini 'keeps gemini'
+for p in SECURITY.md pkg/security/guard.go pkg/oauth/handler.go pkg/authentication/middleware.go \
+  ops/production/config.yaml ops/crontab.txt lib/review/x.sh lib/gate/x.sh commands/review.md \
+  .agents/skills/x/SKILL.md AGENTS.md CLAUDE.md .github/workflows/ci.yml; do
+  mkdiff "$p" 3 >"$T/risk.diff"
+  FAKE_DIFF="$T/risk.diff" same
+  check "$p routes to gemini" gemini 'keeps gemini'
+done
+printf 'diff --git a/tools/x.bin b/tools/x.bin\nBinary files /dev/null and b/tools/x.bin differ\n' >"$T/bin.diff"
+FAKE_DIFF="$T/bin.diff" same
+check "a binary file routes to gemini" gemini 'keeps gemini'
 FAKE_DIFF="$T/big.diff" same
 check "over 200 lines routes to gemini" gemini 'over 200'
 FAKE_DIFF="$T/small.diff" FAKE_CI=failure same

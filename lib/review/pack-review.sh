@@ -38,10 +38,14 @@ case "$ROLE" in gemini|claude_light|claude_same) ;; *) die "unknown role '$ROLE'
 for t in gh jq git python3; do command -v "$t" >/dev/null || die "missing tool: $t"; done
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/pack-review.XXXXXX")" || die "mktemp failed"
-CHILD=""
-cleanup() { [ -n "$CHILD" ] && kill -KILL -- "-$CHILD" 2>/dev/null; rm -rf "${T:?}"; }
+CHILD="" PASSES=""
+cleanup() { # CHILD and PASSES lead their own process groups
+  local p
+  for p in $CHILD $PASSES; do kill -KILL -- "-$p" 2>/dev/null; done
+  rm -rf "${T:?}"
+}
 trap cleanup EXIT
-trap 'exit 2' INT TERM
+trap 'exit 2' HUP INT TERM
 
 # --- exact head, merge base, diff, touched files -----------------------------------------------
 gh pr view "$NUM" -R "$REPO" --json headRefOid,baseRefName,baseRefOid,title,body >"$T/pr.json" || die "cannot read PR $PR"
@@ -87,7 +91,8 @@ run_capped() {
     printf 'unreadable\tcheck runs\n'
   gh api "repos/$REPO/commits/$HEAD/status?per_page=100" -q '.statuses[] | "\(.state)\t\(.context)\t\(.description // "")"' 2>/dev/null ||
     printf 'unreadable\tcommit statuses\n'
-} >"$T/runs"
+} >"$T/checks"
+cat "$T/checks" >"$T/runs"
 if [ -n "$TEST_CMD" ] || [ "$MUTANTS" -eq 1 ]; then
   echo "pack-review: checking out $HEAD" >&2
   { gh repo clone "$REPO" "$T/co" -- --quiet --no-checkout &&
@@ -126,9 +131,9 @@ same_family_refusal() {
   if [ -z "$builders" ] || grep -qvE '^(claude|claude-cloud|anthropic) *$' <<<"$builders"; then echo "not a Claude build"
   elif [ "$lines" -gt "$max" ]; then echo "$lines changed lines, over $max"
   elif grep -q '^deleted file mode' "$T/diff"; then echo "deletes a file"
-  elif grep -E '^(diff --git|[+-])' "$T/diff" | grep -iE -- "$never" >/dev/null; then echo "touches a kind that keeps gemini"
+  elif grep -E '^(diff --git|Binary files |[+-])' "$T/diff" | grep -iE -- "$never" >/dev/null; then echo "touches a kind that keeps gemini"
   elif ! awk -F'\t' 'NR>1 && $2!="independent-check" {n++; if ($1!="success" && $1!="neutral" && $1!="skipped") bad=1}
-      END{exit !(n && !bad)}' "$T/runs"; then echo "CI is not green"
+      END{exit !(n && !bad)}' "$T/checks"; then echo "CI is not green"
   fi
 }
 if [ "$ROLE" = claude_same ]; then
@@ -248,7 +253,7 @@ call_pass() {
     # The prompt goes on stdin: one argument cannot hold it on Linux.
     jq -Rsc '{event:"user", message:{role:"user", content:.}}' <"$d/prompt" >"$d/in" || die "cannot encode prompt"
     (cd "$d/empty" && agy -p= --input-format stream-json --output-format stream-json \
-      --model "$MODEL" ${effort[@]+"${effort[@]}"} --json-schema "$SCHEMA" --print-timeout 900s \
+      --model "$MODEL" ${effort[@]+"${effort[@]}"} --json-schema "$SCHEMA" --print-timeout 900s --no-server --disable-slash-commands \
       --settings '{"permissions":{"allow":[],"deny":["command(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","mcp(*)"]}}' \
       <"$d/in" >"$d/out" 2>"$d/err") || die "pass $1: agy failed: $(tail -c 500 "$d/err")"
     jq -es . "$d/out" >"$d/events" 2>/dev/null || die "pass $1: agy returned non-JSON: $(head -c 300 "$d/out")"
@@ -258,7 +263,7 @@ call_pass() {
     jq -e '.status == "SUCCESS"' "$d/res" >/dev/null || die "pass $1: agy status: $(jq -r '.status, .error // empty' "$d/res")"
     jq -r '.usage.total_tokens // "unknown"' "$d/res" >"$d/tokens"
   else
-    (cd "$d/empty" && claude -p --tools "" --safe-mode --strict-mcp-config --output-format json \
+    (cd "$d/empty" && perl -e 'alarm 900; exec @ARGV' claude -p --tools "" --safe-mode --strict-mcp-config --output-format json \
       --model "$MODEL" ${effort[@]+"${effort[@]}"} --json-schema "$SCHEMA" \
       <"$d/prompt" >"$d/out" 2>"$d/err") || die "pass $1: claude failed: $(tail -c 500 "$d/err")"
     jq -e 'if type == "array" then last else . end' "$d/out" >"$d/res" 2>/dev/null ||
@@ -276,10 +281,14 @@ call_pass() {
     die "pass $1: reply does not match the review schema"
 }
 
+set -m # one process group per pass, so cleanup reaches its model client
 call_pass a & PID_A=$!
 call_pass b & PID_B=$!
+set +m
+PASSES="$PID_A $PID_B"
 wait "$PID_A"; RC_A=$?
 wait "$PID_B"; RC_B=$?
+PASSES=""
 TA="$(cat "$T/a/tokens" 2>/dev/null || echo unknown)"
 TB="$(cat "$T/b/tokens" 2>/dev/null || echo unknown)"
 TOTAL=unknown
