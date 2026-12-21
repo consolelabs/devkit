@@ -1,0 +1,2 @@
+- added: `size.builder_target_lines` (600), `[reviewers]` (role to model table, `never` list, `pick_rule`) and `[spec] acceptance_commands_required` in `policy/review-policy.toml`; `split_over_lines` stays 2000 as the hard gate.
+- changed: `docs/standards/review.md` gains "Reviewer models" and "Specs carry acceptance commands" sections and the 600-line builder target.

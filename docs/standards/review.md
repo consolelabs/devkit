@@ -16,7 +16,7 @@ Secrets, money, data loss, root, and core jobs never take the easy path. They ge
 
 ## Lanes
 
-Split PRs over `size.split_over_lines` (2000 lines) before review.
+Builders aim at `size.builder_target_lines` (600 lines) per PR; over that, the spec names the split. `size.split_over_lines` (2000 lines) stays the hard gate: split before review.
 
 | Lane | Matches | AI review | What runs |
 |---|---|---|---|
@@ -30,6 +30,18 @@ Rules across code lanes:
 - Review runs against the exact `headRefOid` with proof and a negative control.
 - On approval, record it with `repokit pr record-review <repo#N> --sha <oid> --lane light|full --description '...' --reviewer-provider <provider>`.
 - `wrap land` requires a checked PR.
+
+## Reviewer models
+
+`[reviewers]` in `policy/review-policy.toml` maps roles to models. Every other file names the role (`gemini`, `claude_light`, `claude_full`), never a model ID. `claude_full` is only for `lanes.full.always_full` kinds.
+
+`reviewers.pick_rule` sets how a model is chosen: the cheapest model in the other family whose measured first-review catch rate is within 5 points of the best, over at least 20 reviews. A monthly run re-picks from measured cost and catch rate and changes only the `[reviewers]` table.
+
+`reviewers.never` lists banned models. `gemini-pro-orchestrator-neon` is on it: about 6.7M tokens per review against about 0.8M for `gemini-4-neon`, with no better catch rate.
+
+## Specs carry acceptance commands
+
+With `spec.acceptance_commands_required = true`, builder specs list the exact test commands. The builder runs them before opening the PR. The reviewer checks the diff against the spec and those results.
 
 ## What blocks
 

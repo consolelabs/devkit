@@ -109,6 +109,25 @@ def validate(data, check_exact=False):
     easy = require_table(require_key(data, "easy", "<root>"), "easy")
     easy_max = require_int(require_key(easy, "max_minutes", "easy"), "easy.max_minutes", 1)
 
+    builder_target = require_int(require_key(size, "builder_target_lines", "size"), "size.builder_target_lines", 1)
+    if not (light_max < builder_target <= split_over):
+        raise ValueError(f"size.builder_target_lines ({builder_target}) must be > light_max_lines and <= split_over_lines")
+
+    reviewers = require_table(require_key(data, "reviewers", "<root>"), "reviewers")
+    for role in ("gemini", "claude_light", "claude_full"):
+        entry = require_table(require_key(reviewers, role, "reviewers"), f"reviewers.{role}")
+        for field in ("agent", "model"):
+            val = require_key(entry, field, f"reviewers.{role}")
+            if type(val) is not str or not val.strip():
+                raise ValueError(f"reviewers.{role}.{field}: expected non-empty str")
+    require_str_list(require_key(reviewers, "never", "reviewers"), "reviewers.never")
+    pick_rule = require_key(reviewers, "pick_rule", "reviewers")
+    if type(pick_rule) is not str or not pick_rule.strip():
+        raise ValueError("reviewers.pick_rule: expected non-empty str")
+
+    spec = require_table(require_key(data, "spec", "<root>"), "spec")
+    require_bool(require_key(spec, "acceptance_commands_required", "spec"), "spec.acceptance_commands_required")
+
     if check_exact:
         expected = [
             ("version", version, 1),
@@ -124,6 +143,8 @@ def validate(data, check_exact=False):
             ("lanes.full.always_full", full_always, ["security", "money", "deletion", "live-system"]),
             ("blockers.kinds", blocker_kinds, ["failing-test", "prod-break", "data-loss", "security-hole"]),
             ("easy.max_minutes", easy_max, 10),
+            ("size.builder_target_lines", builder_target, 600),
+            ("spec.acceptance_commands_required", spec["acceptance_commands_required"], True),
         ]
         for path, got, want in expected:
             if got != want:
@@ -197,6 +218,12 @@ nc_expect_fail "split_over_lines <= light_max_lines fails" "must be > size.light
   'text = text.replace("split_over_lines = 2000", "split_over_lines = 100", 1)'
 nc_expect_fail "empty blockers.kinds list fails" "blockers.kinds: list must not be empty" \
   'text = text.replace("[\"failing-test\", \"prod-break\", \"data-loss\", \"security-hole\"]", "[]", 1)'
+nc_expect_fail "missing reviewers.pick_rule fails" "reviewers.pick_rule: missing required key" \
+  'text = "\n".join(l for l in text.splitlines() if not l.startswith("pick_rule")) + "\n"'
+nc_expect_fail "missing spec.acceptance_commands_required fails" "spec.acceptance_commands_required: missing required key" \
+  'text = "\n".join(l for l in text.splitlines() if not l.startswith("acceptance_commands_required")) + "\n"'
+nc_expect_fail "builder_target_lines over split_over_lines fails" "size.builder_target_lines" \
+  'text = text.replace("builder_target_lines = 600", "builder_target_lines = 3000", 1)'
 nc_expect_fail "malformed TOML fails" "INVALID:" \
   'text = text + "\n[broken\n"'
 
