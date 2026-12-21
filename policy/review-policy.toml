@@ -28,7 +28,7 @@ never = ["gemini-pro-orchestrator-neon"]               # about 8x cost per revie
 pick_rule = "cheapest model in the other family whose measured first-review catch rate is within 5 points of the best, over at least 20 reviews; re-picked monthly"
 [review_shape]               # lib/review/pack-review.sh; standard in docs/standards/review.md
 default = "packed"
-agentic_for = ["security", "money", "deletion", "live_system"]   # full tool-using review
+agentic_for = ["security", "money", "deletion", "live-system"]   # full tool-using review
 agentic_when_verdict = "NEEDS_CONTEXT"
 [review_shape.same_family]   # a small Claude build of dev, tooling or tests, CI green: a fresh Claude session may review it
 role = "claude_same"
