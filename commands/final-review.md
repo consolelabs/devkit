@@ -37,10 +37,10 @@ After the Target block, run `bash lib/gate/battery-gate.sh <path> <compare ref>`
 
 - `SPLIT: ...`: STOP. Print the SPLIT line. The diff exceeds `[size] split_over_lines` in `policy/review-policy.toml`; split the PR before review (see `docs/standards/review.md`).
 - `RUN`: go on.
-- `SKIP: ...`: STOP the multi-subagent battery. Print the SKIP line, dispatch nothing, and open no timing bracket. Still run `[lanes.light]` from `policy/review-policy.toml` (one light other-provider pass, `subagents = false`, per `docs/standards/review.md`) plus proof of done (`/kit:verify` or `docs/verification/<slug>.md` with a green run, a negative control, and captured output). Never skip AI review on a small code PR; only `[lanes.mechanical]` skips AI review.
-- The only override: the operator explicitly asked for the battery on this change. A lane name, "normal lane", or a finished `/kit:execute` is not an override.
+- `SKIP: ...`: STOP the multi-subagent battery. Print the SKIP line, dispatch nothing, and open no timing bracket. If the diff touches a `money`, `deletion`, or `live-system` area (`[lanes.full] always_full`), the reviewer still picks the full lane even when `battery-gate.sh` prints `SKIP`; otherwise run `[lanes.light]` from `policy/review-policy.toml` (one light other-provider pass, `subagents = false`, per `docs/standards/review.md`) plus proof of done (`/kit:verify` or `docs/verification/<slug>.md` with a green run, a negative control, and captured output). Never skip AI review on a small code PR; only `[lanes.mechanical]` skips AI review.
+- The only override for the multi-subagent battery: the operator explicitly asked for it on this change. A lane name, "normal lane", or a finished `/kit:execute` is not an override.
 
-Thresholds come from `policy/review-policy.toml` (`[size] light_max_lines` and `split_over_lines`, `[lanes.full] always_full`); `BATTERY_SMALL_FLOOR` or `[battery] size_floor` in `.kit.toml` overrides the floor. A hard path or `always_full` area always means `RUN`.
+Thresholds come from `policy/review-policy.toml` (`[size] light_max_lines` and `split_over_lines`, `[lanes.full] always_full`); `BATTERY_SMALL_FLOOR` or `[battery] size_floor` in `.kit.toml` overrides the floor. A hard path always prints `RUN` from `battery-gate.sh`; the gate only detects hard paths, so the reviewer picks the full lane for a `money`, `deletion`, or `live-system` diff even when the gate prints `SKIP`.
 
 ## When this runs
 
