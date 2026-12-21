@@ -20,7 +20,6 @@ check() {
 }
 has() { grep -qF -- "$2" "$1"; }
 hasnt() { ! grep -qF -- "$2" "$1"; }
-
 # A real origin repo, so --test-cmd and --mutants run on a real checkout.
 ORIGIN="$T/origin"
 git init -q "$ORIGIN"
@@ -37,7 +36,6 @@ mkdir "$ORIGIN/dir"; printf 'SPACED-CONTENT\n' >"$ORIGIN/dir/b c.txt"
 g rm -q old.txt; g add -A; g commit -qm head
 export HEAD_SHA; HEAD_SHA="$(g rev-parse HEAD)"
 export ORIGIN
-
 cat >"$T/bin/gh" <<'GH'
 #!/usr/bin/env bash
 args="$*"
@@ -54,7 +52,6 @@ case "$args" in
   *) echo "fake gh: unknown call: $args" >&2; exit 1 ;;
 esac
 GH
-
 cat >"$T/bin/agy" <<'AGY'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$FX/agy.args"
@@ -74,7 +71,6 @@ so="${FAKE_OUT:-}"
 [ -n "$so" ] || so='{"verdict":"APPROVE","blockers":[],"missing_tests":[],"notes":[]}'
 jq -cn --argjson so "$so" '{event:"result",result:{status:"SUCCESS",structured_output:$so,usage:{total_tokens:4242}}}'
 AGY
-
 cat >"$T/bin/claude" <<'CL'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$FX/claude.args"
@@ -82,10 +78,8 @@ cat >"$FX/prompt"
 echo '{"is_error":false,"structured_output":{"verdict":"APPROVE","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
 CL
 chmod +x "$T/bin/"*
-
 run() { rm -f "$FX"/*; bash "$SCRIPT" 'o/r#1' "$@" >"$T/out" 2>"$T/err"; RC=$?; }
 REQ='{"verdict":"REQUEST_CHANGES","blockers":[{"file":"a.sh","line":2,"input":"x","fix":"y"}],"missing_tests":["m1"],"notes":[]}'
-
 echo "=== pack contents ==="
 run
 check "APPROVE exits 0" test "$RC" -eq 0
@@ -113,14 +107,12 @@ check "file over the cap is not packed" hasnt "$FX/prompt" '===== FILE big.txt'
 check "a later file that fits is still packed" has "$FX/prompt" '===== FILE dir/b c.txt'
 PACK_REVIEW_MAX_BYTES=100 run
 check "diff over the cap exits 2" test "$RC" -eq 2
-
 echo "=== verdict exit codes ==="
 FAKE_OUT="$REQ" run
 check "REQUEST_CHANGES exits 1" test "$RC" -eq 1
 check "Markdown render names the blocker" has "$T/out" 'a.sh:2 input: x fix: y'
 FAKE_OUT='{"verdict":"NEEDS_CONTEXT","blockers":[],"missing_tests":[],"notes":[]}' run
 check "NEEDS_CONTEXT exits 3" test "$RC" -eq 3
-
 echo "=== merge ==="
 FAKE_OUT_B="$REQ" run
 check "a blocker only in pass B gives REQUEST_CHANGES" test "$RC" -eq 1
@@ -133,7 +125,6 @@ check "merged list has two blockers" test "$(sed '/^## /,$d' "$T/out" | jq '.blo
 check "duplicate missing test is listed once" test "$(sed '/^## /,$d' "$T/out" | jq '.missing_tests | length')" -eq 1
 FAKE_MODE_B=garbage FAKE_OUT="$REQ" run
 check "one failed pass exits 2" test "$RC" -eq 2
-
 echo "=== negative controls ==="
 FAKE_MODE=tool run
 check "a tool call exits 2 even with an APPROVE after it" test "$RC" -eq 2
@@ -144,7 +135,6 @@ FAKE_OUT='{"verdict":"LGTM","blockers":[],"missing_tests":[],"notes":[]}' run
 check "unknown verdict exits 2" test "$RC" -eq 2
 FAKE_OUT="${REQ/REQUEST_CHANGES/APPROVE}" run
 check "APPROVE with a blocker exits 2" test "$RC" -eq 2
-
 echo "=== role pick ==="
 run --role claude_light
 check "claude role exits 0" test "$RC" -eq 0
@@ -156,7 +146,6 @@ REVIEW_POLICY_FILE="$T/policy.toml" run
 check "model follows the policy table" has "$FX/agy.args" 'model-from-table'
 run --role claude_full
 check "a role outside the list exits 2" test "$RC" -eq 2
-
 echo "=== same-family row ==="
 mkdiff() { # <path> <added lines>
   printf 'diff --git a/%s b/%s\n@@ -0,0 +1,%s @@\n' "$1" "$1" "$2"
@@ -178,7 +167,6 @@ FAKE_DIFF="$T/small.diff" FAKE_CI=failure same
 check "red CI routes to gemini" gemini 'CI is not green'
 FAKE_DIFF="$T/small.diff" FAKE_BUILDER=codex same
 check "another builder routes to gemini" gemini 'not a Claude build'
-
 echo "=== test run and mutants ==="
 run --test-cmd 'echo SUITE-LINE; exit 7'
 check "pack has the test exit code" has "$FX/prompt" 'exit code: 7'

@@ -1,7 +1,5 @@
 # Verification: packed two-pass PR review
 
-`lib/review/pack-review.sh` packs a PR's description, cited design docs, checks, diff and touched files. Two tool-free calls judge the pack and the script merges them.
-
 ## Green run
 
 ```
@@ -12,23 +10,17 @@ test-pack-review.sh: 55 passed, 0 failed
 Verdict: PASS
 ```
 
-## Real run
-
-One run, expected exit 1. It ran before the CI check list was added to the pack.
+## Real run on pilot PR 128 (before the check list and same-family row)
 
 ```
-pack-review: 75929 bytes, head b9475dadfc36d91c38ca90f6d6c2bc2578ce9176, antigravity/gemini-4-neon, 2 passes
+Command: lib/review/pack-review.sh dwarvesf/ai-for-enterprise-pilot#128 --sha b9475dadfc36d91c38ca90f6d6c2bc2578ce9176
+Exit: 1
+Output:
 pack-review: tokens pass A 77414, pass B 79093, total tokens 156507
-## REQUEST_CHANGES at b9475dadfc36
-apps/hub/packs/suppliers/reply.go:99 an agreed name is stripped first and hides a longer hidden supplier name
-apps/hub/packs/suppliers/reply.go:97 agreed names stripped in slice order raise a false hidden_supplier finding
+blockers reply.go:99 and reply.go:97: the name-order defect
 ```
 
-The two blocker lines are shortened from the script's output. Both are the name-order defect.
-
-## Negative control
-
-The tool-call rejection was replaced with `true` in `pack-review.sh`, then restored.
+## Negative control: tool rejection and the path rule removed, then restored
 
 ```
 Command: bash tests/test-pack-review.sh
@@ -36,6 +28,7 @@ Exit: 1
 Output:
   FAIL  a tool call exits 2 even with an APPROVE after it
   FAIL  a tool call is named
-test-pack-review.sh: 47 passed, 2 failed
+  FAIL  the same PR on a secrets path routes to gemini
+test-pack-review.sh: 52 passed, 3 failed
 Verdict: RED
 ```
