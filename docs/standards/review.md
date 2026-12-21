@@ -48,7 +48,7 @@ Rules across code lanes:
 - Mutation work belongs to the script (`--mutants`), not the reviewer.
 - `--test-cmd` and `--mutants` run PR code on this host. Use them for trusted PRs only.
 
-Same-family row: a Claude build of dev, tooling or tests, 200 lines or less, CI green, may take `--role claude_same` (a fresh Opus session that did not build it); record it with `--reviewer-provider claude` and "same-family, small low-risk". Security, money, deletion, secrets, live systems, prod infra, harness and CI changes keep Gemini. Evidence: on 7 replay PRs Claude caught 9 of 12 known blockers and Gemini 10; PRs of 200 lines or less were not measured. `repokit` still refuses a same-provider review on `Builder-Provider: claude` (`other_provider`).
+Same-family row: a Claude build of dev, tooling or tests, 200 lines or less, CI green, may take `--role claude_same` (a fresh Opus session that did not build it); record it with `repokit pr record-review --same-family --reviewer-provider claude` and "same-family, small low-risk". Security, money, deletion, secrets, live systems, prod infra, harness and CI changes keep Gemini. Evidence: on 7 replay PRs Claude caught 9 of 12 known blockers and Gemini 10; PRs of 200 lines or less were not measured.
 
 Exit codes: 0 APPROVE, 1 REQUEST_CHANGES, 3 NEEDS_CONTEXT, 2 tool error.
 
