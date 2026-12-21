@@ -132,6 +132,9 @@ def validate(data, check_exact=False):
             raise ValueError(f"review_shape.{field}: expected non-empty str")
     agentic_for = require_str_list(require_key(shape, "agentic_for", "review_shape"), "review_shape.agentic_for")
 
+    same = require_table(require_key(shape, "same_family", "review_shape"), "review_shape.same_family")
+    require_int(require_key(same, "max_lines", "review_shape.same_family"), "review_shape.same_family.max_lines", 1)
+
     spec = require_table(require_key(data, "spec", "<root>"), "spec")
     require_bool(require_key(spec, "acceptance_commands_required", "spec"), "spec.acceptance_commands_required")
 
@@ -153,6 +156,8 @@ def validate(data, check_exact=False):
             ("size.builder_target_lines", builder_target, 600),
             ("spec.acceptance_commands_required", spec["acceptance_commands_required"], True),
             ("review_shape.default", shape["default"], "packed"),
+            ("review_shape.same_family", (same["role"], same["max_lines"]), ("claude_same", 200)),
+            ("reviewers.claude_same", reviewers["claude_same"], {"agent": "claude", "model": "opus"}),
             ("review_shape.agentic_for", agentic_for, ["security", "money", "deletion", "live_system"]),
             ("review_shape.agentic_when_verdict", shape["agentic_when_verdict"], "NEEDS_CONTEXT"),
         ]

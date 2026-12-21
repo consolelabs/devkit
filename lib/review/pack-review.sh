@@ -3,7 +3,7 @@
 # diff, full touched files, test and mutation results. Two tool-free model calls judge the same
 # pack in parallel (A: code correctness, B: MUSTs and acceptance lines) and are merged.
 #
-# Usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light]
+# Usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_same]
 #                       [--test-cmd '<cmd>'] [--mutants]
 # Exit:  0 APPROVE, 1 REQUEST_CHANGES, 3 NEEDS_CONTEXT, 2 tool error.
 # Stdout: the merged verdict JSON, then a Markdown render. Stderr: progress, tokens per pass.
@@ -19,7 +19,7 @@ MAX_BYTES="${PACK_REVIEW_MAX_BYTES:-409600}"
 CMD_TIMEOUT="${PACK_REVIEW_CMD_TIMEOUT:-1200}"
 
 die() { echo "pack-review: $*" >&2; exit 2; }
-usage() { die "usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light] [--test-cmd '<cmd>'] [--mutants]"; }
+usage() { die "usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_same] [--test-cmd '<cmd>'] [--mutants]"; }
 
 PR="" SHA="" ROLE=gemini TEST_CMD="" MUTANTS=0
 while [ $# -gt 0 ]; do
@@ -34,30 +34,8 @@ while [ $# -gt 0 ]; do
 done
 [[ "$PR" =~ ^([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)#([0-9]+)$ ]] || usage
 REPO="${BASH_REMATCH[1]}" NUM="${BASH_REMATCH[2]}"
-case "$ROLE" in gemini|claude_light) ;; *) die "unknown role '$ROLE' (gemini|claude_light)" ;; esac
+case "$ROLE" in gemini|claude_light|claude_same) ;; *) die "unknown role '$ROLE'" ;; esac
 for t in gh jq git python3; do command -v "$t" >/dev/null || die "missing tool: $t"; done
-
-# --- reviewer from the policy table ------------------------------------------------------------
-REVIEWER="$(python3 - "$POLICY" "$ROLE" <<'PY'
-import sys
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib
-with open(sys.argv[1], "rb") as fh:
-    table = tomllib.load(fh)["reviewers"]
-entry = table[sys.argv[2]]
-if entry["model"] in table.get("never", []):
-    sys.exit("model is on reviewers.never: " + entry["model"])
-print(entry["agent"], entry["model"], entry.get("effort", "-"))
-PY
-)" || die "cannot read role '$ROLE' from $POLICY"
-read -r AGENT MODEL EFFORT <<<"$REVIEWER"
-case "$AGENT" in
-  antigravity) command -v agy >/dev/null || die "missing tool: agy" ;;
-  claude) command -v claude >/dev/null || die "missing tool: claude" ;;
-  *) die "unknown agent '$AGENT'" ;;
-esac
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/pack-review.XXXXXX")" || die "mktemp failed"
 CHILD=""
@@ -105,10 +83,10 @@ run_capped() {
 # reads, so nothing heavy has to run on this host.
 {
   echo "=== CHECKS AT HEAD (CI and cloud-verify)"
-  gh api "repos/$REPO/commits/$HEAD/check-runs?per_page=100" -q '.check_runs[] | "\(.name): \(.conclusion // .status)"' 2>/dev/null ||
-    echo "check runs: not readable"
-  gh api "repos/$REPO/commits/$HEAD/status?per_page=100" -q '.statuses[] | "\(.context): \(.state) \(.description // "")"' 2>/dev/null ||
-    echo "commit statuses: not readable"
+  gh api "repos/$REPO/commits/$HEAD/check-runs?per_page=100" -q '.check_runs[] | "\(.conclusion // .status)\t\(.name)"' 2>/dev/null ||
+    printf 'unreadable\tcheck runs\n'
+  gh api "repos/$REPO/commits/$HEAD/status?per_page=100" -q '.statuses[] | "\(.state)\t\(.context)\t\(.description // "")"' 2>/dev/null ||
+    printf 'unreadable\tcommit statuses\n'
 } >"$T/runs"
 if [ -n "$TEST_CMD" ] || [ "$MUTANTS" -eq 1 ]; then
   echo "pack-review: checking out $HEAD" >&2
@@ -129,6 +107,59 @@ if [ "$MUTANTS" -eq 1 ]; then
   { echo "=== TESTS THAT DO NOT BITE (surviving mutants; exit $RC, 124 = time cap)"
     tail -c 40000 "$T/mutants.log"; echo; } >>"$T/runs"
 fi
+
+# --- the same-family row -----------------------------------------------------------------------
+# claude_same is for a small, low-risk Claude build with green CI. Anything else goes to gemini.
+# Whether the PR is dev, tooling or tests is the caller's call: a path cannot show it.
+row_get() {
+  python3 -c 'import sys
+try: import tomllib
+except ModuleNotFoundError: import tomli as tomllib
+print(tomllib.load(open(sys.argv[1], "rb"))["review_shape"]["same_family"][sys.argv[2]])' "$POLICY" "$1" ||
+    die "cannot read review_shape.same_family from $POLICY"
+}
+same_family_refusal() {
+  local max never builders lines
+  max="$(row_get max_lines)" && never="$(row_get never_match)" || exit 2
+  builders="$(jq -r '.body // ""' "$T/pr.json" | tr -d '\r' | sed -n 's/^Builder-Provider: *//p')"
+  lines="$(awk '/^diff --git/{h=0} /^@@/{h=1;next} h && /^[+-]/{n++} END{print n+0}' "$T/diff")"
+  if [ -z "$builders" ] || grep -qvE '^(claude|claude-cloud|anthropic) *$' <<<"$builders"; then echo "not a Claude build"
+  elif [ "$lines" -gt "$max" ]; then echo "$lines changed lines, over $max"
+  elif grep -q '^deleted file mode' "$T/diff"; then echo "deletes a file"
+  elif grep -E '^(diff --git|[+-])' "$T/diff" | grep -qiE -- "$never"; then echo "touches a kind that keeps gemini"
+  elif ! awk -F'\t' 'NR>1 && $2!="independent-check" {n++; if ($1!="success" && $1!="neutral" && $1!="skipped") bad=1}
+      END{exit !(n && !bad)}' "$T/runs"; then echo "CI is not green"
+  fi
+}
+if [ "$ROLE" = claude_same ]; then
+  why="$(same_family_refusal)" || exit 2
+  if [ -n "$why" ]; then
+    echo "pack-review: not claude_same ($why); using gemini" >&2
+    ROLE=gemini
+  fi
+fi
+
+# --- reviewer from the policy table ------------------------------------------------------------
+REVIEWER="$(python3 - "$POLICY" "$ROLE" <<'PY'
+import sys
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
+with open(sys.argv[1], "rb") as fh:
+    table = tomllib.load(fh)["reviewers"]
+entry = table[sys.argv[2]]
+if entry["model"] in table.get("never", []):
+    sys.exit("model is on reviewers.never: " + entry["model"])
+print(entry["agent"], entry["model"], entry.get("effort", "-"))
+PY
+)" || die "cannot read role '$ROLE' from $POLICY"
+read -r AGENT MODEL EFFORT <<<"$REVIEWER"
+case "$AGENT" in
+  antigravity) command -v agy >/dev/null || die "missing tool: agy" ;;
+  claude) command -v claude >/dev/null || die "missing tool: claude" ;;
+  *) die "unknown agent '$AGENT'" ;;
+esac
 
 # --- the pack ----------------------------------------------------------------------------------
 cat >"$T/head" <<EOF

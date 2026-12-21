@@ -42,13 +42,13 @@ cat >"$T/bin/gh" <<'GH'
 #!/usr/bin/env bash
 args="$*"
 case "$args" in
-  "pr view"*) printf '{"headRefOid":"%s","baseRefName":"main","baseRefOid":"%s","title":"demo","body":"MUST greet. See docs/specs/SPEC-1-demo.md"}\n' "$HEAD_SHA" "$MB_SHA" ;;
+  "pr view"*) printf '{"headRefOid":"%s","baseRefName":"main","baseRefOid":"%s","title":"demo","body":"MUST greet. See docs/specs/SPEC-1-demo.md\\nBuilder-Provider: %s"}\n' "$HEAD_SHA" "$MB_SHA" "${FAKE_BUILDER:-claude}" ;;
   "repo clone"*) git clone -q --no-checkout "$ORIGIN" "$4" ;;
-  *"/check-runs"*) echo "unit: success" ;;
-  *"/status?"*) echo "cloud-verify: success go test -race exit 0" ;;
+  *"/check-runs"*) printf '%s\tunit\n' "${FAKE_CI:-success}" ;;
+  *"/status?"*) printf 'success\tcloud-verify\tgo test -race exit 0\n' ;;
   *"/commits/"*) echo "$HEAD_SHA" ;;
   *"merge_base_commit"*) echo "$MB_SHA" ;;
-  *"vnd.github.diff"*) git -C "$ORIGIN" diff "$MB_SHA" "$HEAD_SHA" ;;
+  *"vnd.github.diff"*) if [ -n "${FAKE_DIFF:-}" ]; then cat "$FAKE_DIFF"; else git -C "$ORIGIN" diff "$MB_SHA" "$HEAD_SHA"; fi ;;
   *".files[]"*) printf 'modified\ta.sh\nadded\tbig.txt\nadded\tblob.bin\nadded\tdir/b c.txt\nremoved\told.txt\n' ;;
   *"/contents/"*) p="${args##*/contents/}"; p="${p%\?ref=*}"; cat "$ORIGIN/${p//%20/ }" ;;
   *) echo "fake gh: unknown call: $args" >&2; exit 1 ;;
@@ -97,8 +97,8 @@ check "deleted file is listed as skipped" has "$FX/prompt" '- old.txt (deleted)'
 check "prompt forbids tools" has "$FX/prompt" 'Do not use any tools'
 check "tokens go to stderr" has "$T/err" 'tokens pass A 4242, pass B 4242, total tokens 8484'
 check "pack has the PR body" has "$FX/prompt" 'MUST greet.'
-check "pack has the CI check runs" has "$FX/prompt" 'unit: success'
-check "pack has the cloud-verify status" has "$FX/prompt" 'cloud-verify: success'
+check "pack has the CI check runs" has "$FX/prompt" $'success\tunit'
+check "pack has the cloud-verify status" has "$FX/prompt" $'success\tcloud-verify'
 check "pack has the cited spec doc" has "$FX/prompt" 'SPEC-DOC-CONTENT'
 check "pass B runs on the same pack" has "$FX/prompt.b" 'SPEC-DOC-CONTENT'
 check "pass A has no MUST focus" hasnt "$FX/prompt.a" 'Your focus'
@@ -156,6 +156,28 @@ REVIEW_POLICY_FILE="$T/policy.toml" run
 check "model follows the policy table" has "$FX/agy.args" 'model-from-table'
 run --role claude_full
 check "a role outside the list exits 2" test "$RC" -eq 2
+
+echo "=== same-family row ==="
+mkdiff() { # <path> <added lines>
+  printf 'diff --git a/%s b/%s\n@@ -0,0 +1,%s @@\n' "$1" "$1" "$2"
+  for i in $(seq 1 "$2"); do echo "+echo $i"; done
+}
+mkdiff tools/report.sh 150 >"$T/small.diff"
+mkdiff tools/secrets/report.sh 150 >"$T/secret.diff"
+mkdiff tools/report.sh 201 >"$T/big.diff"
+same() { run --role claude_same; }
+gemini() { test -e "$FX/agy.args" && test ! -e "$FX/claude.args" && has "$T/err" "$1"; }
+FAKE_DIFF="$T/small.diff" same
+check "a 150-line Claude tooling PR routes to claude_same" test ! -e "$FX/agy.args"
+check "claude_same runs the policy model" has "$FX/claude.args" 'opus'
+FAKE_DIFF="$T/secret.diff" same
+check "the same PR on a secrets path routes to gemini" gemini 'keeps gemini'
+FAKE_DIFF="$T/big.diff" same
+check "over 200 lines routes to gemini" gemini 'over 200'
+FAKE_DIFF="$T/small.diff" FAKE_CI=failure same
+check "red CI routes to gemini" gemini 'CI is not green'
+FAKE_DIFF="$T/small.diff" FAKE_BUILDER=codex same
+check "another builder routes to gemini" gemini 'not a Claude build'
 
 echo "=== test run and mutants ==="
 run --test-cmd 'echo SUITE-LINE; exit 7'
