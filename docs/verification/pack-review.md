@@ -1,5 +1,4 @@
-# Verification: packed two-pass PR review
-A green run, the real run on pilot PR 128 (before the check list and later fixes), then negative controls (each change removed, then restored).
+# Verification: packed two-pass PR review (the PR 128 run predates the check list and later fixes)
 ```
 Command: bash tests/test-pack-review.sh
 Exit: 0
