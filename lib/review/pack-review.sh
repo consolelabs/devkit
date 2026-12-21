@@ -126,7 +126,7 @@ same_family_refusal() {
   if [ -z "$builders" ] || grep -qvE '^(claude|claude-cloud|anthropic) *$' <<<"$builders"; then echo "not a Claude build"
   elif [ "$lines" -gt "$max" ]; then echo "$lines changed lines, over $max"
   elif grep -q '^deleted file mode' "$T/diff"; then echo "deletes a file"
-  elif grep -E '^(diff --git|[+-])' "$T/diff" | grep -qiE -- "$never"; then echo "touches a kind that keeps gemini"
+  elif grep -E '^(diff --git|[+-])' "$T/diff" | grep -iE -- "$never" >/dev/null; then echo "touches a kind that keeps gemini"
   elif ! awk -F'\t' 'NR>1 && $2!="independent-check" {n++; if ($1!="success" && $1!="neutral" && $1!="skipped") bad=1}
       END{exit !(n && !bad)}' "$T/runs"; then echo "CI is not green"
   fi
