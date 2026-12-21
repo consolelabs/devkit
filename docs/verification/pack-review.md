@@ -12,6 +12,16 @@
 | `bash tests/test-meta.sh` | 0 | `All meta tests passed.` | Verdict: PASS |
 | `lib/review/pack-review.sh dwarvesf/ai-for-enterprise-pilot#128 --sha b9475dadfc36d91c38ca90f6d6c2bc2578ce9176` | 1 | see below | Verdict: PASS |
 
+## Green run
+
+```
+Command: bash tests/test-pack-review.sh
+Exit: 0
+Output:
+test-pack-review.sh: 49 passed, 0 failed
+Verdict: PASS
+```
+
 ## Real run
 
 One run, expected exit 1. It ran before the CI check list was added to the pack.
@@ -33,9 +43,11 @@ The tool-call rejection was replaced with `true` in `pack-review.sh`, then resto
 ```
 Command: bash tests/test-pack-review.sh
 Exit: 1
+Output:
   FAIL  a tool call exits 2 even with an APPROVE after it
   FAIL  a tool call is named
 test-pack-review.sh: 47 passed, 2 failed
+Verdict: RED
 ```
 
 ## Findings about `agy` print mode
