@@ -1,1 +1,0 @@
-- app: `lib/review/pack-review.sh` reviews a PR in two tool-free model calls; packed review is the default in the review standard.

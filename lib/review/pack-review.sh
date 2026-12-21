@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# pack-review.sh -- packed one-shot PR review: the script gathers PR body, cited design docs,
-# diff, full touched files, test and mutation results. Two tool-free model calls judge the same
-# pack in parallel (A: code correctness, B: MUSTs and acceptance lines) and are merged.
-#
+# pack-review.sh -- packed PR review: one pack (PR body, cited design docs, checks, diff, touched
+# files, test and mutant results), two parallel tool-free model calls (A: code, B: MUSTs), merged.
 # Usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_same]
 #                       [--test-cmd '<cmd>'] [--mutants]
 # Exit:  0 APPROVE, 1 REQUEST_CHANGES, 3 NEEDS_CONTEXT, 2 tool error.
-# Stdout: the merged verdict JSON, then a Markdown render. Stderr: progress, tokens per pass.
 # Env:   REVIEW_POLICY_FILE, PACK_REVIEW_MAX_BYTES (409600), PACK_REVIEW_CMD_TIMEOUT (1200 s).
-#
 # --test-cmd and --mutants RUN THE PR's CODE on this host: use them for trusted PRs only.
 set -uo pipefail
 set -f

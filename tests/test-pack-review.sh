@@ -144,11 +144,10 @@ for _ in $(seq 1 150); do [ "$(cat "$FX/pids" 2>/dev/null | wc -w)" -ge 4 ] && b
 PIDS="$(cat "$FX/pids" 2>/dev/null)"
 kill -TERM "$SP"; wait "$SP"; RC=$?
 sleep 1
-alive() { local p n=0; for p in $PIDS; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo "$n"; }
 check "both passes were running" test "$(wc -w <<<"$PIDS")" -eq 4
 check "TERM exits 2" test "$RC" -eq 2
-check "no pass child is left" test "$(alive)" -eq 0
-for p in $PIDS; do kill -KILL "$p" 2>/dev/null; done
+left=0; for p in $PIDS; do kill -KILL "$p" 2>/dev/null && left=$((left + 1)); done
+check "no pass child is left" test "$left" -eq 0
 echo "=== role pick ==="
 run --role claude_light
 check "claude role exits 0" test "$RC" -eq 0
@@ -200,6 +199,5 @@ check "a test over the cap reports 124" has "$FX/prompt" 'exit code: 124'
 run --mutants --test-cmd true
 check "pack has the mutant section" has "$FX/prompt" 'TESTS THAT DO NOT BITE'
 check "every survivor is listed" test "$(grep -c 'mut:  ' "$FX/prompt")" -ge 2
-
 printf '\ntest-pack-review.sh: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
