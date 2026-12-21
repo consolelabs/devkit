@@ -352,11 +352,11 @@ A fix batch can reintroduce the bug it fixed: the review that caught the money-p
 Stop conditions, whichever comes first:
 
 - **Converged:** the re-run surfaces no CONVERGENT finding (no fingerprint hit by two or more lenses) at CRITICAL or HIGH. Single-lens taste does not restart the loop.
-- **Round cap:** two review rounds have run (the original plus one re-review). Two rounds caught the real regressions in practice; more rounds spiral into polish.
+- **Round cap:** `[rounds] max` in `policy/review-policy.toml` (per `docs/standards/review.md`). Round 2 uses the same reviewer and checks fixes only (no scope expansion); more rounds spiral into polish.
 
-At the cap with a convergent CRITICAL or HIGH finding still open, do NOT report SHIP: report `UNRESOLVED AT CAP` and name the finding, so the operator judges it rather than a silent pass. The verdict grammar is otherwise unchanged.
+At the cap with a blocker from `[blockers] kinds` (or a convergent CRITICAL or HIGH finding) still open, do NOT report SHIP: report `UNRESOLVED AT CAP` and name the finding so the operator cuts what fails instead of opening another round. The verdict grammar is otherwise unchanged.
 
-Lane gate: this loop runs on the FULL lane only. Normal runs one pass with no re-review; tiny runs no review. The gate is the cost guard, not an omission.
+Lane gate (from `policy/review-policy.toml`): `[lanes.mechanical]` skips AI review; code at or under `[size] light_max_lines` with no `[lanes.full] always_full` area runs `[lanes.light]` (`subagents = false`, single other-provider pass); larger diffs and `always_full` areas run `[lanes.full]` (and this loop); diffs over `[size] split_over_lines` split before review. Only `[blockers] kinds` block.
 
 ### Step 6: Operator rejection appends to the ledger
 
@@ -371,7 +371,9 @@ operator rejection appends a row; a finding the operator fixes, defers to `_meta
 
 ## When to use /review-team vs /review
 
-- `/review` (existing): Single-pass review by one agent. Faster, cheaper. Good for small changes, solo work, quick iteration.
-- `/review-team` (this command): Parallel 3-lens review. More thorough, ~1.5-2x the tokens with model tiering (3x untiered); each unsuppressed CRITICAL/HIGH finding adds one mid-tier validator subagent. Good for: PRs before merge, contractor work review, pre-release code, anything touching auth/payments/data.
+Lanes, size thresholds, blocking kinds, and the round cap come from `policy/review-policy.toml` and `docs/standards/review.md`:
+
+- `/review` (existing): Single-pass review by one agent (`[lanes.light]` when code is at or under `[size] light_max_lines` with no `[lanes.full] always_full` area, `subagents = false`).
+- `/review-team` (this command): Parallel 3-lens review for `[lanes.full]` diffs (over `[size] light_max_lines` or touching `always_full` areas). Split diffs over `[size] split_over_lines` before review. ~1.5-2x the tokens with model tiering (3x untiered); each unsuppressed CRITICAL/HIGH finding adds one mid-tier validator subagent.
 
 Source: Addy Osmani's parallel agent review pattern. EveryInc/compound-engineering-plugin (MIT) for the apply-class rubric + model tiering (absorption 2026-06-11). gstack /review for the paranoid tone. Claude Code Agent Teams documentation for parallel subagent dispatch. mattpocock/skills improve-codebase-architecture for the architecture lens's deep-module vocabulary.

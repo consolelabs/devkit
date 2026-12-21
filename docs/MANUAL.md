@@ -218,7 +218,7 @@ schedules, sequences, or merges. Source: SPEC-036; ADR-0022.
 **Phase:** paranoid single-pass review
 **Reads:** `git diff`, `docs/specs/SPEC-NNN-<slug>.md`
 **Writes:** a `## Review` section in the active spec (replace-not-stack); inline in chat if no spec exists
-**When to invoke:** small change (under ~300 lines diff) where one careful pass beats parallel lens-reviewers
+**When to invoke:** code change at or under `[size] light_max_lines` in `policy/review-policy.toml` with no `always_full` area (`[lanes.light]`), where one careful pass beats parallel lens-reviewers
 **Common gotcha:** outputs a verdict (`SHIP / FIX-REQUIRED / REJECT`). `/ship` reads this and gates on it.
 
 ### `/kit:review-team`
@@ -227,7 +227,7 @@ schedules, sequences, or merges. Source: SPEC-036; ADR-0022.
 **Reads:** `git diff`
 **Dispatches:** 3 `code-reviewer` subagents (security, architecture, test-coverage lenses) in parallel + the deeper `security-reviewer` agent
 **Writes:** a `## Review` section in the active spec with per-lens subsections (replace-not-stack); inline in chat if no spec exists
-**When to invoke:** medium-to-large diff (>300 lines) or any change touching auth, payments, multi-tenant boundaries
+**When to invoke:** code diff over `[size] light_max_lines` or touching any `[lanes.full] always_full` area (`security`, `money`, `deletion`, `live-system`) in `policy/review-policy.toml`
 **Common gotcha:** the FIX-THEN-SHIP path dispatches `responding-to-review` to triage findings without performative agreement. `review.apply_findings` ships `true`, so `fix-agent` applies every finding `responding-to-review` VERIFIED and the PR is your review surface; a finding it pushed back on is never applied. Set the key `false` to have them proposed for you to apply by hand.
 
 ### `/kit:verify`
@@ -244,7 +244,7 @@ schedules, sequences, or merges. Source: SPEC-036; ADR-0022.
 **Phase:** verify (the full independent right arm for a finished branch)
 **Reads:** a target (default: the cwd branch; or a worktree path, or `owner/repo#N`), the spec's `## Verification`, and the diff against the compare ref
 **Writes:** no code. Three legs run in parallel in fresh contexts: acceptance verify (re-executes the commands verbatim), code review (domain lenses on escalation), and the `kit:advisor` lens. Findings merge into one verdict (SHIP / FIX THEN SHIP / DO NOT SHIP), recorded in the gate ledger under the branch slug; the lead applies fixes.
-**When to invoke:** you ask for "final review", "run the battery", or "overtest this", or a LARGE or hard-path change finishes. A Size gate (`lib/gate/battery-gate.sh`) prints `SKIP` below the changed-line floor (150 by default) unless the diff touches a hard path.
+**When to invoke:** you ask for "final review", "run the battery", or "overtest this", or a LARGE or hard-path change finishes. A Size gate (`lib/gate/battery-gate.sh`) reads `[size] light_max_lines` and `split_over_lines` from `policy/review-policy.toml`: `SKIP` means run `[lanes.light]` (one light pass, `subagents = false`) plus proof of done, `SPLIT` means split before review, and a hard path always means `RUN`.
 **Common gotcha:** a SKIP is final unless you explicitly asked for final review / the battery; a small change owes a proof of done instead. State a numeric baseline of known failures, or known debt reads as new failures. Never review inline in the session that wrote the code and call it final review. Detail: `commands/final-review.md`.
 
 ### `/kit:battery`

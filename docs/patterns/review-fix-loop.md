@@ -43,23 +43,27 @@ ones first.
 ### Move 3: the bounded loop
 
 After a fix batch resolves the convergent findings, re-run the review on the FIX
-diff, in fresh context, and stop when no convergent finding remains OR a round
-cap is hit. The cap prevents an infinite polish spiral: two rounds caught the
-real regressions in practice, so two is the default ceiling. A round that still
-surfaces a convergent money-path or security finding at the cap does not silently
-pass: it is reported as an unresolved-at-cap verdict for the operator to judge.
+diff, in fresh context (same reviewer, fix only), and stop when no convergent
+finding remains OR `[rounds] max` in `policy/review-policy.toml` is hit (see
+`docs/standards/review.md`). The cap prevents an infinite polish spiral. A round
+that still surfaces a blocker from `[blockers] kinds` at the cap does not
+silently pass: it is reported as an unresolved-at-cap verdict so the operator
+cuts what fails rather than opening another round.
 
 ## The scaling gate (the cost guard)
 
 Running every lens at the top model tier on every change is expensive and
 dilutes signal, which is why review stayed advisory-optional before this pattern.
-Automation needs a gate keyed to risk, folded into the existing lane routing:
+Automation needs a gate keyed to risk, governed by `policy/review-policy.toml`
+and `docs/standards/review.md`:
 
-| Lane | Lens set | Loop | Design-time pass |
+| Policy lane | Lens set | Loop | Design-time pass |
 |---|---|---|---|
-| full (auth, data-loss, money, migration, contract) | all domain lenses + advisor | up to 2 rounds | default |
-| normal | the existing lighter review | 1 pass, no loop | opt-in |
-| tiny | none | none | none |
+| `lanes.full` (`security`, `money`, `deletion`, `live-system`, or over `light_max_lines`) | all domain lenses + advisor | up to `[rounds] max` (round 2 fix-only) | default |
+| `lanes.light` (code at or under `size.light_max_lines`, no `always_full` area) | 1 reviewer, other provider, `subagents = false` | 1 pass | opt-in |
+| `lanes.mechanical` (`docs`, `format`, `lockfile`, `generated`, `merge-main-only`) | none (lead reads diff + `repokit pr run-check`) | none | none |
+
+Diffs over `size.split_over_lines` split before review. Only `[blockers] kinds` block merge; everything else is a note.
 
 The gate is the reason this is safe to default: the cost lands only where the
 blast radius earns it. Lenses always dispatch as subagents (fresh context, off

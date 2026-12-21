@@ -30,9 +30,9 @@ Findings carry a severity: CRITICAL (must fix, blocks ship), HIGH (should fix, c
 |---|---|---|
 | `/kit:review` | One reviewer, one pass: security, architecture, regressions, tests, edge cases | Small changes, solo work, quick iteration |
 | `/kit:review-team` | Three lenses in parallel (security, architecture, test coverage), plus the `kit:advisor` lens, merged into one report | PRs before merge, auth, payments, data. About 1.5 to 2 times the tokens. |
-| `/kit:final-review` | A fresh-context acceptance verifier that re-runs the verification commands, a multi-lens review and the advisor, merged into one verdict | A finished branch that needs independent proof. It skips changes under the size floor (150 changed lines by default) unless they touch a hard path. |
+| `/kit:final-review` | A fresh-context acceptance verifier that re-runs the verification commands, a multi-lens review and the advisor, merged into one verdict | A finished branch that needs independent proof. It reads thresholds from `policy/review-policy.toml`: changes at or under `light_max_lines` with no hard path run `[lanes.light]`, and changes over `split_over_lines` split before review. |
 
-The normal lane runs one review pass. The full lane uses `/kit:review-team`. After you fix a FIX THEN SHIP batch on the full lane, the review runs again over the fix diff, at most twice in total.
+Lane thresholds, blocking kinds, and the round cap live in [`policy/review-policy.toml`](../../policy/review-policy.toml) and [`docs/standards/review.md`](../standards/review.md). Only mechanical diffs skip AI review; code PRs get at least one light pass from the other provider. After a fix batch on the full lane, round 2 uses the same reviewer for fixes only, capped at `[rounds] max`.
 
 ## What you do
 
@@ -74,7 +74,7 @@ Fix what the review found, then re-run /kit:review (or /kit:review-team), commit
 | `BLOCKED: ship-gate` and DO NOT SHIP | Fix the findings, re-run the review, commit the spec, push again. |
 | The spec and the recorded review say different things | The spec was edited after the review. Re-run the review, commit the spec, push again. |
 | `UNRESOLVED AT CAP` after two review rounds | A finding that several lenses raised is still open. Judge it yourself. The kit will not call it SHIP. |
-| `/kit:final-review` prints a SKIP line | The change is under the size floor. Use `/kit:verify` or write the proof file ([gates-and-proof.md](gates-and-proof.md)). |
+| `/kit:final-review` prints a SKIP line | The change is at or under `[size] light_max_lines` in `policy/review-policy.toml`. Run the light pass (`[lanes.light]`) plus `/kit:verify` or write the proof file ([gates-and-proof.md](gates-and-proof.md)). |
 | You do not want the verdict check in a repo | Set `review_verdict = false` under `[gate]` in a committed `.kit.toml`. It is on by default. |
 
 ## Related

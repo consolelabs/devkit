@@ -33,13 +33,14 @@ Print the resolved target as a `## Target` block: path, branch, compare ref, PR 
 
 ## Size gate (before the timing bracket and any dispatch)
 
-After the Target block, run `bash lib/gate/battery-gate.sh <path> <compare ref>` (path and compare ref from `## Target`). It counts changed lines (markdown and `docs/verification/**` excluded) and checks for a hard path.
+After the Target block, run `bash lib/gate/battery-gate.sh <path> <compare ref>` (path and compare ref from `## Target`). It reads `[size] light_max_lines` and `split_over_lines` from `policy/review-policy.toml` (installed at `~/.claude/devkit/policy/review-policy.toml`), counts changed lines (markdown and `docs/verification/**` excluded), and checks for a hard path.
 
+- `SPLIT: ...`: STOP. Print the SPLIT line. The diff exceeds `[size] split_over_lines` in `policy/review-policy.toml`; split the PR before review (see `docs/standards/review.md`).
 - `RUN`: go on.
-- `SKIP: ...`: STOP. Print the SKIP line. Dispatch nothing and open no timing bracket. Name the alternative: `/kit:verify`, or a `docs/verification/<slug>.md` with a green run, a negative control and captured output. A small single-purpose change owes a proof of done, gets wired, and gets shown to the operator.
+- `SKIP: ...`: STOP the multi-subagent battery. Print the SKIP line, dispatch nothing, and open no timing bracket. Still run `[lanes.light]` from `policy/review-policy.toml` (one light other-provider pass, `subagents = false`, per `docs/standards/review.md`) plus proof of done (`/kit:verify` or `docs/verification/<slug>.md` with a green run, a negative control, and captured output). Never skip AI review on a small code PR; only `[lanes.mechanical]` skips AI review.
 - The only override: the operator explicitly asked for the battery on this change. A lane name, "normal lane", or a finished `/kit:execute` is not an override.
 
-Floor: 150 changed lines by default; `BATTERY_SMALL_FLOOR` or `[battery] size_floor` in `.kit.toml` overrides it. A hard path always means `RUN`.
+Thresholds come from `policy/review-policy.toml` (`[size] light_max_lines` and `split_over_lines`, `[lanes.full] always_full`); `BATTERY_SMALL_FLOOR` or `[battery] size_floor` in `.kit.toml` overrides the floor. A hard path or `always_full` area always means `RUN`.
 
 ## When this runs
 
@@ -47,8 +48,8 @@ Floor: 150 changed lines by default; `BATTERY_SMALL_FLOOR` or `[battery] size_fl
 - At the end of a full-lane cycle, or a LARGE or hard-path normal-lane change, where /kit:execute's
   pipeline ran but no fresh-context review/verify did. The Size gate decides; the lane name alone
   never triggers it.
-- NOT for a SMALL change (the Size gate prints SKIP) and NOT for tiny-lane one-line changes
-  (verify inline or skip with a stated reason), and NOT a replacement for the ship-gate (this battery FEEDS it: record its legs in
+- NOT for a SMALL change (the Size gate prints SKIP; run `[lanes.light]` from `policy/review-policy.toml` instead) and NOT for tiny-lane one-line changes
+  (verify inline or skip with a stated reason only when mechanical per `[lanes.mechanical]`), and NOT a replacement for the ship-gate (this battery FEEDS it: record its legs in
   the gate ledger under the branch slug).
 
 ## The three legs
@@ -193,9 +194,9 @@ Cap: <250> words. Read-only; never write the test.
 
 ## After the legs return
 
-1. Merge findings, de-duplicate, severity-order.
+1. Merge findings, de-duplicate, severity-order. Per `policy/review-policy.toml` (`[blockers] kinds`) and `docs/standards/review.md`, only `failing-test`, `prod-break`, `data-loss`, and `security-hole` block merge; everything else is a note.
 2. Apply every fix the lead agrees with; re-run the SPECIFIC failed check per fix,
-   not the whole battery.
+   not the whole battery. Re-review follows `[rounds] max` in `policy/review-policy.toml`: round 2 uses the same reviewer and checks fixes only; if a blocker still fails after the cap, cut what fails rather than opening another round.
 3. A verifier-caught gap means an AC or test was too weak: strengthen the check in
    the same pass, not only the code.
    - Decide per kit:break-it finding: add the test that pins the probe, or accept the

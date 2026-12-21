@@ -25,7 +25,7 @@ Report: worker_done and the PR body open with the Result card (Verdict, Proof, R
 ```text
 1. Run /kit:execute SPEC-<NNN>. Commit the build. If a task still FAILs after its 2 fix rounds, stop and report it in worker_done.
 2. Run kit:slop-stripper as a subagent with base `git merge-base origin/<default> HEAD`. Commit its edits as `refactor: strip slop`. Put its final Verdict line in worker_done.
-3. Run `bash "$K/lib/gate/battery-gate.sh" . origin/<default>`. On RUN, run /kit:final-review and commit the lead fixes.
+3. Run `bash "$K/lib/gate/battery-gate.sh" . origin/<default>`. On RUN, run /kit:final-review and commit the lead fixes; on SPLIT, split before review; on SKIP, run the light pass from "$K/policy/review-policy.toml".
 4. Write the changelog fragment (`changelog.d/<slug>.md`, tagged bullets) and update the docs the diff touches. Run `bin/test-affected`. Rebase on origin/<default> (`bin/wrap rebase <worktree>`), re-run `bin/test-affected` on the rebased head, then run `bash tests/run-all.sh --changed` once (it adds the always-on lints; `bin/test-affected` passes are cache hits there). Then push the branch and open the PR with Proof and a negative control (/kit:ship steps for the PR body; no version bump unless the spec says so).
 5. Wait for CI. On red, run /kit:greenlight <PR>; after each fix commit run /kit:verify SPEC-<NNN>, then push.
 6. Send worker_done when CI is green and no more commits are planned. Name the PR and its head SHA.
@@ -47,10 +47,10 @@ In a repo other than the kit, `bin/test-affected` becomes that repo's own diff-s
 ## Review worker (other family than the builder)
 
 ```text
-Review PR <owner/repo#N>. Start when the PR opens; do not wait for CI.
-1. Review in one pass and list every blocker together: a finding is a blocker only if the PR's Done line or proof fails because of it. Post the list on the PR.
+Review PR <owner/repo#N> under "$K/policy/review-policy.toml" and "$K/docs/standards/review.md". Start when the PR opens; do not wait for CI.
+1. Pick the lane from "$K/policy/review-policy.toml" (`mechanical` skips AI review, `light` at or under `size.light_max_lines` with no `always_full` area uses 1 pass with `subagents = false`, `full` for everything else; split over `size.split_over_lines`). List every blocker from `[blockers] kinds` together in one pass; everything else is a note. Post the list on the PR.
 2. If the builder was not Claude and you are Claude: run /kit:final-review on the PR branch (target <owner/repo#N>) in the same pass.
-3. The builder answers with fix commits in one round. Re-review that round once. A blocker still open after it means the builder cuts scope; do not open a third round.
+3. Enforce `[rounds] max` from "$K/policy/review-policy.toml": the builder answers with fix commits in one round, and round 2 uses the same reviewer for fixes only. A blocker still open after the cap means the builder cuts what fails; do not open a third round.
 4. When CI is green and no more commits are planned, take the live head: <sha> = headRefOid. Re-run the PR's proof command and its negative control yourself. Both must behave as the PR says.
 5. On pass: repokit pr record-review <owner/repo#N> --sha <sha> --description "<what you re-ran>" --reviewer-provider <your agent>.
 6. On fail: post findings on the PR; record nothing.

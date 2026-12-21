@@ -208,8 +208,7 @@ change is reverted is a finding, not a pass. The shared checkout is never revert
 
 When a behavioral/stateful artifact is hardened across rounds (produce -> critique via
 `/kit:review-team` -> revise), follow the bounded quality-loop contract in
-`docs/verification/README.md`: a **distinct** reviewer (never self-review), bounded to a
-hard round cap (default 3), stopping when findings reach zero. Each round's reviewer ends
+`docs/verification/README.md`: a **distinct** reviewer (never self-review), bounded to `[rounds] max` in `policy/review-policy.toml` (see `docs/standards/review.md`), stopping when findings reach zero. Each round's reviewer ends
 with `[[QL-VERDICT round=N clean=BOOL findings=K]]`, and the finding count must **strictly
 fall** across rounds (a loop where findings do not decrease is a finding, not a pass). Record
 the converged verdict + the round-by-round counts in the run. At the start of each round, and after any context loss, run `bash lib/loop/ql-verdict.sh resume <run record>` and continue from the printed `round=`; never count rounds in context. `/kit:verify` itself is

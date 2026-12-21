@@ -626,6 +626,17 @@ EOF
       rm -rf "$PLAYBOOK_DEST" && echo "[ok] Removed copied docs/impl-playbook dir: $PLAYBOOK_DEST"
     fi
 
+    # Remove policy/ and docs/standards/ deployed from the kit.
+    for _sub in policy docs/standards; do
+      _dest="$KIT_HOME/$_sub"
+      if [ -L "$_dest" ]; then
+        rm "$_dest" && echo "[ok] Removed $_sub symlink: $_dest"
+      elif [ -d "$_dest" ] && [ -f "$KIT_HOME/INSTALL-STAMP" ]; then
+        rm -rf "$_dest" && echo "[ok] Removed copied $_sub dir: $_dest"
+      fi
+    done
+    unset _sub _dest
+
     # Remove the settings.json template we deployed (compat symlink or out-of-place copy).
     SETTINGS_TEMPLATE_DEST="$KIT_HOME/settings.json"
     if [ -L "$SETTINGS_TEMPLATE_DEST" ]; then
@@ -1037,6 +1048,11 @@ if [ "$KIT_PLUGIN_PRESENT" -eq 1 ] && [ "$KIT_FORCE_BOTH" -eq 0 ]; then
     kit_symlink_hardened "$KIT_DIR/$f" "$KIT_HOME/$f"
     echo "[ok] compat symlink ~/.claude/devkit/$f -> $KIT_DIR/$f"
   done
+  for f in policy docs/standards; do
+    [ -e "$KIT_DIR/$f" ] || continue
+    kit_symlink_hardened "$KIT_DIR/$f" "$KIT_HOME/$f"
+    echo "[ok] compat symlink ~/.claude/devkit/$f -> $KIT_DIR/$f"
+  done
   kit_refresh_runtime_manifests
   # kit.toml links to the shipped defaults. When the install dir IS this checkout, kit.toml there is
   # the repo's own project config, and the resolver already finds defaults/kit.toml beside it.
@@ -1247,6 +1263,23 @@ else
   done
   unset _pb
   echo "[ok] Copied referenced docs/impl-playbook files into $PLAYBOOK_DEST (pinned, SPEC-066)"
+fi
+
+# 1d-ter. Deploy policy/ and docs/standards/ so agents and installed consumers resolve
+# policy/review-policy.toml and docs/standards/review.md from ~/.claude/devkit/.
+if [ -n "$DEST_REAL" ] && [ "$KIT_REAL" = "$DEST_REAL" ]; then
+  echo "[ok] Kit is installed in place; policy and docs/standards already at \$HOME/.claude/devkit/"
+else
+  for _sub in policy docs/standards; do
+    [ -d "$KIT_DIR/$_sub" ] || continue
+    _dest="$KIT_HOME/$_sub"
+    mkdir -p "$(dirname "$_dest")"
+    [ -L "$_dest" ] && rm "$_dest"
+    [ -d "$_dest" ] && [ ! -L "$_dest" ] && rm -rf "$_dest"
+    cp -R "$KIT_DIR/$_sub" "$_dest"
+    echo "[ok] Copied $_sub into $_dest (pinned)"
+  done
+  unset _sub _dest
 fi
 
 # 1e. Version stamp (SPEC-066): records WHAT is installed, so a stale

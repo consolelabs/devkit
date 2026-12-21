@@ -459,7 +459,8 @@ read-only agent gate (`tests/lib/agent-gate.sh`).
 also runs at the DESIGN-TIME pass (the spec stage), not only at the ship boundary, so
 the full lane gets a generative pass while a fix is still one spec edit. Critique
 (P5) drives the bounded review-fix loop: after a fix batch clears the convergent
-findings, `/kit:review-team` re-runs over the fix diff, up to two rounds, because a
+findings, `/kit:review-team` re-runs over the fix diff, capped at `[rounds] max` in
+`policy/review-policy.toml` (per `docs/standards/review.md`), because a
 fix batch can reopen the bug it fixed. Both the design-time pass and the loop are
 default-run on the full lane and opt-in below it (the scaling gate). Foundation:
 `docs/patterns/review-fix-loop.md`.

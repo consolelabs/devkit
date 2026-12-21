@@ -1,0 +1,20 @@
+version = 1
+[size]
+light_max_lines = 200      # code PRs at or under this get one light pass
+split_over_lines = 2000    # split before review
+[rounds]
+max = 2                    # round 2 = same reviewer, fix only; then cut what fails
+[lanes.mechanical]         # no AI review: lead reads the diff and runs repokit pr run-check
+kinds = ["docs", "format", "lockfile", "generated", "merge-main-only"]
+[lanes.light]              # code <= light_max_lines
+reviewers = 1
+subagents = false
+other_provider = true
+[lanes.full]               # everything else
+reviewers = 1
+other_provider = true
+always_full = ["security", "money", "deletion", "live-system"]
+[blockers]                 # only these block; everything else is a note
+kinds = ["failing-test", "prod-break", "data-loss", "security-hole"]
+[easy]                     # no PR, no review: undoable in a minute, done in chat with backup, one first, check, rest
+max_minutes = 10

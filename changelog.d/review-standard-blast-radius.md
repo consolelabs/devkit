@@ -1,0 +1,5 @@
+- added: `policy/review-policy.toml` as the single source for review lanes, size thresholds (`light_max_lines`, `split_over_lines`), blocking kinds, round cap, and easy-path cap, validated by `tests/test-review-policy.sh`.
+- added: `docs/standards/review.md` documenting the review standard, the 14 to 20 Dec measurement behind reviewing small code PRs, and references.
+- added: `skills/blast-radius/SKILL.md` (`.agents/skills/blast-radius/SKILL.md`) covering readers past grep, the 5-rung proof ladder, expand and contract renames, structural codemod tools, and splitting wide changes by owner.
+- changed: `lib/gate/battery-gate.sh`, `commands/review.md`, `commands/review-team.md`, `commands/final-review.md`, `commands/execute.md`, `commands/verify.md`, `docs/patterns/review-fix-loop.md`, `docs/reference/worker-spec-template.md`, `docs/MANUAL.md`, `docs/guides/review.md`, and `docs/WORKFLOW.md` now read thresholds, lanes, blockers, and round caps from `policy/review-policy.toml`.
+- changed: `install.sh` deploys and uninstalls `policy/` and `docs/standards/` in both compat-symlink and full-copy modes.

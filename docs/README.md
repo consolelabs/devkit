@@ -61,6 +61,7 @@ Maintainers keep the kit's own board, staging buffer, and mega-goals in a privat
 | Path | What it is |
 |---|---|
 | [`WORKFLOW.md`](WORKFLOW.md) | Authoritative lane, gate, proof, and ceremony specification |
+| [`standards/review.md`](standards/review.md) | Review standard (lanes, blockers, round cap, easy path, wide-rename rule; policy in [`../policy/review-policy.toml`](../policy/review-policy.toml)) |
 | [`reference/install.md`](reference/install.md) | Install layers, module table, plugin/manifest/bash install, CLI stability |
 | [`reference/consumer-contract.md`](reference/consumer-contract.md) | Stable surface a consumer repo may depend on |
 | [`reference/tiers.md`](reference/tiers.md) | Feature inventory by distribution tier |
