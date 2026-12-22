@@ -15,6 +15,20 @@ Distills an internal app's memo publish pipeline (measured 110s to 78s, 2026-08-
 9. **Retry only idempotent network calls.** Three attempts with backoff on puts and deploys. Never retry a step whose repeat changes state.
 10. **Sweep hazards by property, not by name.** Oversize files get dropped by a size test. A filename list rots on the next addition.
 
+## PR checks for a monorepo with many agent PRs
+
+The formula above is for deploys. This part is for the checks of a pull request. Measured on a private Go and TypeScript monorepo on a small self-hosted pool, 2026-12-22, medians of 13 PR runs before and 9 after: push to all green 166 to 13 minutes, machine time 38 to 12 minutes, wait for a runner 124 to 7 minutes (part of the shorter wait comes from a cleared queue).
+
+1. **Measure first.** Split queue wait, setup, build and test time per job. Here the queue was the problem: every PR ran every suite.
+2. **Run only the tests a PR can break.** A planner reads the package graph and the files that tests open, then answers full, part or nothing for each suite. Every doubt ends in full: the CI or the planner itself changed, no merge base, no answer.
+3. **Main runs every suite, and only a push run on main opens a deploy.** A partial PR run never counts for the deploy gate.
+4. **Cancel old runs on a PR, never a running one on main.** Set `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` with one group for main. A waiting main run gives way to the newest, a running one finishes.
+5. **Quick checks first.** Vet and type checks run before any test. A draft runs only these and ends red, so a draft never looks tested.
+6. **Fix the slow tests, not only the pool.** Build the test database in one batch with the final schema, call the local server directly instead of through a proxy, and look for tests that sleep.
+7. **Prove the selection.** Plant bugs in shared code, test data and test helpers. The right suite must turn red each time.
+8. **Measure a cache on the real runner, and drop it when it loses.** A shared build cache over the network made compile steps slower here: 18 s against 3 s for one small tool. Compare the same machine, since a faster CPU can look like a cache win.
+9. **Limit open work.** At most 3 open PRs in a stack, and no new feature while about 15 PRs are open. Land many approved PRs as one batch with one full run.
+
 ## Cross-cutting rules
 
 - **The script is runner-agnostic.** Every knob is an env var. No CI expressions inside the script. Any machine with the toolchain can run it by hand, which is also how you debug it.
@@ -30,4 +44,4 @@ Distills an internal app's memo publish pipeline (measured 110s to 78s, 2026-08-
 - [ParallelChange / expand-contract (Martin Fowler site)](https://martinfowler.com/bliki/ParallelChange.html)
 - [Security hardening for GitHub Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions) (untrusted input via env vars, least-privilege permissions)
 
-Verified: 2026-08-19.
+Verified: 2026-08-19 (deploy formula), 2026-12-22 (PR checks).
