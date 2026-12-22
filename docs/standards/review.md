@@ -39,6 +39,28 @@ Rules across code lanes:
 
 `reviewers.never` lists banned models. `gemini-pro-orchestrator-neon` is on it: about 6.7M tokens per review against about 0.8M for `gemini-4-neon`, with no better catch rate.
 
+## Review shape: packed by default
+
+`[review_shape]` in `policy/review-policy.toml` sets how a review runs.
+
+- Default `packed`: `lib/review/pack-review.sh <owner/repo#N>` packs the PR description, cited design and spec docs, diff and full touched files. Two tool-free calls judge the same pack: code correctness, and every MUST or acceptance line. A blocker from either means `REQUEST_CHANGES`.
+- Full tool-using review only for the `agentic_for` kinds, or when a packed review answers `NEEDS_CONTEXT`.
+- Mutation work belongs to the script (`--mutants`), not the reviewer.
+- `--test-cmd` and `--mutants` run PR code on this host. Use them for trusted PRs only.
+
+Same-family row: a Claude build of dev, tooling or tests, 200 lines or less, CI green, may take `--role claude_same` (a fresh Opus session that did not build it); record it with `repokit pr record-review --same-family --reviewer-provider claude` and "same-family, small low-risk". Security, money, deletion, secrets, live systems, prod or ops config, harness and CI changes and binary files keep Gemini. Evidence: on 7 replay PRs Claude caught 9 of 12 known blockers and Gemini 10; PRs of 200 lines or less were not measured.
+
+Exit codes: 0 APPROVE, 1 REQUEST_CHANGES, 3 NEEDS_CONTEXT, 2 tool error.
+
+## No heavy suites on the Mini
+
+A reviewer never runs a full or `-race` suite on the Mini. This covers packed and tool-using reviews.
+
+- Read the diff, the CI checks and the `cloud-verify` status on the exact head.
+- A heavy repo with no suite result on that head: start a cloud verifier task (`tools/cloud-cockpit/CLOUD-RULES.md` in `ops-toolkit`, section "Cloud verifier").
+- Small targeted commands stay allowed under `taskpolicy -d utility`: `go vet` on changed packages, one named test.
+- `pack-review.sh` on the Mini: pass `--test-cmd` a targeted command only, and never use `--mutants` on a heavy repo (it reruns the suite up to 13 times).
+
 ## Specs carry acceptance commands
 
 With `spec.acceptance_commands_required = true`, builder specs list the exact test commands. The builder runs them before opening the PR. The reviewer checks the diff against the spec and those results.
