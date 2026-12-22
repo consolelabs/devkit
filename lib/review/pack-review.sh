@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pack-review.sh -- packed PR review: one pack (PR body, cited design docs, checks, diff, touched
 # files, test and mutant results), two parallel tool-free model calls (A: code, B: MUSTs), merged.
-# Usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_same]
+# Usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_full|claude_same]
 #                       [--test-cmd '<cmd>'] [--mutants]
 # Exit:  0 APPROVE, 1 REQUEST_CHANGES, 3 NEEDS_CONTEXT, 2 tool error.
 # Env:   REVIEW_POLICY_FILE, PACK_REVIEW_MAX_BYTES (409600), PACK_REVIEW_CMD_TIMEOUT (1200 s).
@@ -15,7 +15,7 @@ MAX_BYTES="${PACK_REVIEW_MAX_BYTES:-409600}"
 CMD_TIMEOUT="${PACK_REVIEW_CMD_TIMEOUT:-1200}"
 
 die() { echo "pack-review: $*" >&2; exit 2; }
-usage() { die "usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_same] [--test-cmd '<cmd>'] [--mutants]"; }
+usage() { die "usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_full|claude_same] [--test-cmd '<cmd>'] [--mutants]"; }
 
 PR="" SHA="" ROLE=gemini TEST_CMD="" MUTANTS=0
 while [ $# -gt 0 ]; do
@@ -30,7 +30,7 @@ while [ $# -gt 0 ]; do
 done
 [[ "$PR" =~ ^([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)#([0-9]+)$ ]] || usage
 REPO="${BASH_REMATCH[1]}" NUM="${BASH_REMATCH[2]}"
-case "$ROLE" in gemini|claude_light|claude_same) ;; *) die "unknown role '$ROLE'" ;; esac
+case "$ROLE" in gemini|claude_light|claude_full|claude_same) ;; *) die "unknown role '$ROLE'" ;; esac
 for t in gh jq git python3; do command -v "$t" >/dev/null || die "missing tool: $t"; done
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/pack-review.XXXXXX")" || die "mktemp failed"
@@ -119,6 +119,8 @@ except ModuleNotFoundError: import tomli as tomllib
 print(tomllib.load(open(sys.argv[1], "rb"))["review_shape"]["same_family"][sys.argv[2]])' "$POLICY" "$1" ||
     die "cannot read review_shape.same_family from $POLICY"
 }
+# The risky-path rule: never_match against diff headers, binary markers and changed lines.
+risky_diff() { grep -E '^(diff --git|Binary files |[+-])' "$T/diff" | grep -iE -- "$1" >/dev/null; }
 same_family_refusal() {
   local max never builders lines
   max="$(row_get max_lines)" && never="$(row_get never_match)" || exit 2
@@ -127,7 +129,7 @@ same_family_refusal() {
   if [ -z "$builders" ] || grep -qvE '^(claude|claude-cloud|anthropic) *$' <<<"$builders"; then echo "not a Claude build"
   elif [ "$lines" -gt "$max" ]; then echo "$lines changed lines, over $max"
   elif grep -q '^deleted file mode' "$T/diff"; then echo "deletes a file"
-  elif grep -E '^(diff --git|Binary files |[+-])' "$T/diff" | grep -iE -- "$never" >/dev/null; then echo "touches a kind that keeps gemini"
+  elif risky_diff "$never"; then echo "touches a kind that keeps gemini"
   elif ! awk -F'\t' 'NR>1 && $2!="independent-check" {n++; if ($1!="success" && $1!="neutral" && $1!="skipped") bad=1}
       END{exit !(n && !bad)}' "$T/checks"; then echo "CI is not green"
   fi
@@ -161,6 +163,13 @@ case "$AGENT" in
   claude) command -v claude >/dev/null || die "missing tool: claude" ;;
   *) die "unknown agent '$AGENT'" ;;
 esac
+
+# A security review records which model really answered, from the claude JSON output.
+SECURITY=0
+if [ "$AGENT" = claude ]; then
+  never="$(row_get never_match)" || exit 2
+  if [ "$ROLE" = claude_full ] || risky_diff "$never"; then SECURITY=1; fi
+fi
 
 # --- the pack ----------------------------------------------------------------------------------
 cat >"$T/head" <<EOF
@@ -265,6 +274,7 @@ call_pass() {
     jq -e 'if type == "array" then last else . end' "$d/out" >"$d/res" 2>/dev/null ||
       die "pass $1: claude returned non-JSON: $(head -c 300 "$d/out")"
     jq -e '.is_error == false' "$d/res" >/dev/null || die "pass $1: claude error: $(jq -r '.result // .subtype' "$d/res")"
+    jq -r '.modelUsage // {} | keys[]' "$d/res" >"$d/models"
     jq -r '.usage | if . == null then "unknown" else (.input_tokens // 0) + (.output_tokens // 0)
       + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0) end' "$d/res" >"$d/tokens"
   fi
@@ -308,10 +318,18 @@ jq -s '
      notes: ($a.notes + ($b.notes - $a.notes))}
 ' "$T/a/verdict" "$T/b/verdict" >"$T/verdict" || die "merge failed"
 
+ANSWERED=""
+if [ "$SECURITY" -eq 1 ]; then
+  ANSWERED="$(sort -u "$T/a/models" "$T/b/models" | paste -sd, - | sed 's/,/, /g')"
+  ANSWERED="${ANSWERED:-unknown}"
+  echo "pack-review: answered by $ANSWERED" >&2
+fi
+
 jq . "$T/verdict"
-jq -r --arg head "$HEAD" '
+jq -r --arg head "$HEAD" --arg models "$ANSWERED" '
   def list(t; a): if (a | length) > 0 then "\n### " + t, (a[] | "- " + .) else empty end;
   "\n## " + .verdict + " at " + $head[0:12],
+  (if $models != "" then "\nAnswered by: " + $models else empty end),
   list("Blockers"; [.blockers[] | "\(.file):\(.line) input: \(.input) fix: \(.fix)"]),
   list("Missing tests"; .missing_tests),
   list("Notes"; .notes)' "$T/verdict"

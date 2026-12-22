@@ -76,7 +76,7 @@ cat >"$T/bin/claude" <<'CL'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$FX/claude.args"
 cat >"$FX/prompt"
-echo '{"is_error":false,"structured_output":{"verdict":"APPROVE","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
+echo '{"is_error":false,"modelUsage":{"claude-opus-x":{},"claude-haiku-y":{}},"structured_output":{"verdict":"APPROVE","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
 CL
 chmod +x "$T/bin/"*
 run() { rm -f "$FX"/*; bash "$SCRIPT" 'o/r#1' "$@" >"$T/out" 2>"$T/err"; RC=$?; }
@@ -152,12 +152,19 @@ echo "=== role pick ==="
 run --role claude_light
 check "claude role exits 0" test "$RC" -eq 0
 check "claude gets the policy model" has "$FX/claude.args" 'sonnet'
+# passed <effort>: --effort is followed by that value in the claude argv.
+passed() { [ "$(grep -A1 -xF -- --effort "$FX/claude.args" | tail -n 1)" = "$1" ]; }
+check "claude_light gets effort medium" passed medium
 check "claude runs with tools off" has "$FX/claude.args" '--tools'
 check "claude role does not call agy" test ! -e "$FX/agy.args"
 sed 's/gemini-4-neon/model-from-table/' "$KIT_DIR/policy/review-policy.toml" >"$T/policy.toml"
 REVIEW_POLICY_FILE="$T/policy.toml" run
 check "model follows the policy table" has "$FX/agy.args" 'model-from-table'
 run --role claude_full
+check "claude_full gets effort high" passed high
+check "claude_full renders both answering models" has "$T/out" 'Answered by: claude-haiku-y, claude-opus-x'
+check "claude_full names both models on stderr" has "$T/err" 'answered by claude-haiku-y, claude-opus-x'
+run --role nobody
 check "a role outside the list exits 2" test "$RC" -eq 2
 echo "=== same-family row ==="
 mkdiff() { # <path> <added lines>
@@ -172,6 +179,11 @@ gemini() { test -e "$FX/agy.args" && test ! -e "$FX/claude.args" && has "$T/err"
 FAKE_DIFF="$T/small.diff" same
 check "a 150-line Claude tooling PR routes to claude_same" test ! -e "$FX/agy.args"
 check "claude_same runs the policy model" has "$FX/claude.args" 'opus'
+check "claude_same gets effort high" passed high
+FAKE_DIFF="$T/small.diff" run --role claude_light
+check "a low-risk light run prints no model line" hasnt "$T/out" 'Answered by:'
+FAKE_DIFF="$T/secret.diff" run --role claude_light
+check "a risky-path claude run names the models" has "$T/out" 'Answered by: claude-haiku-y, claude-opus-x'
 FAKE_DIFF="$T/secret.diff" same
 check "the same PR on a secrets path routes to gemini" gemini 'keeps gemini'
 for p in SECURITY.md pkg/security/guard.go pkg/oauth/handler.go pkg/authentication/middleware.go \
