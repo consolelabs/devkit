@@ -125,6 +125,16 @@ def validate(data, check_exact=False):
     if type(pick_rule) is not str or not pick_rule.strip():
         raise ValueError("reviewers.pick_rule: expected non-empty str")
 
+    shape = require_table(require_key(data, "review_shape", "<root>"), "review_shape")
+    for field in ("default", "agentic_when_verdict"):
+        val = require_key(shape, field, "review_shape")
+        if type(val) is not str or not val.strip():
+            raise ValueError(f"review_shape.{field}: expected non-empty str")
+    agentic_for = require_str_list(require_key(shape, "agentic_for", "review_shape"), "review_shape.agentic_for")
+
+    same = require_table(require_key(shape, "same_family", "review_shape"), "review_shape.same_family")
+    require_int(require_key(same, "max_lines", "review_shape.same_family"), "review_shape.same_family.max_lines", 1)
+
     spec = require_table(require_key(data, "spec", "<root>"), "spec")
     require_bool(require_key(spec, "acceptance_commands_required", "spec"), "spec.acceptance_commands_required")
 
@@ -145,6 +155,11 @@ def validate(data, check_exact=False):
             ("easy.max_minutes", easy_max, 10),
             ("size.builder_target_lines", builder_target, 600),
             ("spec.acceptance_commands_required", spec["acceptance_commands_required"], True),
+            ("review_shape.default", shape["default"], "packed"),
+            ("review_shape.same_family", (same["role"], same["max_lines"]), ("claude_same", 200)),
+            ("reviewers.claude_same", reviewers["claude_same"], {"agent": "claude", "model": "opus"}),
+            ("review_shape.agentic_for", agentic_for, ["security", "money", "deletion", "live-system"]),
+            ("review_shape.agentic_when_verdict", shape["agentic_when_verdict"], "NEEDS_CONTEXT"),
         ]
         for path, got, want in expected:
             if got != want:
@@ -224,6 +239,8 @@ nc_expect_fail "missing spec.acceptance_commands_required fails" "spec.acceptanc
   'text = "\n".join(l for l in text.splitlines() if not l.startswith("acceptance_commands_required")) + "\n"'
 nc_expect_fail "builder_target_lines over split_over_lines fails" "size.builder_target_lines" \
   'text = text.replace("builder_target_lines = 600", "builder_target_lines = 3000", 1)'
+nc_expect_fail "missing review_shape.default fails" "review_shape.default: missing required key" \
+  'text = text.replace("default = \"packed\"", "", 1)'
 nc_expect_fail "malformed TOML fails" "INVALID:" \
   'text = text + "\n[broken\n"'
 
