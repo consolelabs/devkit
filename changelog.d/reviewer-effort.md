@@ -1,0 +1,1 @@
+- changed: the Claude reviewer roles set effort (`claude_light` medium, `claude_full` and `claude_same` high); `pack-review.sh` accepts `claude_full` and names the answering models on security reviews.
