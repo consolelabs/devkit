@@ -645,12 +645,14 @@ EOF
 # the driver owns that dir.
 _tick_lock() {
   local mdir="$1" odir lk wait polls i=0 pid pid2 aside
+  # shellcheck source=../host/atomic-mkdir.sh
+  . "$BOX_DIR/../host/atomic-mkdir.sh" || { _tick_refuse 8 "lib/host/atomic-mkdir.sh missing or unreadable"; return; }
   odir="$mdir/.orchestrate"; lk="$odir/flip.lock"
   { mkdir -p "$odir" 2>/dev/null && [ -d "$odir" ]; } || { _tick_refuse 8 "cannot create $odir"; return; }
   wait="${MEGA_TICK_LOCK_WAIT_SECS:-10}"
   polls="$(awk -v w="$wait" 'BEGIN { if (w !~ /^[0-9]+(\.[0-9]+)?$/) w = 10; p = w / 0.2; n = int(p); if (n < p) n++; print n }')"
   while :; do
-    if mkdir "$lk" 2>/dev/null; then
+    if atomic_mkdir "$lk" 2>/dev/null; then
       printf '%s\n' "$$" > "$lk/pid" || { rmdir "$lk" 2>/dev/null; _tick_refuse 8 "cannot write $lk/pid"; return; }
       T_LOCK="$lk"; return 0
     fi
