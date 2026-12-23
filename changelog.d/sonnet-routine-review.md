@@ -1,1 +1,1 @@
-- changed: routine Claude reviews (`claude_same`, and the fallback at Gemini weekly 15% or less) run on Sonnet; `claude_full` stays on Opus.
+- changed: routine Claude reviews (`claude_same`) run on Sonnet; at Gemini weekly 15% or less, PRs up to 200 lines take `claude_same` and larger ones take `claude_full` (Opus).
