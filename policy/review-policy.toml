@@ -21,9 +21,9 @@ kinds = ["failing-test", "prod-break", "data-loss", "security-hole"]
 max_minutes = 10
 [reviewers]                  # roles, not models; model IDs live only in this table
 gemini = { agent = "antigravity", model = "gemini-4-neon", effort = "high" }
-claude_light = { agent = "claude", model = "sonnet", effort = "medium" }
+claude_light = { agent = "claude", model = "sonnet", effort = "medium" }   # Gemini builds; also the fallback at Gemini weekly <= 15%
 claude_full = { agent = "claude", model = "opus", effort = "high" }    # only for lanes.full always_full kinds
-claude_same = { agent = "claude", model = "opus", effort = "high" }    # only through review_shape.same_family
+claude_same = { agent = "claude", model = "sonnet", effort = "high" }  # only through review_shape.same_family
 never = ["gemini-pro-orchestrator-neon"]               # about 8x cost per review, no better catch rate
 pick_rule = "cheapest model in the other family whose measured first-review catch rate is within 5 points of the best, over at least 20 reviews; re-picked monthly"
 [review_shape]               # lib/review/pack-review.sh; standard in docs/standards/review.md

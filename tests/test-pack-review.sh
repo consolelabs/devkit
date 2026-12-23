@@ -178,7 +178,7 @@ same() { run --role claude_same; }
 gemini() { test -e "$FX/agy.args" && test ! -e "$FX/claude.args" && has "$T/err" "$1"; }
 FAKE_DIFF="$T/small.diff" same
 check "a 150-line Claude tooling PR routes to claude_same" test ! -e "$FX/agy.args"
-check "claude_same runs the policy model" has "$FX/claude.args" 'opus'
+check "claude_same runs the policy model" has "$FX/claude.args" 'sonnet'
 check "claude_same gets effort high" passed high
 FAKE_DIFF="$T/small.diff" run --role claude_light
 check "a low-risk light run prints no model line" hasnt "$T/out" 'Answered by:'
