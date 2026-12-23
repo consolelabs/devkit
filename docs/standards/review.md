@@ -48,7 +48,7 @@ Rules across code lanes:
 - Mutation work belongs to the script (`--mutants`), not the reviewer.
 - `--test-cmd` and `--mutants` run PR code on this host. Use them for trusted PRs only.
 
-Same-family row: a Claude build of dev, tooling or tests, 200 lines or less, CI green, may take `--role claude_same` (a fresh Sonnet session that did not build it); record it with `repokit pr record-review --same-family --reviewer-provider claude` and "same-family, small low-risk". Security, money, deletion, secrets, live systems, prod or ops config, harness and CI changes and binary files keep Gemini. Evidence: on 7 replay PRs Claude caught 9 of 12 known blockers and Gemini 10; The replay did not measure PRs of 200 lines or less, or a Sonnet reviewer.
+Same-family row: a Claude build of dev, tooling or tests, 200 lines or less, CI green, may take `--role claude_same` (a fresh Sonnet session that did not build it); record it with `repokit pr record-review --same-family --reviewer-provider claude` and "same-family, small low-risk". Security, money, deletion, secrets, live systems, prod or ops config, harness and CI changes and binary files keep Gemini. Evidence: on 7 replay PRs Claude caught 9 of 12 known blockers and Gemini 10; the replay did not measure PRs of 200 lines or less, or a Sonnet reviewer.
 
 Gemini weekly quota at 15% or less: a fresh `claude_light` session that did not build the PR reviews dev, docs and tooling PRs and notes the quota waiver. A Gemini build touching security, money, deletion or a live system still uses `claude_full`. A Claude build touching one of those, or any prod, infra or secrets PR, holds for Gemini.
 
