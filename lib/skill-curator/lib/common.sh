@@ -35,6 +35,8 @@ unset _v _new _old
 # The state and proposals dirs come from the kit's data-path resolver (config data where).
 # shellcheck source=../../config/data-path.sh
 . "$SKILL_CURATOR_LIB/../../config/data-path.sh"
+# shellcheck source=../../host/atomic-mkdir.sh
+. "$SKILL_CURATOR_LIB/../../host/atomic-mkdir.sh"
 SKILL_CURATOR_STATE_DIR="$(_expand "${SKILL_CURATOR_STATE_DIR:-$(kit_data_path state skill-curator)}")"
 SKILL_CURATOR_PROPOSALS_DIR="$(_expand "${SKILL_CURATOR_PROPOSALS_DIR:-$(kit_data_path state skill-proposals)}")"
 SKILL_CURATOR_SKILLS_DIR="$(_expand "${SKILL_CURATOR_SKILLS_DIR:-$HOME/.claude/skills}")"
@@ -111,11 +113,11 @@ reviewing_sentinel_set() { [ -n "${CLAUDE_REVIEWING:-}" ]; }
 si_acquire_lock() {
   local d="${SKILL_CURATOR_LOCK}.d"
   mkdir -p "$(dirname "$d")" 2>/dev/null || true
-  if mkdir "$d" 2>/dev/null; then printf '%s' "$$" > "$d/pid" 2>/dev/null || true; return 0; fi
+  if atomic_mkdir "$d" 2>/dev/null; then printf '%s' "$$" > "$d/pid" 2>/dev/null || true; return 0; fi
   local hp; hp="$(cat "$d/pid" 2>/dev/null || true)"          # steal a lock whose holder died
   if [ -n "$hp" ] && ! kill -0 "$hp" 2>/dev/null; then
     rm -f "$d/pid" 2>/dev/null || true; rmdir "$d" 2>/dev/null || true
-    if mkdir "$d" 2>/dev/null; then printf '%s' "$$" > "$d/pid" 2>/dev/null || true; return 0; fi
+    if atomic_mkdir "$d" 2>/dev/null; then printf '%s' "$$" > "$d/pid" 2>/dev/null || true; return 0; fi
   fi
   return 1
 }

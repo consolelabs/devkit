@@ -25,7 +25,7 @@ Every `lib/` directory has one row.
 | [`gate/`](gate/README.md) | The Check stage's engine: gate and proof ledgers, ship rules, dispatch gate, coverage-delta, mutation-smoke, battery and doc-projection checks. Entry: `bin/gate`; see `gate/README.md`. |
 | [`gauntlet/`](gauntlet/README.md) | `stats.sh`, a read-only projection over the gauntlet run-record corpus. |
 | [`goal/`](goal/README.md) | Goal drafts and the running-goal registry, attempt state, mega-goal merge helpers, the handoff generator. Entry: `bin/goal`. |
-| [`host/`](host/README.md) | `load-warn.sh`, one warning line when the host is too loaded for a heavy run. |
+| [`host/`](host/README.md) | `load-warn.sh`, one warning line when the host is too loaded for a heavy run, and `atomic-mkdir.sh`, the create for lock directories. |
 | [`intake/`](intake/README.md) | `intake.sh`, the knowledge-intake dedup gate (`bin/intake`). No command, skill or hook in this kit calls it: the callers are an operator's own intake skills, so a kit-only install never exercises it. |
 | [`ledger/`](ledger/README.md) | `ledger.sh`, the kit's one append substrate that the gate, proof and telemetry writers share. |
 | [`lint/`](lint/README.md) | `scattered-ids.sh`, the lint for spec, task and ADR ids outside their sanctioned homes. Entry: `bin/lint`. |

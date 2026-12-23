@@ -134,6 +134,15 @@ if [ "$RC7" -eq 1 ] && [ -n "$KEPT7" ] \
   ok "kept file holds the cause line the summary dropped, and its path is printed"
 else no "rc=$RC7 kept=$KEPT7 out=$OUT7"; fi
 
+echo "[9b] NOT ok and not ok lines are printed even when the 8-line tail misses them; a passing line that says not ok is not"
+{ printf '#!/usr/bin/env bash\necho "NOT ok - case A (want 2)"\nprintf "  \\033[0;31mnot ok\\033[0m 7 - case B\\n"\necho "ok - exits 1 when not ok is set"\n'
+  printf 'for i in 1 2 3 4 5 6 7 8 9 10; do echo "ok - line $i"; done\nexit 1\n'; } > "$K7/tests/test-notok.sh"
+OUT9="$(DWARVES_KIT_LOG_DIR="$TMP/logs9" bash "$K7/tests/run-all.sh" --only notok 2>&1)"; RC9=$?
+if [ "$RC9" -eq 1 ] && grep -qF '! NOT ok - case A (want 2)' <<<"$OUT9" && grep -qE '! +not ok 7 - case B' <<<"$OUT9" \
+   && ! grep -qF 'exits 1 when' <<<"$OUT9"; then
+  ok "both failing lines are shown, the passing one is not"
+else no "rc=$RC9 out=$OUT9"; fi
+
 echo "[10] a passing run creates no run-all dir"
 LOG8="$TMP/logs8"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$K7/tests/test-quiet.sh"

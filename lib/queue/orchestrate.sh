@@ -168,6 +168,10 @@ CONFIG_LIB="${CONFIG_LIB:-$LIB_ROOT/config/kit-config.sh}"
 # shellcheck source=lib/wrap/wt-guard.sh
 . "$LIB_ROOT/wrap/wt-guard.sh" || { echo "FATAL: lib/wrap/wt-guard.sh missing or unreadable" >&2; exit 1; }
 
+# The create for every lock directory here and in orca-backend.sh.
+# shellcheck source=lib/host/atomic-mkdir.sh
+. "$LIB_ROOT/host/atomic-mkdir.sh" || { echo "FATAL: lib/host/atomic-mkdir.sh missing or unreadable" >&2; exit 1; }
+
 # _kit_bool01 <val> <default01> -- normalize a TOML `true`/`false` (or already-0/1) config
 # value to the `0`/`1` shape orchestrate.sh's env-var knobs use; anything else (unset, typo)
 # falls back to the caller's default01. Kept tiny and local to this file since kit-config.sh
@@ -338,7 +342,7 @@ _mtime() {
 }
 
 # ---- Portable mkdir-based mutual exclusion ----------------------
-# `mkdir "$lockdir"` is the atomic acquire (NOT `flock`: absent on macOS, zero repo usage). The
+# `atomic_mkdir "$lockdir"` is the atomic acquire (NOT `flock`: absent on macOS, zero repo usage). The
 # holder writes its PID to "$lockdir/pid"; `_lock` blocks/retries with a short sleep until it wins.
 # A STALE lock is reclaimed ONLY when: [ -n "$lockdir" ] AND the recorded PID fails `kill -0` (the
 # holder crashed) OR the lock age exceeds FLIP_LOCK_STALE_SECS AND that PID is dead. Reclaim is
@@ -376,7 +380,7 @@ _lock() {  # lockdir
   [ -n "$lockdir" ] || { echo "_lock: empty lockdir" >&2; return 64; }
   mkdir -p "$(dirname "$lockdir")" 2>/dev/null || true
   while :; do
-    if mkdir "$lockdir" 2>/dev/null; then
+    if atomic_mkdir "$lockdir" 2>/dev/null; then
       printf '%s\n' "$$" > "$lockdir/pid"
       return 0
     fi

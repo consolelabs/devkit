@@ -33,7 +33,7 @@
 #      The three times and the minimum are whole numbers. Anything else, or a poll or minimum of 0, uses the
 #      default and says so once.
 #      Test seam: KIT_SUITE_SWAPUSAGE (a vm.swapusage line)
-# The lock is a directory made with mkdir (atomic, and macOS has no flock command). It holds only `info`: the
+# The lock is a directory made with one mkdir(2) call (atomic, and macOS has no flock command). It holds only `info`: the
 # holder pid, its command, its start time. Two things are reclaimed, with one log line: a lock whose pid is
 # dead, and an empty lock directory over 2 minutes old. Anything else at the path (other files, a symlink, a
 # plain file, an `info` with no number) is never touched; the run waits, names the path, and gives up.
@@ -42,6 +42,16 @@
 
 _RL_DIR=""
 RUN_LOCK_MIN_SUITES=21 # a run that starts this many suites or more is big and takes turns
+
+# _rl_mkdir: a copy of atomic_mkdir in lib/host/atomic-mkdir.sh, which says why it is not mkdir(1). A copy,
+# because fixtures run this file in trees that have no lib/. Change both.
+_rl_mkdir() {
+  if command -v perl >/dev/null 2>&1; then
+    perl -e '$SIG{$_} = "IGNORE" for qw(INT TERM HUP); mkdir $ARGV[0] or exit 1' -- "$1"
+  else
+    mkdir "$1"
+  fi
+}
 
 _rl_info() { sed -n "$1p" "$_RL_DIR/info" 2>/dev/null; } # 1=pid 2=command 3=start time
 
@@ -158,7 +168,7 @@ run_lock_acquire() {
     # done, then send it again, so the runner's EXIT trap releases the lock.
     got="" sig=""
     trap 'sig=INT' INT; trap 'sig=TERM' TERM; trap 'sig=HUP' HUP
-    if mkdir "$_RL_DIR" 2>/dev/null; then got=1; printf '%s\n%s\n%s\n' "$$" "$cmd" "$(date '+%F %T')" >"$_RL_DIR/info"; fi
+    if _rl_mkdir "$_RL_DIR" 2>/dev/null; then got=1; printf '%s\n%s\n%s\n' "$$" "$cmd" "$(date '+%F %T')" >"$_RL_DIR/info"; fi
     trap - INT TERM HUP
     [ -z "$sig" ] || kill -"$sig" "$$"
     [ -z "$got" ] || break

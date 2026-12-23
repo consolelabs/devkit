@@ -97,7 +97,8 @@ grep -qE 'MISSING-NOTES|implementation-notes' "$KIT/lib/gate/gate-ledger.sh" \
 # 10 docs name the rule; execute.md drops the contradicting clauses
 grep -q 'implementation-notes' "$KIT/docs/WORKFLOW.md" && grep -q 'MISSING-NOTES\|impl-notes' "$KIT/docs/WORKFLOW.md" \
   && ok "10a WORKFLOW.md names the notes rule" || no "10a WORKFLOW.md lacks the notes rule"
-sed -n '/^### Step 10/,/^### /p' "$KIT/commands/wrap.md" | grep -q 'docs/implementation-notes/' \
+STEP10="$(sed -n '/^### Step 10/,/^### /p' "$KIT/commands/wrap.md")"   # captured: sed into grep -q died of SIGPIPE
+grep -q 'docs/implementation-notes/' <<<"$STEP10" \
   && ok "10b wrap.md step 10 names the notes file" || no "10b wrap.md step 10 lacks the notes file"
 ! grep -q 'header only\|do not let it block your commit' "$KIT/commands/execute.md" \
   && grep -q 'ship-gate' "$KIT/commands/execute.md" \

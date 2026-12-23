@@ -9,6 +9,8 @@ source "${BASH_SOURCE[0]%/*}/../gate/branch-merged.sh" || { echo "FATAL: lib/gat
 # shared with wt.sh, orchestrate.sh, and board-writeback.sh.
 # shellcheck source=lib/wrap/wt-guard.sh
 source "${BASH_SOURCE[0]%/*}/wt-guard.sh" || { echo "FATAL: lib/wrap/wt-guard.sh missing or unreadable" >&2; exit 1; }
+# shellcheck source=lib/host/atomic-mkdir.sh
+source "${BASH_SOURCE[0]%/*}/../host/atomic-mkdir.sh" || { echo "FATAL: lib/host/atomic-mkdir.sh missing or unreadable" >&2; exit 1; }
 
 # --------------------------------------------------------------------------- helpers
 
@@ -996,7 +998,7 @@ _wrap_repo_lock_acquire_once() {
   _WRAP_LOCK_STALE=""
   lock_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wrap/locks/${key}"
   _sweep_lock_gate_enter "$_WRAP_LOCK_GATE" 10 || return 1
-  if mkdir "$lock_dir" 2>/dev/null; then
+  if atomic_mkdir "$lock_dir" 2>/dev/null; then
     _WRAP_LOCK_DIR="$lock_dir"
     _sweep_lock_write_meta "$lock_dir" "$mypid" "$_WRAP_LOCK_TOKEN"
     _sweep_lock_gate_leave
@@ -1024,7 +1026,7 @@ _wrap_repo_lock_acquire_once() {
     local stale_tmp="${lock_dir}.stale.${mypid}.${RANDOM}"
     if mv "$lock_dir" "$stale_tmp" 2>/dev/null; then
       rm -rf "$stale_tmp" 2>/dev/null || true
-      if mkdir "$lock_dir" 2>/dev/null; then
+      if atomic_mkdir "$lock_dir" 2>/dev/null; then
         _WRAP_LOCK_DIR="$lock_dir"
         _sweep_lock_write_meta "$lock_dir" "$mypid" "$_WRAP_LOCK_TOKEN"
         _WRAP_LOCK_STALE="$stale_reason"

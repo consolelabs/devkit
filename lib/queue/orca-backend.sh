@@ -519,7 +519,7 @@ orca_gate() {  # dir
 }
 
 # ---- run lock -------------------------------------------------------------------------------
-# mkdir lock holding the runner pid, plus its start time in a sibling file so a recycled pid is not
+# atomic_mkdir (sourced by orchestrate.sh) lock holding the runner pid, plus its start time in a sibling file so a recycled pid is not
 # mistaken for the holder. Fail-fast (never the waiting flip lock). Shared by run and orca-reset.
 _orca_pid_start() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
 _orca_lock_holder() {  # dir -> prints the pid when a live process with the recorded start holds the lock
@@ -532,12 +532,12 @@ _orca_lock_holder() {  # dir -> prints the pid when a live process with the reco
 }
 _orca_lock_take() {  # dir -> 0 taken, 75 held by a live runner
   local od lockdir; od=$(_orca_dir "$1"); mkdir -p "$od"; lockdir="$od/run.lock"
-  if ! mkdir "$lockdir" 2>/dev/null; then
+  if ! atomic_mkdir "$lockdir" 2>/dev/null; then
     if ! _orca_lock_holder "$1" >/dev/null; then
       # recorded holder dead or a different process; a lock with no pid yet waits for the age rule
       if [ -s "$lockdir/pid" ] || _lock_stale "$lockdir"; then _lock_reclaim "$lockdir"; fi
     fi
-    mkdir "$lockdir" 2>/dev/null || {
+    atomic_mkdir "$lockdir" 2>/dev/null || {
       echo "orchestrate: another runner holds $lockdir (pid $(tr -dc '0-9' < "$lockdir/pid" 2>/dev/null)); exiting" >&2; return 75; }
   fi
   printf '%s\n' "$$" > "$lockdir/pid"; _orca_pid_start "$$" > "$od/run.lock.start"
