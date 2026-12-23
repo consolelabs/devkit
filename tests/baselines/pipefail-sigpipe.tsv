@@ -91,7 +91,6 @@ tests/test-right-arm-parity.sh	1
 tests/test-runs-dashboard.sh	1
 tests/test-security-hardening.sh	1
 tests/test-self-grill-watcher.sh	1
-tests/test-ship-gate-impl-notes.sh	1
 tests/test-ship-gate-review-verdict.sh	1
 tests/test-stable-interface.sh	2
 tests/test-sync-characterize.sh	1
