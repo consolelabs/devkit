@@ -158,6 +158,7 @@ def validate(data, check_exact=False):
             ("review_shape.default", shape["default"], "packed"),
             ("review_shape.same_family", (same["role"], same["max_lines"]), ("claude_same", 200)),
             ("reviewers.claude_same", reviewers["claude_same"], {"agent": "claude", "model": "sonnet", "effort": "high"}),
+            ("reviewers.claude_full", reviewers["claude_full"], {"agent": "claude", "model": "opus", "effort": "high"}),
             ("review_shape.agentic_for", agentic_for, ["security", "money", "deletion", "live-system"]),
             ("review_shape.agentic_when_verdict", shape["agentic_when_verdict"], "NEEDS_CONTEXT"),
         ]
