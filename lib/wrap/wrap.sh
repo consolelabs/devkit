@@ -21,6 +21,7 @@
 #   wrap.sh log   "<slug>: <one sentence>" [--date YYYY-MM-DD]
 #   wrap.sh default-branch [--json] <repo>                  prints the detected name; --json: schema devkit.wrap.default-branch/1
 #   wrap.sh knowledge-root <repo>                           the fenced knowledge dir
+#   wrap.sh check-title "<title>"                           the merge title rule, before a PR exists
 #   wrap.sh follow-mode [lanes|all]                         step 10's mode and lanes, report only
 #   wrap.sh deploy-wait <owner>/<name> <sha> [--check S]... [--timeout N]  step 4's push-deploy wait
 #   wrap.sh stage "<title>" "<intent>" "<home>" [--repo <repo>]  stage a candidate
@@ -224,7 +225,7 @@ main() {
   case "$verb:${1:-}" in
     scan:-h|scan:--help|session:-h|session:--help|apply:-h|apply:--help|sweep:-h|sweep:--help|merge:-h|merge:--help|land:-h|land:--help|\
     start:-h|start:--help|ship:-h|ship:--help|log:-h|log:--help|\
-    default-branch:-h|default-branch:--help|knowledge-root:-h|knowledge-root:--help|\
+    default-branch:-h|default-branch:--help|knowledge-root:-h|knowledge-root:--help|check-title:-h|check-title:--help|\
     follow-mode:-h|follow-mode:--help|deploy-wait:-h|deploy-wait:--help|stage:-h|stage:--help|\
     rebase:-h|rebase:--help|flick-7b:-h|flick-7b:--help)
       _verb_usage "$verb"; return 0 ;;
@@ -241,6 +242,7 @@ main() {
     log)            cmd_log "$@" ;;
     default-branch) _default_branch_verb "$@" ;;
     knowledge-root) cmd_knowledge_root "$@" ;;
+    check-title)    cmd_check_title "$@" ;;
     follow-mode)    cmd_follow_mode "$@" ;;
     deploy-wait)    cmd_deploy_wait "$@" ;;
     stage)          cmd_stage "$@" ;;

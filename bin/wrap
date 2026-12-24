@@ -20,6 +20,7 @@
 #   wrap default-branch <repo>                          the detected default branch
 #   wrap deploy-wait <owner>/<name> <sha> [--check S]... [--timeout N]  wait on a SHA's push-deploy check runs
 #   wrap knowledge-root <repo>                          fenced knowledge dir
+#   wrap check-title "<title>"                          the merge title rule, before a PR exists
 #   wrap stage "<title>" "<intent>" "<home>" [--repo R] stage a candidate
 #   wrap rebase <worktree>                              the branch onto origin/<default>; regenerates FEATURES, keeps pure-add CHANGELOG sides, aborts on any other conflict
 #   wrap flick-7b < pairs                               step 7b's flick shadow call, one pair per stdin line; prints the FYI STATE row text

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-wrap-log.sh -- the log and stage cases; split out of tests/test-wrap.sh.
 # Shares the harness in tests/lib/wrap-stub.sh (gh stub, fixtures, chk).
 # modules under test: lib/wrap/wrap.sh lib/wrap/wrap-common.sh lib/wrap/wrap-scan.sh lib/wrap/wrap-apply.sh lib/wrap/wrap-pull.sh lib/wrap/wrap-carry.sh lib/wrap/wrap-ci.sh lib/wrap/wrap-merge.sh lib/wrap/wrap-land.sh lib/wrap/wrap-start.sh lib/wrap/wrap-log.sh lib/wrap/wrap-deploy.sh lib/wrap/wrap-rebase.sh lib/wrap/report-lint.sh lib/wrap/wrap-adopt.sh lib/wrap/wrap-ship.sh
@@ -248,6 +249,27 @@ set_log_key "$HDRONLYFILE"
 wrap_log "wrap: first entry in a header-only file" >/dev/null 2>&1
 chk "log: a header-only file (no entries yet) still gets the entry after ---" \
   "$([ "$(sed -n '6p' "$HDRONLYFILE")" = "$(date +%F) · wrap: first entry in a header-only file" ]; echo $?)"
+
+SUNKFILE="$LOGHOME/SUNK.md"
+printf '# LAB_LOG\n\n- 2026-01-03 · newer\n- 2026-01-02 · new\n\n---\n\n2026-01-01 · old entry\n' > "$SUNKFILE"
+set_log_key "$SUNKFILE"
+wrap_log "wrap: above a sunk separator" >/dev/null 2>&1
+chk "log: entries above the --- keep the new entry at the top, not below the ---" \
+  "$([ "$(sed -n '3p' "$SUNKFILE")" = "$(date +%F) · wrap: above a sunk separator" ]; echo $?)"
+chk "log: the title stays line 1 above a sunk separator" \
+  "$([ "$(sed -n '1p' "$SUNKFILE")" = "# LAB_LOG" ]; echo $?)"
+
+# log_lands <label> <line> <file content>: the new entry must be line <line>.
+log_lands() {
+  local f="$LOGHOME/LANDS.md"
+  printf '%b' "$3" > "$f"; set_log_key "$f"
+  wrap_log "wrap: lands" >/dev/null 2>&1
+  chk "log: $1" "$([ "$(sed -n "$2p" "$f")" = "$(date +%F) · wrap: lands" ]; echo $?)"
+}
+log_lands "a bare dated entry above a sunk --- counts too" 3 '# L\n\n2026-01-03 · new\n\n---\n\n2026-01-01 · old\n'
+log_lands "a dated entry on line 1 above a sunk --- keeps the entry on line 1" 1 '2026-01-03 · new\n---\n2026-01-01 · old\n'
+log_lands "dated entries with no --- still get the line-1 prepend" 1 '# L\n\n2026-01-03 · new\n'
+log_lands "a date inside frontmatter does not pull the entry into it" 4 '---\n2026-01-01 : key\n---\n2026-01-01 · old\n'
 
 EMPTYFILE="$LOGHOME/EMPTY.md"
 : > "$EMPTYFILE"

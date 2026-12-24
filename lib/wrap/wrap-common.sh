@@ -292,6 +292,13 @@ _wrap_validate_merge_title() {
   return 0
 }
 
+# cmd_check_title <title> -- the merge title rule on its own, so a caller can test a title
+# before it opens a PR. Exit 0 when the merge would accept it, 1 with the reason when not.
+cmd_check_title() {
+  [ $# -eq 1 ] || { echo 'usage: wrap.sh check-title "<title>"' >&2; return 64; }
+  _wrap_validate_merge_title "$1"
+}
+
 # _gh_merge_retry <pr> <repo-url> <head-oid> [<title> <body>] -- `gh pr merge`
 # behind a bounded transient-error retry: WRAP_MERGE_RETRY_MAX attempts (default 3)
 # with attempt * WRAP_MERGE_RETRY_SLEEP seconds of backoff (default 5). Enforces

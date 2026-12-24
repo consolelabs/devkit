@@ -1,0 +1,2 @@
+- added: `wrap check-title "<title>"` runs the merge title rule before a PR exists (exit 0 accepted, 1 refused with the reason).
+- fixed: `wrap log` puts the new entry above the first dated entry when other writers have pushed the `---` separator down the log, instead of below the separator.

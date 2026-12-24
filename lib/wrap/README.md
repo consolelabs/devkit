@@ -13,6 +13,7 @@ The landing step after ship. One pass over every repo a session touched: report 
 - `ship` (`wrap ship`): `start --carry`, commit the named paths, an explicit-only proof override, then `land`, as one call.
 - `rebase`: a worktree branch onto `origin/<default>`, safe conflicts only.
 - `log`, `stage`, `knowledge-root`: the activity line, a staged candidate, and the fenced knowledge dir.
+- `check-title`: the merge title rule on its own, so a job can test a title before it opens a PR.
 - `default-branch`, `follow-mode`, `deploy-wait`, `flick-7b`: small report verbs.
 - `lib/wrap/report-lint.sh`: lints the `Needs you` section of a wrap report.
 
