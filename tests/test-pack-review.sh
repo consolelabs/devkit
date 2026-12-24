@@ -75,7 +75,7 @@ AGY
 cat >"$T/bin/claude" <<'CL'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$FX/claude.args"
-cat >"$FX/prompt"
+cat >"$FX/in.$$"; mv "$FX/in.$$" "$FX/prompt" # both passes run at the same time
 echo '{"is_error":false,"modelUsage":{"claude-opus-x":{},"claude-haiku-y":{}},"structured_output":{"verdict":"APPROVE","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
 CL
 chmod +x "$T/bin/"*

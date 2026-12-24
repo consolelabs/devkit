@@ -232,7 +232,7 @@ while IFS=$'\t' read -r status path; do
 done <"$T/files"
 
 # The list of skipped files must fit in the 4096 spare bytes of USED, else it pushes the pack over the cap.
-LC_ALL=C awk '{ n += length($0) + 1; if (n > 3000) { more++; next } print } END { if (more) print "- and " more " more files" }' \
+env LC_ALL=C awk '{ n += length($0) + 1; if (n > 3000) { more++; next } print } END { if (more) print "- and " more " more files" }' \
   "$T/skipped" >"$T/skipped.short" && mv "$T/skipped.short" "$T/skipped" || die "cannot shorten the list of skipped files"
 
 {
