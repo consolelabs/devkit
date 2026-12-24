@@ -259,6 +259,18 @@ chk "log: entries above the --- keep the new entry at the top, not below the ---
 chk "log: the title stays line 1 above a sunk separator" \
   "$([ "$(sed -n '1p' "$SUNKFILE")" = "# LAB_LOG" ]; echo $?)"
 
+# log_lands <label> <line> <file content>: the new entry must be line <line>.
+log_lands() {
+  local f="$LOGHOME/LANDS.md"
+  printf '%b' "$3" > "$f"; set_log_key "$f"
+  wrap_log "wrap: lands" >/dev/null 2>&1
+  chk "log: $1" "$([ "$(sed -n "$2p" "$f")" = "$(date +%F) · wrap: lands" ]; echo $?)"
+}
+log_lands "a bare dated entry above a sunk --- counts too" 3 '# L\n\n2026-01-03 · new\n\n---\n\n2026-01-01 · old\n'
+log_lands "a dated entry on line 1 above a sunk --- keeps the entry on line 1" 1 '2026-01-03 · new\n---\n2026-01-01 · old\n'
+log_lands "dated entries with no --- still get the line-1 prepend" 1 '# L\n\n2026-01-03 · new\n'
+log_lands "a date inside frontmatter does not pull the entry into it" 4 '---\n2026-01-01 : key\n---\n2026-01-01 · old\n'
+
 EMPTYFILE="$LOGHOME/EMPTY.md"
 : > "$EMPTYFILE"
 set_log_key "$EMPTYFILE"

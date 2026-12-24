@@ -9,20 +9,24 @@ Branch: `fix/wrap-log-newest-first`.
 ```text
 Command: bash tests/test-wrap-log.sh
 Exit: 0
-Output: test-wrap-log: all 141 passed
+Output: test-wrap-log: all 145 passed
+
+Command: bash tests/test-wrap-pull.sh
+Exit: 0
+Output: test-wrap-pull: all 204 passed
+
+Command: bash tests/test-wrap-carry.sh
+Exit: 0
+Output: test-wrap-carry: all 158 passed
 
 Command: bash tests/test-wrap-cli.sh
 Exit: 0
-Output: test-wrap-cli: all 110 passed
-
-Command: bin/test-affected --base origin/master
-Exit: 0
-Output: 39 suites run, none failed
+Output: test-wrap-cli: all 112 passed
 ```
 
 ## Negative control
 
-The same two test files against the code before the change:
+The first two test files against the code before the change, before the later cases were added:
 
 ```text
 Command: bash tests/test-wrap-log.sh
@@ -37,6 +41,17 @@ Exit: 1
 Output:
 FAIL check-title refuses a phase token, exit 1
 test-wrap-cli: 103 passed, 7 FAILED of 110
+Verdict: RED
+```
+
+A review found that the first version of this fix also changed files with no `---`, which made `wrap apply` drop a repeated uncommitted line. The dated-entry rule now needs a `---`. The new pull case against that first version:
+
+```text
+Command: bash tests/test-wrap-pull.sh
+Exit: 1
+Output:
+FAIL no-anchor carry: the local file is byte-identical, the repeated line included
+test-wrap-pull: 203 passed, 1 FAILED of 204
 Verdict: RED
 ```
 

@@ -66,6 +66,10 @@ chk "check-title accepts a clean title" "$rc"
 out="$("$WRAP" check-title "docs(ielts): daily packs 2026-12-22 (scene,p2)" 2>&1)"; rc=$?
 chk "check-title refuses a phase token, exit 1" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
 chk_has "check-title names the reason" "$out" "phase label"
+"$WRAP" check-title "" >/dev/null 2>&1; rc=$?
+chk "check-title refuses an empty title, exit 1" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
+"$WRAP" check-title "feat: a" "feat: b" >/dev/null 2>&1; rc=$?
+chk "check-title with two titles exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" check-title 2>&1)"; rc=$?
 chk "check-title with no title exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" stage 2>&1)"; rc=$?

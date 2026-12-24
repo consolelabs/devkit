@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-wrap-pull.sh -- the pull cases; split out of tests/test-wrap.sh.
 # Shares the harness in tests/lib/wrap-stub.sh (gh stub, fixtures, chk).
 # modules under test: lib/wrap/wrap.sh lib/wrap/wrap-common.sh lib/wrap/wrap-scan.sh lib/wrap/wrap-apply.sh lib/wrap/wrap-pull.sh lib/wrap/wrap-carry.sh lib/wrap/wrap-ci.sh lib/wrap/wrap-merge.sh lib/wrap/wrap-land.sh lib/wrap/wrap-start.sh lib/wrap/wrap-log.sh lib/wrap/wrap-deploy.sh lib/wrap/wrap-rebase.sh lib/wrap/report-lint.sh lib/wrap/wrap-adopt.sh lib/wrap/wrap-ship.sh
@@ -41,6 +42,22 @@ chk "union carry: the carried line sits BELOW the --- anchor" \
   "$([ "$CARRY_LN" -gt "$SEP_LN" ]; echo $?)"
 chk "union carry: the carried line sits ABOVE the older entries" \
   "$([ "$CARRY_LN" -lt "$(grep -n 'remote: the incoming line' "$UC/_meta/LAB_LOG.md" | cut -d: -f1)" ]; echo $?)"
+
+echo "--- case 1b: a dated union log with NO --- keeps a repeated line across the pull"
+NA="$TMPD/uclone-noanchor"; git init -q --bare -b main "$TMPD/ubare-noanchor"
+git clone -q "$TMPD/ubare-noanchor" "$NA" 2>/dev/null; git -C "$NA" checkout -q -B main
+printf 'J.md merge=union\n' > "$NA/.gitattributes"
+printf '# Journal\n\n2026-01-01 start\n- status: ok\n' > "$NA/J.md"
+git -C "$NA" add -A; git -C "$NA" commit -qm init; git -C "$NA" push -q origin main 2>/dev/null
+git -C "$NA" remote set-head origin main; git -C "$NA" branch -q -u origin/main
+git clone -q "$TMPD/ubare-noanchor" "$NA-2" 2>/dev/null
+echo x > "$NA-2/other"; git -C "$NA-2" add other; git -C "$NA-2" commit -qm other; git -C "$NA-2" push -q origin main 2>/dev/null
+printf '\n2026-01-02 next\n- status: ok\n' >> "$NA/J.md"
+NA_BEFORE="$(cksum < "$NA/J.md")"
+"$WRAP" apply --pull-only --apply "$NA" >/dev/null 2>&1
+chk "no-anchor carry: the pull landed" "$([ -f "$NA/other" ]; echo $?)"
+chk "no-anchor carry: the local file is byte-identical, the repeated line included" \
+  "$([ "$NA_BEFORE" = "$(cksum < "$NA/J.md")" ]; echo $?)"
 
 echo "--- case 2: a dirty NON-union file is untouched and the pull behaves as it does today"
 build_union_repo nonunion; advance_union_repo nonunion

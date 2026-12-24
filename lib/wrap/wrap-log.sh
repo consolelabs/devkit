@@ -75,13 +75,15 @@ _worktree_copy() {
 # line-0 behavior rather than failing, since a file with no recognizable header has no wrong
 # place to land above, and every pre-anchor-rule caller already depends on that prepend shape.
 # A dated entry above the anchor means other writers pushed the separator down the file; the
-# new entry then goes above that first entry, so it is still the newest one.
+# new entry then goes above that first entry, so it is still the newest one. Without an anchor
+# the answer stays 0: the pull and carry callers read 0 as "merge by union", and any other
+# number as "keep only lines the file lacks", which would drop a repeated line.
 _log_anchor_head_lines() {
   awk '
     NR==1 { want = ($0=="---") ? 2 : 1 }
     state==0 {
-      if (want==1 && /^(- )?20[0-9][0-9]-[0-9][0-9]-[0-9][0-9][ :]/) { head=NR-1; exit }
-      if ($0=="---") { c++; if (c==want) { state=1; head=NR } }
+      if (want==1 && !first && /^(- )?20[0-9][0-9]-[0-9][0-9]-[0-9][0-9][ :]/) first=NR
+      if ($0=="---") { c++; if (c==want) { if (first) { head=first-1; exit }; state=1; head=NR } }
       next
     }
     state==1 {
