@@ -73,6 +73,7 @@ Each row below was read from the verb's source in `lib/wrap/`.
 | `start` | `lib/wrap/wrap-start.sh` |
 | `rebase` | `lib/wrap/wrap-rebase.sh` |
 | `log`, `stage`, `knowledge-root` | `lib/wrap/wrap-log.sh` |
+| `check-title` | `lib/wrap/wrap-common.sh` |
 | `deploy-wait`, `default-branch`, `follow-mode` | `lib/wrap/wrap-deploy.sh` |
 | `flick-7b` | `lib/wrap/wrap-flick.sh` |
 

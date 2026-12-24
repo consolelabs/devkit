@@ -13,7 +13,7 @@ chk "--help exits 0" "$rc"
 for verb in scan session apply sweep merge start log default-branch knowledge-root stage deploy-wait rebase; do
   chk_has "--help names $verb" "$out" "$verb"
 done
-for verb in scan session apply sweep merge land start ship log default-branch knowledge-root follow-mode deploy-wait stage rebase flick-7b; do
+for verb in scan session apply sweep merge land start ship log default-branch knowledge-root check-title follow-mode deploy-wait stage rebase flick-7b; do
   for hf in --help -h; do
     out="$("$WRAP" "$verb" "$hf" 2>&1 </dev/null)"; rc=$?
     chk "$verb $hf exits 0" "$rc"
@@ -61,6 +61,13 @@ out="$("$WRAP" log 2>&1)"; rc=$?
 chk "log with no text exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" knowledge-root 2>&1)"; rc=$?
 chk "knowledge-root with no repo exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
+"$WRAP" check-title "docs(ielts): daily packs 2026-12-22, 5 slots" >/dev/null 2>&1; rc=$?
+chk "check-title accepts a clean title" "$rc"
+out="$("$WRAP" check-title "docs(ielts): daily packs 2026-12-22 (scene,p2)" 2>&1)"; rc=$?
+chk "check-title refuses a phase token, exit 1" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
+chk_has "check-title names the reason" "$out" "phase label"
+out="$("$WRAP" check-title 2>&1)"; rc=$?
+chk "check-title with no title exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" stage 2>&1)"; rc=$?
 chk "stage with no args exits 64" "$([ "$rc" -eq 64 ] && echo 0 || echo 1)"
 out="$("$WRAP" bogus 2>&1)"; rc=$?

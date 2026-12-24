@@ -249,6 +249,15 @@ wrap_log "wrap: first entry in a header-only file" >/dev/null 2>&1
 chk "log: a header-only file (no entries yet) still gets the entry after ---" \
   "$([ "$(sed -n '6p' "$HDRONLYFILE")" = "$(date +%F) · wrap: first entry in a header-only file" ]; echo $?)"
 
+SUNKFILE="$LOGHOME/SUNK.md"
+printf '# LAB_LOG\n\n- 2026-01-03 · newer\n- 2026-01-02 · new\n\n---\n\n2026-01-01 · old entry\n' > "$SUNKFILE"
+set_log_key "$SUNKFILE"
+wrap_log "wrap: above a sunk separator" >/dev/null 2>&1
+chk "log: entries above the --- keep the new entry at the top, not below the ---" \
+  "$([ "$(sed -n '3p' "$SUNKFILE")" = "$(date +%F) · wrap: above a sunk separator" ]; echo $?)"
+chk "log: the title stays line 1 above a sunk separator" \
+  "$([ "$(sed -n '1p' "$SUNKFILE")" = "# LAB_LOG" ]; echo $?)"
+
 EMPTYFILE="$LOGHOME/EMPTY.md"
 : > "$EMPTYFILE"
 set_log_key "$EMPTYFILE"
