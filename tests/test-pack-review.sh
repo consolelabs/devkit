@@ -108,6 +108,16 @@ check "file over the cap is not packed" hasnt "$FX/prompt" '===== FILE big.txt'
 check "a later file that fits is still packed" has "$FX/prompt" '===== FILE dir/b c.txt'
 PACK_REVIEW_MAX_BYTES=100 run
 check "diff over the cap exits 2" test "$RC" -eq 2
+echo "=== input limit of agy ==="
+for i in $(seq 1 6000); do echo "+long diff line $i of forty characters."; done >"$T/long.diff" # about 240 KB
+FAKE_DIFF="$T/long.diff" run
+check "agy: a diff over its input limit exits 2" test "$RC" -eq 2
+check "agy: the message names the limit" has "$T/err" 'exceed 185000 bytes'
+PACK_REVIEW_MAX_BYTES=409600 FAKE_DIFF="$T/long.diff" run
+check "agy: a higher cap from outside does not lift the limit" test "$RC" -eq 2
+FAKE_DIFF="$T/long.diff" run --role claude_full
+check "claude: the same diff is reviewed whole" test "$RC" -eq 0
+check "claude: the last line of the diff is in the prompt" has "$FX/prompt" '+long diff line 6000 of'
 echo "=== verdict exit codes ==="
 FAKE_OUT="$REQ" run
 check "REQUEST_CHANGES exits 1" test "$RC" -eq 1
