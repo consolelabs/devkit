@@ -4,7 +4,7 @@
 # Usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_full|claude_same]
 #                       [--test-cmd '<cmd>'] [--mutants]
 # Exit:  0 APPROVE, 1 REQUEST_CHANGES, 3 NEEDS_CONTEXT, 2 tool error.
-# Env:   REVIEW_POLICY_FILE, PACK_REVIEW_MAX_BYTES (409600), PACK_REVIEW_CMD_TIMEOUT (1200 s).
+# Env:   REVIEW_POLICY_FILE, PACK_REVIEW_MAX_BYTES (409600; antigravity: at most 185000), PACK_REVIEW_CMD_TIMEOUT (1200 s).
 # --test-cmd and --mutants RUN THE PR's CODE on this host: use them for trusted PRs only.
 set -uo pipefail
 set -f
@@ -163,6 +163,8 @@ case "$AGENT" in
   claude) command -v claude >/dev/null || die "missing tool: claude" ;;
   *) die "unknown agent '$AGENT'" ;;
 esac
+# agy cuts its input after about 190 KB and tells only the model, which then judges a part of the PR.
+if [ "$AGENT" = antigravity ] && [ "$MAX_BYTES" -gt 185000 ]; then MAX_BYTES=185000; fi
 
 # A security review records which model really answered, from the claude JSON output.
 SECURITY=0
@@ -194,7 +196,7 @@ Title: $(jq -r .title "$T/pr.json")
 EOF
 size() { wc -c <"$1" | tr -d ' '; }
 USED=$(($(size "$T/head") + $(size "$T/focus-b") + $(size "$T/frame") + $(size "$T/runs") + $(size "$T/diff") + 4096))
-[ "$USED" -le "$MAX_BYTES" ] || die "diff and run output alone exceed $MAX_BYTES bytes; split the PR"
+[ "$USED" -le "$MAX_BYTES" ] || die "diff and run output alone exceed $MAX_BYTES bytes; split the PR or use a review with tools"
 
 : >"$T/full"
 : >"$T/docs"
@@ -228,6 +230,10 @@ while IFS=$'\t' read -r status path; do
   if [ "$status" = removed ]; then echo "- $path (deleted)" >>"$T/skipped"; continue; fi
   grep -qxF -- "$path" "$T/cited" || add_file "$path" "$T/full" FILE
 done <"$T/files"
+
+# The list of skipped files must fit in the 4096 spare bytes of USED, else it pushes the pack over the cap.
+env LC_ALL=C awk '{ n += length($0) + 1; if (n > 3000) { more++; next } print } END { if (more) print "- and " more " more files" }' \
+  "$T/skipped" >"$T/skipped.short" && mv "$T/skipped.short" "$T/skipped" || die "cannot shorten the list of skipped files"
 
 {
   cat "$T/frame"

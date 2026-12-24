@@ -1,0 +1,1 @@
+- app: `lib/review/pack-review.sh` keeps a pack for `agy` under 185,000 bytes, because `agy` cuts longer input and only the model hears of it; a larger diff stops with exit 2.
