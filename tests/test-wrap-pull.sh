@@ -45,12 +45,12 @@ chk "union carry: the carried line sits ABOVE the older entries" \
 
 echo "--- case 1b: a dated union log with NO --- keeps a repeated line across the pull"
 NA="$TMPD/uclone-noanchor"; git init -q --bare -b main "$TMPD/ubare-noanchor"
-git clone -q "$TMPD/ubare-noanchor" "$NA" 2>/dev/null; git -C "$NA" checkout -q -B main
+git clone -q "$TMPD/ubare-noanchor" "$NA" 2>/dev/null; gitc "$NA"; git -C "$NA" checkout -q -B main
 printf 'J.md merge=union\n' > "$NA/.gitattributes"
 printf '# Journal\n\n2026-01-01 start\n- status: ok\n' > "$NA/J.md"
 git -C "$NA" add -A; git -C "$NA" commit -qm init; git -C "$NA" push -q origin main 2>/dev/null
 git -C "$NA" remote set-head origin main; git -C "$NA" branch -q -u origin/main
-git clone -q "$TMPD/ubare-noanchor" "$NA-2" 2>/dev/null
+git clone -q "$TMPD/ubare-noanchor" "$NA-2" 2>/dev/null; gitc "$NA-2"
 echo x > "$NA-2/other"; git -C "$NA-2" add other; git -C "$NA-2" commit -qm other; git -C "$NA-2" push -q origin main 2>/dev/null
 printf '\n2026-01-02 next\n- status: ok\n' >> "$NA/J.md"
 NA_BEFORE="$(cksum < "$NA/J.md")"
