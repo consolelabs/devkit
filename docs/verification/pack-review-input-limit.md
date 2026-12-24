@@ -20,7 +20,11 @@ Output:
   PASS  agy: a higher cap from outside does not lift the limit
   PASS  claude: the same diff is reviewed whole
   PASS  claude: the last line of the diff is in the prompt
-test-pack-review.sh: 84 passed, 0 failed
+  PASS  agy: a diff under the limit is reviewed
+  PASS  agy: many skipped files do not push the prompt over the limit
+  PASS  agy: the rest of the skipped files is counted
+  PASS  agy: the diff is whole
+test-pack-review.sh: 88 passed, 0 failed
 Verdict: PASS
 ```
 
@@ -31,5 +35,17 @@ Output:
   FAIL  agy: a diff over its input limit exits 2
   FAIL  agy: the message names the limit
   FAIL  agy: a higher cap from outside does not lift the limit
+Verdict: RED
+```
+
+The first version did not count the list of skipped files, which a reviewer found. Its script against the new tests:
+
+```
+Command: bash tests/test-pack-review.sh   # negative control: pack-review.sh of the first version
+Exit: 1
+Output:
+  FAIL  agy: many skipped files do not push the prompt over the limit
+  FAIL  agy: the rest of the skipped files is counted
+test-pack-review.sh: 86 passed, 2 failed
 Verdict: RED
 ```

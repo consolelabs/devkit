@@ -47,7 +47,7 @@ case "$args" in
   *"/commits/"*) echo "$HEAD_SHA" ;;
   *"merge_base_commit"*) echo "$MB_SHA" ;;
   *"vnd.github.diff"*) if [ -n "${FAKE_DIFF:-}" ]; then cat "$FAKE_DIFF"; else git -C "$ORIGIN" diff "$MB_SHA" "$HEAD_SHA"; fi ;;
-  *".files[]"*) printf 'modified\ta.sh\nadded\tbig.txt\nadded\tblob.bin\nadded\tdir/b c.txt\nremoved\told.txt\n' ;;
+  *".files[]"*) [ -z "${FAKE_FILES:-}" ] || cat "$FAKE_FILES"; printf 'modified\ta.sh\nadded\tbig.txt\nadded\tblob.bin\nadded\tdir/b c.txt\nremoved\told.txt\n' ;;
   *"/contents/"*) p="${args##*/contents/}"; p="${p%\?ref=*}"; cat "$ORIGIN/${p//%20/ }" ;;
   *) echo "fake gh: unknown call: $args" >&2; exit 1 ;;
 esac
@@ -118,6 +118,13 @@ check "agy: a higher cap from outside does not lift the limit" test "$RC" -eq 2
 FAKE_DIFF="$T/long.diff" run --role claude_full
 check "claude: the same diff is reviewed whole" test "$RC" -eq 0
 check "claude: the last line of the diff is in the prompt" has "$FX/prompt" '+long diff line 6000 of'
+head -n 4300 "$T/long.diff" >"$T/fits.diff" # about 172 KB
+for i in $(seq 1 400); do printf 'removed\tsome/deep/folder/with/a/long/name/file-%s.txt\n' "$i"; done >"$T/many.files"
+FAKE_DIFF="$T/fits.diff" FAKE_FILES="$T/many.files" run
+check "agy: a diff under the limit is reviewed" test "$RC" -eq 0
+check "agy: many skipped files do not push the prompt over the limit" test "$(wc -c <"$FX/prompt.b")" -le 185000
+check "agy: the rest of the skipped files is counted" has "$FX/prompt" 'more files'
+check "agy: the diff is whole" has "$FX/prompt" '+long diff line 4300 of'
 echo "=== verdict exit codes ==="
 FAKE_OUT="$REQ" run
 check "REQUEST_CHANGES exits 1" test "$RC" -eq 1
