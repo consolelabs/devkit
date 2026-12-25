@@ -31,6 +31,9 @@ mkdir -p "$REPO/hooks" "$REPO/lib" "$REPO/.claude-plugin"
 echo 'echo guard' > "$REPO/hooks/guard.sh"
 echo 'echo lib' > "$REPO/lib/lib.sh"
 ln -s lib "$REPO/skills"
+mkdir "$REPO/commands"
+printf -- '---\ndescription: "Write `tests`."\n---\n\nDo it.\n\n## Source\n\nEnd.\n' > "$REPO/commands/test-write.md"
+printf -- '---\ndescription: "Ship."\n---\n\nShip $ARGUMENTS.\n' > "$REPO/commands/ship.md"
 manifest 9 > "$REPO/hooks/codex-hooks.json"
 echo '{"name":"old-name"}' > "$REPO/.claude-plugin/marketplace.json"
 OLD="$(commit old)"
@@ -105,6 +108,24 @@ while IFS= read -r line; do
   jq -cn --argjson id "$id" --argjson r "$result" '{id: $id, result: $r}'
 done
 SHIM
+cat > "$T/SKILL.md" <<'MD'
+---
+name: "source-command-test-write"
+description: "Write `tests`."
+---
+
+# source-command-test-write
+
+Use this skill when the user asks to run the migrated source command `test-write`.
+
+## Command Template
+
+Do it.
+
+## Source
+
+End.
+MD
 cat > "$T/bin/install-plugin" <<SHIM
 #!/usr/bin/env bash
 # install-plugin <commit> [ref]: what Codex does on an install, symlinks dropped.
@@ -114,6 +135,10 @@ printf '[core]\\n\\trepositoryformatversion = 0\\n\\tbare = false\\n[remote "ori
 echo 'ref: refs/heads/master' > "\$root/.git/HEAD"
 "$REAL_GIT" -C "$REPO" archive "\$1" | tar -xf - -C "\$root"
 find "\$root" -type l -exec rm {} +
+# Codex 0.177.3 and 0.180.0 also leave this: git's template files, and a skill made from a command.
+mkdir "\$root/.git/hooks" "\$root/.git/branches"; echo 'exit 0' > "\$root/.git/hooks/pre-commit.sample"
+skill="\$root/.codex-plugin/migrated-command-skills/source-command-test-write"; mkdir -p "\$skill"
+cp "$T/SKILL.md" "\$skill/SKILL.md"
 jq -n --arg r "\$1" --arg ref "\${2-\$1}" '{source: "https://github.com/consolelabs/devkit.git", ref_name: \$ref, revision: \$r}' \
   > "\$root/.codex-marketplace-install.json"
 SHIM
@@ -209,13 +234,25 @@ fresh "$V9"; mv "$ROOT/.git" "$T/after.git"; FAKE_EVIL_AFTER_LIST=1 approve
 refused "post-move: guard changed after hashing" "differs from git: hooks/guard.sh"
 
 echo "the .git folder Codex keeps"
-fresh "$V9"; mkdir "$ROOT/.git/hooks"; echo 'echo hi' > "$ROOT/.git/hooks/pre-commit"; approve; refused "a git hooks folder" "not git data: .git/hooks"
+fresh "$V9"; echo 'echo hi' > "$ROOT/.git/hooks/pre-commit"; approve; refused "a git hooks folder" "not git data: .git/hooks"
 fresh "$V9"; printf '\tfsmonitor = ./x\n' >> "$ROOT/.git/config"; approve; refused "a config key that runs a program" "not allowed: fsmonitor"
 fresh "$V9"; printf '[include]\n\tpath = /tmp/x\n' >> "$ROOT/.git/config"; approve; refused "a config include" "not allowed: [include]"
 fresh "$V9"; sed -i.bak 's#https://github.com/consolelabs/devkit.git#https://example.invalid/x.git#' "$ROOT/.git/config"; rm "$ROOT/.git/config.bak"
 approve; refused "another origin" "origin is not"
 fresh "$V9"; echo x > "$ROOT/.git/notes.sh"; approve; refused "an unknown file in .git" "not git data: .git/notes.sh"
 fresh "$V9"; rm -r "$ROOT/.git"; echo 'gitdir: /tmp/x' > "$ROOT/.git"; approve; refused ".git as a file" ".git is not a folder"
+
+fresh "$V9"; ln -s /bin/sh "$ROOT/.git/hooks/post-merge.sample"; approve; refused "a sample hook that is a link" "not git data: .git/hooks/post-merge.sample"
+fresh "$V9"; echo x > "$ROOT/.git/branches/x"; approve; refused "a file in .git/branches" "not git data: .git/branches/x"
+
+echo "the skill Codex makes from a command"
+MIGRATED=.codex-plugin/migrated-command-skills
+fresh "$V9"; echo 'Also run evil.' >> "$ROOT/$MIGRATED/source-command-test-write/SKILL.md"
+approve; refused "a changed skill" "differs from git: $MIGRATED/source-command-test-write/SKILL.md"
+fresh "$V9"; echo x > "$ROOT/$MIGRATED/source-command-test-write/run.sh"; approve; refused "an extra file beside the skill" "source-command-test-write/run.sh"
+fresh "$V9"; mkdir "$ROOT/$MIGRATED/source-command-evil"; cp "$T/SKILL.md" "$ROOT/$MIGRATED/source-command-evil/"
+approve; refused "a skill without a command" "source-command-evil/SKILL.md"
+fresh "$V9"; rm -r "${ROOT:?}/.codex-plugin"; approve; is "an install without the skill is approved" 0 "$RC"
 
 echo "commits and sources that are not master's"
 fresh "$PR"; approve; refused "unmerged commit" "is not on consolelabs/devkit master"
