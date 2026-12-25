@@ -122,6 +122,22 @@ allowed $'cat > notes.md <<EOF\nDon\'t run cat .env\ncat .env\nEOF'
 allowed $'cat <<-EOF >> notes.md\n\tcat .env\n\tEOF\nls'
 allowed $'git commit -m "docs: secrets\n\ncat .env is blocked"'
 
+# A shell follows a linked folder before it goes up with "..", so the file is beside the
+# folder that the link points to. These folders hold no .env that could match by accident.
+mkdir -p "$TMP/linked/real/sub" "$TMP/linked/proj" || exit 1
+: > "$TMP/linked/real/.env"
+ln -s ../real/sub "$TMP/linked/proj/link"
+ln -s "$TMP/linked/real/sub" "$HOME/link"
+cd "$TMP/linked/proj" || exit 1
+blocked 'cat link/../.env*'
+blocked 'cd link && cat ../.env*'
+blocked 'cat link/../.env'
+blocked 'cat ~/link/../.en*'
+blocked 'cat $HOME/link/../.en*'
+cd link || exit 1
+blocked 'cat ../.env*'
+cd "$TMP/proj" || exit 1
+
 # Large input. The hook has 5 seconds, so a slow check is a missed check. The old hook
 # started realpath once for each of the 400 matches and needed over 8 seconds for a line.
 mkdir -p "$TMP/bin" "$TMP/proj/many" || exit 1

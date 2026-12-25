@@ -62,18 +62,24 @@ SECRET_GLOBS=(
   "$HOME/Library/Keychains/"'*'
 )
 
+# Put the home directory in place of ~ and $HOME. The result lands in $NORM.
+expand_home() {
+  NORM="$1"
+  # shellcheck disable=SC2088
+  case "$NORM" in
+    '~')   NORM="$HOME" ;;
+    '~/'*) NORM="$HOME/${NORM#\~/}" ;;
+  esac
+  NORM="${NORM//\$HOME/$HOME}"
+  NORM="${NORM//\$\{HOME\}/$HOME}"
+}
+
 # Portable path canonicalizer (realpath -m is not macOS-portable): expand a
 # leading ~ / $HOME, make absolute, and resolve . and .. segments in bash. The
 # result lands in $NORM: a subshell for each of 3,000 names takes seconds.
 normpath() {
-  local p="$1" seg
-  # shellcheck disable=SC2088
-  case "$p" in
-    '~')   p="$HOME" ;;
-    '~/'*) p="$HOME/${p#\~/}" ;;
-  esac
-  p="${p//\$HOME/$HOME}"
-  p="${p//\$\{HOME\}/$HOME}"
+  local p seg
+  expand_home "$1"; p="$NORM"
   case "$p" in /*) ;; *) p="$PWD/$p" ;; esac
   local IFS=/
   NORM=""
@@ -552,13 +558,18 @@ case "$TOOL" in
       PATHS+=("$candidate")
       # A pattern such as .env* stands for each file it matches now.
       if [[ "$candidate" == *[*?[]* && -z "${1:-}" ]]; then
-        case "$candidate" in *../*|[~\$]*)
-          base="${candidate%%[*?[]*}"; base="${base%/*}"
-          set +f; normpath "$base"; set -f
-          candidate="${NORM%/}${candidate#"$base"}" ;;
-        esac
+        # Leave ".." in it: the shell follows a linked folder before it goes up.
+        expand_home "$candidate"; candidate="$NORM"
         # shellcheck disable=SC2207 # reason: split at newlines only, with globbing off
-        PATHS+=($(set +f; compgen -G "$candidate"))
+        matches=($(set +f; compgen -G "$candidate"))
+        [ "${#matches[@]}" -gt 0 ] || continue
+        # Only now resolve ".." in the folder all matches share, once and not for each.
+        base="${candidate%%[*?[]*}"; base="${base%/*}"
+        case "$base" in
+          *..*) normpath "$base"
+                for match in "${matches[@]}"; do PATHS+=("${NORM%/}${match#"$base"}"); done ;;
+          *) PATHS+=("${matches[@]}") ;;
+        esac
       fi
     done
     set +f; unset IFS
