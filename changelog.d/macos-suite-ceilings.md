@@ -1,0 +1,1 @@
+- dev: give two slow suites a longer time limit, so a slow hosted macOS runner no longer fails the nightly test
