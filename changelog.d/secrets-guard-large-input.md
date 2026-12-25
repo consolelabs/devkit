@@ -1,0 +1,3 @@
+- security: in Claude Code, `grep 'id_token' .env` and similar searches whose quoted pattern looks like a key name are now blocked, as `grep KEY .env` already was. Codex users trust the changed hook again in `/hooks`.
+- fixed: the shell check of `secrets-guard` no longer runs past its 5 second limit on a pattern that matches thousands of files or on a 100 KB line.
+- fixed: `lib/codex/approve.sh update` accepts a fresh Codex install again. It refused git's sample hooks and the skill file that Codex makes from a plugin command.
