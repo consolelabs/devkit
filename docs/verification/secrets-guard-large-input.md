@@ -179,7 +179,38 @@ Broke: git show 09cd2ebe:lib/codex/bundle.py > lib/codex/bundle.py (changed: lib
 
 Green: `test-codex-approve: 134 passed, 0 failed`
 
+## On a Mac
+
+macOS 27 with the system `/bin/bash` 3.2.57, awk, xargs and realpath, on 25 December 2026. `test-entry` (85 passed) and `test-codex-approve` (134 passed) are green there too. The hook of master needs minutes on this suite, so the control uses the hook of the first round.
+
+```text
+## Negative control (negctl)
+Command: bash tests/test-secrets-guard-env.sh
+Exit: 0 (green before mutation)
+Output:
+  secrets-guard-env: 203 passed, 0 failed
+
+Mutation: git show ea13f918:hooks/secrets-guard.sh > hooks/secrets-guard.sh
+Changed: hooks/secrets-guard.sh
+Exit: 1 (under mutation, RED expected)
+Output:
+  FAIL settings.json: want 2, got 0: cat link/../.env*
+  FAIL hooks/hooks.json: want 2, got 0: cd link && cat ../.env*
+  FAIL settings.json: want 2, got 0: cd link && cat ../.env*
+  FAIL hooks/hooks.json: want 2, got 0: cat ~/link/../.en*
+  FAIL settings.json: want 2, got 0: cat ~/link/../.en*
+  FAIL hooks/hooks.json: want 2, got 0: cat $HOME/link/../.en*
+  FAIL settings.json: want 2, got 0: cat $HOME/link/../.en*
+  FAIL hooks/hooks.json: want 2, got 0: cat ../.env*
+  FAIL settings.json: want 2, got 0: cat ../.env*
+  secrets-guard-env: 193 passed, 10 failed
+
+Restore: git checkout HEAD -- hooks/secrets-guard.sh
+Exit: 0 (green after restore)
+Verdict: PASS
+```
+
 ## Not proven
 
-- No run on macOS. The BWK awk and Bash 3.2.57 were run on Linux.
+- The time per command was measured on Linux only.
 - Why Codex makes a skill from `test-write` and not from the other commands is not known. Another command would be accepted only if its skill has the same shape; otherwise the install is refused, as before.
