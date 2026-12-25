@@ -60,7 +60,7 @@ and `docs/standards/review.md`:
 | Policy lane | Lens set | Loop | Design-time pass |
 |---|---|---|---|
 | `lanes.full` (`security`, `money`, `deletion`, `live-system`, or over `light_max_lines`) | all domain lenses + advisor | up to `[rounds] max` (round 2 fix-only) | default |
-| `lanes.light` (code at or under `size.light_max_lines`, no `always_full` area) | 1 reviewer, other provider, `subagents = false` | 1 pass | opt-in |
+| `lanes.light` (code at or under `size.light_max_lines`, no `always_full` area) | 1 independent reviewer (`review_shape.independence`), `subagents = false` | 1 pass | opt-in |
 | `lanes.mechanical` (`docs`, `format`, `lockfile`, `generated`, `merge-main-only`) | none (lead reads diff + `repokit pr run-check`) | none | none |
 
 Diffs over `size.split_over_lines` split before review. Only `[blockers] kinds` block merge; everything else is a note.

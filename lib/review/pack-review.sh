@@ -281,6 +281,7 @@ call_pass() {
       die "pass $1: claude returned non-JSON: $(head -c 300 "$d/out")"
     jq -e '.is_error == false' "$d/res" >/dev/null || die "pass $1: claude error: $(jq -r '.result // .subtype' "$d/res")"
     jq -r '.modelUsage // {} | keys[]' "$d/res" >"$d/models"
+    jq -r '.session_id // empty' "$d/res" >"$d/session"
     jq -r '.usage | if . == null then "unknown" else (.input_tokens // 0) + (.output_tokens // 0)
       + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0) end' "$d/res" >"$d/tokens"
   fi
@@ -331,11 +332,18 @@ if [ "$SECURITY" -eq 1 ]; then
   echo "pack-review: answered by $ANSWERED" >&2
 fi
 
+# Both passes are fresh sessions; the first one stands for the review in `record-review --reviewer-session`.
+SESSION="$(cat "$T/a/session" 2>/dev/null)"
+[[ "$SESSION" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || SESSION=""
+if [ -n "$SESSION" ]; then echo "pack-review: reviewer session $SESSION" >&2
+elif [ "$AGENT" = claude ]; then echo "pack-review: the reviewer named no session, so this review cannot count as another session" >&2; fi
+
 jq . "$T/verdict"
-jq -r --arg head "$HEAD" --arg models "$ANSWERED" '
+jq -r --arg head "$HEAD" --arg models "$ANSWERED" --arg session "$SESSION" '
   def list(t; a): if (a | length) > 0 then "\n### " + t, (a[] | "- " + .) else empty end;
   "\n## " + .verdict + " at " + $head[0:12],
   (if $models != "" then "\nAnswered by: " + $models else empty end),
+  (if $session != "" then "\nReviewer session: " + $session else empty end),
   list("Blockers"; [.blockers[] | "\(.file):\(.line) input: \(.input) fix: \(.fix)"]),
   list("Missing tests"; .missing_tests),
   list("Notes"; .notes)' "$T/verdict"
