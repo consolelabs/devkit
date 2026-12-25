@@ -1,0 +1,2 @@
+- security: in Claude Code, a shell command that prints a `.env` file (`cat .env`, `head app/.env.production`) is now blocked, as the Read tool already was. `git add`, `cp`, `source` and commit messages that only name the file stay allowed. Codex users trust the changed hook again in `/hooks`.
+- fixed: `bin/gate proof-ledger negctl` no longer gives a wrong verdict in Python repos when a same-size change lands in the same second as the run before it.
