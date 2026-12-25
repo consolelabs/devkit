@@ -1,105 +1,123 @@
-# devkit
+<p align="center">
+  <img src="brand/devkit-256.png" width="112" alt="devkit logo: two slashes on a dark tile">
+</p>
 
-[![CI](https://github.com/consolelabs/devkit/actions/workflows/test.yml/badge.svg)](https://github.com/consolelabs/devkit/actions/workflows/test.yml)
-[![Version](https://img.shields.io/github/v/tag/consolelabs/devkit?label=version)](https://github.com/consolelabs/devkit/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Multi-Agent](https://img.shields.io/badge/Agents-Claude_Code_%7C_Antigravity_%7C_Codex_%7C_Devin-blue)](docs/guides/runtimes.md)
+<h1 align="center">devkit</h1>
 
-devkit adds a spec-driven workflow across **Claude Code, Antigravity (Gemini), Codex, and Devin**: you set the goal and the gates, and agents build and fix inside them.
-A read-only verifier decides when work is done, so no agent grades its own homework.
-Safety is mechanical: bash hooks block a force push, a secret read, or (in an adopted repo) a ship with no proof, and a fix loop stops after two tries and asks you.
+<p align="center">
+  Make your coding agent prove its work before it ships.<br>
+  A workflow, checks and safety stops for Claude Code, Codex, Antigravity and Devin.
+</p>
 
-![One change moves through think, spec, execute, review, docs, ship, wrap and retro; the verification pipeline and the ship-gate block, the other gates advise](docs/figures/loop.png)
+<p align="center">
+  <a href="https://github.com/consolelabs/devkit/actions/workflows/test.yml"><img src="https://github.com/consolelabs/devkit/actions/workflows/test.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/consolelabs/devkit/releases/latest"><img src="https://img.shields.io/github/v/release/consolelabs/devkit?label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+</p>
 
-_Figure: one change moves through eight phases; two gates block, the rest advise, and each retro feeds the next think._
+![One change moves through think, spec, execute, review, docs, ship, wrap and retro. The ship gate sends it back when proof is missing.](docs/figures/loop.png)
 
-## What is new in v2.4.0
+## Why
 
-- **Multi-agent parity (Claude Code, Antigravity, Codex, Devin):** unified runtime contract (`AGENTS.md`), 12 shared PreToolUse/Stop guards across all four runtimes, generated `kit-<name>` skill adapters under `~/.agents/skills/`, and `wrap` multi-agent parity.
-- **Repokit M2 enforced:** unified root `kit.toml` (`[repo]` + `[dev.*]`) replaces split `repokit.toml` / `.kit.toml`, with local `scripts/check.sh`, CI `repokit.yml`, and `pr-merge.sh` door guards.
-- **SHA-bound gate and proof ledgers:** every gate record and proof override binds to the exact `HEAD` commit SHA, and push-time checks verify the pushed commit rather than the working tree.
-- **AX `--json` envelopes:** structured `devkit.<surface>/1` JSON output (`ok`, `code`, `exit_code`, `state`, `warnings`) across `install.sh`, `classify`, `gate-ledger`, `proof-ledger`, and `wrap scan`.
+- **No agent grades its own homework.** In Claude Code, one agent builds and separate verifiers with no edit tools check the result against the spec.
+- **A stop is a script, not a request.** Bash hooks refuse a force push or a secret read before it runs.
+- **Loops end.** A failed check gets at most two fix rounds, then the work comes back to you.
+- **You can read what stops you.** Every hook entry is a plain bash script. No server, no account.
 
-## Install
+This is what an agent gets back when it tries a force push, then tries to read `.env`:
 
-### Claude Code plugin
-
+```text
+BLOCKED: Force push is dangerous. Use --force-with-lease if you must overwrite remote history.
+secrets-guard: this command targets a secret file.
 ```
+
+## Get it
+
+You need `bash`, `git` and `jq`. In a Claude Code session:
+
+```text
 /plugin marketplace add consolelabs/devkit
 /plugin install kit@devkit
 ```
 
-### Bash installer (Claude Code, Antigravity, Codex, Devin)
+Start a new session so the hooks load, then run `/kit:start`. It reads your repo and names the next step.
+
+For another agent, clone the repo and link the `kit-*` skills first:
 
 ```bash
-git clone https://github.com/consolelabs/devkit.git
-cd devkit && bash install.sh
+git clone https://github.com/consolelabs/devkit.git ~/.claude/devkit
+bash ~/.claude/devkit/install.sh
 ```
 
-`install.sh` installs devkit in `~/.claude/devkit` and creates a `~/.claude/dwarves-kit` symlink for existing installs. It reads operator config from `~/.config/devkit/` with a fallback to `~/.config/dwarves-kit/`. It also links the portable `kit-*` skill adapters into `~/.agents/skills/` for Antigravity, Codex, and Devin.
+Then turn on the hooks for that agent:
 
-Run `/kit:start` at the top of each session. It reads where the repo stands and names the next command.
-
-See [Install options and modules](docs/reference/install.md) and [Multi-runtime setup](docs/guides/runtimes.md) for install modes, module selection, and runtime manifests.
-
-## Pick your path
-
-| You want to | Read |
+| Agent | What turns the hooks on |
 |---|---|
-| See the whole loop once, start to finish | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) |
-| Wire Claude Code, Antigravity, Codex, or Devin | [`docs/guides/runtimes.md`](docs/guides/runtimes.md) |
-| Ship one change and see what happens when | [`docs/guides/spine.md`](docs/guides/spine.md) |
-| Get a change reviewed before it ships | [`docs/guides/review.md`](docs/guides/review.md) |
-| Run several pieces of work at once | [`docs/guides/mega-goal.md`](docs/guides/mega-goal.md) |
-| Prove an artifact works for a cold reader (docs, a runbook, a spec, an API) | [`docs/guides/gauntlet.md`](docs/guides/gauntlet.md) |
-| Land a finished session and clean up | [`docs/guides/wrap.md`](docs/guides/wrap.md) |
-| Fix a push that was blocked | [`docs/guides/gates-and-proof.md`](docs/guides/gates-and-proof.md) |
-| Hunt a bug | [`docs/guides/debug.md`](docs/guides/debug.md) |
-| Contribute to the kit | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+| Codex | Add the plugin, then approve its hooks with `lib/codex/approve.sh` |
+| Antigravity | Set `DEVKIT_ROOT` and register `hooks/agy-hooks.json` |
+| Devin | Set `DEVKIT_ROOT` and register `hooks/devin-hooks.json` |
 
-Every guide: [`docs/guides/README.md`](docs/guides/README.md).
+The exact steps are in [Wiring agent runtimes](docs/guides/runtimes.md). The bash installer also works for Claude Code without the plugin; there the commands have no prefix (`/start`, not `/kit:start`). See [install options](docs/reference/install.md).
 
-You rarely type a command. Say what you want, such as "add a `--version` flag to the CLI", and the kit sizes the work, writes the spec, builds, verifies, and stops only where it needs your call.
+## What it does
 
-## What is in the box
+You rarely type a command. Say "add a `--version` flag to the CLI" and the kit sizes the work and picks the steps. A typo fix takes a short path; a risky change takes the full one.
 
-- **Commands.** The `/kit:*` actions for each phase (plus `kit-*` skill adapters for Antigravity, Codex, and Devin). Every command is documented in the [command reference](docs/MANUAL.md#command-reference-the-kit-invokes-these-from-your-intent-you-rarely-type-them).
-- **Agents.** Read-only verifiers and reviewers, plus a fix-agent and domain builders. The [agents table](docs/MANUAL.md#agents-dispatched-not-invoked) says who dispatches each.
-- **Hooks.** Bash scripts wired into Claude Code events and bridged to Antigravity, Codex, and Devin via `hooks/anchor-root.sh`. A small spine always runs; the rest is opt-in. The full inventory is [`docs/reference/hooks.md`](docs/reference/hooks.md).
-- **Skills.** Portable skills under `.agents/skills/` loaded when your intent matches, for example the audit loops. See the [skills roster](docs/reference/skills.md).
-- **The bash engine.** Each subsystem is a standalone shell command under `bin/`, for example `bash bin/wrap --help`, `bash bin/board --help`, and `bash bin/precedent find "<query>"`. It runs without an AI harness.
+| You want to | Command | Guide |
+|---|---|---|
+| Do one full lap on your own repo | `/kit:start` | [Quickstart](docs/QUICKSTART.md) |
+| Turn an idea into a spec, then build it | `/kit:think`, `/kit:spec`, `/kit:execute` | [The spine](docs/guides/spine.md) |
+| Find the cause of a bug before fixing it | `/kit:debug` | [Debug](docs/guides/debug.md) |
+| Get a change reviewed | `/kit:review` | [Review](docs/guides/review.md) |
+| Open the pull request | `/kit:ship` | [Gates and proof](docs/guides/gates-and-proof.md) |
+| Merge, clean up and close the session | `/kit:wrap` | [Wrap](docs/guides/wrap.md) |
+| Run several pieces of work at once | `/kit:mega` | [Mega-goals](docs/guides/mega-goal.md) |
+| Test a doc or an API on a cold reader | `/kit:gauntlet` | [Gauntlet](docs/guides/gauntlet.md) |
 
-## The learning boundary
+Every command, agent and recovery step is in the [manual](docs/MANUAL.md).
 
-This kit owns the first row; the other rows are the kits it hands off to. The decision behind the split is ADR-0036 in devkit.
+## How it works
 
-| Kit | Learner or plane | What it owns | The seam it fills |
-|---|---|---|---|
-| devkit | the process plane: the system changes | gates, ledgers, the landing step, `reflect`, and the understanding gate (the DEBT record) | none; it declares the seams the other two fill |
-| learning-kit | a human learning: paying an understanding debt, or studying outside material | the `understand` teacher, the `study` lane, the one concept ledger and its flush | `wrap.after` |
-| context-kit | the knowledge tree a human and an agent share | writing knowledge into the tree and the tree's page contract | `knowledge.root` |
+```text
+  you: goal
+     |
+     v
+  spec ----> builder ----> verifiers ----> review ----> ship gate ----> PR
+                ^              |                            |
+                |              | fail                       | proof missing
+                +-- fix agent -+                            v
+                    (2 rounds, then you)              push refused
+```
 
-## Who it is for
+The spec says what "done" means. The verifiers run the checks it names. The ship gate reads the recorded results when the agent pushes or opens a pull request, and names what is missing.
 
-A lead who hands implementation to contractors on one shared spec, and anyone who spends long days in Claude Code, Antigravity, Codex, or Devin and wants guardrails and a record of what ran.
-It is bash and markdown, with no UI and no server. It targets one engineer or one lead with helpers, not teams that need cross-machine orchestration; [`docs/reference/PHILOSOPHY.md`](docs/reference/PHILOSOPHY.md#fit-check-in-plain-terms) says where that line sits.
+Two layers, two defaults:
 
-## Learn more
+- **Safety stops are on from the start:** force pushes, pushes to the default branch, secret reads, and shipping after a "do not ship" review.
+- **Proof checks are off until a repo asks for them.** The [Quickstart](docs/QUICKSTART.md#2-turn-the-gates-on-in-your-repo) shows the two files to commit.
 
-| Doc | What it holds |
+## For developers
+
+```bash
+bash tests/run-all.sh --changed   # suites your diff touches, plus the lints
+bash scripts/check.sh             # the full local check
+```
+
+| Path | What is there |
 |---|---|
-| [`docs/MANUAL.md`](docs/MANUAL.md) | The command reference: every command, agent and recovery path |
-| [`docs/reference/workflow-paths.md`](docs/reference/workflow-paths.md) | Every entry point, the flow topology, and the five stages |
-| [`docs/standards/review.md`](docs/standards/review.md) | The review standard and [`policy/review-policy.toml`](policy/review-policy.toml) |
-| [`docs/guides/runtimes.md`](docs/guides/runtimes.md) | Wiring Claude Code, Antigravity, Codex, and Devin |
-| [`docs/reference/install.md`](docs/reference/install.md) | Install layers, the module table, plugin, Codex and bash install |
-| [`docs/reference/skills.md`](docs/reference/skills.md) | The skills roster |
-| [`docs/reference/project-structure.md`](docs/reference/project-structure.md) | The directory layout |
-| [`docs/reference/operations.md`](docs/reference/operations.md) | Testing, CI, the weekly scheduler and external tools |
-| [`docs/reference/hooks.md`](docs/reference/hooks.md) | Which hook prints which message, and the knobs that tune it |
-| [`docs/reference/architecture.md`](docs/reference/architecture.md) | How the parts fit and how data moves |
-| [`docs/SYSTEM-DESIGN.md`](docs/SYSTEM-DESIGN.md) | The design model: use cases, components, flows, state machines |
-| [`docs/reference/FEATURES.md`](docs/reference/FEATURES.md) | Generated one-row-per-feature registry |
-| [`docs/reference/PHILOSOPHY.md`](docs/reference/PHILOSOPHY.md) | Why the kit is shaped this way, and what it rejects |
-| [`CHANGELOG.md`](CHANGELOG.md) | Release history |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), [`LICENSE`](LICENSE) | Contribute, report a vulnerability, MIT terms |
+| `commands/`, `agents/`, `skills/` | What the agent reads |
+| `hooks/` | The stops and notices |
+| `bin/`, `lib/` | Shell tools that also run without an agent, for example `bash bin/wrap --help` |
+| `docs/` | Guides and reference, mapped in [`docs/README.md`](docs/README.md) |
+
+Read [CONTRIBUTING](CONTRIBUTING.md) before a pull request, and the [architecture](docs/reference/architecture.md) and [design rules](docs/reference/PHILOSOPHY.md) before a larger one.
+
+## Status and limits
+
+- In active use and development. The Claude Code plugin and the clone both follow `master`, which can be ahead of the newest [release](https://github.com/consolelabs/devkit/releases/latest). Changes are in the [changelog](CHANGELOG.md).
+- Claude Code gets everything. Codex, Antigravity and Devin get 9 shared guards and the main commands as skills. There, a check run without a separate agent is labeled "self-checked", not passed.
+- Hooks load when a session starts. A session that was already open is not guarded.
+- It fits one engineer, or one lead with a few helpers. It has no UI and does not coordinate work across machines.
+- What it reads, writes and fetches: [security transparency](docs/SECURITY-TRANSPARENCY.md). Report a vulnerability: [SECURITY](SECURITY.md).
+
+[MIT license](LICENSE). Made by Console Labs, [console.so](https://console.so).

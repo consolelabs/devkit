@@ -63,7 +63,7 @@ codex plugin add kit@devkit
 bash lib/codex/approve.sh update            # from a devkit checkout: pin the newest release, approve its hooks
 ```
 
-**Approval and updates.** Codex approves plugin hooks by a hash of the whole plugin folder, and it reinstalls a marketplace that follows a branch at every start. Unpinned, each devkit commit voids all 12 approvals: the guards stop running and every shell command prints `plugin contents changed; hook approval required`. `lib/codex/approve.sh` stops that:
+**Approval and updates.** Codex approves plugin hooks by a hash of the whole plugin folder, and it reinstalls a marketplace that follows a branch at every start. Unpinned, each devkit commit voids all 9 approvals: the guards stop running and every shell command prints `plugin contents changed; hook approval required`. `lib/codex/approve.sh` stops that:
 
 - `approve.sh update [tag|commit]` pins Codex to that commit, reinstalls the plugin, checks it, and approves the hooks in one run. With no argument it takes the newest `v*` tag. Tags up to `v2.4.0` still carry the old marketplace name and are refused; until the next release, use `approve.sh update master`, which pins the commit `master` is at now.
 - `approve.sh` checks and approves what is installed. `approve.sh check` changes nothing and exits 0 only when every file matches and every hook is approved.
@@ -91,7 +91,7 @@ The repo ships ready-to-wire manifests for both runtimes: `hooks/agy-hooks.json`
 
 ### Skills and lifecycle commands for Codex, agy and Devin
 
-Portable skills live in `.agents/skills/` (symlinked from `skills/`). Ten lifecycle commands (`wrap`, `ship`, `verify`, `docs`, `review`, `retro`, `grill`, `think`, `design`, `debug`) also reach these runtimes as thin `kit-<name>` skills. The other commands and the agents remain Claude Code authoring surfaces.
+Portable skills live in `.agents/skills/` (symlinked from `skills/`). The commands `wrap`, `ship`, `verify`, `docs`, `review`, `retro`, `grill`, `think`, `design`, `debug`, `execute`, `spec`, `spec-critique` and `greenlight`, and the agent `slop-stripper`, also reach these runtimes as thin `kit-<name>` skills (list: `integrations/agent-skills/manifest.tsv`). The other commands and agents remain Claude Code authoring surfaces.
 
 `bash install.sh` links both sets into `~/.agents/skills/`, with or without the Claude Code plugin. A plugin install alone does not create these links.
 
