@@ -48,9 +48,24 @@ Rules across code lanes:
 - Mutation work belongs to the script (`--mutants`), not the reviewer.
 - `--test-cmd` and `--mutants` run PR code on this host. Use them for trusted PRs only.
 
-A Claude build goes to a fresh Claude session of the `claude_full` role, whatever its size. The builder's session never reviews its own PR, and the reviewer does not get the builder's conclusion. The record names both sessions, and the merge gate refuses a PR when the two ids are equal or one is missing.
+`review_shape.independence` says who may review a Claude build. Change that one line to switch.
 
-A change to a key, a sign-in, money that moves, or the deletion of live data gets one more read by `gemini`, on the final head after the first approval. This read is a rule for people and agents; the gate does not check it.
+| Value | Who reviews a Claude build | What the merge gate checks |
+|---|---|---|
+| `session` (now) | a fresh Claude session of the `claude_full` role, whatever the size | builder and reviewer sessions are both recorded and differ, and the reviewer has the model of that role |
+| `provider` | the `gemini` role | the reviewer is from another model family |
+
+Both ways: a review by another family always counts, and every other rule of the gate stays. Gemini builds go to `claude_light`, or to `claude_full` for the `always_full` kinds.
+
+With `session`:
+
+- The builder writes `Builder-Session: <id>` in the PR body, next to `Builder-Provider`. Each session that built a part gets its own line.
+- The reviewer does not get the builder's conclusion. `pack-review.sh` prints its session as `reviewer session`; a cloud review has the session link.
+- Record it with `repokit pr record-review ... --reviewer-provider claude-opus --reviewer-session <id>`. The gate refuses an equal or a missing id.
+- A change to a key, a sign-in, money that moves, or the deletion of live data gets one more read by `gemini`, on the final head after the first approval. This read is a rule for people and agents; the gate does not check it.
+- The ids are declared under one login. They stop a mistake, not a deliberate lie.
+
+With `provider`, a Claude build of dev, tooling or tests, 200 lines or less, CI green, may still take `--role claude_same` (a fresh Sonnet session that did not build it); record it with `--same-family`. Security, money, deletion, secrets, live systems, prod or ops config, harness and CI changes and binary files keep Gemini. At 15% or less of the Gemini week, `claude_same` reviews dev, docs and tooling PRs up to 200 lines and `claude_full` larger ones, with the waiver noted; prod, infra, money and secrets PRs hold for Gemini.
 
 Evidence: on 7 replay PRs Claude caught 9 of 12 known blockers and Gemini 10. The replay did not measure which faults both miss.
 

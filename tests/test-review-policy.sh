@@ -132,6 +132,10 @@ def validate(data, check_exact=False):
             raise ValueError(f"review_shape.{field}: expected non-empty str")
     agentic_for = require_str_list(require_key(shape, "agentic_for", "review_shape"), "review_shape.agentic_for")
 
+    independence = require_key(shape, "independence", "review_shape")
+    if independence not in ("provider", "session"):
+        raise ValueError(f"review_shape.independence: expected 'provider' or 'session', got {independence!r}")
+
     same = require_table(require_key(shape, "same_family", "review_shape"), "review_shape.same_family")
     require_int(require_key(same, "max_lines", "review_shape.same_family"), "review_shape.same_family.max_lines", 1)
 
@@ -242,6 +246,10 @@ nc_expect_fail "builder_target_lines over split_over_lines fails" "size.builder_
   'text = text.replace("builder_target_lines = 600", "builder_target_lines = 3000", 1)'
 nc_expect_fail "missing review_shape.default fails" "review_shape.default: missing required key" \
   'text = text.replace("default = \"packed\"", "", 1)'
+nc_expect_fail "missing review_shape.independence fails" "review_shape.independence: missing required key" \
+  'text = "\n".join(l for l in text.splitlines() if not l.startswith("independence")) + "\n"'
+nc_expect_fail "unknown review_shape.independence fails" "review_shape.independence: expected" \
+  'text = text.replace("independence = \"session\"", "independence = \"nobody\"", 1)'
 nc_expect_fail "malformed TOML fails" "INVALID:" \
   'text = text + "\n[broken\n"'
 
