@@ -13,7 +13,6 @@ The negative control puts the hook of 09cd2ebe back.
 Command: bash tests/test-secrets-guard-env.sh
 Exit: 1
 Output:
-FAIL hooks/hooks.json: want 2, got 0: grep 'id_token' .env
 FAIL settings.json: want 2, got 0: grep 'id_token' .env
 FAIL hooks/hooks.json: want 2, got 0: grep 'aws.key' .env.production
 FAIL settings.json: want 2, got 0: grep 'aws.key' .env.production
@@ -21,16 +20,44 @@ FAIL hooks/hooks.json: want 2, got 0: grep -n "my.pem" .env
 FAIL settings.json: want 2, got 0: grep -n "my.pem" .env
 FAIL hooks/hooks.json: want 2, got 0: rg 'user_id_' app/.env
 FAIL settings.json: want 2, got 0: rg 'user_id_' app/.env
+FAIL hooks/hooks.json: want 2, got 0: cat ~/link/../.en*
+FAIL settings.json: want 2, got 0: cat ~/link/../.en*
+FAIL hooks/hooks.json: want 2, got 0: cat $HOME/link/../.en*
+FAIL settings.json: want 2, got 0: cat $HOME/link/../.en*
 FAIL 400 matches: realpath started 1600 times in 4 runs
-FAIL 100 KB line: two runs took 31 s
-FAIL 100 KB line, .env last: two runs took 21 s
-secrets-guard-env: 180 passed, 11 failed
+FAIL 100 KB line: two runs took 36 s
+FAIL 100 KB line, .env last: two runs took 36 s
+secrets-guard-env: 188 passed, 15 failed
 Verdict: RED, as expected
 
 Broke: git show 09cd2ebe:hooks/secrets-guard.sh > hooks/secrets-guard.sh (changed: hooks/secrets-guard.sh). Restored with git checkout; the tree is clean and the test is green again (exit 0).
 ```
 
-Green: `secrets-guard-env: 191 passed, 0 failed`
+Green: `secrets-guard-env: 203 passed, 0 failed`, also with Bash 3.2.57 on Linux.
+
+### A pattern with ../ behind a linked folder
+
+A review found that ea13f918 let `cat link/../.env*` through, which master blocks: the hook resolved `..` in the text before it looked for files, while the shell follows the link first. The hook now looks with the pattern as the shell sees it, only `~` and `$HOME` are filled in. The second control puts the hook of ea13f918 back.
+
+```text
+Command: bash tests/test-secrets-guard-env.sh
+Exit: 1
+Output:
+FAIL hooks/hooks.json: want 2, got 0: cat link/../.env*
+FAIL settings.json: want 2, got 0: cat link/../.env*
+FAIL hooks/hooks.json: want 2, got 0: cd link && cat ../.env*
+FAIL settings.json: want 2, got 0: cd link && cat ../.env*
+FAIL hooks/hooks.json: want 2, got 0: cat ~/link/../.en*
+FAIL settings.json: want 2, got 0: cat ~/link/../.en*
+FAIL hooks/hooks.json: want 2, got 0: cat $HOME/link/../.en*
+FAIL settings.json: want 2, got 0: cat $HOME/link/../.en*
+FAIL hooks/hooks.json: want 2, got 0: cat ../.env*
+FAIL settings.json: want 2, got 0: cat ../.env*
+secrets-guard-env: 193 passed, 10 failed
+Verdict: RED, as expected
+
+Broke: git show ea13f918:hooks/secrets-guard.sh > hooks/secrets-guard.sh (changed: hooks/secrets-guard.sh). Restored with git checkout; the tree is clean and the test is green again (exit 0).
+```
 
 ### Time per command
 
@@ -38,36 +65,47 @@ Median of 11 runs each, one run where it took over a second, on the cloud contai
 
 ```text
 mawk
-  git status             before         16 ms   after    15 ms
-  grep one file          before         24 ms   after    24 ms
-  cat | head             before         24 ms   after    25 ms
-  glob, 3,000 files      before       8441 ms   after   130 ms
-  glob with ../, 3,000   before       8565 ms   after   119 ms
-  glob, 1,000 links      before       2886 ms   after    54 ms
-  100 KB line, words     before over 12000 ms   after   258 ms
-  100 KB line, quoted    before        192 ms   after    69 ms
+  git status             before         20 ms   after    18 ms
+  grep one file          before         27 ms   after    25 ms
+  cat | head             before         28 ms   after    26 ms
+  glob, 3,000 files      before      10091 ms   after   164 ms
+  glob with ../, 3,000   before      10805 ms   after   183 ms
+  glob, 1,000 links      before       3578 ms   after    75 ms
+  100 KB line, words     before over 12000 ms   after   318 ms
+  100 KB line, quoted    before        228 ms   after    76 ms
 original-awk
-  git status             before         17 ms   after    18 ms
-  grep one file          before         25 ms   after    26 ms
-  cat | head             before         27 ms   after    28 ms
-  glob, 3,000 files      before       8308 ms   after   122 ms
-  glob with ../, 3,000   before       8530 ms   after   135 ms
-  glob, 1,000 links      before       2942 ms   after    62 ms
-  100 KB line, words     before over 12000 ms   after   284 ms
-  100 KB line, quoted    before over 12000 ms   after   130 ms
+  git status             before         19 ms   after    18 ms
+  grep one file          before         27 ms   after    26 ms
+  cat | head             before         28 ms   after    30 ms
+  glob, 3,000 files      before       9994 ms   after   152 ms
+  glob with ../, 3,000   before      10228 ms   after   191 ms
+  glob, 1,000 links      before       3469 ms   after    73 ms
+  100 KB line, words     before over 12000 ms   after   374 ms
+  100 KB line, quoted    before over 12000 ms   after   153 ms
 ```
+
+The container was slower in this run than in the first one, where the 100 KB line of words took 258 and 284 ms. Run in turn with ea13f918, both hooks need the same time for it (314 and 313 ms).
 
 A 1 MB line of different words takes about 2 to 3 seconds with mawk, gawk and the BWK awk, and about 5 seconds with busybox awk.
 
 ### Same decisions as before
 
-Old hook against new, 995 commands: 295 from the test suites and 700 made at random from readers, paths, links, patterns and operators. Each ran with and without `--check-paths`, and once more with the path for long lists forced on.
+Old hook against new, each command with and without `--check-paths`, and once more with the path for long lists forced on. The first set is 294 commands from the test suites and 700 made at random. The second is 900 random patterns with linked folders, `..`, `~` and `$HOME`, run from a plain and from a linked folder. The second set was missing before the review.
 
 ```text
-with --check-paths:     0 differences
-without --check-paths:  4 differences, the 4 new blocked cases of point 1
-Bash 3.2.57 (GNU source, Linux): the same result
+blocked before, allowed now:         0 in both sets
+with --check-paths:                  0 differences in both sets
+without --check-paths, first set:    only the new blocked cases of point 1
+without --check-paths, second set:   68 differences (34 results, each counted for both ways through the list)
 ```
+
+All differences of the second set are patterns after `~` or `$HOME`, such as `cat ~/link/.en*`. They print a secret file; master let them through and they are blocked now. A run of 350 such commands on Bash 3.2.57 shows the same kind only.
+
+Long lines are the other change, in both modes, and no random command was long enough to show it. A line over 4,096 characters loses the exemptions, so these go from allowed to blocked, checked one by one:
+
+- `ssh -i ~/.ssh/id_rsa host <long command>` and a long `scp -i` line
+- `rg 'id_rsa' src | head; echo <long text>`
+- `curl -d '<long JSON>' <url> | jq '.key' | head`
 
 The new and the old word splitter gave the same files for 2,500 random inputs with mawk, gawk, busybox awk and the BWK awk.
 
