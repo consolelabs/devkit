@@ -13,6 +13,8 @@
 # permissions.deny block) is the primary, reliable layer. The Bash-command
 # check is best-effort defense-in-depth against accidental/naive reads; a
 # determined bypass (obfuscated reader, python -c, base64) is out of scope.
+# Very long input must not run into the 5 s limit of the hook: past 1,000,000
+# characters the shell check lets a command run, as it does for unparseable input.
 #
 # Source: Trail of Bits claude-code-config deny-list + claudekit file-guard.
 # Exit 2 = block.
@@ -60,32 +62,40 @@ SECRET_GLOBS=(
   "$HOME/Library/Keychains/"'*'
 )
 
-# Portable path canonicalizer (realpath -m is not macOS-portable): expand a
-# leading ~ / $HOME, make absolute, and resolve . and .. segments in bash.
-normpath() {
-  local p="$1" seg; local -a out=()
+# Put the home directory in place of ~ and $HOME. The result lands in $NORM.
+expand_home() {
+  NORM="$1"
   # shellcheck disable=SC2088
-  case "$p" in
-    '~')   p="$HOME" ;;
-    '~/'*) p="$HOME/${p#\~/}" ;;
+  case "$NORM" in
+    '~')   NORM="$HOME" ;;
+    '~/'*) NORM="$HOME/${NORM#\~/}" ;;
   esac
-  p="${p//\$HOME/$HOME}"
-  p="${p//\$\{HOME\}/$HOME}"
+  NORM="${NORM//\$HOME/$HOME}"
+  NORM="${NORM//\$\{HOME\}/$HOME}"
+}
+
+# Portable path canonicalizer (realpath -m is not macOS-portable): expand a
+# leading ~ / $HOME, make absolute, and resolve . and .. segments in bash. The
+# result lands in $NORM: a subshell for each of 3,000 names takes seconds.
+normpath() {
+  local p seg
+  expand_home "$1"; p="$NORM"
   case "$p" in /*) ;; *) p="$PWD/$p" ;; esac
   local IFS=/
+  NORM=""
   for seg in $p; do
     case "$seg" in
       ''|.) ;;
-      ..) [ "${#out[@]}" -gt 0 ] && unset 'out[$(( ${#out[@]} - 1 ))]' ;;
-      *) out+=("$seg") ;;
+      ..) NORM="${NORM%/*}" ;;
+      *) NORM="$NORM/$seg" ;;
     esac
   done
-  printf '/%s' "${out[@]}"
+  NORM="${NORM:-/}"
 }
 
 is_secret() {  # $1 = raw path; returns 0 if secret
   local p r g
-  p=$(normpath "$1")
+  normpath "$1"; p="$NORM"
   # Resolve symlinks + .. when the path exists, and match BOTH the lexical and
   # resolved forms, so a symlink with an innocuous name pointing at a secret is
   # still caught (H-1). Dangling/nonexistent paths fall back to the lexical form.
@@ -100,6 +110,35 @@ is_secret() {  # $1 = raw path; returns 0 if secret
   for g in "${ALLOW_GLOBS[@]}";  do [[ "$r" == $g ]] && return 1; done
   # shellcheck disable=SC2053
   for g in "${SECRET_GLOBS[@]}"; do [[ "$p" == $g || "$r" == $g ]] && return 0; done
+  return 1
+}
+
+# True when one of the paths in $PATHS is secret. A long list goes through one grep and
+# one realpath first, and is_secret sees only the paths that match a secret glob there.
+any_secret() {
+  local p globs IFS=$'\n'; local -a names=() files=()
+  if [ "${#PATHS[@]}" -gt 8 ]; then
+    for p in "${PATHS[@]}"; do
+      case "$p" in # normpath costs time, so a plain name skips it
+        *[~\$*?[\\]*|*//*|*/.*|*/) normpath "$p" ;;
+        /*) NORM="$p" ;;
+        *) NORM="$PWD/${p#./}" ;;
+      esac
+      names+=("$NORM")
+      [[ -e "$NORM" ]] && files+=("$NORM")
+    done
+    globs=$(printf '%s\n' "${SECRET_GLOBS[@]}" | sed -e 's/[][\.^$+?(){}|]/\\&/g' -e 's/\*/.*/g' -e 's/^/^/' -e 's/$/$/')
+    set -f
+    # shellcheck disable=SC2207 # reason: split at newlines only, with globbing off
+    names=($({
+      printf '%s\n' "${names[@]}"
+      [ "${#files[@]}" -eq 0 ] || printf '%s\0' "${files[@]}" | xargs -0 realpath 2>/dev/null
+    } | env LC_ALL=C grep -aE "$globs"))
+    set +f
+    [ "${#names[@]}" -gt 0 ] || return 1
+    PATHS=("${names[@]}")
+  fi
+  for p in "${PATHS[@]}"; do is_secret "$p" && return 0; done
   return 1
 }
 
@@ -118,7 +157,8 @@ linked() {
 
 # Adapt the key operand scanner to return the text both Devkit checks need.
 # Never evaluate words. Every occurrence has its own role, including in a
-# nested command. Unrecognized syntax stays visible to the existing checks.
+# nested command. Unrecognized syntax stays visible to the existing checks, and
+# so does the whole command when a line is too long to scan in time.
 ssh_guard_view() {
   case "$1" in
     *".ssh"*|*id_*|*.pem*|*.key*) ;;
@@ -231,7 +271,8 @@ ssh_guard_view() {
           else if (w !~ /^-/ && !pattern) {
             pattern = 1
             if (inert && verb == "jq" && raw ~ /^(\047\.[][A-Za-z0-9_.]*\047|"\.[][A-Za-z0-9_.]*")$/) continue
-            if (inert && verb != "jq" && raw ~ /^(\047[^\047\/"]*\047|"[^"$\140\/\\]*")$/) continue
+            # An empty word stays, so that the file after it is not taken for the pattern.
+            if (inert && verb != "jq" && raw ~ /^(\047[^\047\/"]*\047|"[^"$\140\/\\]*")$/) { out = out "\047\047"; continue }
           }
         }
         if (verb == "ssh" || verb == "scp") {
@@ -294,6 +335,7 @@ ssh_guard_view() {
     {
       $0 = pending $0
       pending = ""
+      if (length($0) > 4096) { long = 1; exit 3 }
       # An odd trailing backslash outside single and ANSI-C quotes and
       # comments joins the next line.
       if ($0 ~ /(^|[^\\])(\\\\)*\\$/ && (wq = walk($0, open, 0)) != "\047" && wq != "$" && STOP > length($0)) {
@@ -315,17 +357,19 @@ ssh_guard_view() {
       print "C:" (start == "" ? scan($0,0,1) : $0)
     }
     END {
+      if (long) exit 3
       PLAIN = simple(pending)
       if (pending != "") print "C:" (open == "" ? scan(pending,0,1) : pending)
       if (other || pending != "" || (files && commits)) printf "%s", body
       if (delimiter) exit 2
     }
-  ') || return 1
+  ')
+  case $? in 0) ;; 3) printf '%s' "$1"; return ;; *) return 1 ;; esac
   # A public-looking path must never pass through a link to a private file.
   while IFS= read -r line; do
     case "$line" in
-      P:*) candidate=$(normpath "${line#P:}") || return 1
-           ! linked "$candidate" || return 1 ;;
+      P:*) normpath "${line#P:}"
+           ! linked "$NORM" || return 1 ;;
       C:*) printf '%s\n' "${line#C:}" ;;
       *) return 1 ;;
     esac
@@ -337,12 +381,16 @@ ssh_guard_view() {
 # Quoted text, comments, heredoc bodies and ">" targets are not operands, so a
 # commit message or "cat a > .env" stays silent. $( ), backticks and sh -c are
 # commands of their own. The first operand of grep, sed and awk is a pattern.
+# Each line is cut into tokens once and words grow in small pieces, as some awks
+# need seconds to take a 100 KB line character by character.
 READERS='cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|grep|egrep|fgrep|rg|sed|awk|gawk|cut|sort|uniq|diff|paste|rev'
 printed_files() {
   printf '%s\n' "$1" | env LC_ALL=C awk -v readers="$READERS" '
     function reset() { verb = wrap = sh = val = skip = ""; prog = 0 }
+    function add(x) { have = 1; buf = buf x; if (length(buf) > 500) flush() }
+    function flush() { word = word buf; buf = "" }
     function push(k) {
-      d++; kind[d] = k; Q[d] = q; W[d] = word; H[d] = have; V[d] = verb; P[d] = prog
+      flush(); d++; kind[d] = k; Q[d] = q; W[d] = word; H[d] = have; V[d] = verb; P[d] = prog
       R[d] = wrap; S[d] = sh; L[d] = val; K[d] = skip
       q = word = ""; have = 0; reset()
     }
@@ -355,11 +403,13 @@ printed_files() {
       else skip = ""
       d--
     }
-    function show(w) { gsub(/\n/, " ", w); print (w ~ /^[~$\/]/ ? w : "./" w) }
+    function show(w) { gsub(/\n/, " ", w); if (!seen[w]++) print (w ~ /^[~$\/]/ ? w : "./" w) }
     # One word ended: use it as a redirection target, the command name or an operand.
     function finish(    w, name) {
       if (!have) return
-      w = word; word = ""; have = 0
+      flush(); w = word; word = ""; have = 0
+      if (verb == "-" && val && skip == "") { script[++scripts] = w; val = ""; return }
+      w = substr(w, 1, 4096) # no path is longer
       if (skip != "") {
         if (skip == "<") show(w)
         else if (skip == "<<" && !sh && w !~ /^[0-9]/) doc[++docs] = w
@@ -379,8 +429,7 @@ printed_files() {
         verb = "-"; val = ""
       }
       if (verb == "-") {
-        if (val) { script[++scripts] = w; val = "" }
-        else if (name ~ /^(ba|z|da|k)?sh$/) sh = 1
+        if (name ~ /^(ba|z|da|k)?sh$/) sh = 1
         else if (sh && w ~ /^-[a-z]*c$/) val = 1
         return
       }
@@ -396,46 +445,54 @@ printed_files() {
       if (prog) { prog = 0; return }
       show(w)
     }
-    function line(s,    i, c, n, t) {
+    function line(s,    i, c, m, n, t, tok) {
       if (docs) {
         t = s; sub(/^\t+/, "", t)
         if (s == doc[1] || t == doc[1]) { for (i = 1; i < docs; i++) doc[i] = doc[i + 1]; docs-- }
         return
       }
-      n = length(s)
+      gsub(/[\047"\\$\140 \t\r#<>();|&]/, "\n&\n", s)
+      n = split(s, tok, "\n")
+      for (i = m = 1; i <= n; i++) if (tok[i] != "") tok[m++] = tok[i]
+      for (n = m; n <= m + 2; n++) tok[n] = ""
+      n = m - 1
       for (i = 1; i <= n; i++) {
-        c = substr(s, i, 1); t = substr(s, i + 1, 1)
-        if (q == "\047") { if (c == q) q = ""; else word = word c; continue }
-        if (c == "\\") { if (i == n) return; word = word t; have = 1; i++; continue }
-        if (q == "$") { if (c == "\047") q = ""; else word = word c; continue }
+        c = tok[i]; t = tok[i + 1]
+        if (q == "\047") { if (c == q) q = ""; else add(c); continue }
+        if (c == "\\") { if (i == n) return; add(t); i++; continue }
+        if (q == "$") { if (c == "\047") q = ""; else add(c); continue }
         if (c == "$" && t == "(") { push(c); i++; continue }
         if (c == "\140") { if (d && kind[d] == c) pop(); else push(c); continue }
-        if (q) { if (c == q) q = ""; else word = word c; continue }
+        if (q) { if (c == q) q = ""; else add(c); continue }
         if (c == "\047" || c == "\"") { q = c; have = 1 }
         else if (c == "$" && t == "\047") { q = c; have = 1; i++ }
-        else if (c ~ /[ \t\r]/) finish()
+        else if (c ~ /^[ \t\r]$/) finish()
         else if (c == "#" && !have) break
         else if (c == "<" || c == ">") {
+          flush()
           if (word ~ /^[0-9]+$/) { word = ""; have = 0 }
           finish(); skip = c
-          if (substr(s, i, 3) == "<<<") { skip = ">"; i += 2 }
-          else if (c t == "<<") { skip = "<<"; i += substr(s, i + 2, 1) == "-" ? 2 : 1 }
+          if (c t tok[i + 2] == "<<<") { skip = ">"; i += 2 }
+          else if (c t == "<<") {
+            skip = "<<"; i++
+            if (tok[i + 1] ~ /^-/) { tok[i + 1] = substr(tok[i + 1], 2); if (tok[i + 1] == "") i++ }
+          }
           else if (t == "&") { skip = ">"; i++ }
-          else if (t ~ /[>|]/) i++
+          else if (t ~ /^[>|]$/) i++
         }
         else if (c == "(") { finish(); push(c) }
         else if (c == ")") { if (d) pop(); else { finish(); reset() } }
-        else if (c ~ /[;|&]/) { finish(); reset() }
-        else { word = word c; have = 1 }
+        else if (c ~ /^[;|&]$/) { finish(); reset() }
+        else add(c)
       }
-      if (q) word = word "\n"
+      if (q) add("\n")
       else { finish(); reset() }
     }
     { line($0) }
     END {
       finish()
       for (j = 1; j <= scripts; j++) {
-        q = word = ""; have = d = docs = 0; reset()
+        q = word = buf = ""; have = d = docs = 0; reset()
         m = split(script[j], part, "\n")
         for (k = 1; k <= m; k++) line(part[k])
         finish()
@@ -477,31 +534,51 @@ case "$TOOL" in
     if [ "${1:-}" = --check-paths ]; then
       CANDIDATES=$(printf '%s\n' "$CMD" | tr '[:space:]' '\n' | tr -d '"'"'"'`' | sed -E 's/^[()<>{},;]+//; s/[()<>{},;]+$//')
     elif [[ "$CMD" =~ $READERS|rtk|'<' ]]; then
-      CANDIDATES=$(printed_files "$CMD")
+      CANDIDATES=$(printed_files "${CMD:0:1000000}")
     else
       exit 0
     fi
-    [ -n "$CANDIDATES" ] || exit 0
     CD_BASE=$(printf '%s\n' "$CMD" | sed -nE 's/(^|.*[;&|][[:space:]]*)cd[[:space:]]+([^;&|[:space:]]+).*/\2/p' | head -1)
-    while IFS= read -r candidate; do
-      [ -n "$candidate" ] || continue
+    PATHS=()
+    [ -n "$CANDIDATES" ] || exit 0
+    # Split at newlines only. Reading line by line from a pipe is too slow for long lists.
+    IFS=$'\n'; set -f
+    # Files that printed_files gave need no more work without a cd or a pattern.
+    if [[ -z "${1:-}$CD_BASE" && "$CANDIDATES" != *[*?[]* ]]; then
+      # shellcheck disable=SC2206 # reason: split at newlines only, with globbing off
+      PATHS=($CANDIDATES); CANDIDATES=""
+    fi
+    for candidate in $CANDIDATES; do
       case "$candidate" in cd|cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|\&\&|\|\||\||';'|-*) continue ;; esac
       if [ -n "$CD_BASE" ]; then
         case "$candidate" in /*|\~/*|"\$HOME/"*|"\${HOME}/"*) ;; *) candidate="$CD_BASE/$candidate" ;; esac
       else
         case "$candidate" in */*|.*) ;; *) continue ;; esac
       fi
+      PATHS+=("$candidate")
       # A pattern such as .env* stands for each file it matches now.
-      hit="$candidate"
-      if [[ -z "${1:-}" && "$candidate" == *[*?[]* ]]; then
-        while IFS= read -r match; do is_secret "$match" && hit="$match"; done < <(compgen -G "$candidate")
+      if [[ "$candidate" == *[*?[]* && -z "${1:-}" ]]; then
+        # Leave ".." in it: the shell follows a linked folder before it goes up.
+        expand_home "$candidate"; candidate="$NORM"
+        # shellcheck disable=SC2207 # reason: split at newlines only, with globbing off
+        matches=($(set +f; compgen -G "$candidate"))
+        [ "${#matches[@]}" -gt 0 ] || continue
+        # Only now resolve ".." in the folder all matches share, once and not for each.
+        base="${candidate%%[*?[]*}"; base="${base%/*}"
+        case "$base" in
+          *..*) normpath "$base"
+                for match in "${matches[@]}"; do PATHS+=("${NORM%/}${match#"$base"}"); done ;;
+          *) PATHS+=("${matches[@]}") ;;
+        esac
       fi
-      if is_secret "$hit"; then
-        log_block "Read" "secret-file path"
-        jq -cn '{decision:"block",reason:"secrets-guard: this command targets a secret file. To use its values without printing them, load it: set -a; . ./.env; set +a"}'
-        exit 2
-      fi
-    done <<<"$CANDIDATES"
+    done
+    set +f; unset IFS
+    [ "${#PATHS[@]}" -gt 0 ] || exit 0
+    if any_secret; then
+      log_block "Read" "secret-file path"
+      jq -cn '{decision:"block",reason:"secrets-guard: this command targets a secret file. To use its values without printing them, load it: set -a; . ./.env; set +a"}'
+      exit 2
+    fi
     ;;
 esac
 

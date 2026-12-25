@@ -68,7 +68,11 @@ bash -lc "cd app && cat .env"
 cat 2>/dev/null .env
 cat .env.example .env
 diff .env.example .env
+grep 'id_token' .env
+grep 'aws.key' .env.production
+grep -n "my.pem" .env
 CASES
+blocked "rg 'user_id_' app/.env"
 blocked $'echo ok # don\'t stop here\ncat .env'
 blocked $'cat \\\n  .env'
 blocked $'cat > out <<EOF\nit\'s text\nEOF\ncat .env'
@@ -109,11 +113,57 @@ echo cat .env
 cat README.md # not cat .env
 cat <<< .env
 cat README.md | grep KEY; ls .env
+grep 'id_token' README.md
+grep 'id_.env' README.md
+grep 'aws.key' .env.example
 CASES
 allowed $'git commit -m "$(cat <<\'EOF\'\nfix: block cat .env\n\nIt\'s now blocked: cat .env\nEOF\n)"'
 allowed $'cat > notes.md <<EOF\nDon\'t run cat .env\ncat .env\nEOF'
 allowed $'cat <<-EOF >> notes.md\n\tcat .env\n\tEOF\nls'
 allowed $'git commit -m "docs: secrets\n\ncat .env is blocked"'
+
+# A shell follows a linked folder before it goes up with "..", so the file is beside the
+# folder that the link points to. These folders hold no .env that could match by accident.
+mkdir -p "$TMP/linked/real/sub" "$TMP/linked/proj" || exit 1
+: > "$TMP/linked/real/.env"
+ln -s ../real/sub "$TMP/linked/proj/link"
+ln -s "$TMP/linked/real/sub" "$HOME/link"
+cd "$TMP/linked/proj" || exit 1
+blocked 'cat link/../.env*'
+blocked 'cd link && cat ../.env*'
+blocked 'cat link/../.env'
+blocked 'cat ~/link/../.en*'
+blocked 'cat $HOME/link/../.en*'
+cd link || exit 1
+blocked 'cat ../.env*'
+cd "$TMP/proj" || exit 1
+
+# Large input. The hook has 5 seconds, so a slow check is a missed check. The old hook
+# started realpath once for each of the 400 matches and needed over 8 seconds for a line.
+mkdir -p "$TMP/bin" "$TMP/proj/many" || exit 1
+printf '#!/bin/sh\necho run >> "%s/runs"\nexec "%s" "$@"\n' "$TMP" "$(command -v realpath)" > "$TMP/bin/realpath"
+chmod +x "$TMP/bin/realpath"
+for i in $(seq 400); do mkdir "many/p$i"; : > "many/p$i/package.json"; done
+ln -s ../../.env many/p77/link.json
+ln -s ../.env many/z.json
+OLD_PATH="$PATH"; PATH="$TMP/bin:$PATH"; : > "$TMP/runs"
+allowed 'grep -h version many/*/package.json'
+allowed 'grep -h version ../proj/many/*/package.json'
+RUNS="$(grep -c run "$TMP/runs")"
+if [ "$RUNS" -le 8 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL 400 matches: realpath started $RUNS times in 4 runs"; fi
+PATH="$OLD_PATH"
+blocked 'cat many/*/*.json'
+blocked 'cat many/*.json'
+words="$(seq -f 'w%g' 15000 | tr '\n' ' ')"
+quick() { # <name> <want exit> <command>
+  local start=$SECONDS
+  check "$2" "$3"
+  if [ $((SECONDS - start)) -le 5 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $1: two runs took $((SECONDS - start)) s"; fi
+}
+quick "100 KB line" 0 "cat $words"
+quick "100 KB line, .env last" 2 "cat $words .env"
+quick "100 KB quoted text" 0 "cat README.md; echo '$words'"
+quick "100 KB line that names a key" 2 "cat $words a.key"
 
 printf 'secrets-guard-env: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

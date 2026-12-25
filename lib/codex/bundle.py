@@ -6,8 +6,12 @@
      "codex-plugin-bundle-v1").
 
 Codex's own `.git` folder is not in git, so it is held to the shape Codex writes: git data
-folders only, no hooks folder, and a config that sets nothing but the keys below. Then no git
-command run in the folder can start a program the check did not see.
+folders only, no active hook, and a config that sets nothing but the keys below. Then no git
+command run in the folder can start a program the check did not see. Git's own templates add
+an empty `branches` folder and `hooks/*.sample`, which git never runs, so those may stay.
+
+Codex also turns a command of the plugin into a skill file under MIGRATED. Such a file is
+accepted only when its bytes are the ones made from that command file as it stands in git.
 
 Because both come from one read, the hash approve.sh writes covers exactly the files it
 checked: a folder changed before, during or after the read cannot match that approval.
@@ -41,6 +45,8 @@ CONFIG_KEYS = {
     b'remote "origin"': {b"url", b"fetch"},
     b"branch": {b"remote", b"merge"},
 }
+MIGRATED = b".codex-plugin/migrated-command-skills"
+COMMAND = re.compile(rb"commands/([a-z0-9-]+)\.md")
 SECTION = re.compile(rb'^\[(core|remote "origin"|branch "[A-Za-z0-9._/-]+")\]$')
 SETTING = re.compile(rb"^([A-Za-z][A-Za-z0-9]*) = ([^\\\"#;]*)$")
 
@@ -61,6 +67,17 @@ def config_problems(data):
         else:
             out.append(b".git/config: not allowed: " + line[:80])
     return out
+
+
+def migrated_skill(name, command):
+    """The skill file Codex writes for commands/<name>.md, or None when it has another shape."""
+    parts = re.fullmatch(rb'---\n(description: "[^\n]*")\n---\n+(.*?)\n*', command, re.S)
+    if not parts:
+        return None
+    skill = b"source-command-" + name
+    return (b'---\nname: "' + skill + b'"\n' + parts.group(1) + b"\n---\n\n# " + skill
+            + b"\n\nUse this skill when the user asks to run the migrated source command `" + name
+            + b"`.\n\n## Command Template\n\n" + parts.group(2) + b"\n")
 
 
 def u64(n):
@@ -90,7 +107,7 @@ def main():
         print("git lists no files", file=sys.stderr)
         return 1
 
-    got, problems = {}, []
+    got, problems, skills = {}, [], {}
     digest = hashlib.sha256(b"codex-plugin-bundle-v1")
 
     def walk(rel, hashed):
@@ -104,7 +121,13 @@ def main():
             return
         if hashed:
             digest.update(u64(len(rel)) + rel)
-        if rel == b".git/hooks" or (rel.startswith(b".git/") and rel.count(b"/") == 1 and rel[5:] not in GIT_DATA):
+        if rel in (b".git/hooks", b".git/branches"):
+            if not stat.S_ISDIR(info.st_mode):
+                problems.append(b"not git data: " + rel)
+        elif rel.startswith((b".git/hooks/", b".git/branches/")):
+            if not (rel.startswith(b".git/hooks/") and rel.endswith(b".sample") and stat.S_ISREG(info.st_mode)):
+                problems.append(b"not git data: " + rel)
+        elif rel.startswith(b".git/") and rel.count(b"/") == 1 and rel[5:] not in GIT_DATA:
             problems.append(b"not git data: " + rel)
         if stat.S_ISDIR(info.st_mode):
             if hashed:
@@ -119,6 +142,11 @@ def main():
                 digest.update(b"file" + u64(len(data)) + data)
             if rel != b".codex-marketplace-install.json" and top != b".git":
                 got[rel] = git_blob(data)
+                command = COMMAND.fullmatch(rel)
+                if command and want.get(rel) == got[rel]:
+                    skill = migrated_skill(command.group(1), data)
+                    if skill:
+                        skills[MIGRATED + b"/source-command-" + command.group(1) + b"/SKILL.md"] = git_blob(skill)
             elif rel == b".git/config":
                 problems.extend(config_problems(data))
         else:
@@ -129,7 +157,7 @@ def main():
     if os.path.lexists(git_dir) and not stat.S_ISDIR(os.lstat(git_dir).st_mode):
         problems.append(b"not git data: .git is not a folder")
     for path in sorted(set(want) | set(got)):
-        if want.get(path) != got.get(path):
+        if want.get(path) != got.get(path) and (path in want or skills.get(path) != got[path]):
             problems.append(b"differs from git: " + path)
     if problems:
         for line in problems:
