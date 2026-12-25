@@ -7,7 +7,7 @@ Headless hook and tool change, no visible surface. All commands in the hook test
 - `ssh_guard_view` dropped a quoted search pattern when the command held `id_`, `.key`, `.pem` or `.ssh`, and the file after it was taken for the pattern. An empty word now stays in its place.
 - A long list of paths goes through one `grep` and one `realpath`. A line is cut into tokens once instead of character by character. A line over 4,096 characters that names a key skips the view, so nothing in it is exempt. Without `--check-paths`, characters after the first 1,000,000 are not checked.
 
-The control puts the hook of 09cd2ebe back.
+The negative control puts the hook of 09cd2ebe back.
 
 ```text
 Command: bash tests/test-secrets-guard-env.sh
@@ -113,7 +113,7 @@ exit 1
 
 0.177.3 gives the same exit codes.
 
-The control puts `bundle.py` of 09cd2ebe back.
+The negative control puts `bundle.py` of 09cd2ebe back.
 
 ```text
 Command: bash tests/test-codex-approve.sh
