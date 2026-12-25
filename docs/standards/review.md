@@ -4,7 +4,7 @@ Single machine-readable source: [`policy/review-policy.toml`](../../policy/revie
 
 ## Why this standard exists
 
-A measurement from 14 to 20 Dec showed that skipping AI review on small code PRs saved under 1% of tokens and let 2 to 3 real bugs a week through, 4 of 7 in security areas. Mechanical diffs skip AI review. Every code PR gets at least one independent pass from the other provider.
+A measurement from 14 to 20 Dec showed that skipping AI review on small code PRs saved under 1% of tokens and let 2 to 3 real bugs a week through, 4 of 7 in security areas. Mechanical diffs skip AI review. Every code PR gets at least one independent pass from a session that did not build it.
 
 ## The easy path
 
@@ -21,8 +21,8 @@ Builders aim at `size.builder_target_lines` (600 lines) per PR; over that, the s
 | Lane | Matches | AI review | What runs |
 |---|---|---|---|
 | `mechanical` | `docs`, `format`, `lockfile`, `generated`, `merge-main-only` (approved PR that only merged the default branch) | None | Lead reads the diff and runs `repokit pr run-check <repo#N> --cmd '<cmd>'` (or keeps approval on a clean default-branch merge) |
-| `light` | Code at or under `size.light_max_lines` (200 lines) with no `always_full` area | 1 reviewer, other provider, `subagents = false` | One light pass on exact `headRefOid` with proof and negative control |
-| `full` | Code over `size.light_max_lines`, or any `lanes.full.always_full` area (`security`, `money`, `deletion`, `live-system`) | 1 reviewer, other provider | Full first review on exact `headRefOid` with proof and negative control |
+| `light` | Code at or under `size.light_max_lines` (200 lines) with no `always_full` area | 1 reviewer, not the builder's session, `subagents = false` | One light pass on exact `headRefOid` with proof and negative control |
+| `full` | Code over `size.light_max_lines`, or any `lanes.full.always_full` area (`security`, `money`, `deletion`, `live-system`) | 1 reviewer, not the builder's session | Full first review on exact `headRefOid` with proof and negative control |
 
 Rules across code lanes:
 
@@ -33,7 +33,7 @@ Rules across code lanes:
 
 ## Reviewer models
 
-`[reviewers]` in `policy/review-policy.toml` maps roles to models. Every other file names the role (`gemini`, `claude_light`, `claude_full`), never a model ID. `claude_full` is only for `lanes.full.always_full` kinds and the quota fallback over 200 lines (below).
+`[reviewers]` in `policy/review-policy.toml` maps roles to models. Every other file names the role (`gemini`, `claude_light`, `claude_full`), never a model ID. `claude_full` reviews Claude builds, `claude_light` reviews Gemini builds.
 
 `reviewers.pick_rule` sets how a model is chosen: the cheapest model in the other family whose measured first-review catch rate is within 5 points of the best, over at least 20 reviews. A monthly run re-picks from measured cost and catch rate and changes only the `[reviewers]` table.
 
@@ -48,9 +48,11 @@ Rules across code lanes:
 - Mutation work belongs to the script (`--mutants`), not the reviewer.
 - `--test-cmd` and `--mutants` run PR code on this host. Use them for trusted PRs only.
 
-Same-family row: a Claude build of dev, tooling or tests, 200 lines or less, CI green, may take `--role claude_same` (a fresh Sonnet session that did not build it); record it with `repokit pr record-review --same-family --reviewer-provider claude` and "same-family, small low-risk". Security, money, deletion, secrets, live systems, prod or ops config, harness and CI changes and binary files keep Gemini. Evidence: on 7 replay PRs Claude caught 9 of 12 known blockers and Gemini 10; the replay did not measure PRs of 200 lines or less, or a Sonnet reviewer.
+A Claude build goes to a fresh Claude session of the `claude_full` role, whatever its size. The builder's session never reviews its own PR, and the reviewer does not get the builder's conclusion. The record names both sessions, and the merge gate refuses a PR when the two ids are equal or one is missing.
 
-Gemini weekly quota at 15% or less: a fresh session that did not build the PR reviews dev, docs and tooling PRs and notes the quota waiver. Up to 200 lines takes `claude_same` (Sonnet); above that takes `claude_full` (Opus). Prod, infra, money and secrets PRs still hold for Gemini.
+A change to a key, a sign-in, money that moves, or the deletion of live data gets one more read by `gemini`, on the final head after the first approval. This read is a rule for people and agents; the gate does not check it.
+
+Evidence: on 7 replay PRs Claude caught 9 of 12 known blockers and Gemini 10. The replay did not measure which faults both miss.
 
 No builder session ever reviews its own PR.
 
