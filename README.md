@@ -1,123 +1,139 @@
-<p align="center">
-  <img src="brand/devkit-256.png" width="112" alt="devkit logo: two slashes on a dark tile">
+# devkit
+
+**Your agent says the tests pass. Would they fail if the code was wrong?**
+
+devkit is a plugin for Claude Code that makes the agent answer that question. It breaks the code on purpose and checks that the tests notice.
+
+<p>
+  Install in<br>
+  <a href="#claude-code"><img src="docs/figures/readme/get-claude-code.svg" height="40" alt="Install in Claude Code"></a>
+  <a href="#codex"><img src="docs/figures/readme/get-codex.svg" height="40" alt="Install in Codex"></a>
+  <a href="#antigravity"><img src="docs/figures/readme/get-antigravity.svg" height="40" alt="Install in Antigravity"></a>
+  <a href="#devin"><img src="docs/figures/readme/get-devin.svg" height="40" alt="Install in Devin"></a>
 </p>
 
-<h1 align="center">devkit</h1>
+![A terminal. A test named "big orders get 20 percent off" passes. devkit removes the discount from the code and runs the test again. It still passes, so the verdict is FAIL: test stayed green under the mutation.](docs/figures/readme/still-green.gif)
 
-<p align="center">
-  Make your coding agent prove its work before it ships.<br>
-  A workflow, checks and safety stops for Claude Code, Codex, Antigravity and Devin.
-</p>
+This test is called "big orders get 20 percent off". devkit took the discount out of the code, and the test still passed. It never checked the discount.
 
-<p align="center">
-  <a href="https://github.com/consolelabs/devkit/actions/workflows/test.yml"><img src="https://github.com/consolelabs/devkit/actions/workflows/test.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/consolelabs/devkit/releases/latest"><img src="https://img.shields.io/github/v/release/consolelabs/devkit?label=release" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-</p>
+Once you switch it on for a repo, a merge by your agent is refused until this proof is there. From the first session, devkit also stops the commands you never want an agent to run.
 
-![One change moves through think, spec, execute, review, docs, ship, wrap and retro. The ship gate sends it back when proof is missing.](docs/figures/loop.png)
+## Try it before you install anything
 
-## Why
+1. Get the script, next to your repo:
 
-- **No agent grades its own homework.** In Claude Code, one agent builds and separate verifiers with no edit tools check the result against the spec.
-- **A stop is a script, not a request.** Bash hooks refuse a force push or a secret read before it runs.
-- **Loops end.** A failed check gets at most two fix rounds, then the work comes back to you.
-- **You can read what stops you.** Every hook entry is a plain bash script. No server, no account.
+   ```bash
+   git clone --depth 1 https://github.com/consolelabs/devkit.git ../devkit
+   ```
 
-This is what an agent gets back when it tries a force push, then tries to read `.env`:
+2. Commit your work, then pass your test command and an edit that breaks your code:
 
-```text
-BLOCKED: Force push is dangerous. Use --force-with-lease if you must overwrite remote history.
-secrets-guard: this command targets a secret file.
+   ```bash
+   bash ../devkit/bin/gate proof-ledger negctl . \
+     "npm test" "perl -pi -e 's/0.8/1/' src/pricing.js"
+   ```
+
+Your file is restored at the end. A test that does its job gets this:
+
+![The same check after the test was changed to assert that the price is 80. With the discount removed the test fails with "assert 100 == 80". After the restore it passes again, and the verdict is PASS.](docs/figures/readme/goes-red.png)
+
+## Install
+
+Needs `git` and `jq`.
+
+### Claude Code
+
+```bash
+claude plugin marketplace add consolelabs/devkit && claude plugin install kit@devkit
 ```
 
-## Get it
+Then open a new session.
 
-You need `bash`, `git` and `jq`. In a Claude Code session:
+### Codex
 
-```text
-/plugin marketplace add consolelabs/devkit
-/plugin install kit@devkit
+```bash
+codex plugin marketplace add consolelabs/devkit && codex plugin add kit@devkit
 ```
 
-Start a new session so the hooks load, then run `/kit:start`. It reads your repo and names the next step.
+Then open `/hooks` in Codex and trust the devkit hooks.
 
-For another agent, clone the repo and link the `kit-*` skills first:
+### Antigravity
 
 ```bash
 git clone https://github.com/consolelabs/devkit.git ~/.claude/devkit
-bash ~/.claude/devkit/install.sh
+bash ~/.claude/devkit/bin/agent-hooks install --runtime agy
 ```
 
-Then turn on the hooks for that agent:
-
-| Agent | What turns the hooks on |
-|---|---|
-| Codex | Add the plugin, then approve its hooks with `lib/codex/approve.sh` |
-| Antigravity | Set `DEVKIT_ROOT` and register `hooks/agy-hooks.json` |
-| Devin | Set `DEVKIT_ROOT` and register `hooks/devin-hooks.json` |
-
-The exact steps are in [Wiring agent runtimes](docs/guides/runtimes.md). The bash installer also works for Claude Code without the plugin; there the commands have no prefix (`/start`, not `/kit:start`). See [install options](docs/reference/install.md).
-
-## What it does
-
-You rarely type a command. Say "add a `--version` flag to the CLI" and the kit sizes the work and picks the steps. A typo fix takes a short path; a risky change takes the full one.
-
-| You want to | Command | Guide |
-|---|---|---|
-| Do one full lap on your own repo | `/kit:start` | [Quickstart](docs/QUICKSTART.md) |
-| Turn an idea into a spec, then build it | `/kit:think`, `/kit:spec`, `/kit:execute` | [The spine](docs/guides/spine.md) |
-| Find the cause of a bug before fixing it | `/kit:debug` | [Debug](docs/guides/debug.md) |
-| Get a change reviewed | `/kit:review` | [Review](docs/guides/review.md) |
-| Open the pull request | `/kit:ship` | [Gates and proof](docs/guides/gates-and-proof.md) |
-| Merge, clean up and close the session | `/kit:wrap` | [Wrap](docs/guides/wrap.md) |
-| Run several pieces of work at once | `/kit:mega` | [Mega-goals](docs/guides/mega-goal.md) |
-| Test a doc or an API on a cold reader | `/kit:gauntlet` | [Gauntlet](docs/guides/gauntlet.md) |
-
-Every command, agent and recovery step is in the [manual](docs/MANUAL.md).
-
-## How it works
-
-```text
-  you: goal
-     |
-     v
-  spec ----> builder ----> verifiers ----> review ----> ship gate ----> PR
-                ^              |                            |
-                |              | fail                       | proof missing
-                +-- fix agent -+                            v
-                    (2 rounds, then you)              push refused
-```
-
-The spec says what "done" means. The verifiers run the checks it names. The ship gate reads the recorded results when the agent pushes or opens a pull request, and names what is missing.
-
-Two layers, two defaults:
-
-- **Safety stops are on from the start:** force pushes, pushes to the default branch, secret reads, and shipping after a "do not ship" review.
-- **Proof checks are off until a repo asks for them.** The [Quickstart](docs/QUICKSTART.md#2-turn-the-gates-on-in-your-repo) shows the two files to commit.
-
-## For developers
+### Devin
 
 ```bash
-bash tests/run-all.sh --changed   # suites your diff touches, plus the lints
-bash scripts/check.sh             # the full local check
+git clone https://github.com/consolelabs/devkit.git ~/.claude/devkit
+bash ~/.claude/devkit/bin/agent-hooks install --runtime devin
 ```
 
-| Path | What is there |
-|---|---|
-| `commands/`, `agents/`, `skills/` | What the agent reads |
-| `hooks/` | The stops and notices |
-| `bin/`, `lib/` | Shell tools that also run without an agent, for example `bash bin/wrap --help` |
-| `docs/` | Guides and reference, mapped in [`docs/README.md`](docs/README.md) |
+Claude Code gets everything on this page. The other three get 9 of the guards; [the setup guide](docs/guides/runtimes.md) adds the main commands.
 
-Read [CONTRIBUTING](CONTRIBUTING.md) before a pull request, and the [architecture](docs/reference/architecture.md) and [design rules](docs/reference/PHILOSOPHY.md) before a larger one.
+## What it stops from the first session
 
-## Status and limits
+Bash hooks read each command before it runs. The agent gets the reason back:
 
-- In active use and development. The Claude Code plugin and the clone both follow `master`, which can be ahead of the newest [release](https://github.com/consolelabs/devkit/releases/latest). Changes are in the [changelog](CHANGELOG.md).
-- Claude Code gets everything. Codex, Antigravity and Devin get 9 shared guards and the main commands as skills. There, a check run without a separate agent is labeled "self-checked", not passed.
-- Hooks load when a session starts. A session that was already open is not guarded.
-- It fits one engineer, or one lead with a few helpers. It has no UI and does not coordinate work across machines.
-- What it reads, writes and fetches: [security transparency](docs/SECURITY-TRANSPARENCY.md). Report a vulnerability: [SECURITY](SECURITY.md).
+```text
+git push --force origin feat/x
+  BLOCKED: Force push is dangerous.
+  Use --force-with-lease if you must overwrite remote history.
 
-[MIT license](LICENSE). Made by Console Labs, [console.so](https://console.so).
+git push origin main
+  BLOCKED: Do not push directly to main/master. Create a feature branch and open a PR.
+
+git reset --hard HEAD~3
+  BLOCKED: 'git reset --hard' discards uncommitted work.
+  Use 'git stash' first, or 'git reset --keep'.
+
+rm -rf ~/work
+  BLOCKED: Destructive delete detected. Use 'trash' or 'mv' to a temp directory instead of rm -rf
+  (build artifacts like node_modules/dist are allowlisted).
+```
+
+It also stops the agent from opening `.env`, SSH keys and AWS credentials. [Every hook and its message](docs/reference/hooks.md).
+
+## Make "done" need proof
+
+1. Turn it on in your repo:
+
+   ```bash
+   mkdir -p docs/verification && echo "# Proof of done" > docs/verification/README.md
+   printf '[gate]\nproof_of_done = true\n' >> .kit.toml
+   ```
+
+2. Commit both files to your default branch.
+
+Now a merge by your agent without proof ends like this:
+
+```text
+BLOCKED: ship-gate. This branch changes behavior and has no committed proof
+that the change works.
+  - docs/verification/bulk-discount.md with a real run, its output,
+    and a check that fails without the change
+Fix: /kit:verify
+```
+
+A typed "tests pass" is not accepted, and neither is a check that stayed green. Docs-only changes go through, and an override needs a reason, which is logged. [How the gate decides](docs/guides/gates-and-proof.md).
+
+## Let it run the whole job
+
+Run `/kit:start`, then say what you want in plain words. A typo gets a short path. A feature gets a spec, one agent that builds it, and separate agents that check it against the spec. A failed check gets at most two rounds of fixes, then it comes back to you.
+
+[The quickstart](docs/QUICKSTART.md) takes a small change through all of it in about an hour. [The manual](docs/MANUAL.md) lists every command.
+
+## What it cannot do
+
+- **It is not a sandbox.** It catches accidents, not an agent that works around it. Keep branch protection on.
+- **It reads the proof, it does not rerun it.** The merge check looks at what the agent recorded. It only sees merges the agent makes, not the button you press on GitHub.
+- **It is ahead of its release.** The plugin installs the current `master`. The newest release is [v2.4.0](https://github.com/consolelabs/devkit/releases/tag/v2.4.0), where missing proof stops the push instead of the merge.
+- **It fits one developer, or one lead with a few helpers.** There is no server and no account. To remove it: `claude plugin uninstall kit@devkit`.
+
+The hooks make one network call of their own, a version check at most once a day. `KIT_UPDATE_CHECK=0` turns it off. [What it reads, writes and fetches](docs/SECURITY-TRANSPARENCY.md).
+
+We build devkit with devkit. More than 100 recorded runs are in [docs/verification](docs/verification).
+
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md) · [MIT license](LICENSE) · Made by [Console Labs](https://console.so)
