@@ -1,105 +1,139 @@
 # devkit
 
-[![CI](https://github.com/consolelabs/devkit/actions/workflows/test.yml/badge.svg)](https://github.com/consolelabs/devkit/actions/workflows/test.yml)
-[![Version](https://img.shields.io/github/v/tag/consolelabs/devkit?label=version)](https://github.com/consolelabs/devkit/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Multi-Agent](https://img.shields.io/badge/Agents-Claude_Code_%7C_Antigravity_%7C_Codex_%7C_Devin-blue)](docs/guides/runtimes.md)
+**Your agent says the tests pass. Would they fail if the code was wrong?**
 
-devkit adds a spec-driven workflow across **Claude Code, Antigravity (Gemini), Codex, and Devin**: you set the goal and the gates, and agents build and fix inside them.
-A read-only verifier decides when work is done, so no agent grades its own homework.
-Safety is mechanical: bash hooks block a force push, a secret read, or (in an adopted repo) a ship with no proof, and a fix loop stops after two tries and asks you.
+devkit is a plugin for Claude Code that makes the agent answer that question. It breaks the code on purpose and checks that the tests notice.
 
-![One change moves through think, spec, execute, review, docs, ship, wrap and retro; the verification pipeline and the ship-gate block, the other gates advise](docs/figures/loop.png)
+<p>
+  Install in<br>
+  <a href="#claude-code"><img src="docs/figures/readme/get-claude-code.svg" height="40" alt="Install in Claude Code"></a>
+  <a href="#codex"><img src="docs/figures/readme/get-codex.svg" height="40" alt="Install in Codex"></a>
+  <a href="#antigravity"><img src="docs/figures/readme/get-antigravity.svg" height="40" alt="Install in Antigravity"></a>
+  <a href="#devin"><img src="docs/figures/readme/get-devin.svg" height="40" alt="Install in Devin"></a>
+</p>
 
-_Figure: one change moves through eight phases; two gates block, the rest advise, and each retro feeds the next think._
+![A terminal. A test named "big orders get 20 percent off" passes. devkit removes the discount from the code and runs the test again. It still passes, so the verdict is FAIL: test stayed green under the mutation.](docs/figures/readme/still-green.gif)
 
-## What is new in v2.4.0
+This test is called "big orders get 20 percent off". devkit took the discount out of the code, and the test still passed. It never checked the discount.
 
-- **Multi-agent parity (Claude Code, Antigravity, Codex, Devin):** unified runtime contract (`AGENTS.md`), 12 shared PreToolUse/Stop guards across all four runtimes, generated `kit-<name>` skill adapters under `~/.agents/skills/`, and `wrap` multi-agent parity.
-- **Repokit M2 enforced:** unified root `kit.toml` (`[repo]` + `[dev.*]`) replaces split `repokit.toml` / `.kit.toml`, with local `scripts/check.sh`, CI `repokit.yml`, and `pr-merge.sh` door guards.
-- **SHA-bound gate and proof ledgers:** every gate record and proof override binds to the exact `HEAD` commit SHA, and push-time checks verify the pushed commit rather than the working tree.
-- **AX `--json` envelopes:** structured `devkit.<surface>/1` JSON output (`ok`, `code`, `exit_code`, `state`, `warnings`) across `install.sh`, `classify`, `gate-ledger`, `proof-ledger`, and `wrap scan`.
+Once you switch it on for a repo, a merge by your agent is refused until this proof is there. From the first session, devkit also stops the commands you never want an agent to run.
+
+## Try it before you install anything
+
+1. Get the script, next to your repo:
+
+   ```bash
+   git clone --depth 1 https://github.com/consolelabs/devkit.git ../devkit
+   ```
+
+2. Commit your work, then pass your test command and an edit that breaks your code:
+
+   ```bash
+   bash ../devkit/bin/gate proof-ledger negctl . \
+     "npm test" "perl -pi -e 's/0.8/1/' src/pricing.js"
+   ```
+
+Your file is restored at the end. A test that does its job gets this:
+
+![The same check after the test was changed to assert that the price is 80. With the discount removed the test fails with "assert 100 == 80". After the restore it passes again, and the verdict is PASS.](docs/figures/readme/goes-red.png)
 
 ## Install
 
-### Claude Code plugin
+Needs `git` and `jq`.
 
-```
-/plugin marketplace add consolelabs/devkit
-/plugin install kit@devkit
-```
-
-### Bash installer (Claude Code, Antigravity, Codex, Devin)
+### Claude Code
 
 ```bash
-git clone https://github.com/consolelabs/devkit.git
-cd devkit && bash install.sh
+claude plugin marketplace add consolelabs/devkit && claude plugin install kit@devkit
 ```
 
-`install.sh` installs devkit in `~/.claude/devkit` and creates a `~/.claude/dwarves-kit` symlink for existing installs. It reads operator config from `~/.config/devkit/` with a fallback to `~/.config/dwarves-kit/`. It also links the portable `kit-*` skill adapters into `~/.agents/skills/` for Antigravity, Codex, and Devin.
+Then open a new session.
 
-Run `/kit:start` at the top of each session. It reads where the repo stands and names the next command.
+### Codex
 
-See [Install options and modules](docs/reference/install.md) and [Multi-runtime setup](docs/guides/runtimes.md) for install modes, module selection, and runtime manifests.
+```bash
+codex plugin marketplace add consolelabs/devkit && codex plugin add kit@devkit
+```
 
-## Pick your path
+Then open `/hooks` in Codex and trust the devkit hooks.
 
-| You want to | Read |
-|---|---|
-| See the whole loop once, start to finish | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) |
-| Wire Claude Code, Antigravity, Codex, or Devin | [`docs/guides/runtimes.md`](docs/guides/runtimes.md) |
-| Ship one change and see what happens when | [`docs/guides/spine.md`](docs/guides/spine.md) |
-| Get a change reviewed before it ships | [`docs/guides/review.md`](docs/guides/review.md) |
-| Run several pieces of work at once | [`docs/guides/mega-goal.md`](docs/guides/mega-goal.md) |
-| Prove an artifact works for a cold reader (docs, a runbook, a spec, an API) | [`docs/guides/gauntlet.md`](docs/guides/gauntlet.md) |
-| Land a finished session and clean up | [`docs/guides/wrap.md`](docs/guides/wrap.md) |
-| Fix a push that was blocked | [`docs/guides/gates-and-proof.md`](docs/guides/gates-and-proof.md) |
-| Hunt a bug | [`docs/guides/debug.md`](docs/guides/debug.md) |
-| Contribute to the kit | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+### Antigravity
 
-Every guide: [`docs/guides/README.md`](docs/guides/README.md).
+```bash
+git clone https://github.com/consolelabs/devkit.git ~/.claude/devkit
+bash ~/.claude/devkit/bin/agent-hooks install --runtime agy
+```
 
-You rarely type a command. Say what you want, such as "add a `--version` flag to the CLI", and the kit sizes the work, writes the spec, builds, verifies, and stops only where it needs your call.
+### Devin
 
-## What is in the box
+```bash
+git clone https://github.com/consolelabs/devkit.git ~/.claude/devkit
+bash ~/.claude/devkit/bin/agent-hooks install --runtime devin
+```
 
-- **Commands.** The `/kit:*` actions for each phase (plus `kit-*` skill adapters for Antigravity, Codex, and Devin). Every command is documented in the [command reference](docs/MANUAL.md#command-reference-the-kit-invokes-these-from-your-intent-you-rarely-type-them).
-- **Agents.** Read-only verifiers and reviewers, plus a fix-agent and domain builders. The [agents table](docs/MANUAL.md#agents-dispatched-not-invoked) says who dispatches each.
-- **Hooks.** Bash scripts wired into Claude Code events and bridged to Antigravity, Codex, and Devin via `hooks/anchor-root.sh`. A small spine always runs; the rest is opt-in. The full inventory is [`docs/reference/hooks.md`](docs/reference/hooks.md).
-- **Skills.** Portable skills under `.agents/skills/` loaded when your intent matches, for example the audit loops. See the [skills roster](docs/reference/skills.md).
-- **The bash engine.** Each subsystem is a standalone shell command under `bin/`, for example `bash bin/wrap --help`, `bash bin/board --help`, and `bash bin/precedent find "<query>"`. It runs without an AI harness.
+Claude Code gets everything on this page. The other three get 9 of the guards; [the setup guide](docs/guides/runtimes.md) adds the main commands.
 
-## The learning boundary
+## What it stops from the first session
 
-This kit owns the first row; the other rows are the kits it hands off to. The decision behind the split is ADR-0036 in devkit.
+Bash hooks read each command before it runs. The agent gets the reason back:
 
-| Kit | Learner or plane | What it owns | The seam it fills |
-|---|---|---|---|
-| devkit | the process plane: the system changes | gates, ledgers, the landing step, `reflect`, and the understanding gate (the DEBT record) | none; it declares the seams the other two fill |
-| learning-kit | a human learning: paying an understanding debt, or studying outside material | the `understand` teacher, the `study` lane, the one concept ledger and its flush | `wrap.after` |
-| context-kit | the knowledge tree a human and an agent share | writing knowledge into the tree and the tree's page contract | `knowledge.root` |
+```text
+git push --force origin feat/x
+  BLOCKED: Force push is dangerous.
+  Use --force-with-lease if you must overwrite remote history.
 
-## Who it is for
+git push origin main
+  BLOCKED: Do not push directly to main/master. Create a feature branch and open a PR.
 
-A lead who hands implementation to contractors on one shared spec, and anyone who spends long days in Claude Code, Antigravity, Codex, or Devin and wants guardrails and a record of what ran.
-It is bash and markdown, with no UI and no server. It targets one engineer or one lead with helpers, not teams that need cross-machine orchestration; [`docs/reference/PHILOSOPHY.md`](docs/reference/PHILOSOPHY.md#fit-check-in-plain-terms) says where that line sits.
+git reset --hard HEAD~3
+  BLOCKED: 'git reset --hard' discards uncommitted work.
+  Use 'git stash' first, or 'git reset --keep'.
 
-## Learn more
+rm -rf ~/work
+  BLOCKED: Destructive delete detected. Use 'trash' or 'mv' to a temp directory instead of rm -rf
+  (build artifacts like node_modules/dist are allowlisted).
+```
 
-| Doc | What it holds |
-|---|---|
-| [`docs/MANUAL.md`](docs/MANUAL.md) | The command reference: every command, agent and recovery path |
-| [`docs/reference/workflow-paths.md`](docs/reference/workflow-paths.md) | Every entry point, the flow topology, and the five stages |
-| [`docs/standards/review.md`](docs/standards/review.md) | The review standard and [`policy/review-policy.toml`](policy/review-policy.toml) |
-| [`docs/guides/runtimes.md`](docs/guides/runtimes.md) | Wiring Claude Code, Antigravity, Codex, and Devin |
-| [`docs/reference/install.md`](docs/reference/install.md) | Install layers, the module table, plugin, Codex and bash install |
-| [`docs/reference/skills.md`](docs/reference/skills.md) | The skills roster |
-| [`docs/reference/project-structure.md`](docs/reference/project-structure.md) | The directory layout |
-| [`docs/reference/operations.md`](docs/reference/operations.md) | Testing, CI, the weekly scheduler and external tools |
-| [`docs/reference/hooks.md`](docs/reference/hooks.md) | Which hook prints which message, and the knobs that tune it |
-| [`docs/reference/architecture.md`](docs/reference/architecture.md) | How the parts fit and how data moves |
-| [`docs/SYSTEM-DESIGN.md`](docs/SYSTEM-DESIGN.md) | The design model: use cases, components, flows, state machines |
-| [`docs/reference/FEATURES.md`](docs/reference/FEATURES.md) | Generated one-row-per-feature registry |
-| [`docs/reference/PHILOSOPHY.md`](docs/reference/PHILOSOPHY.md) | Why the kit is shaped this way, and what it rejects |
-| [`CHANGELOG.md`](CHANGELOG.md) | Release history |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), [`LICENSE`](LICENSE) | Contribute, report a vulnerability, MIT terms |
+It also stops the agent from opening `.env`, SSH keys and AWS credentials. [Every hook and its message](docs/reference/hooks.md).
+
+## Make "done" need proof
+
+1. Turn it on in your repo:
+
+   ```bash
+   mkdir -p docs/verification && echo "# Proof of done" > docs/verification/README.md
+   printf '[gate]\nproof_of_done = true\n' >> .kit.toml
+   ```
+
+2. Commit both files to your default branch.
+
+Now a merge by your agent without proof ends like this:
+
+```text
+BLOCKED: ship-gate. This branch changes behavior and has no committed proof
+that the change works.
+  - docs/verification/bulk-discount.md with a real run, its output,
+    and a check that fails without the change
+Fix: /kit:verify
+```
+
+A typed "tests pass" is not accepted, and neither is a check that stayed green. Docs-only changes go through, and an override needs a reason, which is logged. [How the gate decides](docs/guides/gates-and-proof.md).
+
+## Let it run the whole job
+
+Run `/kit:start`, then say what you want in plain words. A typo gets a short path. A feature gets a spec, one agent that builds it, and separate agents that check it against the spec. A failed check gets at most two rounds of fixes, then it comes back to you.
+
+[The quickstart](docs/QUICKSTART.md) takes a small change through all of it in about an hour. [The manual](docs/MANUAL.md) lists every command.
+
+## What it cannot do
+
+- **It is not a sandbox.** It catches accidents, not an agent that works around it. Keep branch protection on.
+- **It reads the proof, it does not rerun it.** The merge check looks at what the agent recorded. It only sees merges the agent makes, not the button you press on GitHub.
+- **It is ahead of its release.** The plugin installs the current `master`. The newest release is [v2.4.0](https://github.com/consolelabs/devkit/releases/tag/v2.4.0), where missing proof stops the push instead of the merge.
+- **It fits one developer, or one lead with a few helpers.** There is no server and no account. To remove it: `claude plugin uninstall kit@devkit`.
+
+The hooks make one network call of their own, a version check at most once a day. `KIT_UPDATE_CHECK=0` turns it off. [What it reads, writes and fetches](docs/SECURITY-TRANSPARENCY.md).
+
+We build devkit with devkit. More than 100 recorded runs are in [docs/verification](docs/verification).
+
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Report a vulnerability](SECURITY.md) · [MIT license](LICENSE) · Made by [Console Labs](https://console.so)

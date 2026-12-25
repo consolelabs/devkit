@@ -5,9 +5,9 @@ Use this when you run devkit from Claude Code, Antigravity (`agy`), Codex, or De
 ## What happens
 
 - Every runtime reads the same root operating contract (`AGENTS.md`) and discovers portable skills from `.agents/skills/`.
-- **Codex**, **Antigravity (`agy`)**, and **Devin** also get ten lifecycle commands as `kit-<name>` skills (`kit-wrap`, `kit-ship`, `kit-review` and so on) once you run `bash install.sh` from a kit checkout.
+- **Codex**, **Antigravity (`agy`)**, and **Devin** also get the main lifecycle commands as `kit-<name>` skills (`kit-wrap`, `kit-ship`, `kit-review` and so on) once you run `bash install.sh` from a kit checkout.
 - **Claude Code** runs the full hook roster across all lifecycle events via `hooks/hooks.json` (plugin) or root `settings.json` (bash installer).
-- **Codex**, **Antigravity (`agy`)**, and **Devin** run the 12 shared `PreToolUse` and `Stop` guards through one entry point: `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` with `hooks/entry-normalize.jq`.
+- **Codex**, **Antigravity (`agy`)**, and **Devin** run the 9 shared `PreToolUse` and `Stop` guards through one entry point: `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` with `hooks/entry-normalize.jq`.
 - Shipping a manifest file inside the repo does not arm hooks by itself: Codex requires trusting definitions in `/hooks`, and `agy` and Devin require the owner to export `DEVKIT_ROOT` and register the manifest in that runtime's hook config.
 
 ## What you do
@@ -37,7 +37,7 @@ codex plugin marketplace add consolelabs/devkit
 codex plugin add kit@devkit
 ```
 
-2. From a devkit checkout, run `bash lib/codex/approve.sh update` to pin Codex to the newest release and approve the 12 hooks (until a release after `v2.4.0`, use `update master`). Open `/hooks` inside Codex to see them.
+2. From a devkit checkout, run `bash lib/codex/approve.sh update` to pin Codex to the newest release and approve the 9 hooks (until a release after `v2.4.0`, use `update master`). Open `/hooks` inside Codex to see them.
 3. Run it again after each release. Codex stays on the pinned commit in between, so the approvals hold. Details: [`../reference/install.md`](../reference/install.md#codex-plugin).
 
 ### 3. Antigravity (`agy`)

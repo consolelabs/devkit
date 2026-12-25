@@ -4,7 +4,7 @@ What the kit runs on your machine, what it reads and writes, the one network cal
 
 ## Hook execution surface
 
-Hooks are bash scripts the agent runtime executes on lifecycle events. Claude Code runs the full roster; Codex, `agy` and Devin run the 12 hard guards through one shared entry.
+Hooks are bash scripts the agent runtime executes on lifecycle events. Claude Code runs the full roster; Codex, `agy` and Devin run the 9 shared guards through one shared entry.
 
 | Event | What runs | What it does |
 |---|---|---|
