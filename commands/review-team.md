@@ -356,7 +356,7 @@ Stop conditions, whichever comes first:
 
 At the cap with a blocker from `[blockers] kinds` (or a convergent CRITICAL or HIGH finding) still open, do NOT report SHIP: report `UNRESOLVED AT CAP` and name the finding so the operator cuts what fails instead of opening another round. The verdict grammar is otherwise unchanged.
 
-Lane gate (from `policy/review-policy.toml`): `[lanes.mechanical]` skips AI review; code at or under `[size] light_max_lines` with no `[lanes.full] always_full` area runs `[lanes.light]` (`subagents = false`, single other-provider pass); larger diffs and `always_full` areas run `[lanes.full]` (and this loop); diffs over `[size] split_over_lines` split before review. Only `[blockers] kinds` block.
+Lane gate (from `policy/review-policy.toml`): `[lanes.mechanical]` skips AI review; code at or under `[size] light_max_lines` with no `[lanes.full] always_full` area runs `[lanes.light]` (`subagents = false`, single pass by an independent reviewer, see `review_shape.independence`); larger diffs and `always_full` areas run `[lanes.full]` (and this loop); diffs over `[size] split_over_lines` split before review. Only `[blockers] kinds` block.
 
 ### Step 6: Operator rejection appends to the ledger
 

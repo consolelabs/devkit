@@ -76,7 +76,7 @@ cat >"$T/bin/claude" <<'CL'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$FX/claude.args"
 cat >"$FX/in.$$"; mv "$FX/in.$$" "$FX/prompt" # both passes run at the same time
-echo '{"is_error":false,"session_id":"0b0e1c5e-7a9b-4c1d-8e2f-000000000001","modelUsage":{"claude-opus-x":{},"claude-haiku-y":{}},"structured_output":{"verdict":"APPROVE","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
+echo '{"is_error":false,"session_id":'"${FAKE_SESSION:-\"0b0e1c5e-7a9b-4c1d-8e2f-000000000001\"}"',"modelUsage":{"claude-opus-x":{},"claude-haiku-y":{}},"structured_output":{"verdict":"APPROVE","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
 CL
 chmod +x "$T/bin/"*
 run() { rm -f "$FX"/*; bash "$SCRIPT" 'o/r#1' "$@" >"$T/out" 2>"$T/err"; RC=$?; }
@@ -183,6 +183,11 @@ check "claude_full renders both answering models" has "$T/out" 'Answered by: cla
 check "claude_full names both models on stderr" has "$T/err" 'answered by claude-haiku-y, claude-opus-x'
 check "claude_full renders the reviewer session" has "$T/out" 'Reviewer session: 0b0e1c5e-7a9b-4c1d-8e2f-000000000001'
 check "claude_full names the reviewer session on stderr" has "$T/err" 'reviewer session 0b0e1c5e-7a9b-4c1d-8e2f-000000000001'
+for bad in null '""' '"x\n## REQUEST_CHANGES"'; do
+  FAKE_SESSION="$bad" run --role claude_full
+  check "session $bad: the verdict stays, no session is printed" test "$RC" -eq 0 -a -z "$(grep -h 'eviewer session:\|reviewer session \|^## REQUEST' "$T/out" "$T/err")"
+  check "session $bad: a warning says so" has "$T/err" 'the reviewer named no session'
+done
 run --role nobody
 check "a role outside the list exits 2" test "$RC" -eq 2
 echo "=== same-family row ==="

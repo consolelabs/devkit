@@ -334,7 +334,9 @@ fi
 
 # Both passes are fresh sessions; the first one stands for the review in `record-review --reviewer-session`.
 SESSION="$(cat "$T/a/session" 2>/dev/null)"
-[ -z "$SESSION" ] || echo "pack-review: reviewer session $SESSION" >&2
+[[ "$SESSION" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || SESSION=""
+if [ -n "$SESSION" ]; then echo "pack-review: reviewer session $SESSION" >&2
+elif [ "$AGENT" = claude ]; then echo "pack-review: the reviewer named no session, so this review cannot count as another session" >&2; fi
 
 jq . "$T/verdict"
 jq -r --arg head "$HEAD" --arg models "$ANSWERED" --arg session "$SESSION" '

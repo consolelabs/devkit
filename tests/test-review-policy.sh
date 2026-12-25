@@ -249,7 +249,11 @@ nc_expect_fail "missing review_shape.default fails" "review_shape.default: missi
 nc_expect_fail "missing review_shape.independence fails" "review_shape.independence: missing required key" \
   'text = "\n".join(l for l in text.splitlines() if not l.startswith("independence")) + "\n"'
 nc_expect_fail "unknown review_shape.independence fails" "review_shape.independence: expected" \
-  'text = text.replace("independence = \"session\"", "independence = \"nobody\"", 1)'
+  'import re; text = re.sub(r"(?m)^independence = \"\w+\"", "independence = \"nobody\"", text)'
+for mode in session provider; do # the maintainer switches with this one line
+  sed -E "s/^independence = \"[a-z]+\"/independence = \"$mode\"/" "$POLICY" >"$TEST_TMP_ROOT/switch.toml"
+  check "review_shape.independence may be $mode" python3 "$VALIDATOR" "$TEST_TMP_ROOT/switch.toml" --exact
+done
 nc_expect_fail "malformed TOML fails" "INVALID:" \
   'text = text + "\n[broken\n"'
 

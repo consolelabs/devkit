@@ -32,7 +32,7 @@ Findings carry a severity: CRITICAL (must fix, blocks ship), HIGH (should fix, c
 | `/kit:review-team` | Three lenses in parallel (security, architecture, test coverage), plus the `kit:advisor` lens, merged into one report | PRs before merge, auth, payments, data. About 1.5 to 2 times the tokens. |
 | `/kit:final-review` | A fresh-context acceptance verifier that re-runs the verification commands, a multi-lens review and the advisor, merged into one verdict | A finished branch that needs independent proof. It reads thresholds from `policy/review-policy.toml`: changes at or under `light_max_lines` with no hard path run `[lanes.light]`, and changes over `split_over_lines` split before review. |
 
-Lane thresholds, blocking kinds, and the round cap live in [`policy/review-policy.toml`](../../policy/review-policy.toml) and [`docs/standards/review.md`](../standards/review.md). Only mechanical diffs skip AI review; code PRs get at least one light pass from the other provider. After a fix batch on the full lane, round 2 uses the same reviewer for fixes only, capped at `[rounds] max`.
+Lane thresholds, blocking kinds, and the round cap live in [`policy/review-policy.toml`](../../policy/review-policy.toml) and [`docs/standards/review.md`](../standards/review.md). Only mechanical diffs skip AI review; code PRs get at least one light pass from an independent reviewer (`review_shape.independence` says who that is). After a fix batch on the full lane, round 2 uses the same reviewer for fixes only, capped at `[rounds] max`.
 
 ## What you do
 

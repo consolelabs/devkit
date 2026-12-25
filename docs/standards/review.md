@@ -59,8 +59,8 @@ Both ways: a review by another family always counts, and every other rule of the
 
 With `session`:
 
-- The builder writes `Builder-Session: <id>` in the PR body, next to `Builder-Provider`. Each session that built a part gets its own line.
-- The reviewer does not get the builder's conclusion. `pack-review.sh` prints its session as `reviewer session`; a cloud review has the session link.
+- The builder writes `Builder-Session: <id>` in the PR body, next to `Builder-Provider`: a plain line of its own, no bullet, no bold. Each session that built a part gets its own line. A cloud session writes two lines, its cloud id and its local UUID (`CLAUDE_CODE_SESSION_ID`).
+- The reviewer does not get the builder's conclusion. `pack-review.sh --role claude_full` prints its session as `reviewer session`; a cloud review has the session link.
 - Record it with `repokit pr record-review ... --reviewer-provider claude-opus --reviewer-session <id>`. The gate refuses an equal or a missing id.
 - A change to a key, a sign-in, money that moves, or the deletion of live data gets one more read by `gemini`, on the final head after the first approval. This read is a rule for people and agents; the gate does not check it.
 - The ids are declared under one login. They stop a mistake, not a deliberate lie.

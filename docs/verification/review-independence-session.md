@@ -3,11 +3,11 @@
 ```
 Command: bash tests/test-review-policy.sh
 Exit: 0
-Output: 79 passed, 0 failed
+Output: 81 passed, 0 failed (also with the key switched to "provider")
 
 Command: bash tests/test-pack-review.sh
 Exit: 0
-Output: 90 passed, 0 failed
+Output: 96 passed, 0 failed
 ```
 
 Negative control: the same two tests on the code of master both exit 1. They miss `review_shape.independence` in the policy, and `claude_full names the reviewer session on stderr` fails.
