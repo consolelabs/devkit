@@ -13,19 +13,38 @@ Time of `test-lanes-data-exempt-sqli` on hosted macOS, from the nightly logs:
 | 24 Dec | 283 |
 | 25 Dec | killed at 300 |
 
-The limit of each suite, read with `suite_timeout` from `tests/run-all.sh`. `before` is the data file on master and is the negative control.
+The rule in the data file is a limit of at least 2 x the worst clean time. `check-limits.sh` reads each limit with `suite_timeout` from `tests/run-all.sh`:
+
+```bash check-limits.sh
+# usage: check-limits.sh <ref>   exit 1 when a suite's limit, as run-all.sh reads it, is under 2 x its worst clean time
+T="$(mktemp -d)"; mkdir "$T/bin"; git show "$1:bin/test-affected.timeouts" > "$T/bin/test-affected.timeouts"
+sed -n '/^suite_timeout() {/,/^}/p' tests/run-all.sh > "$T/fn.sh"; . "$T/fn.sh"
+KIT_DIR="$T"; TIMEOUT_SECS=300; RUN_ALL_TIMEOUT_FLOOR_SECS=300; rc=0
+while read -r s worst; do l="$(suite_timeout "$s")"
+  if [ "$l" -ge $((2 * worst)) ]; then echo "PASS $s limit $l, worst clean time $worst"; else echo "FAIL $s limit $l, worst clean time $worst"; rc=1; fi
+done <<'S'
+test-lanes-data-exempt-sqli 283
+test-ceremony-fits-diff-mutations-core 258
+S
+exit $rc
+```
 
 ```
-Command: bash limits.sh   # sources suite_timeout from tests/run-all.sh, default 300, floor 300
+Command: bash check-limits.sh HEAD
 Exit: 0
 Output:
-before test-lanes-data-exempt-sqli 300
-before test-ceremony-fits-diff-mutations-core 300
-before test-wrap-land 600
-after test-lanes-data-exempt-sqli 600
-after test-ceremony-fits-diff-mutations-core 520
-after test-wrap-land 600
+PASS test-lanes-data-exempt-sqli limit 600, worst clean time 283
+PASS test-ceremony-fits-diff-mutations-core limit 520, worst clean time 258
 Verdict: PASS
+```
+
+```
+Command: bash check-limits.sh origin/master   # negative control: the data file without this change
+Exit: 1
+Output:
+FAIL test-lanes-data-exempt-sqli limit 300, worst clean time 283
+FAIL test-ceremony-fits-diff-mutations-core limit 300, worst clean time 258
+Verdict: RED
 ```
 
 ```
