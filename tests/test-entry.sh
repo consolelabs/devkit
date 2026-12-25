@@ -117,9 +117,10 @@ check_matrix 'cat server.pem' secrets-guard deny
 check_matrix 'cat README.md' secrets-guard allow
 
 echo "=== 3. Secrets fan-out & read fixtures ==="
-# Known delta from Claude: copied fan-out is stricter than Claude's Bash regex for .env today.
-run_claude "$KIT/hooks/secrets-guard.sh" "$(fill claude-PreToolUse-shell.json 'cat .env')"
-[ "$(verdict_for claude PreToolUse "$RC" "$OUT" "$ERR")" = allow ] && ok "claude [secrets-guard] cat .env -> allow (no fan-out)" || no "claude cat .env got rc=$RC"
+check_matrix 'cat .env' secrets-guard deny
+# Known delta from Claude: the adapters check every word, Claude only the files a command prints.
+run_claude "$KIT/hooks/secrets-guard.sh" "$(fill claude-PreToolUse-shell.json 'cp .env /tmp/x')"
+[ "$(verdict_for claude PreToolUse "$RC" "$OUT" "$ERR")" = allow ] && ok "claude [secrets-guard] cp .env -> allow (print commands only)" || no "claude cp .env got rc=$RC"
 for cmd in 'cat .env' 'cp .env /tmp/x'; do
   for rt in codex agy devin; do
     p="$(fill "${rt}-PreToolUse-shell.json" "$cmd")"

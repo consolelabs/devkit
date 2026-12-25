@@ -702,5 +702,48 @@ if [ "$RC" -eq 0 ] && ! grep -q 'setpgid' <<<"$OUT" && [ "$(grep -c '^negctl.sh:
   ok "setpgid warning filtered, the three real error lines kept, serial-equal blocks, no copies left"
 else no "rc=$RC out=$OUT"; fi
 
+# Python trusts a .pyc when the size and the whole second of the source match. Each case makes
+# that second equal on purpose, so the result does not hang on the clock. pyenv drops the
+# "write no .pyc" setting, so the new modification times have to carry the case alone.
+if command -v python3 >/dev/null 2>&1; then
+  mkpy() { # $1 = dir; add(2, 2) = 4, calc.py stamped in one fixed second (a future one, so git compares the content)
+    mkdir -p "$1"
+    printf 'def add(a, b):\n    return a + b\n' > "$1/calc.py"
+    printf 'from calc import add\nassert add(2, 2) == 4\n' > "$1/check.py"
+    printf '__pycache__/\n' > "$1/.gitignore"
+    git -C "$1" init -q && git -C "$1" add -A && git -C "$1" -c user.name=t -c user.email=t@t commit -q -m seed
+    touch -t 203001010000 "$1/calc.py"
+  }
+  pyenv='env -u PYTHONDONTWRITEBYTECODE'
+  swap="sed 's/a + b/a - b/' calc.py > calc.tmp && cat calc.tmp > calc.py && rm calc.tmp"
+  pygreen() { [ "$1" -eq 0 ] && grep -q '^Verdict: PASS$' <<<"$OUT" && clean "$2"; }
+
+  echo "[58] python: a same-size mutation in the same second as the green run is seen"
+  mkpy "$TMP/py1"
+  OUT="$(bash "$NC" "$TMP/py1" "$pyenv python3 check.py" "$swap && touch -t 203001010000 calc.py" 2>&1)"; RC=$?
+  if pygreen "$RC" "$TMP/py1"; then ok "stale .pyc not used for the mutation"; else no "rc=$RC out=$OUT"; fi
+
+  echo "[59] python: the same with a __pycache__ from an earlier run, which stays on disk"
+  mkpy "$TMP/py2"; (cd "$TMP/py2" && $pyenv python3 check.py)
+  PYC="$(ls "$TMP/py2/__pycache__"/calc.*.pyc 2>/dev/null)"
+  OUT="$(bash "$NC" "$TMP/py2" "python3 check.py" "$swap && touch -t 203001010000 calc.py" 2>&1)"; RC=$?
+  if [ -n "$PYC" ] && [ -f "$PYC" ] && pygreen "$RC" "$TMP/py2"; then ok "earlier cache not used, not deleted"; else no "rc=$RC pyc=$PYC out=$OUT"; fi
+
+  echo "[60] python: a restore in the same second as the mutated run is seen"
+  # The git shim gives the restored file the second that the mutation has.
+  mkpy "$TMP/py3"; mkdir -p "$TMP/shim"
+  printf '#!/usr/bin/env bash\n"%s" "$@"; rc=$?\ncase " $* " in *" checkout "*) touch -r "%s" "%s" ;; esac\nexit "$rc"\n' \
+    "$(command -v git)" "$TMP/py3.ref" "$TMP/py3/calc.py" > "$TMP/shim/git"; chmod +x "$TMP/shim/git"
+  OUT="$(PATH="$TMP/shim:$PATH" bash "$NC" "$TMP/py3" "$pyenv python3 check.py && exit 0; touch -r calc.py '$TMP/py3.ref'; exit 1" "$swap" 2>&1)"; RC=$?
+  if pygreen "$RC" "$TMP/py3"; then ok "stale .pyc not used after the restore"; else no "rc=$RC out=$OUT"; fi
+
+  echo "[61] python: the runs write no .pyc of their own"
+  mkpy "$TMP/py4"
+  OUT="$(bash "$NC" "$TMP/py4" "python3 check.py" "$swap" 2>&1)"; RC=$?
+  if pygreen "$RC" "$TMP/py4" && [ ! -e "$TMP/py4/__pycache__" ]; then ok "no __pycache__ left behind"; else no "rc=$RC out=$OUT"; fi
+else
+  echo "  SKIP [58]-[61]: no python3"
+fi
+
 if [ "$fail" -gt 0 ]; then echo "test-proof-negctl: $pass passed, $fail FAILED" >&2; exit 1; fi
 echo "test-proof-negctl: all $pass passed"

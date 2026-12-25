@@ -127,6 +127,22 @@ set -uo pipefail
 
 # A proof run executes the suite for real: tests/test-wrap-land.sh skips cached sections otherwise.
 export LAND_CACHE=0
+# Python trusts a cached .pyc when the size and the whole second of the source match, so a
+# same-size mutation (or its restore) in one second would run stale code. The runs write no
+# .pyc, and new_mtime gives each changed .py file a second that no earlier state had. This also
+# holds for a __pycache__ from an earlier run, which stays on disk.
+export PYTHONDONTWRITEBYTECODE=1
+last_second="$(date +%s)"
+new_mtime() {  # <toplevel-relative path>...
+  local f; local -a py=()
+  for f in "$@"; do
+    case "$f" in *.py) [ ! -f "$top/$f" ] || [ -L "$top/$f" ] || py+=("$top/$f") ;; esac
+  done
+  [ "${#py[@]}" -gt 0 ] || return 0
+  while [ "$(date +%s)" -eq "$last_second" ]; do sleep 0.1; done
+  touch "${py[@]}" || fail "could not set a new modification time: ${py[*]}"
+  last_second="$(date +%s)"
+}
 # What <test-cmd> last printed (stdout and stderr), and the `Output:` slot that shows its tail.
 # A file, never a command substitution: a test that leaves a background child holding stdout
 # would hang a pipe. A silent run prints `<no output>`, which the gate does not count.
@@ -444,6 +460,7 @@ restore() {
   if [ "${#to_restore[@]}" -gt 0 ]; then
     git -C "$top" checkout -q HEAD -- "${to_restore[@]}" 2>/dev/null \
       || fail "restore failed: git checkout HEAD -- ${to_restore[*]}"
+    new_mtime "${to_restore[@]}"
   fi
   if [ "${#side_effect[@]}" -gt 0 ]; then
     printf 'Side effect: %s\n' "$(printf '%s, ' "${side_effect[@]}" | sed 's/, $//')"
@@ -476,6 +493,7 @@ while IFS= read -r -d '' f; do baseline_diff+=("$f"); done < <(git -C "$root" di
 (cd "$root" && bash -c "$mutate_cmd") >/dev/null 2>&1
 # staged or unstaged, NUL-delimited so a path with a space or a quote survives
 while IFS= read -r -d '' f; do restore_files+=("$f"); done < <(git -C "$root" diff HEAD --no-renames --name-only -z 2>/dev/null)
+[ "${#restore_files[@]}" -eq 0 ] || new_mtime "${restore_files[@]}"
 echo "Mutation: $mutate_cmd"
 if [ "${#baseline_diff[@]}" -gt 0 ]; then
   printf 'Baseline side write: %s\n' "$(printf '%s, ' "${baseline_diff[@]}" | sed 's/, $//')"

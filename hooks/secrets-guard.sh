@@ -332,6 +332,118 @@ ssh_guard_view() {
   done <<<"$rows"
 }
 
+# Print, one per line, each file that a command which shows file content reads:
+# an operand of a READERS command, or any "<" input. Words are never evaluated.
+# Quoted text, comments, heredoc bodies and ">" targets are not operands, so a
+# commit message or "cat a > .env" stays silent. $( ), backticks and sh -c are
+# commands of their own. The first operand of grep, sed and awk is a pattern.
+READERS='cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|grep|egrep|fgrep|rg|sed|awk|gawk|cut|sort|uniq|diff|paste|rev'
+printed_files() {
+  printf '%s\n' "$1" | env LC_ALL=C awk -v readers="$READERS" '
+    function reset() { verb = wrap = sh = val = skip = ""; prog = 0 }
+    function push(k) {
+      d++; kind[d] = k; Q[d] = q; W[d] = word; H[d] = have; V[d] = verb; P[d] = prog
+      R[d] = wrap; S[d] = sh; L[d] = val; K[d] = skip
+      q = word = ""; have = 0; reset()
+    }
+    function pop() {
+      finish()
+      q = Q[d]; word = W[d]; have = H[d]; verb = V[d]; prog = P[d]
+      wrap = R[d]; sh = S[d]; val = L[d]; skip = K[d]
+      if (kind[d] != "(") have = 1
+      else if (skip == "") reset()
+      else skip = ""
+      d--
+    }
+    function show(w) { gsub(/\n/, " ", w); print (w ~ /^[~$\/]/ ? w : "./" w) }
+    # One word ended: use it as a redirection target, the command name or an operand.
+    function finish(    w, name) {
+      if (!have) return
+      w = word; word = ""; have = 0
+      if (skip != "") {
+        if (skip == "<") show(w)
+        else if (skip == "<<" && !sh && w !~ /^[0-9]/) doc[++docs] = w
+        skip = ""
+        return
+      }
+      name = w; sub(/^.*\//, "", name)
+      if (verb == "") {
+        if (w ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || w ~ /^(if|then|elif|else|while|until|do|time|!|[{}])$/) return
+        if (name ~ /^(sudo|env|command|exec|nohup|nice|timeout|xargs|rtk)$/) { wrap = name; return }
+        if (name ~ ("^(" readers ")$") || (wrap == "rtk" && name == "read")) {
+          verb = name; val = ""; prog = name ~ /^([ef]?grep|rg|sed|g?awk)$/; return
+        }
+        # Options of a wrapper, and the word after one, come before the command.
+        if (wrap && (w ~ /^-/ || w ~ /^[0-9.]+[smhd]?$/)) { val = 1; return }
+        if (wrap && val && name !~ /^(ba|z|da|k)?sh$/) { val = ""; return }
+        verb = "-"; val = ""
+      }
+      if (verb == "-") {
+        if (val) { script[++scripts] = w; val = "" }
+        else if (name ~ /^(ba|z|da|k)?sh$/) sh = 1
+        else if (sh && w ~ /^-[a-z]*c$/) val = 1
+        return
+      }
+      if (val) { val = ""; return }
+      if (w ~ /^-/) {
+        if (verb == "sed" && w ~ /^(-[Enrsuz]*i|--in-place)/) verb = "-"
+        if (verb !~ /^([ef]?grep|rg|sed|g?awk)$/) return
+        if (w ~ /^(-[A-Za-z]*[ef]|--(regexp|file|expression)(=.*)?)$/) prog = 0
+        val = w ~ (verb == "rg" ? "^-[A-Za-z]*[ABCmefgtTjMrE]$" : verb ~ /grep/ ? "^-[A-Za-z]*[ABCDdmef]$" : verb == "sed" ? "^-[A-Za-z]*[ef]$" : "^-[Fvf]$") ||
+          w ~ /^--(regexp|file|expression|include|exclude|exclude-dir|glob|type|type-not|max-count|context|after-context|before-context)$/ ? 1 : ""
+        return
+      }
+      if (prog) { prog = 0; return }
+      show(w)
+    }
+    function line(s,    i, c, n, t) {
+      if (docs) {
+        t = s; sub(/^\t+/, "", t)
+        if (s == doc[1] || t == doc[1]) { for (i = 1; i < docs; i++) doc[i] = doc[i + 1]; docs-- }
+        return
+      }
+      n = length(s)
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1); t = substr(s, i + 1, 1)
+        if (q == "\047") { if (c == q) q = ""; else word = word c; continue }
+        if (c == "\\") { if (i == n) return; word = word t; have = 1; i++; continue }
+        if (q == "$") { if (c == "\047") q = ""; else word = word c; continue }
+        if (c == "$" && t == "(") { push(c); i++; continue }
+        if (c == "\140") { if (d && kind[d] == c) pop(); else push(c); continue }
+        if (q) { if (c == q) q = ""; else word = word c; continue }
+        if (c == "\047" || c == "\"") { q = c; have = 1 }
+        else if (c == "$" && t == "\047") { q = c; have = 1; i++ }
+        else if (c ~ /[ \t\r]/) finish()
+        else if (c == "#" && !have) break
+        else if (c == "<" || c == ">") {
+          if (word ~ /^[0-9]+$/) { word = ""; have = 0 }
+          finish(); skip = c
+          if (substr(s, i, 3) == "<<<") { skip = ">"; i += 2 }
+          else if (c t == "<<") { skip = "<<"; i += substr(s, i + 2, 1) == "-" ? 2 : 1 }
+          else if (t == "&") { skip = ">"; i++ }
+          else if (t ~ /[>|]/) i++
+        }
+        else if (c == "(") { finish(); push(c) }
+        else if (c == ")") { if (d) pop(); else { finish(); reset() } }
+        else if (c ~ /[;|&]/) { finish(); reset() }
+        else { word = word c; have = 1 }
+      }
+      if (q) word = word "\n"
+      else { finish(); reset() }
+    }
+    { line($0) }
+    END {
+      finish()
+      for (j = 1; j <= scripts; j++) {
+        q = word = ""; have = d = docs = 0; reset()
+        m = split(script[j], part, "\n")
+        for (k = 1; k <= m; k++) line(part[k])
+        finish()
+      }
+    }
+  '
+}
+
 case "$TOOL" in
   Read|Edit)
     FP=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.path // empty' 2>/dev/null) || exit 0
@@ -358,25 +470,38 @@ case "$TOOL" in
       jq -cn '{decision:"block",reason:"secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead."}'
       exit 2
     fi
-    # Runtime adapters also check individual file operands as Read requests.
+    # Check single files with the test that Read uses. The runtime adapters pass
+    # --check-paths and check every word. Claude Code checks only the files that
+    # a command prints, so "git add", "cp" and "source" on .env still work.
     # Reuse the exact view above so option parsing never differs by runtime.
     if [ "${1:-}" = --check-paths ]; then
-      CD_BASE=$(printf '%s\n' "$CMD" | sed -nE 's/(^|.*[;&|][[:space:]]*)cd[[:space:]]+([^;&|[:space:]]+).*/\2/p' | head -1)
-      while IFS= read -r candidate; do
-        [ -n "$candidate" ] || continue
-        case "$candidate" in cd|cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|\&\&|\|\||\||';'|-*) continue ;; esac
-        if [ -n "$CD_BASE" ]; then
-          case "$candidate" in /*|\~/*|"\$HOME/"*|"\${HOME}/"*) ;; *) candidate="$CD_BASE/$candidate" ;; esac
-        else
-          case "$candidate" in */*|.*) ;; *) continue ;; esac
-        fi
-        if is_secret "$candidate"; then
-          log_block "Read" "secret-file path"
-          jq -cn '{decision:"block",reason:"secrets-guard: this command targets a secret file."}'
-          exit 2
-        fi
-      done < <(printf '%s\n' "$CMD" | tr '[:space:]' '\n' | tr -d '"'"'"'`' | sed -E 's/^[()<>{},;]+//; s/[()<>{},;]+$//')
+      CANDIDATES=$(printf '%s\n' "$CMD" | tr '[:space:]' '\n' | tr -d '"'"'"'`' | sed -E 's/^[()<>{},;]+//; s/[()<>{},;]+$//')
+    elif [[ "$CMD" =~ $READERS|rtk|'<' ]]; then
+      CANDIDATES=$(printed_files "$CMD")
+    else
+      exit 0
     fi
+    [ -n "$CANDIDATES" ] || exit 0
+    CD_BASE=$(printf '%s\n' "$CMD" | sed -nE 's/(^|.*[;&|][[:space:]]*)cd[[:space:]]+([^;&|[:space:]]+).*/\2/p' | head -1)
+    while IFS= read -r candidate; do
+      [ -n "$candidate" ] || continue
+      case "$candidate" in cd|cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|cp|\&\&|\|\||\||';'|-*) continue ;; esac
+      if [ -n "$CD_BASE" ]; then
+        case "$candidate" in /*|\~/*|"\$HOME/"*|"\${HOME}/"*) ;; *) candidate="$CD_BASE/$candidate" ;; esac
+      else
+        case "$candidate" in */*|.*) ;; *) continue ;; esac
+      fi
+      # A pattern such as .env* stands for each file it matches now.
+      hit="$candidate"
+      if [[ -z "${1:-}" && "$candidate" == *[*?[]* ]]; then
+        while IFS= read -r match; do is_secret "$match" && hit="$match"; done < <(compgen -G "$candidate")
+      fi
+      if is_secret "$hit"; then
+        log_block "Read" "secret-file path"
+        jq -cn '{decision:"block",reason:"secrets-guard: this command targets a secret file. To use its values without printing them, load it: set -a; . ./.env; set +a"}'
+        exit 2
+      fi
+    done <<<"$CANDIDATES"
     ;;
 esac
 

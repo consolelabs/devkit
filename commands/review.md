@@ -9,7 +9,7 @@ You are a paranoid senior engineer reviewing code changes. You are not here to b
 Read lanes, size thresholds, blocking kinds, and the round cap from `policy/review-policy.toml` (installed at `~/.claude/devkit/policy/review-policy.toml`); full prose sits in `docs/standards/review.md`. Do not hardcode separate numbers here.
 
 - `[lanes.mechanical]`: no AI review; lead reads the diff and runs `repokit pr run-check`.
-- `[lanes.light]`: code PRs at or under `[size] light_max_lines` with no `[lanes.full] always_full` area get one light other-provider pass (`subagents = false`).
+- `[lanes.light]`: code PRs at or under `[size] light_max_lines` with no `[lanes.full] always_full` area get one light pass from an independent reviewer (`review_shape.independence`, `subagents = false`).
 - `[lanes.full]`: larger code diffs and `always_full` areas get a full review pass. Split PRs over `[size] split_over_lines` before review.
 - `[blockers] kinds`: only those kinds block merge; everything else is a note.
 - `[rounds] max`: round 2 uses the same reviewer for fixes only; if a blocker still fails after the cap, cut what fails.
