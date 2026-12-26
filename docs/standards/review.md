@@ -20,10 +20,6 @@ One goal is one PR, up to `size.builder_target_lines` (2000 lines). Open it as a
 
 Why not smaller: in the week to 26 December, in four repos, PRs of 1200 to 2000 lines took 1.8 hours to merge for each 1000 lines, and PRs of 200 to 600 lines took 3.5. This is a link, not a proof.
 
-### Small apps
-
-An app the size of Spacedown or Blurred takes the short way: 1 builder, 1 PR, 1 review of the whole, and 1 look at the app in a virtual machine. Say the expected time before the start. A blocker still goes back to the same reviewer, for the fix only. A part that touches security, money or deletion keeps its full review.
-
 | Lane | Matches | AI review | What runs |
 |---|---|---|---|
 | `mechanical` | `docs`, `format`, `lockfile`, `generated`, `merge-main-only` (approved PR that only merged the default branch) | None | Lead reads the diff and runs `repokit pr run-check <repo#N> --cmd '<cmd>'` (or keeps approval on a clean default-branch merge) |
@@ -36,6 +32,10 @@ Rules across code lanes:
 - Review runs against the exact `headRefOid` with proof and a negative control.
 - On approval, record it with `repokit pr record-review <repo#N> --sha <oid> --lane light|full --description '...' --reviewer-provider <provider>`.
 - `wrap land` requires a checked PR.
+
+### Small apps
+
+An app the size of Spacedown or Blurred takes the short way: 1 builder, 1 PR, 1 review of the whole, and 1 look at the app in a virtual machine. Say the expected time before the start. A blocker still goes back to the same reviewer, for the fix only. A part that touches security, money or deletion keeps its full review.
 
 ## Reviewer models
 
