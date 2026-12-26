@@ -44,8 +44,7 @@ The command itself never changes network settings, never opens a tunnel and list
 - **A build runs code of the branch with your rights.** It can read your files. So the command builds only branches of `origin`, never a pull request of a fork. The build sees `PATH`, `HOME` and the names under `env`, no tokens from your shell.
 - One browser shows one branch at a time: the link sets a cookie, and the last link you opened wins in every tab. Each answer names its commit in the header `x-preview-commit`.
 - The installed packages come from the main checkout as a clone (APFS, Btrfs, XFS). On a disk without clones the command makes a full copy and says so. It never links them, because a build could then change them.
-- When a build fails, the page before it stays.
-- The server has no API behind it. Give the app sample data in the build.
+- When a build fails, the page before it stays. The server has no API behind it, so give the app sample data in the build.
 
 ## With the UI check
 

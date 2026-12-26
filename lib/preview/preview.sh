@@ -3,7 +3,7 @@
 #
 # preview.sh -- git archive of the commit into a temp folder, a clone of the installed packages, one build,
 # the output in a folder per branch, one small server (serve.mjs) for all of them. Entry: bin/preview.
-# Settings: one [dev.preview.<app>] block per app in the kit.toml of the main checkout (README.md beside this file).
+# Settings: one [dev.preview.<app>] block per app in the kit.toml of the main checkout (docs/reference/preview.md).
 set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/config/kit-config.sh
@@ -30,7 +30,7 @@ A build runs code of the branch with your rights. So only a branch of the
 remote "origin" is built, never a pull request from a fork.
 TXT
 }
-die()  { echo "preview: $*" >&2; exit 1; }
+die() { echo "preview: $*" >&2; exit 1; }
 note() { echo "note: $*" >&2; }
 
 ROOT="$(kit_data_path cache preview)"
@@ -135,8 +135,7 @@ while [ $# -gt 0 ]; do
       exit 0 ;;
     -*) usage >&2; exit 64 ;;
     *) [ -z "$BRANCH" ] || { usage >&2; exit 64; }; BRANCH="$1" ;;
-  esac
-  shift
+  esac; shift
 done
 [ -n "$BRANCH" ] || { usage >&2; exit 64; }
 for tool in node jq curl git; do command -v "$tool" >/dev/null || die "$tool is missing"; done
@@ -157,9 +156,7 @@ if [ -z "$APP" ]; then
 fi
 grep -qxF -- "$APP" <<< "$APPS" || die "no [dev.preview.$APP] block in $REPO/kit.toml"
 set_of() { kit_config_get "preview.$APP.$1" "${2:-}"; }
-array_of() {
-  _kit_toml_get_array "$REPO/kit.toml" "dev.preview.$APP" "$1" || _kit_toml_get_array "$REPO/.kit.toml" "preview.$APP" "$1" || true
-}
+array_of() { _kit_toml_get_array "$REPO/kit.toml" "dev.preview.$APP" "$1" || _kit_toml_get_array "$REPO/.kit.toml" "preview.$APP" "$1" || true; }
 BUILD="$(set_of build)" OUT="$(set_of out)" MODULES="$(set_of modules)" BASE="$(set_of base "$LOCAL")"; BASE="${BASE%/}"
 [ -n "$BUILD" ] && [ -n "$OUT" ] || die "[dev.preview.$APP] needs build and out"
 DIR="."; [ -z "$MODULES" ] || DIR="$(dirname "$MODULES")"

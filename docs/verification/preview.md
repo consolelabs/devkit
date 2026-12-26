@@ -27,4 +27,4 @@ http://127.0.0.1:18450/_p/feat-new-start?to=/settings  (c7291b1, 1 s)
 preview-identity matched playwright 1.65.1; counts PASS 1 FAIL 0 NO-CHECK 0; Exit: 0
 ```
 
-Not run: macOS (APFS clone, bash 3.2 at run time). Rollback: revert the commit; `preview --clean` first.
+The suite also passes with bash 3.2.57 on Linux (69 passed). Not run: macOS (the APFS clone). Rollback: revert the commit; `preview --clean` first.

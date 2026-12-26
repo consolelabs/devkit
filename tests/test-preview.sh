@@ -77,9 +77,7 @@ eq "a name with a way up" "$(code "$URL/_p/..%2fbuilds/commit") $(code -H 'cooki
 for to in //host '/\host' '\\host' %2F%2Fhost /%09/host /%0d%0ax:y https://host host ''; do
   eq "a page on another site: $to" "$(code "$URL/_p/feat-one?to=$to")" 400
 done
-for to in //host '/\host' $'/\t/host' https://host; do
-  has "--to $to" "$(preview feat/one --to "$to" 2>&1)" "--to must be a path"
-done
+for to in //host '/\host' $'/\t/host' https://host; do has "--to $to" "$(preview feat/one --to "$to" 2>&1)" "--to must be a path"; done
 for name in ../x a..b 'a b' 'a:b' /x; do has "branch $name" "$(preview "$name" 2>&1)" "not a branch name"; done
 
 echo "== only branches of origin"
