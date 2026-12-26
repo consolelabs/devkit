@@ -157,7 +157,7 @@ def validate(data, check_exact=False):
             ("lanes.full.always_full", full_always, ["security", "money", "deletion", "live-system"]),
             ("blockers.kinds", blocker_kinds, ["failing-test", "prod-break", "data-loss", "security-hole"]),
             ("easy.max_minutes", easy_max, 10),
-            ("size.builder_target_lines", builder_target, 600),
+            ("size.builder_target_lines", builder_target, 2000),
             ("spec.acceptance_commands_required", spec["acceptance_commands_required"], True),
             ("review_shape.default", shape["default"], "packed"),
             ("review_shape.same_family", (same["role"], same["max_lines"]), ("claude_same", 200)),
@@ -243,7 +243,7 @@ nc_expect_fail "missing reviewers.pick_rule fails" "reviewers.pick_rule: missing
 nc_expect_fail "missing spec.acceptance_commands_required fails" "spec.acceptance_commands_required: missing required key" \
   'text = "\n".join(l for l in text.splitlines() if not l.startswith("acceptance_commands_required")) + "\n"'
 nc_expect_fail "builder_target_lines over split_over_lines fails" "size.builder_target_lines" \
-  'text = text.replace("builder_target_lines = 600", "builder_target_lines = 3000", 1)'
+  'text = text.replace("builder_target_lines = 2000", "builder_target_lines = 3000", 1)'
 nc_expect_fail "missing review_shape.default fails" "review_shape.default: missing required key" \
   'text = text.replace("default = \"packed\"", "", 1)'
 nc_expect_fail "missing review_shape.independence fails" "review_shape.independence: missing required key" \

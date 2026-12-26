@@ -1,0 +1,2 @@
+- changed: one goal is one pull request, up to 2000 lines (`size.builder_target_lines`, before 600). Small parts are branches that merge into it.
+- added: a short way for small apps in `docs/standards/review.md`: 1 builder, 1 pull request, 1 review, 1 look in a virtual machine.
