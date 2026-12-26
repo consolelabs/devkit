@@ -16,7 +16,9 @@ Secrets, money, data loss, root, and core jobs never take the easy path. They ge
 
 ## Lanes
 
-Builders aim at `size.builder_target_lines` (600 lines) per PR; over that, the spec names the split. `size.split_over_lines` (2000 lines) stays the hard gate: split before review.
+One goal is one PR, up to `size.builder_target_lines` (2000 lines). Open it as a draft. Small parts are branches that merge into it, not PRs of their own, and it turns ready once: 1 CI run, 1 review. `size.split_over_lines` (2000 lines) is the hard gate: a larger goal is split before review.
+
+Why not smaller: in the week to 26 December, in four repos, PRs of 1200 to 2000 lines took 1.8 hours to merge for each 1000 lines, and PRs of 200 to 600 lines took 3.5. This is a link, not a proof.
 
 | Lane | Matches | AI review | What runs |
 |---|---|---|---|
@@ -30,6 +32,10 @@ Rules across code lanes:
 - Review runs against the exact `headRefOid` with proof and a negative control.
 - On approval, record it with `repokit pr record-review <repo#N> --sha <oid> --lane light|full --description '...' --reviewer-provider <provider>`.
 - `wrap land` requires a checked PR.
+
+### Small apps
+
+An app the size of Spacedown or Blurred takes the short way: 1 builder, 1 PR, 1 review of the whole, and 1 look at the app in a virtual machine. Say the expected time before the start. A blocker still goes back to the same reviewer, for the fix only. A part that touches security, money or deletion keeps its full review.
 
 ## Reviewer models
 
