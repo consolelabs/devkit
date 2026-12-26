@@ -1,0 +1,1 @@
+- added: `bin/preview <branch>` builds the pages of a pushed branch and prints a link to them on this computer. One `[dev.preview.<app>]` block in `kit.toml` per app (`docs/reference/preview.md`).

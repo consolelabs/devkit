@@ -66,6 +66,7 @@ Maintainers keep the kit's own board, staging buffer, and mega-goals in a privat
 | [`reference/consumer-contract.md`](reference/consumer-contract.md) | Stable surface a consumer repo may depend on |
 | [`reference/tiers.md`](reference/tiers.md) | Feature inventory by distribution tier |
 | [`reference/hooks.md`](reference/hooks.md) | Every hook message, knob, module, and source file |
+| [`reference/preview.md`](reference/preview.md) | A link to the pages of any branch, before a review or a merge |
 | [`reference/wrap.md`](reference/wrap.md) | Which `wrap` verb to run in which situation |
 | [`reference/operations.md`](reference/operations.md) | Testing, CI, weekly scheduler, dependencies, codebase index, archive tags |
 | [`reference/project-structure.md`](reference/project-structure.md) | Top-level directory layout of the kit repo |

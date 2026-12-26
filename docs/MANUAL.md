@@ -672,6 +672,7 @@ The lifecycle story, install layers, skills roster, directory layout and test no
 | The loop, the entry points, and the five stages | [`reference/workflow-paths.md`](reference/workflow-paths.md) (and [`guides/spine.md`](guides/spine.md)) |
 | Runtime hooks and skills across Claude Code, Antigravity, Codex, Devin | [`reference/agent-runtimes.md`](reference/agent-runtimes.md) (and [`guides/runtimes.md`](guides/runtimes.md)) |
 | Install layers, the module table, plugin, Codex and bash install | [`reference/install.md`](reference/install.md) |
+| A link to the pages of any branch, before a review or a merge (`bin/preview <branch>`) | [`reference/preview.md`](reference/preview.md) |
 | The skills roster | [`reference/skills.md`](reference/skills.md) |
 | The directory layout | [`reference/project-structure.md`](reference/project-structure.md) |
 | Testing, CI, the weekly scheduler, external tools | [`reference/operations.md`](reference/operations.md) |
