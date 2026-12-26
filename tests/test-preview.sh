@@ -115,6 +115,9 @@ has "--list names both" "$(preview --list | awk '{ print $2, $3 }' | sort | tr '
 echo "== packages"
 printf '#!/bin/sh\ncase "$*" in -Rc*|*--reflink*) exit 1 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$T/bin/cp"; chmod +x "$T/bin/cp"; rm "$T/bin/curl"
 has "a disk without clones" "$(PATH="$T/bin:$PATH" preview feat/one 2>&1)" "the packages are a full copy"
+ln -s "$T/repo/web" "$T/repo/web/node_modules/ui"
+has "an absolute link in the packages is refused" "$(preview feat/one 2>&1)" "hold an absolute link, and a build could write through it: web/node_modules/ui"
+rm "$T/repo/web/node_modules/ui"
 echo 2 > "$T/repo/web/package-lock.json"; push lock; echo 1 > "$T/repo/web/package-lock.json"
 has "another lockfile" "$(preview lock 2>&1)" "package-lock.json differs from the installed packages"
 preview lock --install >/dev/null 2>&1
@@ -126,12 +129,17 @@ sed -i.bak 's|dist/index.html|dist/index.html; mkdir -p ../../outside-site|' "$T
 has "an output folder outside the build" "$(preview away 2>&1)" "leaves the folder of the build"
 sed -i.bak 's|^out .*|out = "web/dist"|' "$T/repo/kit.toml"
 out="$(preview lock)"; has "the base of the link" "$out" "https://pages.example.com/_p/lock  ("; has "and the local link" "$out" "on this computer: $URL/_p/lock"
+for host in 127.0.0.1 "localhost:$PORT" pages.example.com evil.example; do
+  want="200 200"; [ "$host" != evil.example ] || want="403 403"
+  eq "the host $host" "$(code -H "host: $host" "$URL/_p/lock/commit") $(code -H "host: $host" -H 'cookie: preview=lock' "$URL/")" "$want"
+done
+eq "the server id is for local names only" "$(code -H 'host: pages.example.com' "$URL/_p/")" 404
 printf '[dev.preview.docs]\nbuild = "bash build.sh"\nout = "dist"\n' >> "$T/repo/kit.toml"
 has "two apps need --app" "$(preview lock 2>&1)" "which app? --app docs|web"
 has "--app picks one" "$(preview lock --app web)" "/_p/lock-web  ("
 
 echo "== the server and the folders"
-eq "--stop" "$(preview --stop) $(code "$URL/_p/") $(preview --stop)" "server stopped 000 no server is running"
+eq "--stop" "$(COLUMNS=20 preview --stop) $(code "$URL/_p/") $(preview --stop)" "server stopped 000 no server is running"
 has "the next call starts it" "$(preview lock --app web)$(page lock-web /)" four
 touch "$T/home/mine"; eq "--clean" "$(preview --clean) $(ls -A "$T/home") $(code "$URL/_p/")" "previews deleted mine 000"
 has "a folder of something else is not cleaned" "$(preview --clean 2>&1)" "is not a folder of this command"

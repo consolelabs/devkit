@@ -26,8 +26,9 @@ Builds the pages of one pushed branch and prints a link and the commit.
   --stop        end the server
   --clean       end the server and delete the folders of this command, nothing else
 
-A build runs code of the branch with your rights. So only a branch of the
-remote "origin" is built, never a pull request from a fork.
+A build runs code of the branch with your rights; your sign-in files under HOME
+can be read by it. So only a branch of the remote "origin" is built, never a
+pull request from a fork.
 TXT
 }
 die() { echo "preview: $*" >&2; exit 1; }
@@ -55,7 +56,7 @@ server_pid() {
   [[ "${pid:-}" =~ ^[0-9]+$ ]] || return 1
   want="$(node "$SELF_DIR/serve.mjs" id "$ROOT")"
   [ "$folder" = "${want% *}" ] || return 1
-  case "$(ps -o args= -p "$pid" 2>/dev/null)" in *"serve.mjs run "*) ;; *) return 1 ;; esac
+  case "$(ps -ww -o args= -p "$pid" 2>/dev/null)" in *"serve.mjs run "*) ;; *) return 1 ;; esac
   echo "$pid"
   [ "$code" = "${want#* }" ] || return 3
 }
@@ -225,6 +226,8 @@ elif [ -n "$MODULES" ]; then
       cp -R "$FROM" "$TO_DIR"
     fi
   fi
+  AWAY="$(find "$TO_DIR" -type l -lname '/*' | sed -n 1p)"
+  [ -z "$AWAY" ] || die "the packages hold an absolute link, and a build could write through it: $MODULES${AWAY#"$TO_DIR"}"
 fi
 
 run "$BUILD"

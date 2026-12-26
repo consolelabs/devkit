@@ -37,7 +37,7 @@ base    = ""                                   # start of the link; empty: http:
 The port is `[preview] port` in your own `~/.config/devkit/kit.toml` (18450 when unset).
 
 **A private address in front:** point your private network's HTTPS proxy at `http://127.0.0.1:18450` and put its address in `base`, in your own file under `[preview.web]`.
-The command itself never changes network settings, never opens a tunnel and listens on 127.0.0.1 only. Everyone who can reach that address sees all previews.
+The command itself never changes network settings, never opens a tunnel and listens on 127.0.0.1 only. It answers to the names 127.0.0.1, localhost and the host of `base`, nothing else. Everyone who can reach that address sees all previews.
 
 ## What to know
 
@@ -52,4 +52,4 @@ The command itself never changes network settings, never opens a tunnel and list
 
 - `target.url`: the link, `target.allow_hosts`: `["127.0.0.1"]`, `target.allow_loopback`: `true`
 - `identity`: `{ "header": "x-preview-commit" }`, so a preview of another commit is refused
-- the first step of each scenario: `goto` `/_p/<name>?to=/page`, because each one starts without the cookie
+- the first step of each scenario: `goto` `/_p/<name>?to=/page`, because each one starts without the cookie. The `<name>` must be the one in `target.url`: the commit is checked for that link only
