@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# bin/preview -- STABLE consumer entrypoint for the preview subsystem.
+#
+# Usage: preview <branch> [--app <name>] [--to /page] [--install] | --list | --stop | --clean
+# Builds the pages of one pushed branch and prints a link (forwards to lib/preview/preview.sh).
+set -euo pipefail
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec bash "$SELF_DIR/../lib/preview/preview.sh" "$@"

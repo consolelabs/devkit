@@ -91,6 +91,9 @@ _kit_data_lookup() {
     cache:ui-verify)
       _KD_ENV=UI_VERIFY_HOME
       _KD_NOTE="ui-verify: the pinned Playwright install and its browser (npm install and browsers together)" ;;
+    cache:preview)
+      _KD_ENV=PREVIEW_HOME
+      _KD_NOTE="preview: the built pages of each branch and the build logs" ;;
     cache:update-notice)
       _KD_LEGACY="$h/.claude/dwarves-kit/state/update-notice"; _KD_ENV=KIT_UPDATE_STATE_DIR
       _KD_NOTE="update notice: the latest version seen and when" ;;
@@ -114,7 +117,7 @@ kit_data_entries() {
   printf '%s\n' \
     "state harvest" "state intake-sweep" "state backlog-sync" "state intel" "state hermes-links.json" \
     "state skill-proposals" "state skill-curator" "state money-gate.log" \
-    "cache backlog-stage" "cache context-hints" "cache update-notice" "cache context-budget" "cache ui-verify" \
+    "cache backlog-stage" "cache context-hints" "cache update-notice" "cache context-budget" "cache ui-verify" "cache preview" \
     "config board.json" "config harvest-sweep"
 }
 

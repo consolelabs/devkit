@@ -24,7 +24,7 @@ This is the first slice of the UI leg: the scenario layer only. It does not chec
 The lead's brief carries:
 - **The `## Target` block**, verbatim.
 - **The head SHA.** It must equal `head_sha` in the scenario file. If it does not, add a NO-CHECK row.
-- **The preview URL.** It must equal `target.url` in the scenario file. If it does not, add a NO-CHECK row.
+- **The preview URL.** The lead gets it with `bin/preview <branch>` from the kit's install, or from a deployed preview of the pull request. It must equal `target.url` in the scenario file. If it does not, add a NO-CHECK row.
 - **The absolute scenario path and the first 16 hex of its SHA-256**, which the lead computed when it wrote the file. The runner prints the hash it read. If the two disagree, add a NO-CHECK row.
 - **The absolute out dir**, a fresh `mktemp -d` outside the repo.
 - **The acceptance-criteria source**: a spec section or the PR body.

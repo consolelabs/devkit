@@ -42,7 +42,7 @@ echo "== census: bin/ is exactly the ADR-0034 SG-04 target set =="
 # answers with its own contract. A bin/ entry with no such block is still the drift this
 # census exists to catch. test-affected.timeouts is data, not an executable: the one per-suite
 # timeout table that bin/test-affected and tests/run-all.sh both read.
-EXPECTED="activate agent-hooks audit board classify config flick gate goal id-scan intake lint mega plugin-check precedent proof-asset proof-capture prose-rag queue reflect release session skill-improve skill-review spec stats test-affected test-affected.timeouts worktree-provision wrap"
+EXPECTED="activate agent-hooks audit board classify config flick gate goal id-scan intake lint mega plugin-check precedent preview proof-asset proof-capture prose-rag queue reflect release session skill-improve skill-review spec stats test-affected test-affected.timeouts worktree-provision wrap"
 ACTUAL="$(ls -1 "$KIT_DIR/bin" | sort | tr '\n' ' ' | sed 's/ $//')"
 EXPECTED_SORTED="$(printf '%s\n' $EXPECTED | sort | tr '\n' ' ' | sed 's/ $//')"
 if [ "$ACTUAL" = "$EXPECTED_SORTED" ]; then
@@ -157,6 +157,9 @@ assert_true "wrap scan dispatches end to end (non-repo argument, exit 0)" "$rc"
 assert_true "wrap scan prints the not-a-repo skip line" "$(grep -q 'not a git repo, skipped' <<<"$out"; echo $?)"
 out="$("$KIT_DIR/bin/wrap" bogus-verb 2>&1)"; rc=$?
 v=0; [ $rc -eq 64 ] || v=1; assert_true "wrap rejects an unknown verb (exit 64)" "$v"
+
+echo "== preview: the forwarder reaches the subsystem (deep behavior: tests/test-preview.sh) =="
+assert_true "preview --help prints its usage" "$(grep -q 'usage: preview <branch>' <<<"$("$KIT_DIR/bin/preview" --help 2>&1)"; echo $?)"
 
 echo "== proof-capture: the shim reaches the module entry (deep behavior: lib/proof-capture/tests) =="
 if [ -x "$KIT_DIR/lib/proof-capture/bin/proof-capture" ]; then

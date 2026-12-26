@@ -18,7 +18,7 @@ The whole surface is provisional until one consumer repo has run it: `schema: 1`
 
 - Node 22 or newer. An older node makes the runner exit 4 with `internal error: node <version> is too old` on stderr; `--doctor` stops the same way, before it prints anything.
 - Playwright and one Chromium build in the install root (next section).
-- A preview URL for the head commit under test. The lead reads it from the pull request (the preview comment or the deployments list) and writes it into `target.url`. The runner does not look for it.
+- A preview URL for the head commit under test. The lead reads it from the pull request (the preview comment or the deployments list) and writes it into `target.url`. The runner does not look for it. Without a deployed preview, `bin/preview <branch>` gives one ([`docs/reference/preview.md`](../../docs/reference/preview.md) has the scenario fields for it).
 
 ## Where the runner lives
 
@@ -164,7 +164,7 @@ The lead writes the scenario file from the acceptance criteria, into a fresh `mk
 Fields:
 
 - Unknown keys anywhere are refused. `schema` must be `1`. Every string is at most 200 characters.
-- `target.url` must be `https:`. `http:` is accepted only with `allow_loopback` true and a host of `127.0.0.1`, `localhost` or `[::1]` (the fixture suite does this; a real run never does).
+- `target.url` must be `https:`. `http:` is accepted only with `allow_loopback` true and a host of `127.0.0.1`, `localhost` or `[::1]` (the fixture suite and a `bin/preview` link do this).
 - `target.allow_hosts` holds 1 to 8 exact hostnames, no wildcards, and must include the URL's host. It bounds redirects and every subresource and WebSocket request. Add the API host a real preview calls. The port is held too: the host of `target.url` may use the port of `target.url`, and every other allowed host may use only the default port of the request's scheme (80 or 443). A request to an allowed host on any other port is refused and listed in `blocked_requests` as `<host>:<port>`, so a second host on a non-default port cannot be allowed in this slice.
 - `target.head_sha` is the 40 lowercase hex commit under test.
 - `ready.text` is 1 to 100 characters that only the real app renders, never a login wall.

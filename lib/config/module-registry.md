@@ -302,6 +302,8 @@ single-reader fence). One env var, `KIT_ADAPTERS_DIR`; per-repo values live in `
 | KIT_UPDATE_CHECK | env-only | `1` | [impl] | update_check | `0` turns the SessionStart newer-release notice off. The module toggle `modules.update_check` does the same per project or operator. |
 | KIT_UPDATE_CHECK_URL | env-only | `https://raw.githubusercontent.com/consolelabs/devkit/master/VERSION` | [impl] | update_check | Where `kit-update-notice.sh` fetches the latest VERSION (2s cap, at most once per 24h). A `file://` URL is the test seam. |
 | KIT_UPDATE_STATE_DIR | env-only | `config data path cache update-notice` | [impl] | update_check | Holds `cache.json` (`{checked_at, latest}`), the 24h throttle for the fetch. |
+| PREVIEW_HOME | env-only | `config data path cache preview` | [impl] | (none) | Where `bin/preview` keeps the built pages and the logs. Not a declared module; its proof is `tests/test-preview.sh`. |
+| - | preview.port | `18450` | [impl] | (none) | The port of the `bin/preview` server on 127.0.0.1. Operator file only. The `[dev.preview.<app>]` blocks of a project are in `docs/reference/preview.md`. |
 | UI_VERIFY_HOME | env-only | `config data path cache ui-verify` | [impl] | (none) | Not a declared module: `lib/ui-verify` has no row in `lib/config/modules.tsv`, so the module-home lints do not cover it; its proof is `tests/test-ui-acceptance-verifier.sh` and its spec under `docs/specs/`. A module row would need an opt-in toggle, which this slice does not add. The install root of `lib/ui-verify/run.mjs`: the pinned Playwright install and its browser cache (`<root>/browsers`). Operator-installed, never touched by the runner; `--doctor` reads it. Never the kit checkout or the target repo. |
 | SESSION_AUDIT_CMD | env-only | `claude -p --model <M> --allowedTools Bash,Read,Grep,Glob --output-format json` | [impl] | session | Agent runtime `session audit run` pipes its rendered prompt to; tests inject fixtures here. |
 | SESSION_AUDIT_DATE | env-only | (today) | [impl] | session | Report-date override (YYYY-MM-DD) for deterministic tests. |
@@ -598,6 +600,7 @@ exercise the primitive on fixture keys -- `mega.wave_cap`, `gauntlet.runner_host
 | ledger.location |
 | lanes.default |
 | precedent.registry |
+| preview.port |
 | proof.account_ |
 | proof.asset_bucket |
 | proof.asset_token_ref |

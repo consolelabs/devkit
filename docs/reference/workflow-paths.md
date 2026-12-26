@@ -503,6 +503,7 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[V] push-guard -> lib/gate/push-guard.sh asks git which pre-push hook runs -> may that hook judge the command (ship-gate)` |
 | `[V] push-refs -> lib/gate/push-refs.sh parses a shell command -> which refs it pushes (ship-gate fail-closed input)` |
 | `[V] merge-refs -> lib/gate/merge-refs.sh reads the text of a shell call -> which PRs it merges (ship-gate checks each PR head, or refuses)` |
+| `[V] preview -> lib/preview/preview.sh builds the pages of one pushed branch of origin -> a link on 127.0.0.1 for a person or for kit:ui-acceptance-verifier` |
 | `[V] recheck-sample decide -> lib/gate/recheck-sample.sh keys on the rid -> sampled or skipped, recorded in the run ledger (execute recheck)` |
 | `[V] spec-depth -> lib/spec/spec-depth.sh reads the spec's Depth line -> level / wants / check (spec-critique, execute)` |
 
