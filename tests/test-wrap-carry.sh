@@ -122,6 +122,18 @@ rep_carry other-entry "$B" "${REP_HEAD}${REP_NEW}${REP_OLD}" "${REP_HEAD}${REP_O
 rep_carry no-anchor "$N" "${N}${REP_NEW}" - "${N}${REP_NEW}" 2
 rep_carry no-anchor-one-line "$N" "${N}"$'- status: ok\n' - "${N}"$'- status: ok\n' 1
 
+rep_carry rotate "$B" "${REP_HEAD}${REP_NEW}" "$REP_HEAD" "${REP_HEAD}${REP_NEW}" 2
+
+echo "--- stray lines: a comparison that fails is reported, never read as none"
+build_rep_repo diff-fails "$B"; DF="$TMPD/rclone-diff-fails"
+printf '%s' "${REP_HEAD}${REP_NEW}${REP_OLD}" > "$DF/J.md"; cp "$DF/J.md" "$TMPD/diff-fails.local"
+mkdir "$TMPD/bad-diff"; printf '#!/bin/sh\nexit 2\n' > "$TMPD/bad-diff/diff"; chmod +x "$TMPD/bad-diff/diff"
+out="$(PATH="$TMPD/bad-diff:$PATH" "$WRAP" apply --apply "$DF" 2>&1)"; rc=$?
+chk "diff-fails: apply exits 2" "$([ "$rc" = 2 ]; echo $?)"
+chk_has "diff-fails: the file is named" "$out" "FAILED stray lines: J.md"
+chk_no "diff-fails: the step does not say none" "$(printf '%s' "$out" | grep -A1 -- '-- stray lines:')" "     none"
+chk "diff-fails: the local file is byte-identical" "$(cmp -s "$DF/J.md" "$TMPD/diff-fails.local"; echo $?)"
+
 echo "--- stray lines: carry, merge the branch, apply again: nothing is added or carried twice"
 # A new entry plus one line under an old entry, which the carry writes below the new entry.
 build_rep_repo cycle "$B"; CY="$TMPD/rclone-cycle"

@@ -3,13 +3,21 @@
 
 # _stray_lines <repo> <def> <path> -- prints, in working-copy order and with repeats, every
 # non-blank line the working copy added over HEAD that origin/<def>'s version has not gained:
-# a line written into this checkout that no commit origin can see carries.
+# a line written into this checkout that no commit origin can see carries. Returns 1 when the
+# versions cannot be compared.
 _stray_lines() {
-  local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"
+  local d rc; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" && [ -d "$d" ] || return 1
   git -C "$1" show "HEAD:$3" > "$d/head" 2>/dev/null
   git -C "$1" show "origin/$2:$3" > "$d/origin" 2>/dev/null
-  _union_new_lines "$1/$3" "$d/head" "$d/origin" | grep .
+  _union_new_lines "$1/$3" "$d/head" "$d/origin" > "$d/new"; rc=$?
+  [ "$rc" -ne 0 ] || awk '$0 != ""' "$d/new" || rc=1
   rm -rf "$d"
+  return "$rc"
+}
+
+_stray_failed() {
+  echo "     FAILED stray lines: $1 could not be compared with origin; its lines stay in the working copy"
+  FAILURES=1
 }
 
 # _stray_board_rows <base-file> <lines-file> -- on a kanban board (backlog.sh's row shape), a
@@ -214,7 +222,7 @@ _carry_stray_file() {
     if [ "$all" = 1 ]; then
       git -C "$repo" fetch -q origin "$def" 2>/dev/null || {
         echo "     SKIP ${f}: the carry landed, but fetching origin/${def} failed; the next pass carries the rest"; return 0; }
-      _stray_lines "$repo" "$def" "$f" > "$add"
+      _stray_lines "$repo" "$def" "$f" > "$add" || { _stray_failed "$f"; return 0; }
       n="$(grep -c '' "$add")"
       [ "$n" -gt 0 ] 2>/dev/null || { echo "     ${f}: the landed carry held every stray line"; return 0; }
       held=""
@@ -276,7 +284,7 @@ _carry_stray() {
   while IFS= read -r -d '' f; do
     [ -f "$repo/$f" ] && _union_marked "$repo" "$f" || continue
     add="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
-    _stray_lines "$repo" "$def" "$f" > "$add"
+    _stray_lines "$repo" "$def" "$f" > "$add" || { _stray_failed "$f"; found=1; rm -f "$add"; continue; }
     n="$(grep -c '' "$add")"
     if [ "$n" -gt 0 ] 2>/dev/null; then
       found=1

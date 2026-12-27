@@ -21,7 +21,7 @@ _union_carry_back() {
   n="$(grep -c '' "$add" 2>/dev/null)"; n="${n:-0}"
   if [ "$n" -le 0 ] 2>/dev/null; then rm -f "$add"; printf '0'; return 0; fi
 
-  tmp="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || { rm -f "$add"; cp "$local_copy" "$target"; printf '0'; return 1; }
   mode="$(_fmode "$target")"
   case "$mode" in ''|*[!0-7]*) mode="" ;; esac
   [ -n "$mode" ] && chmod "$mode" "$tmp"   # mktemp opens 0600; carry the target's mode over
@@ -37,12 +37,13 @@ _union_carry_back() {
     return 0
   fi
   rm -f "$add"
-  cp "$target" "$tmp"
   # An entry that landed leaves the local side, or the union would add it again. --diff3 stops
   # git from folding a line both sides added inside one conflict (`- status: ok`) into one.
   rest="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
   if _union_new_lines "$local_copy" "$base" "$target" rest > "$rest" \
-     && git merge-file --union --diff3 -q "$tmp" "$base" "$rest" >/dev/null 2>&1; then
+     && _union_new_lines "$local_copy" "$base" "$target" origin > "$tmp" \
+     && git merge-file --union --diff3 -q "$tmp" "$base" "$rest" >/dev/null 2>&1 \
+     && sed "s/${_UNION_MARK}\$//" "$tmp" > "$rest" && cat "$rest" > "$tmp"; then
     n="$(diff "$target" "$tmp" | grep -c '^>')"
     rm -f "$rest"
     mv -f "$tmp" "$target"

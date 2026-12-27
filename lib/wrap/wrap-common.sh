@@ -579,15 +579,30 @@ _union_marked() {
   return 1
 }
 
-# _union_new_lines <local> <base> <origin> [rest] -- prints, in order and with repeats, the lines
+# _union_new_lines <local> <base> <origin> [rest|origin] -- prints, in order and with repeats, the lines
 # <local> added over <base> that <origin> has not gained too: what a carry must keep. With
-# `rest` it prints <local> without the lines that landed. A set test is not enough: a repeated
+# `rest` it prints <local> without the lines that landed, with `origin` all of <origin>, and puts
+# _UNION_MARK behind each new line, so that a merge cannot take a new line for an old one. A set test is not enough: a repeated
 # `- status: ok` is new each time. So the added lines of both sides are cut into entries (a
 # heading with all below it, a dated line, a board row, else a blank-separated block), and an
 # entry landed when it and an entry origin gained agree line by line until one of them ends.
-# In doubt a line is kept: a duplicate is visible, a lost line is not.
+# In doubt a line is kept: a duplicate is visible, a lost line is not. Returns 1, printing
+# nothing a caller may use, when the files cannot be compared: a failed tool, or a NUL byte.
+_UNION_MARK="$(printf '\001wrap-new\001')"
 _union_new_lines() {
-  env LC_ALL=C awk -v rest="${4:-}" '
+  local d f rc=1
+  d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" && [ -d "$d" ] || return 1
+  for f in "$1" "$2" "$3"; do tr -d '\000' < "$f" | cmp -s - "$f" || { rm -rf "$d"; return 1; }; done
+  if awk 1 "$1" > "$d/l" && awk 1 "$2" > "$d/b" && awk 1 "$3" > "$d/o"; then
+    diff "$d/b" "$d/l" > "$d/dl"; [ $? -le 1 ] && { diff "$d/b" "$d/o" > "$d/do"; [ $? -le 1 ]; } \
+      && (cd "$d" && _union_new_awk "${4:-}") && rc=0
+  fi
+  rm -rf "$d"
+  return "$rc"
+}
+# The comparison itself, over the files l, b, o and the two diffs in the current directory.
+_union_new_awk() {
+  env LC_ALL=C awk -v rest="$1" -v mark="$_UNION_MARK" '
     function lvl(s) {   # 1-6 heading, 7 dated line or board row, 8 any other line
       if (match(s, /^#+ /)) return RLENGTH - 1
       return (s ~ /^([-*|] *)?20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ || s ~ /^\| *[A-Z]+-[0-9]+ *\|/) ? 7 : 8
@@ -613,12 +628,71 @@ _union_new_lines() {
         for (i = at; i <= at + e - s; i++) F[k, i] = 1
       }
     }
+    # A new entry on a side that also removed one: diff may read a line both hold as the old
+    # one, so only the heading looks added. An entry origin removed is the same when a line was added
+    # inside it. widen marks the rest of such an entry as added too.
+    function widen(k,   s, e, i, l, h, cur, blank, grown, at) {
+      for (s = 1; s <= N[k]; s = e + 1) {
+        e = s
+        if (!F[k, s]) continue
+        while (F[k, e + 1]) e++
+        h = cur = blank = grown = 0
+        for (i = s; i <= e; i++) {   # h: where the last entry of the run begins
+          if (X[k, i] == "") { blank = 1; continue }
+          l = lvl(X[k, i])
+          if (!h || (l < 8 && l <= cur) || (cur == 8 && blank)) { h = i; cur = l; grown = 0 }
+          if (C[k, X[k, i]] > C["b", X[k, i]]) grown = 1
+          blank = 0
+        }
+        if (!h) continue
+        i = h - 1
+        if (Gone[k] && grown && (cur < 8 || i < 1 || X[k, i] == "" || X[k, i] == "---" || lvl(X[k, i]) < 8)) spread(k, h, e + 1, cur < 8 || paragraph(k, h, e + 1))
+        if (k == "o" || lvl(X[k, h]) < 8 || h != first(k, s)) continue
+        # The entry around a line added inside it: up from the line to the heading (or dated
+        # line) origin lacks, the outermost one below the title.
+        at = 0; cur = 8; blank = 0
+        for (i = h - 1; i > 0 && cur > 1 && X[k, i] != "---"; i--) {
+          if (X[k, i] == "") blank = 1
+          if ((l = lvl(X[k, i])) >= cur || i == title[k] || (l == 7 && blank)) continue
+          cur = l
+          if (!(("o", X[k, i]) in C)) at = i
+          if (l == 7) break
+        }
+        if (at) spread(k, at, at, 1)
+      }
+    }
+    # Is the plain block from h to its blank line an entry? Yes when it opens with a line that is
+    # no list item, or stands among other blocks. Not when it holds the first line of an old
+    # block: a line was put on top of that one.
+    function paragraph(k, h, i,   p, near) {
+      for (p = h - 1; p > 0 && X[k, p] == ""; p--) ;
+      if (p > 0 && p < h - 1 && X[k, p] != "---" && lvl(X[k, p]) == 8) near = 1
+      for (; i <= N[k] && X[k, i] != "" && lvl(X[k, i]) == 8; i++) if (X[k, i] in Top) return 0
+      i = first(k, i)
+      return near || Blocks > 1 || X[k, h] !~ /^ *([-*+|]|[0-9]+[.)])/ || (i <= N[k] && X[k, i] != "" && X[k, i] != "---" && lvl(X[k, i]) == 8)
+    }
+    function first(k, i) { while (i < N[k] && X[k, i] == "") i++; return i }
+    # Mark the entry that begins at h, from line i to its end. all: every line of it, up to a
+    # dated line or board row (an entry of its own); without it, the lines the other side lacks.
+    function spread(k, h, i, all,   l, cur, held, other) {
+      cur = lvl(X[k, h]); other = (k == "l") ? "o" : "l"
+      for (; i <= N[k] && X[k, i] != "---"; i++) {
+        l = lvl(X[k, i])
+        if (X[k, i] == "") { if (cur == 8) return; if (cur == 7) all = 0; if (!held) held = i; continue }
+        if (i > h && l < 8 && (l <= cur || h == title[k])) return
+        if (i > h && l == 7) all = 0
+        if (!F[k, i] && !all && ((other, X[k, i]) in C)) { held = 0; continue }
+        if (!all && !F[k, i]) Keep[k, i] = 1
+        for (; held && held < i; held++) F[k, held] = 1
+        held = 0; F[k, i] = 1
+      }
+    }
     # Entries of side k: their line numbers in E, and where they stand (the heading or the
     # first `---` above the run, and whether the run ends the file).
-    function entries(k,   i, j, b, l, cur, run, blank, near, enc, sep, first, grown) {
+    function entries(k,   i, j, b, l, cur, run, blank, near, enc, sep, last, grown) {
       for (i = 1; i <= N[k]; i++) {
         l = lvl(X[k, i])
-        if (!F[k, i]) { run = 0; if (X[k, i] != "") first = b + 1 }
+        if (!F[k, i]) { run = 0; if (X[k, i] != "") last = b + 1 }
         else if (X[k, i] == "") blank = 1
         else {
           if (!run) enc = near
@@ -627,10 +701,10 @@ _union_new_lines() {
         }
         if (l < 8 || (X[k, i] == "---" && !sep++)) near = X[k, i]
       }
-      for (i = first; i <= b; i++) Eof[k, i] = 1
+      for (i = last; i <= b; i++) Eof[k, i] = 1
       for (i = 1; i <= b; i++) {   # an entry with no line held more often than in base only moved
         grown = 0
-        for (j = 1; j <= Len[k, i]; j++) if (C[k, X[k, E[k, i, j]]] > C["b", X[k, E[k, i, j]]]) grown = 1
+        for (j = 1; j <= Len[k, i]; j++) if (Keep[k, E[k, i, j]] || C[k, X[k, E[k, i, j]]] > C["b", X[k, E[k, i, j]]]) grown = 1
         if (!grown) Len[k, i] = 0
       }
       return b
@@ -643,15 +717,22 @@ _union_new_lines() {
       if (!n || (n < la && n < lb)) return 0
       h = X["l", E["l", a, 1]]
       if (Enc["l", a] == Enc["o", b] || Enc["o", b] == "---") return n
-      return (!(("b", h) in C) && (lvl(h) < 8 || Eof["o", b])) ? n : 0
+      return (!C["b", h] && (lvl(h) < 8 || (Eof["o", b] && !(("o", "---") in C)))) ? n : 0
     }
-    part ~ /^d/ { if (/^[0-9,]+[ac][0-9,]+$/) {
+    part ~ /^d/ { if (/^</) Gone[substr(part, 2)] = 1   # this side removed a line of base
+      if (/^[0-9,]+[ac][0-9,]+$/) {
         split($0, p, /[ac]/); m = split(p[2], q, ",")
         for (i = q[1] + 0; i <= q[m] + 0; i++) F[substr(part, 2), i] = 1
       }; next }
-    { X[part, ++N[part]] = $0 ""; C[part, $0 ""]++ }
+    {
+      X[part, ++N[part]] = $0 ""; C[part, $0 ""]++
+      if (part == "b" && $0 != "" && (FNR == 1 || X[part, FNR - 1] == "")) { Top[$0 ""] = 1; if (lvl($0) == 8 && $0 != "---") Blocks++ }
+      # The title: a level 1 heading that is the only one and the first heading of the file.
+      if (lvl($0) < 7 && !Heads[part]++ && lvl($0) == 1) title[part] = FNR
+      else if (lvl($0) == 1) title[part] = 0
+    }
     END {
-      settle("l"); settle("o"); nl = entries("l"); no = entries("o")
+      settle("l"); settle("o"); widen("l"); widen("o"); nl = entries("l"); no = entries("o")
       for (a = 1; a <= nl; a++) {
         n = 0
         for (b = 1; b <= no; b++) if ((g = agree(a, b)) > n) { n = g; at = b }
@@ -659,17 +740,17 @@ _union_new_lines() {
         for (j = 1; j <= Len["l", a]; j++) New[E["l", a, j]] = (j > n) ? 1 : -1
       }
       # A blank line rides beside a new line, and only into a file that has none of its own.
+      if (rest == "origin") { for (i = 1; i <= N["o"]; i++) print X["o", i] (F["o", i] ? mark : ""); exit }
       for (i = 1; i <= N["l"]; i++) {
         s = X["l", i]
-        if (rest != "") { if (New[i] != -1) print s }
+        if (rest != "") { if (New[i] != -1) print s (New[i] == 1 ? mark : "") }
         else if (!F["l", i]) { on = 0; held = 0 }
         else if (s == "" && ("o", "") in C) continue
         else if (s == "") { if (on) print s; else held++ }
         else if (New[i] == 1) { while (held > 0) { print ""; held-- }; print s; on = 1 }
         else { on = 0; held = 0 }
       }
-    }' part=dl <(diff <(awk 1 "$2") <(awk 1 "$1")) part=do <(diff <(awk 1 "$2") <(awk 1 "$3")) \
-       part=l <(cat "$1") part=b <(cat "$2") part=o <(cat "$3")
+    }' part=dl dl part=do do part=l l part=b b part=o o
 }
 
 # ---------------------------------------------------- merge cycle: merge, verify, push

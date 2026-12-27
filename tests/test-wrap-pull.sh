@@ -96,6 +96,63 @@ rep_pull no-anchor-one-line "$N" "${N}"$'- status: ok\n' - "${N}"$'- status: ok\
 rep_pull no-anchor-landed "$N" "${N}"$'- status: ok\n' "${N}"$'- status: ok\n' "${N}"$'- status: ok\n' 0
 rep_pull no-anchor-other "$N" "${N}${REP_NEW}" "${N}${REP_OTHER}" "${N}${REP_OTHER}${REP_NEW}" 2
 rep_pull no-anchor-landed-plus-one "$N" "${N}${REP_NEW}${REP_TWO}" "${N}${REP_NEW}" "${N}${REP_NEW}${REP_TWO}" 2
+
+echo "--- repeated lines: a new entry stays whole when an old entry with the same line goes away"
+rep_pull rotate "$B" "${REP_HEAD}${REP_NEW}" "$REP_HEAD" "${REP_HEAD}${REP_NEW}" 2
+rep_pull rotate-no-anchor "$N" $'# J\n\n'"$REP_NEW" $'# J\n\n' $'# J\n\n'"$REP_NEW" 2
+# The operator rotates: a new entry on top, the oldest one gone. Origin still holds the oldest.
+rep_pull rotate-local "${REP_HEAD}${REP_TWO}${REP_OLD}" "${REP_HEAD}${REP_NEW}${REP_TWO}" - \
+  "${REP_HEAD}${REP_NEW}${REP_TWO}${REP_OLD}" 2
+rep_pull rotate-landed "$B" "${REP_HEAD}${REP_NEW}" "${REP_HEAD}${REP_NEW}" "${REP_HEAD}${REP_NEW}" 0
+rep_pull rotate-sub "${REP_HEAD}"$'## old\n### state\n- status: ok\n' "${REP_HEAD}"$'## new\n### state\n- status: ok\n' \
+  "$REP_HEAD" "${REP_HEAD}"$'## new\n### state\n- status: ok\n' 3
+# A line added to an old entry that origin removed takes its entry along, never lands headless.
+rep_pull grown-gone "${REP_HEAD}${REP_TWO}${REP_OLD}" "${REP_HEAD}${REP_TWO}${REP_OLD}"$'- late: note\n' "${REP_HEAD}${REP_TWO}" \
+  "${REP_HEAD}${REP_OLD}"$'- late: note\n'"${REP_TWO}" 3
+# The operator removed one entry and wrote another that landed: it is not added a second time.
+rep_pull landed-rotated "${N}${REP_TWO}" "${N}${REP_NEW}" "${N}${REP_TWO}${REP_NEW}" "${N}${REP_TWO}${REP_NEW}" 0
+# Plain paragraphs are entries too, also when the new one is the only one left.
+rep_pull paragraph "${REP_HEAD}"$'one\n- ok\n\ntwo\n- x\n' "${REP_HEAD}"$'new\n- ok\n' - \
+  "${REP_HEAD}"$'new\n- ok\none\n- ok\n\ntwo\n- x\n' 2
+rep_pull paragraph-lone "${REP_HEAD}"$'one\n- ok\n' "${REP_HEAD}"$'new\n- ok\n' - "${REP_HEAD}"$'new\n- ok\none\n- ok\n' 2
+# A flat list with one line changed and one put on top carries those two, not the whole list.
+rep_pull flat-list "${REP_HEAD}"$'- c: wip\n- b\n- a\n' "${REP_HEAD}"$'- d\n- c: done\n- b\n- a\n' - \
+  "${REP_HEAD}"$'- d\n- c: done\n- c: wip\n- b\n- a\n' 2
+rep_pull flat-list-top "${REP_HEAD}"$'- c\n- b\n- a\n\nnotes\n' "${REP_HEAD}"$'- d\n- c\n- b\n\nnotes\n' - \
+  "${REP_HEAD}"$'- d\n- c\n- b\n- a\n\nnotes\n' 1
+# With no ---, git's merge must not take a new line for an old one, nor a new title for a new file.
+rep_pull merge-order "$N" $'# J\n\n## new\n- status: ok\n- status: ok\n' "${N}${REP_OTHER}" \
+  "${N}${REP_OTHER}"$'## new\n- status: ok\n- status: ok\n' 3
+rep_pull retitled "$N" $'# K\n\n'"$REP_OLD" "${N}${REP_OTHER}" $'# K\n\n'"${REP_OLD}${REP_OTHER}" 1
+# A renamed section carries its new heading, not a second copy of the dated log below it.
+rep_pull renamed "${REP_HEAD}"$'## Log\n2026-01-02 b\n2026-01-01 a\n' "${REP_HEAD}"$'## Logs\n2026-01-02 b\n2026-01-01 a\n' - \
+  "${REP_HEAD}"$'## Logs\n## Log\n2026-01-02 b\n2026-01-01 a\n' 1
+
+echo "--- a comparison that fails gives the local copy back, on apply, on land and with no ---"
+BADT="$TMPD/bad-diff"; mkdir "$BADT"; printf '#!/bin/sh\necho "diff: simulated error" >&2; exit 2\n' > "$BADT/diff"; chmod +x "$BADT/diff"
+land_pull() { bash -c 'for m in common log pull; do . "$0/lib/wrap/wrap-$m.sh"; done; _land_ff_pull "$1"' "$KIT_DIR" "$1" 2>&1; }
+# bad_pull <name> <base> <local as a printf format> <PATH prefix> <apply|land>
+bad_pull() {
+  local c="$TMPD/rclone-$1" o r
+  build_rep_repo "$1" "$2"; push_rep "$1"
+  # shellcheck disable=SC2059  # the format carries the NUL byte
+  printf "$3" > "$c/J.md"; cp "$c/J.md" "$TMPD/$1.local"
+  if [ "$5" = land ]; then o="$(PATH="$4$PATH" land_pull "$c")"; r=$?
+  else o="$(PATH="$4$PATH" "$WRAP" apply --pull-only --apply "$c" 2>&1)"; r=$?; fi
+  chk "$1: exits non-zero" "$([ "$r" -ne 0 ]; echo $?)"
+  chk_has "$1: says so" "$o" "FAILED carry: J.md"
+  chk "$1: the local file is byte-identical" "$(cmp -s "$c/J.md" "$TMPD/$1.local"; echo $?)"
+}
+MINE='# J\n\n---\n\n## mine\n- only copy\n## old\n- status: ok\n'
+bad_pull diff-fails "$B" "$MINE" "$BADT:" apply
+bad_pull diff-fails-land "$B" "$MINE" "$BADT:" land
+bad_pull diff-fails-no-anchor "$N" '# J\n\n## old\n- status: ok\n## mine\n- only copy\n' "$BADT:" apply
+bad_pull nul-byte "$B" '# J\n\n---\n\n## mine\n- a\000b\n## old\n- status: ok\n' "" apply
+build_rep_repo rotate-land "$B"; push_rep rotate-land "$REP_HEAD"
+printf '%s' "${REP_HEAD}${REP_NEW}" > "$TMPD/rclone-rotate-land/J.md"
+out="$(land_pull "$TMPD/rclone-rotate-land")"
+chk_has "rotate-land: both lines are carried" "$out" "carried 2 local line(s) back into J.md"
+
 T=$'# Board\n\n| ID | Title | Status |\n|---|---|---|\n'
 rep_pull board-flip "${T}"$'| OPS-1 | a | queued |\n| OPS-2 | b | queued |\n' \
   "${T}"$'| OPS-1 | a | shipped |\n| OPS-2 | b | queued |\n' - \
