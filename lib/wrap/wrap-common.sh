@@ -587,10 +587,11 @@ _union_marked() {
 #      added line of rule 1: below it, or, when origin has fewer copies of it, above it. A
 #      heading the operator added leads them. A new heading or paragraph keeps its plain body.
 #   3. An entry with no line of rule 1 has landed, unless origin has fewer copies of every line
-#      the operator added to it.
-# Rule 1 also ends every loop: once a carry lands, its text is on origin. In doubt a line is
-# kept, because a duplicate is visible and a lost line is not. `stray` and `mark` do not count a
-# line <base> holds under rule 1. `mark` prints all of <local> with _UNION_MARK behind each kept
+#      the operator added to it. Not for `stray`: after a pull the local copy can hold one entry
+#      twice, so a count would carry it on every apply. Rule 1 alone ends: once a carry lands,
+#      its text is on origin.
+# In doubt a line is kept, because a duplicate is visible and a lost line is not. `stray` and
+# `mark` do not count a line <base> holds under rule 1. `mark` prints all of <local> with _UNION_MARK behind each kept
 # line. Returns 1 when the files cannot be compared: a NUL byte, or a tool that failed.
 _UNION_MARK="$(printf '\001wrap-new\001')"
 _union_new_lines() {
@@ -598,7 +599,7 @@ _union_new_lines() {
   for f in "$1" "$2" "$3"; do tr -d '\000' < "$f" | cmp -s - "$f" || return 1; done   # a NUL byte
   d="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
   diff "$2" "$1" > "$d"; [ $? -le 1 ] || { rm -f "$d"; return 1; }
-  LC_ALL=C awk -v mode="${4:-}" -v mark="$_UNION_MARK" '
+  env LC_ALL=C awk -v mode="${4:-}" -v mark="$_UNION_MARK" '
     function blank(s) { return s ~ /^\r?$/ }
     function lvl(s) {   # 1-6 heading, 7 dated line or board row, 8 any other line
       if (match(s, /^#+ /)) return RLENGTH - 1
@@ -607,7 +608,7 @@ _union_new_lines() {
     function fresh(i) { return !(X[i] in O) && !(mode != "" && (X[i] in B)) }
     function few(i) { return L[X[i]] > O[X[i]] + 0 }
     function entry(s, e,   i, at, all, body) {
-      all = 1
+      all = (mode != "stray")
       for (i = s; i <= e; i++) {
         if (blank(X[i])) continue
         if (fresh(i)) { if (!at && !(X[i] in B)) at = i }

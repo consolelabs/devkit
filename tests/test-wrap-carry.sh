@@ -120,7 +120,8 @@ rep_carry landed-plus-one "$B" "${REP_HEAD}${REP_TWO}${REP_NEW}${REP_OLD}" "${RE
 rep_carry other-entry "$B" "${REP_HEAD}${REP_NEW}${REP_OLD}" "${REP_HEAD}${REP_OTHER}${REP_OLD}" \
   "${REP_HEAD}${REP_NEW}${REP_OTHER}${REP_OLD}" 2
 rep_carry no-anchor "$N" "${N}${REP_NEW}" - "${N}${REP_NEW}" 2
-rep_carry no-anchor-one-line "$N" "${N}"$'- status: ok\n' - "${N}"$'- status: ok\n' 1
+# A repeated line alone stays in the working copy: nothing tells it from one that landed.
+rep_carry no-anchor-one-line "$N" "${N}"$'- status: ok\n' - "" 0
 
 rep_carry rotate "$B" "${REP_HEAD}${REP_NEW}" "$REP_HEAD" "${REP_HEAD}${REP_NEW}" 2
 
@@ -155,6 +156,16 @@ for _ in 1 2 3; do
   git -C "$TMPD/rbare-grow" update-ref refs/heads/main "refs/heads/$GRB"; git -C "$TMPD/rbare-grow" update-ref -d "refs/heads/$GRB"
 done
 chk "grow: with nobody writing, the carries stop by the third apply" "$(same "$GRB" "")"
+# The entry landed, then one line goes under an old entry: the pull leaves two copies of the entry here.
+build_rep_repo grow-landed $'# J\n\n## old\n- note\n'; GR="$TMPD/rclone-grow-landed"
+push_rep grow-landed $'# J\n\n## old\n- note\n'"$REP_NEW"
+printf '%s' $'# J\n\n'"$REP_NEW"$'## old\n- late note\n- note\n' > "$GR/J.md"
+for _ in 1 2 3; do
+  "$WRAP" apply --apply "$GR" >/dev/null 2>&1; GRB="$(rep_branch grow-landed)"; [ -n "$GRB" ] || break
+  git -C "$TMPD/rbare-grow-landed" update-ref refs/heads/main "refs/heads/$GRB"; git -C "$TMPD/rbare-grow-landed" update-ref -d "refs/heads/$GRB"
+done
+chk "grow-landed: the landed entry is not carried again" \
+  "$(same "${GRB}$(git -C "$TMPD/rbare-grow-landed" show main:J.md | grep -c '^## new')" 1)"
 
 # ===========================================================================
 echo "=== apply: stray commits on the default branch are carried onto a branch ==="

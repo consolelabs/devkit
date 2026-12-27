@@ -43,7 +43,7 @@ _union_carry_back() {
   marked="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
   if _union_new_lines "$local_copy" "$base" "$target" mark > "$marked" \
      && git merge-file --union -q "$tmp" "$base" "$marked" >/dev/null 2>&1 \
-     && LC_ALL=C sed "s/${_UNION_MARK}\$//" "$tmp" > "$marked" && cat "$marked" > "$tmp"; then
+     && env LC_ALL=C sed "s/${_UNION_MARK}\$//" "$tmp" > "$marked" && cat "$marked" > "$tmp"; then
     n="$(diff "$target" "$tmp" | grep -c '^>')"
     rm -f "$marked"
     mv -f "$tmp" "$target"
