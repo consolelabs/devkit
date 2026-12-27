@@ -18,7 +18,7 @@ Output:
 ssh identity: 751 passed, 0 failed
 ```
 
-The first gives the same result with mawk, gawk and the BWK awk. All 13 test files that name the hook exit 0, and `test-kit-contract`.
+The first gives the same result with mawk, gawk and the BWK awk. All 13 test files that name the hook exit 0, and `test-kit-contract`. The changed test file passed 30 of 30 repeat runs, four at a time.
 
 ## Same answer as `master`
 
