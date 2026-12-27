@@ -59,6 +59,48 @@ chk "no-anchor carry: the pull landed" "$([ -f "$NA/other" ]; echo $?)"
 chk "no-anchor carry: the local file is byte-identical, the repeated line included" \
   "$([ "$NA_BEFORE" = "$(cksum < "$NA/J.md")" ]; echo $?)"
 
+echo "--- repeated lines: every local line survives the pull, an entry that landed is not added twice"
+# rep_pull <name> <base> <local> <origin, or - for no J.md change> <want J.md> <want count>
+rep_pull() {
+  local c="$TMPD/rclone-$1" o
+  build_rep_repo "$1" "$2"
+  if [ "$4" = - ]; then push_rep "$1"; else push_rep "$1" "$4"; fi
+  printf '%s' "$3" > "$c/J.md"
+  o="$("$WRAP" apply --pull-only --apply "$c" 2>&1)"
+  chk "repeat $1: J.md holds exactly the wanted lines" "$(same "$(cat "$c/J.md")" "${5%$'\n'}")"
+  chk_has "repeat $1: the count is the lines carried" "$o" "carried $6 local line(s) back into J.md"
+}
+B="${REP_HEAD}${REP_OLD}"
+rep_pull anchored "$B" "${B}"$'\n'"${REP_NEW}" - "${REP_HEAD}${REP_NEW}${REP_OLD}" 2
+rep_pull two-entries "$B" "${REP_HEAD}${REP_NEW}${REP_TWO}${REP_OLD}" - "${REP_HEAD}${REP_NEW}${REP_TWO}${REP_OLD}" 4
+rep_pull landed "$B" "${B}"$'\n'"${REP_NEW}" "${REP_HEAD}${REP_NEW}${REP_OLD}" "${REP_HEAD}${REP_NEW}${REP_OLD}" 0
+rep_pull landed-plus-one "$B" "${REP_HEAD}${REP_TWO}${REP_NEW}${REP_OLD}" "${REP_HEAD}${REP_NEW}${REP_OLD}" \
+  "${REP_HEAD}${REP_TWO}${REP_NEW}${REP_OLD}" 2
+rep_pull other-entry "$B" "${REP_HEAD}${REP_NEW}${REP_OLD}" "${REP_HEAD}${REP_OTHER}${REP_OLD}" \
+  "${REP_HEAD}${REP_NEW}${REP_OTHER}${REP_OLD}" 2
+# The shared line is in no commit yet, and a sub-heading or a blank line hides it from its entry.
+S=$'\n### state\n\n- fresh: yes\n'
+rep_pull sub-heading "$B" "${REP_HEAD}## new${S}${REP_OLD}" "${REP_HEAD}## other${S}${REP_OLD}" \
+  "${REP_HEAD}"$'## new\n### state\n- fresh: yes\n'"## other${S}${REP_OLD}" 3
+# Two entries under one repeated heading: the diff may slide, the heading still leads its lines.
+rep_pull same-heading "${REP_HEAD}"$'## day\n- b\n' "${REP_HEAD}"$'## day\n- a\n## day\n- b\n' - \
+  "${REP_HEAD}"$'## day\n- a\n## day\n- b\n' 2
+# Both sides wrote an entry under one heading, or one line under two old entries: not the same work.
+rep_pull parted "$B" "${REP_HEAD}"$'## day\n- a\n- status: ok\n'"${REP_OLD}" "${REP_HEAD}"$'## day\n- b\n- status: ok\n'"${REP_OLD}" \
+  "${REP_HEAD}"$'## day\n- a\n- status: ok\n## day\n- b\n- status: ok\n'"${REP_OLD}" 3
+rep_pull other-place "${REP_HEAD}"$'## one\n- x\n## two\n- y\n' "${REP_HEAD}"$'## one\n- x\n- ok\n## two\n- y\n' \
+  "${REP_HEAD}"$'## one\n- x\n## two\n- y\n- ok\n## end\n' "${REP_HEAD}"$'- ok\n## one\n- x\n## two\n- y\n- ok\n## end\n' 1
+rep_pull moved "${REP_HEAD}"$'- a\n- b\n- c\n' "${REP_HEAD}"$'- b\n- c\n- a\n' - "${REP_HEAD}"$'- a\n- b\n- c\n' 0
+N=$'# J\n\n'"${REP_OLD}"
+rep_pull no-anchor-one-line "$N" "${N}"$'- status: ok\n' - "${N}"$'- status: ok\n' 1
+rep_pull no-anchor-landed "$N" "${N}"$'- status: ok\n' "${N}"$'- status: ok\n' "${N}"$'- status: ok\n' 0
+rep_pull no-anchor-other "$N" "${N}${REP_NEW}" "${N}${REP_OTHER}" "${N}${REP_OTHER}${REP_NEW}" 2
+rep_pull no-anchor-landed-plus-one "$N" "${N}${REP_NEW}${REP_TWO}" "${N}${REP_NEW}" "${N}${REP_NEW}${REP_TWO}" 2
+T=$'# Board\n\n| ID | Title | Status |\n|---|---|---|\n'
+rep_pull board-flip "${T}"$'| OPS-1 | a | queued |\n| OPS-2 | b | queued |\n' \
+  "${T}"$'| OPS-1 | a | shipped |\n| OPS-2 | b | queued |\n' - \
+  "${T}"$'| OPS-1 | a | shipped |\n| OPS-2 | b | queued |\n' 1
+
 echo "--- case 2: a dirty NON-union file is untouched and the pull behaves as it does today"
 build_union_repo nonunion; advance_union_repo nonunion
 UN="$TMPD/uclone-nonunion"

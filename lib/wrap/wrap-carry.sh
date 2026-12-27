@@ -1,12 +1,15 @@
 # wrap-carry.sh -- stray-line and autoland carry helpers; sourced by lib/wrap/wrap.sh.
 
 
-# _stray_lines <repo> <def> <path> -- prints, in working-copy order and once each, every
-# non-blank line of the working copy that neither origin/<def>'s version nor HEAD's version
-# holds: a line written into this checkout that no commit origin can see carries.
+# _stray_lines <repo> <def> <path> -- prints, in working-copy order and with repeats, every
+# non-blank line the working copy added over HEAD that origin/<def>'s version has not gained:
+# a line written into this checkout that no commit origin can see carries.
 _stray_lines() {
-  awk 'FNR == NR { seen[$0] = 1; next } $0 != "" && !($0 in seen) { seen[$0] = 1; print }' \
-    <(git -C "$1" show "origin/$2:$3" 2>/dev/null; echo; git -C "$1" show "HEAD:$3" 2>/dev/null) "$1/$3"
+  local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"
+  git -C "$1" show "HEAD:$3" > "$d/head" 2>/dev/null
+  git -C "$1" show "origin/$2:$3" > "$d/origin" 2>/dev/null
+  _union_new_lines "$1/$3" "$d/head" "$d/origin" | grep .
+  rm -rf "$d"
 }
 
 # _stray_board_rows <base-file> <lines-file> -- on a kanban board (backlog.sh's row shape), a

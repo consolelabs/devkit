@@ -98,6 +98,42 @@ chk "board stray: OPS-1 appears once" "$([ "$(printf '%s\n' "$BFILE" | grep -c '
 chk "board stray: the carry branch holds the flipped row in place, the new row at the end" \
   "$([ "$BFILE" = "${BOARD_HEAD}"$'| OPS-1 | first | shipped (#12) |\n| OPS-2 | second | queued |\n| OPS-3 | third | queued |' ]; echo $?)"
 
+echo "--- stray lines: a repeated line rides with its entry, an entry that landed does not ride again"
+# rep_carry <name> <base> <local> <origin, or - for no J.md change> <want branch file> <want count, 0 = no carry>
+rep_carry() {
+  local c="$TMPD/rclone-$1" o b
+  build_rep_repo "$1" "$2"
+  if [ "$4" = - ]; then push_rep "$1"; else push_rep "$1" "$4"; fi
+  printf '%s' "$3" > "$c/J.md"
+  o="$("$WRAP" apply --apply "$c" 2>&1)"; b="$(rep_branch "$1")"
+  if [ "$6" = 0 ]; then chk "repeat $1: nothing is carried" "$(same "$b" "")"; return; fi
+  chk_has "repeat $1: the count is the lines carried" "$o" "carried $6 stray lines in J.md to origin/${b}"
+  chk "repeat $1: the branch holds exactly the wanted lines" \
+    "$(same "$(git -C "$TMPD/rbare-$1" show "${b}:J.md" 2>/dev/null)" "${5%$'\n'}")"
+}
+B="${REP_HEAD}${REP_OLD}"; N=$'# J\n\n'"${REP_OLD}"
+rep_carry anchored "$B" "${B}"$'\n'"${REP_NEW}" - "${REP_HEAD}${REP_NEW}${REP_OLD}" 2
+rep_carry two-entries "$B" "${REP_HEAD}${REP_NEW}${REP_TWO}${REP_OLD}" - "${REP_HEAD}${REP_NEW}${REP_TWO}${REP_OLD}" 4
+rep_carry landed "$B" "${B}"$'\n'"${REP_NEW}" "${REP_HEAD}${REP_NEW}${REP_OLD}" "" 0
+rep_carry landed-plus-one "$B" "${REP_HEAD}${REP_TWO}${REP_NEW}${REP_OLD}" "${REP_HEAD}${REP_NEW}${REP_OLD}" \
+  "${REP_HEAD}${REP_TWO}${REP_NEW}${REP_OLD}" 2
+rep_carry other-entry "$B" "${REP_HEAD}${REP_NEW}${REP_OLD}" "${REP_HEAD}${REP_OTHER}${REP_OLD}" \
+  "${REP_HEAD}${REP_NEW}${REP_OTHER}${REP_OLD}" 2
+rep_carry no-anchor "$N" "${N}${REP_NEW}" - "${N}${REP_NEW}" 2
+rep_carry no-anchor-one-line "$N" "${N}"$'- status: ok\n' - "${N}"$'- status: ok\n' 1
+
+echo "--- stray lines: carry, merge the branch, apply again: nothing is added or carried twice"
+# A new entry plus one line under an old entry, which the carry writes below the new entry.
+build_rep_repo cycle "$B"; CY="$TMPD/rclone-cycle"
+printf '%s' "${REP_HEAD}${REP_NEW}${REP_OLD}"$'- late: note\n' > "$CY/J.md"; cp "$CY/J.md" "$TMPD/cycle.local"
+"$WRAP" apply --apply "$CY" >/dev/null 2>&1
+CYB="$(rep_branch cycle)"; git -C "$TMPD/rbare-cycle" update-ref refs/heads/main "refs/heads/$CYB"
+git -C "$TMPD/rbare-cycle" update-ref -d "refs/heads/$CYB"
+out="$("$WRAP" apply --apply "$CY" 2>&1)"
+chk "cycle: the second apply carries nothing" "$(same "$(rep_branch cycle)" "")"
+chk_has "cycle: the pull adds nothing" "$out" "carried 0 local line(s) back into J.md"
+chk "cycle: the checkout is clean on origin's version" "$(same "$(git -C "$CY" status --porcelain)" "")"
+
 # ===========================================================================
 echo "=== apply: stray commits on the default branch are carried onto a branch ==="
 # ===========================================================================

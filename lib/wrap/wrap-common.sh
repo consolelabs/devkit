@@ -579,6 +579,99 @@ _union_marked() {
   return 1
 }
 
+# _union_new_lines <local> <base> <origin> [rest] -- prints, in order and with repeats, the lines
+# <local> added over <base> that <origin> has not gained too: what a carry must keep. With
+# `rest` it prints <local> without the lines that landed. A set test is not enough: a repeated
+# `- status: ok` is new each time. So the added lines of both sides are cut into entries (a
+# heading with all below it, a dated line, a board row, else a blank-separated block), and an
+# entry landed when it and an entry origin gained agree line by line until one of them ends.
+# In doubt a line is kept: a duplicate is visible, a lost line is not.
+_union_new_lines() {
+  env LC_ALL=C awk -v rest="${4:-}" '
+    function lvl(s) {   # 1-6 heading, 7 dated line or board row, 8 any other line
+      if (match(s, /^#+ /)) return RLENGTH - 1
+      return (s ~ /^([-*|] *)?20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ || s ~ /^\| *[A-Z]+-[0-9]+ *\|/) ? 7 : 8
+    }
+    # diff may report a repeated line one entry too early or late. Slide each run of added
+    # lines down as far as it goes, then up to the lowest place where a heading leads it.
+    function settle(k,   s, e, u, d, i, l, best, at) {
+      for (s = 1; s <= N[k]; s = e + 1) {
+        e = s
+        if (!F[k, s]) continue
+        for (;;) {
+          while (F[k, e + 1]) e++
+          if (e < N[k] && X[k, s] == X[k, e + 1]) { F[k, s++] = 0; F[k, ++e] = 1 } else break
+        }
+        best = 9
+        for (u = s; ; u--) {
+          d = e - s + u
+          for (i = u; i < d && X[k, i] == ""; i++) ;
+          if ((l = lvl(X[k, i])) < best) { best = l; at = u }
+          if (u == 1 || F[k, u - 1] || X[k, u - 1] != X[k, d]) break
+        }
+        for (i = s; i <= e; i++) F[k, i] = 0
+        for (i = at; i <= at + e - s; i++) F[k, i] = 1
+      }
+    }
+    # Entries of side k: their line numbers in E, and where they stand (the heading or the
+    # first `---` above the run, and whether the run ends the file).
+    function entries(k,   i, j, b, l, cur, run, blank, near, enc, sep, first, grown) {
+      for (i = 1; i <= N[k]; i++) {
+        l = lvl(X[k, i])
+        if (!F[k, i]) { run = 0; if (X[k, i] != "") first = b + 1 }
+        else if (X[k, i] == "") blank = 1
+        else {
+          if (!run) enc = near
+          if (!run || (l < 8 && l <= cur) || (cur == 8 && blank)) { b++; cur = l; Enc[k, b] = enc }
+          run = 1; blank = 0; E[k, b, ++Len[k, b]] = i
+        }
+        if (l < 8 || (X[k, i] == "---" && !sep++)) near = X[k, i]
+      }
+      for (i = first; i <= b; i++) Eof[k, i] = 1
+      for (i = 1; i <= b; i++) {   # an entry with no line held more often than in base only moved
+        grown = 0
+        for (j = 1; j <= Len[k, i]; j++) if (C[k, X[k, E[k, i, j]]] > C["b", X[k, E[k, i, j]]]) grown = 1
+        if (!grown) Len[k, i] = 0
+      }
+      return b
+    }
+    # How many leading lines entry a and what is left of origin entry b share; 0 when they part
+    # before one ends, or when b opens with a common line in some other place.
+    function agree(a, b,   n, la, lb, h) {
+      la = Len["l", a]; lb = Len["o", b] - Off[b]
+      while (n < la && n < lb && X["l", E["l", a, n + 1]] == X["o", E["o", b, Off[b] + n + 1]]) n++
+      if (!n || (n < la && n < lb)) return 0
+      h = X["l", E["l", a, 1]]
+      if (Enc["l", a] == Enc["o", b] || Enc["o", b] == "---") return n
+      return (!(("b", h) in C) && (lvl(h) < 8 || Eof["o", b])) ? n : 0
+    }
+    part ~ /^d/ { if (/^[0-9,]+[ac][0-9,]+$/) {
+        split($0, p, /[ac]/); m = split(p[2], q, ",")
+        for (i = q[1] + 0; i <= q[m] + 0; i++) F[substr(part, 2), i] = 1
+      }; next }
+    { X[part, ++N[part]] = $0 ""; C[part, $0 ""]++ }
+    END {
+      settle("l"); settle("o"); nl = entries("l"); no = entries("o")
+      for (a = 1; a <= nl; a++) {
+        n = 0
+        for (b = 1; b <= no; b++) if ((g = agree(a, b)) > n) { n = g; at = b }
+        if (n) Off[at] += n
+        for (j = 1; j <= Len["l", a]; j++) New[E["l", a, j]] = (j > n) ? 1 : -1
+      }
+      # A blank line rides beside a new line, and only into a file that has none of its own.
+      for (i = 1; i <= N["l"]; i++) {
+        s = X["l", i]
+        if (rest != "") { if (New[i] != -1) print s }
+        else if (!F["l", i]) { on = 0; held = 0 }
+        else if (s == "" && ("o", "") in C) continue
+        else if (s == "") { if (on) print s; else held++ }
+        else if (New[i] == 1) { while (held > 0) { print ""; held-- }; print s; on = 1 }
+        else { on = 0; held = 0 }
+      }
+    }' part=dl <(diff <(awk 1 "$2") <(awk 1 "$1")) part=do <(diff <(awk 1 "$2") <(awk 1 "$3")) \
+       part=l <(cat "$1") part=b <(cat "$2") part=o <(cat "$3")
+}
+
 # ---------------------------------------------------- merge cycle: merge, verify, push
 
 # The recovery `land` (and `merge`) runs when GitHub refuses a PR as CONFLICTING while the

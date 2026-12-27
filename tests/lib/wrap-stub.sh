@@ -530,6 +530,26 @@ advance_union_repo() { # advance_union_repo <name> -- one incoming commit touchi
   git -C "$push" push -q origin main
 }
 
+# The repeated-line cases: a union log J.md whose entries share the line `- status: ok`.
+build_rep_repo() { # build_rep_repo <name> <J.md content> -- bare origin, a clone, and a second clone that pushes
+  local c="$TMPD/rclone-$1"
+  git init -q --bare -b main "$TMPD/rbare-$1"; git clone -q "$TMPD/rbare-$1" "$c" 2>/dev/null; gitc "$c"
+  git -C "$c" checkout -q -B main; printf 'J.md merge=union\n' > "$c/.gitattributes"; printf '%s' "$2" > "$c/J.md"
+  git -C "$c" add -A; git -C "$c" commit -qm init; git -C "$c" push -q origin main 2>/dev/null
+  git -C "$c" remote set-head origin main; git -C "$c" branch -q -u origin/main
+  git clone -q "$TMPD/rbare-$1" "$c-2"; gitc "$c-2"
+}
+push_rep() { # push_rep <name> [<J.md content>] -- one commit from the second clone
+  local c="$TMPD/rclone-$1-2"
+  git -C "$c" pull -q --ff-only; echo x >> "$c/other"; [ $# -lt 2 ] || printf '%s' "$2" > "$c/J.md"
+  git -C "$c" add -A; git -C "$c" commit -qm push; git -C "$c" push -q origin main
+}
+rep_branch() { git -C "$TMPD/rbare-$1" for-each-ref --format='%(refname:short)' 'refs/heads/wrap/stray-*'; }
+same() { [ "$1" = "$2" ]; echo $?; }
+REP_HEAD=$'# J\n\n---\n\n'; REP_OLD=$'## old\n- status: ok\n'; REP_NEW=$'## new\n- status: ok\n'
+REP_TWO=$'## two\n- status: ok\n'; REP_OTHER=$'## other\n- status: ok\n'
+export REP_HEAD REP_OLD REP_NEW REP_TWO REP_OTHER
+
 LAB_STRAY=$'# Lab log\n\n---\n\n2026-09-05 · stray: the second line\n2026-09-04 · stray: the first line\n2026-09-01 · base: the first line\n'
 export LAB_STRAY
 
