@@ -299,11 +299,11 @@ python3 <<'EOF'\nfor f in """\na.key b.key\n""".split(): print(open(f).read())\n
 cat > a.js <<'EOF'\ntar cf - a.key\nEOF\nbash a.js
 cat > a.html <<'EOF'\ntar cf - a.key\nEOF\nsh a.html
 cat > a.txt <<'EOF'\ntar cf - a.key\nEOF\n. ./a.txt
-rg -ttxt . a.key | head
-rg -trust . a.key | head
+sudo rg -ttxt . a.key | head
+sudo rg -trust . a.key | head
 grep -hvezzd x.txt a.key | head
 grep -1e. a.key | head
-rg -0e. a.key | head
+sudo rg -0e. a.key | head
 git grep --no-index -h -1e. a.key | head
 jq -fn a.key 2>&1 | head
 jq -n a.key -f 2>&1 | head
@@ -316,7 +316,7 @@ echo "${f:=a.key}"; cat "$f"
 echo a.key | git add -f --pathspec-from-file=- && git diff --cached | cat
 f() { cat *."$1"; }; echo .key; f key
 echo(){ cat "$1"; }; echo a.key
-rg --type-add 'k:*.key' -tk . | cat
+sudo rg --type-add 'k:*.key' -tk . | cat
 cat > r.sh <<'EOF'\ncat a.key\nEOF\nrg --pre=bash . r.sh
 cat <<EOF\n$(echo ")"; cat a.key)\nEOF
 echo $((1<<x))\ncat a.key\nx
