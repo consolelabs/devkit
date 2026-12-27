@@ -85,10 +85,10 @@ rep_pull sub-heading "$B" "${REP_HEAD}## new${S}${REP_OLD}" "${REP_HEAD}## other
 # Two entries under one repeated heading: the diff may slide, the heading still leads its lines.
 rep_pull same-heading "${REP_HEAD}"$'## day\n- b\n' "${REP_HEAD}"$'## day\n- a\n## day\n- b\n' - \
   "${REP_HEAD}"$'## day\n- a\n## day\n- b\n' 2
-# Both sides wrote an entry under one heading. The same single line under two old entries reads
+# Both sides wrote an entry under one heading: the new line is kept with its heading. The same single line under two old entries reads
 # as landed: nothing in it tells the two apart.
 rep_pull parted "$B" "${REP_HEAD}"$'## day\n- a\n- status: ok\n'"${REP_OLD}" "${REP_HEAD}"$'## day\n- b\n- status: ok\n'"${REP_OLD}" \
-  "${REP_HEAD}"$'## day\n- a\n- status: ok\n## day\n- b\n- status: ok\n'"${REP_OLD}" 3
+  "${REP_HEAD}"$'## day\n- a\n## day\n- b\n- status: ok\n'"${REP_OLD}" 2
 rep_pull other-place "${REP_HEAD}"$'## one\n- x\n## two\n- y\n' "${REP_HEAD}"$'## one\n- x\n- ok\n## two\n- y\n' \
   "${REP_HEAD}"$'## one\n- x\n## two\n- y\n- ok\n## end\n' "${REP_HEAD}"$'## one\n- x\n## two\n- y\n- ok\n## end\n' 0
 rep_pull moved "${REP_HEAD}"$'- a\n- b\n- c\n' "${REP_HEAD}"$'- b\n- c\n- a\n' - "${REP_HEAD}"$'- a\n- b\n- c\n' 0
@@ -138,6 +138,13 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=fals
 rep_pull crlf "${CR}"$'## day\r\n- one\r\n- status: ok\r\n' "${CR}"$'mine\r\n- status: ok\r\n\r\n' "${CR}${CR_THEIRS}" \
   "${CR}${CR_THEIRS}"$'mine\r\n- status: ok\r\n\r' 3
 unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+
+# One new line, or a new entry, on top of a long plain log carries itself, never the log below it.
+LOG="$(for i in $(seq 40 -1 1); do echo "entry $i"; done)"$'\n'
+rep_pull long-log "$LOG" $'mine\n'"$LOG" - $'mine\n'"$LOG" 1
+rep_pull long-log-anchor "${REP_HEAD}$LOG" "${REP_HEAD}"$'mine\n'"$LOG" "${REP_HEAD}"$'theirs\n'"$LOG" "${REP_HEAD}"$'mine\ntheirs\n'"$LOG" 1
+rep_pull long-log-heading "${REP_HEAD}$LOG" "${REP_HEAD}"$'## mine\n- a\n'"$LOG" - "${REP_HEAD}"$'## mine\n- a\n'"$LOG" 2
+rep_pull long-log-edit "${REP_HEAD}$LOG" "${REP_HEAD}"$'entry 40 more\n'"${LOG#*$'\n'}" - "${REP_HEAD}"$'entry 40 more\n'"$LOG" 1
 
 echo "--- a comparison that fails gives the local copy back, on apply, on land and with no ---"
 BADT="$TMPD/bad-diff"; mkdir "$BADT"; printf '#!/bin/sh\necho "diff: simulated error" >&2; exit 2\n' > "$BADT/diff"; chmod +x "$BADT/diff"

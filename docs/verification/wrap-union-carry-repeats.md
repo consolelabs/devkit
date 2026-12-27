@@ -7,31 +7,29 @@
 macOS, `/bin/bash` 3.2, BSD tools, git 2.56.1:
 
 ```text
-Command: for t in pull carry land apply log; do /bin/bash tests/test-wrap-$t.sh; done; bash scripts/check.sh --static; bash tests/test-locale-temp-env-lint.sh
+Command: for t in tests/test-wrap*.sh tests/test-locale-temp-env-lint.sh; do /bin/bash $t; done; bash scripts/check.sh --static
 Exit: 0
 Output:
-test-wrap-pull: all 279 passed
-test-wrap-carry: all 181 passed
-test-wrap-land: all 894 passed
-test-wrap-apply: all 469 passed
-test-wrap-log: all 145 passed
+33 suites, exit 0 each
+test-wrap-pull: all 287 passed
+test-wrap-carry: all 183 passed
+test-wrap-ci: all 214 passed
 check: all clear
-test-locale-temp-env-lint.sh: 5 passed, 0 failed
 Verdict: PASS
 ```
 
-Random check against the code before the change. 1060 logs, with and without `---`, LF and CRLF, in which either side adds, lands or removes entries:
+Random check against the code before the change. 840 logs, with and without `---`, LF and CRLF, in which either side adds, lands or removes entries:
 
 ```text
 text the old code kept and the new code does not: 0
 new entries whole with the old code and broken with the new code: 0
-new entries broken with the old code and whole with the new code: 433
-new entries broken with both: 44
-landed entry added again: 85 of 309 (old code: 56 of 309)
+new entries broken with the old code and whole with the new code: 324
+new entries broken with both: 53
+landed entry added again: 67 of 243 (old code: 46 of 243)
 merge mark left in a file: 0
 ```
 
-Whole loop through the real CLI on 28 of these logs (apply, merge the carry branch, apply again, nobody writing): 27 stop after at most one carry, 1 after two.
+Five writes in a row, one apply after each, origin moving, on 20 logs of 5 kinds through the real CLI: no write lost. Origin holds the body of every entry with a heading or a date (old code: of none). For plain lines, lists and paragraphs origin gets the same number of lines as with the old code.
 
 ## Negative control
 
@@ -41,8 +39,8 @@ The same tests on the code before the change (`f9424759`):
 Command: /bin/bash tests/test-wrap-pull.sh; /bin/bash tests/test-wrap-carry.sh
 Exit: 1
 Output:
-test-wrap-pull: 239 passed, 40 FAILED of 279
-test-wrap-carry: 166 passed, 15 FAILED of 181
+test-wrap-pull: 247 passed, 40 FAILED of 287
+test-wrap-carry: 168 passed, 15 FAILED of 183
 Verdict: RED, as expected
 ```
 

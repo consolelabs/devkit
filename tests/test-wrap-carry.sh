@@ -167,6 +167,18 @@ done
 chk "grow-landed: the landed entry is not carried again" \
   "$(same "${GRB}$(git -C "$TMPD/rbare-grow-landed" show main:J.md | grep -c '^## new')" 1)"
 
+# Five new lines on a plain log, one apply after each, origin moving each time: no copy of the log.
+LOG="$(for i in $(seq 40 -1 1); do echo "entry $i"; done)"$'\n'
+build_rep_repo many "$LOG"; GR="$TMPD/rclone-many"
+for i in 1 2 3 4 5; do
+  { echo "mine $i"; cat "$GR/J.md"; } > "$TMPD/many.new"; cp "$TMPD/many.new" "$GR/J.md"; push_rep many
+  "$WRAP" apply --apply "$GR" >/dev/null 2>&1; GRB="$(rep_branch many)"; [ -n "$GRB" ] || continue
+  git -C "$TMPD/rbare-many" update-ref refs/heads/main "refs/heads/$GRB"; git -C "$TMPD/rbare-many" update-ref -d "refs/heads/$GRB"
+done
+MANY="$(git -C "$TMPD/rbare-many" show main:J.md)"
+chk "many: origin gains the five lines once" "$(same "$(printf '%s\n' "$MANY" | wc -l | tr -d ' ') $(printf '%s\n' "$MANY" | grep -c '^mine')" "45 5")"
+chk "many: the local copy stays short" "$([ "$(wc -l < "$GR/J.md")" -le 50 ]; echo $?)"
+
 # ===========================================================================
 echo "=== apply: stray commits on the default branch are carried onto a branch ==="
 # ===========================================================================

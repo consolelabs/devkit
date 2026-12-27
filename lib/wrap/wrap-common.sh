@@ -583,13 +583,15 @@ _union_marked() {
 # lines of <local> a carry must keep. The rule, per entry (a heading with all below it, a dated
 # line, a board row, else a blank-separated block):
 #   1. A line whose text <origin> holds nowhere is kept, always.
-#   2. A line the operator added, whose text origin does hold, is kept when it stands beside an
-#      added line of rule 1: below it, or, when origin has fewer copies of it, above it. A
-#      heading the operator added leads them. A new heading or paragraph keeps its plain body.
+#   2. A line the operator added, whose text origin does hold, is kept when its entry also has
+#      an added line of rule 1, and the entry has a new heading or date or origin has fewer
+#      copies of it. A heading the operator added leads its lines.
 #   3. An entry with no line of rule 1 has landed, unless origin has fewer copies of every line
-#      the operator added to it. Not for `stray`: after a pull the local copy can hold one entry
-#      twice, so a count would carry it on every apply. Rule 1 alone ends: once a carry lands,
-#      its text is on origin.
+#      the operator added to it.
+#      `stray` never counts copies: after a pull the local copy can hold a line twice, and a
+#      count would carry it on every apply. Without counts a carry ends: once it lands, its
+#      text is on origin.
+#   4. An old line is kept only as the short body of an opener that was replaced (see body).
 # In doubt a line is kept, because a duplicate is visible and a lost line is not. `stray` and
 # `mark` do not count a line <base> holds under rule 1. `mark` prints all of <local> with _UNION_MARK behind each kept
 # line. Returns 1 when the files cannot be compared: a NUL byte, or a tool that failed.
@@ -606,27 +608,32 @@ _union_new_lines() {
       return (s ~ /^([-*|] *)?20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ || s ~ /^\| *[A-Z]+-[0-9]+ *\|/) ? 7 : 8
     }
     function fresh(i) { return !(X[i] in O) && !(mode != "" && (X[i] in B)) }
-    function few(i) { return L[X[i]] > O[X[i]] + 0 }
-    function entry(s, e,   i, at, all, body) {
-      all = (mode != "stray")
+    function few(i) { return mode != "stray" && L[X[i]] > O[X[i]] + 0 }
+    function entry(s, e,   i, at, all) {
+      all = 1
       for (i = s; i <= e; i++) {
         if (blank(X[i])) continue
         if (fresh(i)) { if (!at && !(X[i] in B)) at = i }
         else if (F[i] && !few(i)) all = 0
         else if (!F[i] && F[s]) all = 0   # only the heading reads as added: the diff slid
       }
-      for (i = s; i <= e; i++) {   # body: below a new heading (1), or inside a new paragraph (2)
-        if (blank(X[i])) { if (body == 2) body = 0; continue }
-        if (lvl(X[i]) < 8) body = fresh(i)
-        else if (!body && (i == s || blank(X[i - 1])) && fresh(i) && X[i] !~ /^ *([-*+|]|[0-9]+[.)])/) body = 2
-        if (fresh(i) || body) Keep[i] = 1
-        else if (F[i]) Keep[i] = at ? (i > at || few(i)) : all
+      for (i = s; i <= e; i++) {
+        if (blank(X[i])) continue
+        if (fresh(i)) Keep[i] = 1
+        else if (F[i]) Keep[i] = at ? (few(i) || (fresh(s) && F[s] && lvl(X[s]) < 8)) : all
       }
+      if (fresh(s) && (!F[s] || (Chg[s] && X[s] !~ /^ *([-*+|]|[0-9]+[.)])/))) body(s, e)
       if (at && lvl(X[s]) < 7 && L[X[s]] > B[X[s]] + 0) Keep[s] = 1
+    }
+    # The old lines right below an opener that took the place of an old one, or that comes back
+    # whole: diff reads them as unchanged. Five at most, so a long old log is never copied.
+    function body(s, e,   i, n) {
+      for (i = s + 1; i <= e && lvl(X[i]) == 8 && !(blank(X[i]) && lvl(X[s]) == 8); i++) if (!blank(X[i]) && !F[i]) n++
+      if (n <= 5) while (--i > s) if (!blank(X[i]) && !F[i]) Keep[i] = 1
     }
     part == "d" { if (/^[0-9,]+[ac][0-9,]+$/) {
         split($0, p, /[ac]/); m = split(p[2], q, ",")
-        for (i = q[1] + 0; i <= q[m] + 0; i++) F[i] = 1
+        for (i = q[1] + 0; i <= q[m] + 0; i++) { F[i] = 1; Chg[i] = /c/ }
       }; next }
     part == "b" { B[$0 ""]++; next }
     part == "o" { O[$0 ""]++; next }
