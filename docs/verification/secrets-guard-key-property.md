@@ -48,7 +48,7 @@ Broke: perl -pi -e 's/^ *HINT=. When.*$/        :/' hooks/secrets-guard.sh (chan
 
 ## Review
 
-A fresh reviewer found that a first draft kept a copy of the command in a new variable. With a variable of that name already in the environment and a command over 128 KB, a block became a pass. The copy is gone, and the hint is worked out only after the block is decided. The same input blocks now, and so does a 25 MB command within the time of the old hook.
+A fresh reviewer found that a first draft kept a copy of the command in a new variable. With a variable of that name already in the environment and a command over 128 KB, a block became a pass. The copy is gone, and the hint is worked out only after the block is decided. The same input blocks now. A command of 25 MB takes about 5 s in the old hook and in the new one, which is the limit of the hook.
 
 ## Limits
 
