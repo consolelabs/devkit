@@ -1,1 +1,1 @@
-- `secrets-guard` says how to go on when it blocks a command for `.key` alone: write code with a `.key` property with the Write tool, or use `.["key"]` in a jq filter. What it blocks is the same as before. Codex users trust the changed hook again in `/hooks`.
+- changed: `secrets-guard` says how to go on when it blocks a command for `.key` alone: write code with a `.key` property with the Write tool, or use `.["key"]` in a jq filter. What it blocks is the same as before. Codex users trust the changed hook again in `/hooks`.
