@@ -85,11 +85,12 @@ rep_pull sub-heading "$B" "${REP_HEAD}## new${S}${REP_OLD}" "${REP_HEAD}## other
 # Two entries under one repeated heading: the diff may slide, the heading still leads its lines.
 rep_pull same-heading "${REP_HEAD}"$'## day\n- b\n' "${REP_HEAD}"$'## day\n- a\n## day\n- b\n' - \
   "${REP_HEAD}"$'## day\n- a\n## day\n- b\n' 2
-# Both sides wrote an entry under one heading, or one line under two old entries: not the same work.
+# Both sides wrote an entry under one heading. The same single line under two old entries reads
+# as landed: nothing in it tells the two apart.
 rep_pull parted "$B" "${REP_HEAD}"$'## day\n- a\n- status: ok\n'"${REP_OLD}" "${REP_HEAD}"$'## day\n- b\n- status: ok\n'"${REP_OLD}" \
   "${REP_HEAD}"$'## day\n- a\n- status: ok\n## day\n- b\n- status: ok\n'"${REP_OLD}" 3
 rep_pull other-place "${REP_HEAD}"$'## one\n- x\n## two\n- y\n' "${REP_HEAD}"$'## one\n- x\n- ok\n## two\n- y\n' \
-  "${REP_HEAD}"$'## one\n- x\n## two\n- y\n- ok\n## end\n' "${REP_HEAD}"$'- ok\n## one\n- x\n## two\n- y\n- ok\n## end\n' 1
+  "${REP_HEAD}"$'## one\n- x\n## two\n- y\n- ok\n## end\n' "${REP_HEAD}"$'## one\n- x\n## two\n- y\n- ok\n## end\n' 0
 rep_pull moved "${REP_HEAD}"$'- a\n- b\n- c\n' "${REP_HEAD}"$'- b\n- c\n- a\n' - "${REP_HEAD}"$'- a\n- b\n- c\n' 0
 N=$'# J\n\n'"${REP_OLD}"
 rep_pull no-anchor-one-line "$N" "${N}"$'- status: ok\n' - "${N}"$'- status: ok\n' 1
@@ -127,6 +128,16 @@ rep_pull retitled "$N" $'# K\n\n'"$REP_OLD" "${N}${REP_OTHER}" $'# K\n\n'"${REP_
 # A renamed section carries its new heading, not a second copy of the dated log below it.
 rep_pull renamed "${REP_HEAD}"$'## Log\n2026-01-02 b\n2026-01-01 a\n' "${REP_HEAD}"$'## Logs\n2026-01-02 b\n2026-01-01 a\n' - \
   "${REP_HEAD}"$'## Logs\n## Log\n2026-01-02 b\n2026-01-01 a\n' 1
+
+# A new entry of list items right below a kept line, and CRLF files.
+KEPT=$'2026-01-02 kept\n- a\n'
+rep_pull list-entry "${REP_HEAD}${KEPT}${REP_OLD}" "${REP_HEAD}${KEPT}"$'- new item\n- status: ok\n' "${REP_HEAD}${KEPT}" \
+  "${REP_HEAD}"$'- new item\n- status: ok\n'"$KEPT" 2
+CR=$'# J\r\n\r\n'; CR_THEIRS=$'- theirs\r\n- status: ok\r\n\r\n## other\r\n- x\r\n'
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=false
+rep_pull crlf "${CR}"$'## day\r\n- one\r\n- status: ok\r\n' "${CR}"$'mine\r\n- status: ok\r\n\r\n' "${CR}${CR_THEIRS}" \
+  "${CR}${CR_THEIRS}"$'mine\r\n- status: ok\r\n\r' 3
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 
 echo "--- a comparison that fails gives the local copy back, on apply, on land and with no ---"
 BADT="$TMPD/bad-diff"; mkdir "$BADT"; printf '#!/bin/sh\necho "diff: simulated error" >&2; exit 2\n' > "$BADT/diff"; chmod +x "$BADT/diff"

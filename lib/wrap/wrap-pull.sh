@@ -4,7 +4,7 @@
 # _union_carry_back <saved-local> <saved-base> <target> -- put the local lines back into the
 # pulled file. Prints how many lines it added; returns 1 when the comparison or the merge
 # refused, having restored the local copy so the operator's work is never the thing that goes
-# missing. `_union_new_lines` picks the lines, so a repeated one is carried too.
+# missing. `_union_new_lines` picks the lines, so one that repeats an older line is carried too.
 #
 # A file with a `---` anchor keeps the anchor rule: a carried line lands directly below the
 # header, as the newest entry, which is where `wrap log` writes one and what a newest-first log
@@ -14,14 +14,14 @@
 # landed at line 1, above the title and outside the table it belongs to, and a file with two
 # tables offers the anchor rule two equally wrong places.
 _union_carry_back() {
-  local local_copy="$1" base="$2" target="$3" add tmp head_n mode n rest
+  local local_copy="$1" base="$2" target="$3" add tmp head_n mode n marked
   add="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
   _union_new_lines "$local_copy" "$base" "$target" > "$add" \
     || { rm -f "$add"; cp "$local_copy" "$target"; printf '0'; return 1; }
   n="$(grep -c '' "$add" 2>/dev/null)"; n="${n:-0}"
   if [ "$n" -le 0 ] 2>/dev/null; then rm -f "$add"; printf '0'; return 0; fi
 
-  tmp="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || { rm -f "$add"; cp "$local_copy" "$target"; printf '0'; return 1; }
+  tmp="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
   mode="$(_fmode "$target")"
   case "$mode" in ''|*[!0-7]*) mode="" ;; esac
   [ -n "$mode" ] && chmod "$mode" "$tmp"   # mktemp opens 0600; carry the target's mode over
@@ -37,20 +37,20 @@ _union_carry_back() {
     return 0
   fi
   rm -f "$add"
-  # An entry that landed leaves the local side, or the union would add it again. --diff3 stops
-  # git from folding a line both sides added inside one conflict (`- status: ok`) into one.
-  rest="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
-  if _union_new_lines "$local_copy" "$base" "$target" rest > "$rest" \
-     && _union_new_lines "$local_copy" "$base" "$target" origin > "$tmp" \
-     && git merge-file --union --diff3 -q "$tmp" "$base" "$rest" >/dev/null 2>&1 \
-     && sed "s/${_UNION_MARK}\$//" "$tmp" > "$rest" && cat "$rest" > "$tmp"; then
+  cp "$target" "$tmp"
+  # Marked, a kept line equals no other line, so the merge cannot take it for an older one or
+  # fold it into one origin gained.
+  marked="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
+  if _union_new_lines "$local_copy" "$base" "$target" mark > "$marked" \
+     && git merge-file --union -q "$tmp" "$base" "$marked" >/dev/null 2>&1 \
+     && LC_ALL=C sed "s/${_UNION_MARK}\$//" "$tmp" > "$marked" && cat "$marked" > "$tmp"; then
     n="$(diff "$target" "$tmp" | grep -c '^>')"
-    rm -f "$rest"
+    rm -f "$marked"
     mv -f "$tmp" "$target"
     printf '%s' "$n"
     return 0
   fi
-  rm -f "$tmp" "$rest"
+  rm -f "$tmp" "$marked"
   cp "$local_copy" "$target"   # the operator's lines are never the thing that goes missing
   printf '0'
   return 1

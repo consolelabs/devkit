@@ -1,50 +1,49 @@
 # Verification: wrap-union-carry-repeats
 
-`wrap apply` and `wrap land` dropped an uncommitted line of a `merge=union` file when the same text already stood anywhere in the file. The pull carry and the stray carry now compare entry by entry through one helper, `_union_new_lines`. A comparison that fails gives the local copy back.
+`wrap apply` and `wrap land` dropped an uncommitted line of a `merge=union` file when the same text already stood anywhere in the file. The pull carry and the stray carry now share one helper, `_union_new_lines`. It keeps every line the old code kept, and adds the repeated lines that stand beside a new one.
 
 ## Green run
 
-Linux, a user that is not root, git 2.55.0 (the `land` fixtures need a `git worktree repair` newer than 2.43):
+macOS, `/bin/bash` 3.2, BSD tools, git 2.56.1:
 
 ```text
-Command: for t in pull carry land apply log; do bash tests/test-wrap-$t.sh; done
+Command: for t in pull carry land apply log; do /bin/bash tests/test-wrap-$t.sh; done; bash scripts/check.sh --static
 Exit: 0
 Output:
-test-wrap-pull: all 275 passed
-test-wrap-carry: all 180 passed
+test-wrap-pull: all 279 passed
+test-wrap-carry: all 181 passed
 test-wrap-land: all 894 passed
 test-wrap-apply: all 469 passed
 test-wrap-log: all 145 passed
+check: all clear
 Verdict: PASS
 ```
 
-The pull and carry suites also pass under bash 3.2.57.
-
-Random check, logs in which either side adds, lands or removes entries, against the code before the change:
+Random check against the code before the change. 1060 logs, with and without `---`, LF and CRLF, in which either side adds, lands or removes entries:
 
 ```text
-7200 logs (headings, sub-headings, dated entries, paragraphs; with and without ---)
-old code kept a new entry whole and the new code does not: 0
-new code keeps a new entry whole and the old code does not: 3203
-new entries not whole: 0; entries that landed and were added again: 0
-origin entries damaged: 0; wrong counts in files with ---: 0
+text the old code kept and the new code does not: 0
+new entries whole with the old code and broken with the new code: 0
+new entries broken with the old code and whole with the new code: 433
+new entries broken with both: 44
+landed entry added again: 85 of 309 (old code: 56 of 309)
+merge mark left in a file: 0
+stray carry, each carry landed and nobody writing: stops after 1 carry, 2 in two logs
 ```
-
-250 more with each of gawk, the one true awk, busybox awk and bash 3.2.57: the same zeros.
 
 ## Negative control
 
-The tests on the code before the change, and the later ones on the first version of the fix (`43e469d`):
+The same tests on the code before the change (`f9424759`):
 
 ```text
-Command: bash tests/test-wrap-pull.sh; bash tests/test-wrap-carry.sh
+Command: /bin/bash tests/test-wrap-pull.sh; /bin/bash tests/test-wrap-carry.sh
 Exit: 1
 Output:
-before the change: test-wrap-pull: 235 passed, 40 FAILED of 275
-before the change: test-wrap-carry: 163 passed, 17 FAILED of 180
-43e469d: test-wrap-pull: 246 passed, 29 FAILED of 275
-43e469d: test-wrap-carry: 174 passed, 6 FAILED of 180
+test-wrap-pull: 239 passed, 40 FAILED of 279
+test-wrap-carry: 164 passed, 17 FAILED of 181
 Verdict: RED, as expected
 ```
 
-Each rule was also broken alone, and a suite went red each time.
+## Rollback
+
+Revert the squash-merge commit. No config key and no stored state changes.

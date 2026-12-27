@@ -146,6 +146,16 @@ chk "cycle: the second apply carries nothing" "$(same "$(rep_branch cycle)" "")"
 chk_has "cycle: the pull adds nothing" "$out" "carried 0 local line(s) back into J.md"
 chk "cycle: the checkout is clean on origin's version" "$(same "$(git -C "$CY" status --porcelain)" "")"
 
+# Origin removed the old entry the operator added a line to, and holds another one under its heading.
+build_rep_repo grow $'# J\n\n## day\n- one\n- status: ok\n## b1\n- a\n'; GR="$TMPD/rclone-grow"
+push_rep grow $'# J\n\n## b1\n- a\n## day\n- two\n- status: ok\n'
+printf '# J\n\n## day\n- one\n- status: ok\n- late note\n## b1\n- a\n' > "$GR/J.md"
+for _ in 1 2 3; do
+  "$WRAP" apply --apply "$GR" >/dev/null 2>&1; GRB="$(rep_branch grow)"; [ -n "$GRB" ] || break
+  git -C "$TMPD/rbare-grow" update-ref refs/heads/main "refs/heads/$GRB"; git -C "$TMPD/rbare-grow" update-ref -d "refs/heads/$GRB"
+done
+chk "grow: with nobody writing, the carries stop by the third apply" "$(same "$GRB" "")"
+
 # ===========================================================================
 echo "=== apply: stray commits on the default branch are carried onto a branch ==="
 # ===========================================================================

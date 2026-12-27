@@ -2,15 +2,14 @@
 
 
 # _stray_lines <repo> <def> <path> -- prints, in working-copy order and with repeats, every
-# non-blank line the working copy added over HEAD that origin/<def>'s version has not gained:
-# a line written into this checkout that no commit origin can see carries. Returns 1 when the
-# versions cannot be compared.
+# non-blank line of the working copy that no commit origin can see carries: one that neither
+# origin/<def>'s version nor HEAD's version holds, with the repeated lines written beside it.
+# Returns 1 when the versions cannot be compared.
 _stray_lines() {
-  local d rc; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" && [ -d "$d" ] || return 1
+  local d rc; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
   git -C "$1" show "HEAD:$3" > "$d/head" 2>/dev/null
   git -C "$1" show "origin/$2:$3" > "$d/origin" 2>/dev/null
-  _union_new_lines "$1/$3" "$d/head" "$d/origin" > "$d/new"; rc=$?
-  [ "$rc" -ne 0 ] || awk '$0 != ""' "$d/new" || rc=1
+  _union_new_lines "$1/$3" "$d/head" "$d/origin" stray; rc=$?
   rm -rf "$d"
   return "$rc"
 }
