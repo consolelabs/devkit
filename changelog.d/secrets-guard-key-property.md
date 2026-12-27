@@ -1,0 +1,2 @@
+- security: `secrets-guard` no longer takes a `.key` property for a private key file. `event.key` in a heredoc, `.key` in a jq filter and `case.key` in a commit message pass; `cat a.key`, `cp a.key x` and `ssh host 'cat a.key'` stay blocked. Codex users trust the changed hook again in `/hooks`.
+- security: a secret file read after a `cat <<'EOF' > file` document in the same command is seen in every case.

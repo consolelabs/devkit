@@ -313,7 +313,7 @@ ssh_guard_view() {
         path = w
         if (verb == "payload") sub(/^[[:alnum:]_.@-]+:/,"",path)
         if (public_path(path) && (!moved || path ~ /^(\/|~|\$HOME|\$\{HOME\})/) && (path ~ /\.pub$/ || (verb == "cp" && path ~ /\/config$/))) {
-          print "P:" path
+          held[++lines] = "P:" path
           raw = "PUBLIC"
         }
         if ((verb == "payload" || verb == "cp") && !recursive && path ~ /(^|\/)\.ssh\/?$/ && text ~ /^[[:space:]]*($|[;|&])/) raw = "DIRECTORY"
@@ -326,10 +326,11 @@ ssh_guard_view() {
     # and the command holds nothing else: every other line is blank, a
     # comment or the closing )" of the commit form. Any other line could run
     # the document, and so could a commit after a file document, through a
-    # hook it wrote. That is known only at the end, so bodies are held.
+    # hook it wrote. That is known only at the end, so all lines are held, in
+    # their order: a body put after the next command would hide that command.
     delimiter {
       if ($0 == delimiter) delimiter = ""
-      body = body "C:" $0 "\n"
+      held[++lines] = "C:" $0; body[lines] = 1
       next
     }
     {
@@ -354,13 +355,15 @@ ssh_guard_view() {
       open = walk($0, open, 0)
       PLAIN = simple($0)
       # A line that starts inside a quote continues a word: keep it whole.
-      print "C:" (start == "" ? scan($0,0,1) : $0)
+      text = start == "" ? scan($0,0,1) : $0
+      held[++lines] = "C:" text
     }
     END {
       if (long) exit 3
       PLAIN = simple(pending)
-      if (pending != "") print "C:" (open == "" ? scan(pending,0,1) : pending)
-      if (other || pending != "" || (files && commits)) printf "%s", body
+      if (pending != "") { text = open == "" ? scan(pending,0,1) : pending; held[++lines] = "C:" text }
+      keep = other || pending != "" || (files && commits)
+      for (i = 1; i <= lines; i++) if (keep || !(i in body)) print held[i]
       if (delimiter) exit 2
     }
   ')
@@ -383,14 +386,43 @@ ssh_guard_view() {
 # commands of their own. The first operand of grep, sed and awk is a pattern.
 # Each line is cut into tokens once and words grow in small pieces, as some awks
 # need seconds to take a 100 KB line character by character.
+#
+# With "keys" as $2 it answers one question instead: can this command take in a
+# *.key file? It prints "clear" only when each ".key" in the text is known data, and
+# "key" when one is not, or when the text does not parse. Known data is a jq, grep, sed
+# or awk program, a commit or gh message, echo text, a comment and a heredoc body.
+# Data is not trusted when it can become a file name or a command: in $( ), or beside
+# xargs, read or a shell. A body that may run is read as commands of its own. Only a body
+# known to be code or prose gets the lighter test of names_file.
 READERS='cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|grep|egrep|fgrep|rg|sed|awk|gawk|cut|sort|uniq|diff|paste|rev'
 printed_files() {
-  printf '%s\n' "$1" | env LC_ALL=C awk -v readers="$READERS" '
+  printf '%s\n' "$1" | env LC_ALL=C awk -v readers="$READERS" -v keys="${2:-}" '
+    BEGIN {
+      KEY = "[.]key([^[:alnum:]_]|$)"
+      harmless = "^(" readers "|tee|echo|printf|ls|cd|mkdir|wc|git|gh|jq|true|false|test|\\[|\\[\\[|pwd|touch|rm|cp|mv|tr|date|sleep|exit)$"
+      call = "(^|[[:space:];&|(])(python[0-9.]*|node|bun|deno|ruby|perl|php)([[:space:]][^|<]*)?<<"
+      into = "(>|tee)[^|;&>]*[.]"
+      code = into "(jsx?|tsx?|[mc]js|vue|svelte|py|rb|go|rs|java|kt|swift|[ch]|cpp|cs|php|s?css|html|json)[\"\047]?([[:space:];&|]|$)"
+      prose = into "(mdx?|txt)[\"\047]?([[:space:];&|]|$)"
+      # A sed program of plain s, p, d and q commands. Others, such as r and e, read files.
+      A = "([0-9]+|[$]|/([^/\\\\]|\\\\.)*/)"; A = "(" A "(," A ")?[[:space:]]*!?[[:space:]]*)?"
+      n = split("/ [|] # ,", D, " ")
+      for (i = 1; i <= n; i++) {
+        c = D[i]; m = c == "[|]" ? "|" : c; t = "([^" m "\\\\]|\\\\.)*"
+        C = C "s" c t c t c "[gpIi0-9]*|"
+      }
+      C = A "(" C "[pdq=])"
+      sedsafe = "^[[:space:]]*" C "([[:space:]]*[;\n][[:space:]]*" C ")*[[:space:];]*$"
+    }
     function reset() { verb = wrap = sh = val = skip = ""; prog = 0 }
     function add(x) { have = 1; buf = buf x; if (length(buf) > 500) flush() }
     function flush() { word = word buf; buf = "" }
-    function push(k) {
-      flush(); d++; kind[d] = k; Q[d] = q; W[d] = word; H[d] = have; V[d] = verb; P[d] = prog
+    function push(k,    s) {
+      flush()
+      # Output of $( ) can become a file name, except inside a message.
+      s = k == "(" && skip == "" ? strict[d] : (strict[d] || !message())
+      strict[d + 1] = s
+      d++; kind[d] = k; Q[d] = q; W[d] = word; H[d] = have; V[d] = verb; P[d] = prog
       R[d] = wrap; S[d] = sh; L[d] = val; K[d] = skip
       q = word = ""; have = 0; reset()
     }
@@ -404,15 +436,183 @@ printed_files() {
       d--
     }
     function show(w) { gsub(/\n/, " ", w); if (!seen[w]++) print (w ~ /^[~$\/]/ ? w : "./" w) }
+    # The word being built is echo text, a message or a pattern.
+    function message() {
+      return skip == "" && (verb ~ /^(echo|printf)$/ || val ~ /^[mt]/ || (verb ~ /^(git|gh)$/ && word ~ /^--(message|body|title)=$/))
+    }
+    # A ".key" in data: a hit now, or at the end when the command also runs such text.
+    function data(w) { if (w ~ KEY) { if (strict[d]) hit = 1; else piped = mine = 1 } }
+    # A jq program cannot open a file. Only its own strings can name one. Cut at the quotes,
+    # each second part is a string, and with \( ) a short part between two can be one too.
+    function jqdata(w,    i, n, part) {
+      if (w !~ KEY) return
+      gsub(/\\[(]/, "(", w); gsub(/\\./, "_", w)
+      n = split(w, part, "\"")
+      for (i = 2; i <= n; i++)
+        if (part[i] ~ (i % 2 ? "^[[:alnum:]_.*/-]+[.]key$" : "(^|[^[:space:]|,(])" KEY)) data(part[i])
+    }
+    # A program that opens files or runs commands may do so with any name it is given.
+    function program(w) {
+      if (verb == "sed" ? w !~ sedsafe : w ~ /getline|system|ARGV|@|(^|[^|])[|]([^|]|$)/) { shell = 1; if (w ~ KEY) hit = 1 }
+      else data(w)
+    }
+    # Read one word in its role: m message, t text, p program, j jq program, f anything else.
+    function role(c, w) {
+      if (c == "m") return
+      if (c == "t") data(w)
+      else if (c == "j") jqdata(w)
+      else if (c == "p") program(w)
+      else if (w ~ KEY) hit = 1
+    }
+    # A line of code or prose: does it use ".key" as the name of a file?
+    function names_file(s,    l) {
+      if (s !~ KEY) return 0
+      l = tolower(s)
+      return s ~ /[.]key["\047]/ || s ~ ("/[[:alnum:]_.@*?$-]*" KEY) ||
+        s ~ ("<[[:space:]]*[\"\047]?[[:alnum:]_.$*?{}~/-]*" KEY) ||
+        s ~ ("(^|[^[:alnum:]_.])(" readers "|cp|scp|ssh-keygen|openssl|source)[[:space:]].*" KEY) ||
+        s ~ /^[[:space:]]*[^[:space:]]+[.]key[[:space:]]*$/ ||
+        s ~ /(^|[[:space:];])[A-Za-z_][A-Za-z0-9_]*=[^[:space:]=]*[.]key([[:space:];]|$)/ ||
+        s ~ ("(^|[[:space:];])for [A-Za-z0-9_]+ in .*" KEY) ||
+        s ~ ("(^|[[:space:]])--?[A-Za-z][A-Za-z-]*[= ][^[:space:]]*" KEY) ||
+        s ~ ("%[wWiI][^[:alnum:]].*" KEY) ||
+        l ~ /system|spawn|popen|subprocess|exec/ || (s ~ /[.]key\140/ && l ~ /open|read|file|load/)
+    }
+    # Hold a heredoc line until the whole command is known. A document without quotes on
+    # its delimiter runs its $( ) and backticks: one that is not closed on its line, or
+    # that holds ".key", is a hit.
+    function hold(s, id,    t) {
+      body[id, ++size[id]] = s
+      if (s ~ KEY) named[id] = 1
+      if (literal[id]) return
+      t = s; gsub(/\\./, "", t)
+      while (length(t) <= 4096 && match(t, /[$][(][^()\140]*[)]|\140[^\140]*\140/)) {
+        if (substr(t, RSTART, RLENGTH) ~ KEY) hit = 1
+        if (substr(t, RSTART, RLENGTH) ~ /[(]case[[:space:]]/) live[id] = 1 # that ")" ends a pattern
+        t = substr(t, 1, RSTART - 1) " " substr(t, RSTART + RLENGTH)
+      }
+      if (t ~ /[$][(]|\140/) live[id] = 1
+      if (live[id] && s ~ KEY) hit = 1
+    }
+    # Key mode: give one word its role. An option takes a value only where the tool says
+    # so: a value taken by mistake would turn a file into a pattern.
+    function classify(w,    c, name) {
+      if (skip != "") {
+        c = skip; skip = ""
+        if (c == ">" && mine && !err && w !~ /^([0-9]+|\/dev\/.*)$/) saved = 1
+        if (c == "<" && strict[d]) shell = 1 # $(<list) gives names from a file
+        if (c == "<<<") { data(w); if (w ~ KEY) spoken = flow = 1 }
+        else if (c != "<<") role("f", w)
+        else if (!sh && w !~ /^[0-9]/) {
+          doc[++ids] = w; docs++; literal[ids] = quoted; runs[ids] = strict[d]
+          c = d && !strict[d] ? V[d] : verb
+          message_doc[ids] = c == "gh" || (c == "git" && (d ? P[d] : prog) == "m")
+        }
+        return
+      }
+      name = w; sub(/^.*\//, "", name)
+      if (name ~ /^((ba|z|da|k|fi)?sh|ssh)$/) sh = shell = 1
+      if (verb == "") {
+        if (w ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || w ~ /^(if|then|elif|else|while|until|do|done|fi|time|!|[{}])$/) { role("f", w); return }
+        if (name ~ /^(xargs|parallel|eval|source|[.]|read|mapfile|readarray|su|cpio|kubectl|oc)$/) shell = 1
+        if (w == "case" && d) hit = 1 # the ")" of a pattern would close the $( )
+        if (name ~ /^(sudo|env|command|exec|nohup|nice|timeout|xargs|rtk)$/) { wrap = name; return }
+        if (wrap && name !~ harmless && !sh) {
+          if (w ~ /^-/ || w ~ /^[0-9.]+[smhd]?$/) { val = 1; role("f", w); return }
+          # The value of an option, or already the program: "timeout 5 ./run.sh".
+          if (val) { val = ""; unknown = 1; if (fed) shell = 1; role("f", w); return }
+        }
+        verb = name; val = ""; prog = name ~ /^(jq|[ef]?grep|rg|sed|g?awk)$/
+        if (name !~ harmless) { unknown = 1; if (fed) shell = 1; if (strict[d]) flow = 1 } # it may open the names it gets
+        if (strict[d] && name ~ ("^(" readers ")$")) shell = 1
+        role("f", w)
+        return
+      }
+      if (verb ~ /^(echo|printf)$/) {
+        if (verb == "printf" && w ~ /^-v/) verb = "-" # sets a variable
+        data(w); if (w ~ KEY) spoken = 1
+        return
+      }
+      if (val != "") { c = substr(val, 1, 1); val = substr(val, 2); role(c, w); return }
+      if (w == "--") { if (prog == 1) prog = 2; return }
+      if (w ~ /^-/ && prog != 2) {
+        if (verb == "jq") {
+          if (w ~ /^--arg(json)?$/) val = "tt"
+          else if (w ~ /^--(slurp|raw)file$/) val = "tf"
+          else if (w == "--indent") val = "t"
+          else if (w == "-L") val = "f"
+          else if (w ~ /^(-[A-Za-z]*f|--from-file)$/) { val = "f"; prog = 0 }
+        } else if (verb ~ /^([ef]?grep|rg)$/) {
+          if (w ~ /^(-[A-Za-z]*e|--regexp)$/) { val = "t"; prog = 0 }
+          else if (w ~ /^(-[A-Za-z]*f|--file)$/) { val = "f"; prog = 0 }
+          else if (w ~ (verb == "rg" ? "^-[A-Za-z]*[ABCmgtTjMrE]$" : "^-[A-Za-z]*[ABCDdm]$") ||
+            w ~ /^--(include|exclude|exclude-dir|glob|type|type-not|max-count|after-context|before-context)$/) val = "f"
+          else if (w ~ /^(-[A-Za-z]*[ef]|--.*=)/ && w !~ /^--(include|exclude|exclude-dir|color|colour|glob|type)=/) prog = 0
+        } else if (verb == "sed") {
+          if (w ~ /^(-[A-Za-z]*e|--expression)$/) { val = "p"; prog = 0 }
+          else if (w ~ /^(-[A-Za-z]*f|--file)$/) { val = "f"; prog = 0; shell = 1 }
+          else if (w !~ /^-i/ && w ~ /^(-[A-Za-z]*[ef]|--.*=)/) { prog = 0; shell = 1 }
+        } else if (verb ~ /^g?awk$/) {
+          if (w ~ /^-[Fv]$/) val = "f"
+          else if (w !~ /^-[Fv]/) { prog = 0; shell = 1 } # -f and others: the program is in a file
+        } else if (verb == "git") {
+          if (!prog && w ~ /^-[Cc]$/) val = "f"
+          else if (prog == "m" && w ~ /^(-[a-z]*m|--message)$/) val = "m"
+          else if (prog == "m" && w ~ /^(-[a-z]*m.|--message=)/) return
+          else if (prog == "l" && w ~ /^(-S|-G|--grep)$/) val = "t"
+          else if (prog == "l" && w ~ /^(-S.|-G.|--grep=)/) return
+        } else if (verb == "gh") {
+          if (w ~ /^(-b|--body|-t|--title|--notes)$/ || (prog == "api" && w ~ /^(-f|--raw-field)$/)) val = "m"
+          else if (w ~ /^(-q|--jq)$/) val = "j"
+          else if (w ~ /^--(body|title|notes)=/) return
+          else if (w ~ /^--jq=/) { jqdata(w); return }
+        }
+        role("f", w)
+        return
+      }
+      if (verb ~ /^(git|gh)$/) {
+        if (!prog) prog = verb == "gh" ? w : (w ~ /^(commit|tag|merge|stash|notes)$/ ? "m" : (w == "log" ? "l" : "-"))
+        if (verb == "git" && w == "grep" && prog == "-") { verb = "grep"; prog = 1; return }
+      } else if (prog) {
+        if (verb == "sed" && w == "") return # the empty suffix of sed -i on macOS
+        prog = 0; role(verb == "jq" ? "j" : (verb ~ /^(sed|g?awk)$/ ? "p" : "t"), w)
+        return
+      }
+      role("f", w)
+    }
+    function broken() { return q || d || docs }
+    function verdict(    i, j, more) {
+      # Text left open was read wrongly, or is broken. Both count as a hit.
+      if (broken()) hit = 1
+      do {
+        more = 0
+        for (i = 1; i <= ids && !hit; i++) {
+          if (!named[i] || done[i] || message_doc[i] || !(shell || unknown || runs[i])) continue
+          done[i] = more = 1
+          if (sort_of[i] == "code" || (sort_of[i] == "prose" && !shell && !runs[i])) {
+            for (j = 1; j <= size[i]; j++) if (names_file(body[i, j])) hit = 1
+          } else {
+            q = word = buf = ""; have = d = docs = fed = 0; reset()
+            for (j = 1; j <= size[i]; j++) line(body[i, j])
+            finish()
+            if (broken()) hit = 1
+          }
+        }
+      } while (more && !hit)
+      if (piped && shell) hit = 1
+      if (unknown && (saved || (spoken && flow))) hit = 1
+      print hit ? "key" : "clear"
+    }
     # One word ended: use it as a redirection target, the command name or an operand.
     function finish(    w, name) {
       if (!have) return
       flush(); w = word; word = ""; have = 0
+      if (keys) { classify(w); return }
       if (verb == "-" && val && skip == "") { script[++scripts] = w; val = ""; return }
       w = substr(w, 1, 4096) # no path is longer
       if (skip != "") {
         if (skip == "<") show(w)
-        else if (skip == "<<" && !sh && w !~ /^[0-9]/) doc[++docs] = w
+        else if (skip == "<<" && !sh && w !~ /^[0-9]/) { doc[++ids] = w; docs++ }
         skip = ""
         return
       }
@@ -445,12 +645,17 @@ printed_files() {
       if (prog) { prog = 0; return }
       show(w)
     }
-    function line(s,    i, c, m, n, t, tok) {
+    function line(s,    i, c, m, n, t, tok, start, first) {
       if (docs) {
+        i = ids - docs + 1 # the first open document
         t = s; sub(/^\t+/, "", t)
-        if (s == doc[1] || t == doc[1]) { for (i = 1; i < docs; i++) doc[i] = doc[i + 1]; docs-- }
+        if (s == doc[i] || t == doc[i]) docs--
+        else if (keys) hold(s, i)
         return
       }
+      if (keys && s ~ /hook|husky|alias/) unknown = 1 # git can run a file
+      if (keys && s ~ /--files0-from|--batch|--stdin/) shell = 1 # names come from input
+      start = s; first = ids
       gsub(/[\047"\\$\140 \t\r#<>();|&]/, "\n&\n", s)
       n = split(s, tok, "\n")
       for (i = m = 1; i <= n; i++) if (tok[i] != "") tok[m++] = tok[i]
@@ -459,22 +664,28 @@ printed_files() {
       for (i = 1; i <= n; i++) {
         c = tok[i]; t = tok[i + 1]
         if (q == "\047") { if (c == q) q = ""; else add(c); continue }
-        if (c == "\\") { if (i == n) return; add(t); i++; continue }
+        if (c == "\\") { if (i == n) return; quoted = 1; add(t); i++; continue }
         if (q == "$") { if (c == "\047") q = ""; else add(c); continue }
         if (c == "$" && t == "(") { push(c); i++; continue }
         if (c == "\140") { if (d && kind[d] == c) pop(); else push(c); continue }
         if (q) { if (c == q) q = ""; else add(c); continue }
-        if (c == "\047" || c == "\"") { q = c; have = 1 }
+        if (c == "\047" || c == "\"") { q = c; have = quoted = 1 }
         else if (c == "$" && t == "\047") { q = c; have = 1; i++ }
         else if (c ~ /^[ \t\r]$/) finish()
-        else if (c == "#" && !have) break
+        else if (c == "#" && !have) {
+          # The view takes the quotes off a remote command, so this may be no comment.
+          if (keys) for (; i <= n; i++) if (tok[i] ~ KEY) piped = 1
+          break
+        }
         else if (c == "<" || c == ">") {
+          if (c == ">") flow = 1
           flush()
-          if (word ~ /^[0-9]+$/) { word = ""; have = 0 }
+          err = word ~ /^[0-9]+$/
+          if (err) { word = ""; have = 0 }
           finish(); skip = c
-          if (c t tok[i + 2] == "<<<") { skip = ">"; i += 2 }
+          if (c t tok[i + 2] == "<<<") { skip = keys ? "<<<" : ">"; i += 2 }
           else if (c t == "<<") {
-            skip = "<<"; i++
+            skip = "<<"; quoted = 0; i++
             if (tok[i + 1] ~ /^-/) { tok[i + 1] = substr(tok[i + 1], 2); if (tok[i + 1] == "") i++ }
           }
           else if (t == "&") { skip = ">"; i++ }
@@ -482,15 +693,24 @@ printed_files() {
         }
         else if (c == "(") { finish(); push(c) }
         else if (c == ")") { if (d) pop(); else { finish(); reset() } }
-        else if (c ~ /^[;|&]$/) { finish(); reset() }
+        else if (c ~ /^[;|&]$/) {
+          finish(); reset()
+          fed = c == "|" && t != "|" && tok[i - 1] != "|"
+          if (fed) flow = 1; else mine = 0
+        }
         else add(c)
       }
       if (q) add("\n")
-      else { finish(); reset() }
+      else { finish(); reset(); if (n && tok[n] != "|") fed = mine = 0 }
+      if (keys && ids > first && start !~ /[|].*(sh|xargs)/) {
+        t = start ~ code || start ~ call ? "code" : (start ~ prose ? "prose" : "")
+        for (i = first + 1; i <= ids; i++) sort_of[i] = t
+      }
     }
     { line($0) }
     END {
       finish()
+      if (keys) { verdict(); exit }
       for (j = 1; j <= scripts; j++) {
         q = word = buf = ""; have = d = docs = 0; reset()
         m = split(script[j], part, "\n")
@@ -521,8 +741,17 @@ case "$TOOL" in
       exit 2
     fi
     # Check the remaining operands, including copies, key extraction and stdin.
-    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[^[:alnum:]_./-])(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD" \
-       && grep -qE '(\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.key\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json)' <<<"$CMD"; then
+    HIT=""
+    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[^[:alnum:]_./-])(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD"; then
+      if grep -qE '(\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json)' <<<"$CMD"; then
+        HIT=1
+      # ".key" is also a property in code, so only the name of a file counts. A text
+      # too long to read in time, or a failed scan, blocks.
+      elif grep -qE '\.key\b' <<<"$CMD"; then
+        [ "${#CMD}" -le 150000 ] && [ "$(printed_files "$CMD" keys)" = clear ] || HIT=1
+      fi
+    fi
+    if [ -n "$HIT" ]; then
       log_block "Bash" "secret-read command"
       jq -cn '{decision:"block",reason:"secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead."}'
       exit 2
