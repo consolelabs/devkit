@@ -22,7 +22,7 @@ The first gives the same result with mawk, gawk and the BWK awk. All 13 test fil
 
 ## Same answer as `master`
 
-1,214 commands (the block cases of the test file and 1,000 random ones), each with and without `--check-paths`: 2,428 answers, 1,709 of them blocks, 1,094 with the hint. Exit code and output are the same as with the hook of `master` in all of them, apart from the hint sentence.
+1,214 commands (the case lists of the test file and 1,000 random ones), each with and without `--check-paths`: 2,428 answers, 1,709 of them blocks, 1,094 with the hint. Exit code and output are the same as with the hook of `master` in all of them, apart from the hint sentence.
 
 ## Negative control: the hint line removed
 

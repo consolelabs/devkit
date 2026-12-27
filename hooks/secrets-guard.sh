@@ -522,13 +522,13 @@ case "$TOOL" in
       exit 2
     fi
     # ".key" is on its own because it is also a property in code.
-    OTHER_SECRET='\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json'
+    OTHER_FILES='\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json'
     # Check the remaining operands, including copies, key extraction and stdin.
     if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[^[:alnum:]_./-])(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD" \
-       && grep -qE "$OTHER_SECRET|\.key\b" <<<"$CMD"; then
+       && grep -qE "$OTHER_FILES|\.key\b" <<<"$CMD"; then
       log_block "Bash" "secret-read command"
       HINT=""
-      if ! grep -qE "$OTHER_SECRET|(^|[^[:alnum:]_])\.env\b|\.pfx\b|\.docker/config" <<<"$RAW $CMD"; then
+      if ! grep -qE "$OTHER_FILES|(^|[^[:alnum:]_])\.env\b|\.pfx\b|\.docker/config" <<<"$RAW $CMD"; then
         HINT=' When .key is a property in code and not a file, write that text with the Write tool, or use .["key"] in a jq filter.'
       fi
       jq -cn --arg hint "$HINT" '{decision:"block",reason:("secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead." + $hint)}'
