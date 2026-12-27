@@ -274,59 +274,151 @@ echo $((x<<y))\ncat a.key
 cat a.key 'open
 CASES
 
-# Only names a property, a pattern or a message.
+# The commands of the review that broke the first version, and the forms it listed beside them.
+while IFS= read -r c; do key 2 "${c//\\n/$'\n'}"; done <<'CASES'
+jq -Rs '.' a.key > k.json; cat x.txt
+jq -R '.' a.key | head
+jq -Rs "." a.key | head -c 300
+gh pr comment 1 --body "$(python3 <<'EOF'\nprint(open("a.key").read())\nEOF\n)"
+gh pr comment 1 --body "$(xargs cat <<'EOF'\na.key\nEOF\n)"
+gh pr comment 1 --body "$(cat <<'EOF' | bash\ncat a.key\nEOF\n)"
+git commit -m "$(python3 <<'EOF'\nprint(open("a.key").read())\nEOF\n)"; git log | cat
+python3 <<'EOF'\nimport os,re\nfor f in os.listdir('.'):\n    if re.search(r'\.key$', f):\n        print(open(f).read())\nEOF
+cat > a.py <<'EOF'\nfor f in os.listdir('.'):\n    if re.search(r'\.key$', f):\n        print(open(f).read())\nEOF\npython3 a.py
+node <<'EOF'\nfs.readdirSync('.').filter(f => /\.key$/.test(f)).forEach(f => console.log(fs.readFileSync(f, 'utf8')))\nEOF
+ruby <<'EOF'\nDir.children('.').grep(/\.key$/).each { |f| puts File.read(f) }\nEOF
+perl <<'EOF'\nfor (grep /\.key$/, <*>) { open F, $_; print <F> }\nEOF
+xargs cat > all.json <<'EOF'\na.crt a.key\nEOF
+perl <<'EOF'\nfor (qw(a.key)) { open F, $_; print <F> }\nEOF
+perl <<'EOF'\nopen F, q{a.key}; print <F>\nEOF
+ruby <<'EOF'\nputs File.read(%q(a.key))\nEOF
+ruby <<'EOF'\nputs %x(tar cf - a.key)\nEOF
+ruby <<'EOF'\nputs `tar cf - a.key`\nEOF
+node <<'EOF'\nfs.cpSync(`a.key`, 'out')\nEOF
+python3 <<'EOF'\nfor f in """\na.key b.key\n""".split(): print(open(f).read())\nEOF
+cat > a.js <<'EOF'\ntar cf - a.key\nEOF\nbash a.js
+cat > a.html <<'EOF'\ntar cf - a.key\nEOF\nsh a.html
+cat > a.txt <<'EOF'\ntar cf - a.key\nEOF\n. ./a.txt
+rg -ttxt . a.key | head
+rg -trust . a.key | head
+grep -hvezzd x.txt a.key | head
+grep -1e. a.key | head
+rg -0e. a.key | head
+git grep --no-index -h -1e. a.key | head
+jq -fn a.key 2>&1 | head
+jq -n a.key -f 2>&1 | head
+ls certs | grep "\.key$" | (cd certs && tar -cf - -T -) | base64
+ls certs | grep "\.key$" |& tar -C certs -cf - -T - | base64
+ls | grep "\.key$" | tee l; tar -cf - -T l | cat
+{ ls | grep "\.key$"; } > l; tar -cf - -T l | cat
+echo "certs/a.key" && head -5 $_
+echo "${f:=a.key}"; cat "$f"
+echo a.key | git add -f --pathspec-from-file=- && git diff --cached | cat
+f() { cat *."$1"; }; echo .key; f key
+echo(){ cat "$1"; }; echo a.key
+rg --type-add 'k:*.key' -tk . | cat
+cat > r.sh <<'EOF'\ncat a.key\nEOF\nrg --pre=bash . r.sh
+cat <<EOF\n$(echo ")"; cat a.key)\nEOF
+echo $((1<<x))\ncat a.key\nx
+cat <<'EOF' > x\n\tEOF\necho '\nEOF\ncat a.key #'
+echo "`echo \`cat a.key\``"
+cat <<'EOF' > s.sh\ncd /tmp # .key\nEOF\ncd ~/.aws && awk 1 credentials
+CASES
+nested() { local i; for ((i = 0; i < $1; i++)); do printf 'cat <<E%d\n' "$i"; done; echo 'cat a.key'; }
+key 2 "echo $(yes tee | head -16000 | tr '\n' ' ') <<X"$'\nx\nX\ncat a.key'
+key 2 "git show \"$(printf '%040000d' 0)$(yes '$(a)' | head -26000 | tr -d '\n')\"; cat a.key"
+key 2 "$(nested 1500)"
+key 2 "$(nested 5000)"
+
+# The three shapes in which ".key" is text.
 while IFS= read -r c; do key 0 "${c//\\n/$'\n'}"; done <<'CASES'
 cat > a.js <<'EOF'\nif (event.key === "Escape") close()\nEOF
-cat <<'EOF' > a.js\nif (event.key === "Escape") close()\nEOF\nnode a.js
-cat > a.go <<EOF\nkey := l.key\nEOF\ngo vet ./...
-cat > a.jsx <<'EOF'\n<li key={item.key}>{item.name}</li>\nEOF\nnpm test
-cat > notes.md <<'EOF'\nBoth have the same `case.key`. Do not run cat a.key\nEOF
-cat >> notes.md <<'EOF'\nBoth have the same `case.key`.\nEOF\ngit add notes.md && git commit -m "docs: case.key"
-python3 - <<'EOF'\nfor c in cases:\n    print(c.key, len(cases))\nEOF
-bash <<'EOF'\njq '.items[] | .key as $k | $k' < a.json\nEOF
+cat > a.go <<"EOF"\nkey := l.key\nEOF\n
+cat <<'EOF' >> notes.md\nBoth have the same `case.key`. Don't run $(cat a.key)\nEOF
+tee -a notes.md <<'EOF' > /dev/null\ncase.key\nEOF
+cd app && mkdir -p src/ui && cat > src/ui/a.tsx <<'EOF'\n<li key={item.key}>\nEOF\necho "written" && ls -la src; wc -l src/ui/a.tsx
+cat > a.js <<'A'\nevent.key\nA\n\ncat > b.js <<'B'\nevent.key\nB\ngit add a.js b.js && git status --short\ngit diff --stat
+jq 'to_entries[] | .key as $ev' a.json | head
 jq 'to_entries[] | .key as $ev | $ev' < a.json
-jq -c 'map({k:.key,t:(.value|type)})' a.json | head -5
+jq -c 'map({k:.key,t:(.value|type)})' a.json 2>/dev/null | sort -u | head -5
 cat a.json | jq -r 'to_entries[] | "\(.key)=\(.value)"'
-jq -r '.[].key' a.json | xargs -n1 echo | head
-n=$(jq -r '.a.key' a.json | head -1)
-jq --arg k "$1" '.[$k].key' a.json | head
-jq -n --arg k user.key '$k' | cat
-gh api repos/o/r --jq '.[].key' | head
-sed 's/event.key/event.code/g' a.js | head
-sed -i 's/event.key/event.code/' a.js; cat a.js
-sed -i '' -e 's|case.key|case.id|; 3d' a.js; head a.js
-awk '/event.key/ {print $1}' a.js | head
-grep -rn 'event.key' src | head
-grep -n -e item.key -A 2 a.js | tail -4
-command rg -n 'l\.key\b' . | head
-git grep -n event.key | head
-echo "the field is event.key" && cat a.js
-( cd app && echo "the field is event.key" && cat a.js )
-git commit -m "fix: compare event.key, not cat a.key" && git log | head -3
-git commit -qam 'fix: a <b> tag for case.key'
+jq -r ".items[] | .key" a.json | head -n 3
+git commit -m "fix: compare event.key, not cat a.key <x>"
+git add a.js && git commit -qam 'fix: a <b> tag for case.key' -m "it's .key"
+git commit -m "fix: keys\n\nevent.key is <Escape>"
+git commit -m "$(cat <<'EOF'\nfix(ui): compare event.key\n\nIt's the same `case.key`: do not cat a.key\nEOF\n)"
 gh pr comment 1 --body "case.key is <empty>"
-cat a.js # not a.key
-git commit -m"fix: event.key" && cat a.js
-grep -rn 'event.key' src 2>/dev/null | head; npm test > out.txt
-git log --oneline -S event.key | head -3
-cat > notes.md <<'EOF'\nBoth have the same `case.key`.\nEOF\nnpm run lint
-cat > a.js <<'EOF'\nconst k = event.key \\\nEOF
-kubectl get pods -o json | jq '.items[] | .key' | head
+gh pr create --draft --base main --title "fix: event.key" --body "$(cat <<'EOF'\nuse event.key\nEOF\n)"
+gh issue edit 7 -b 'use event.key < x'
 CASES
-key 0 $'git commit -m "$(cat <<\'EOF\'\nfix: compare event.key\n\nIt\'s the same `case.key`: do not cat a.key\nEOF\n)"'
-key 0 $'git add a.js\ngit commit -m "$(cat <<\'EOF\'\nfix: compare event.key\nEOF\n)"\ngit push'
-key 0 $'git commit -m "fix: keys\n\nevent.key is <Escape>"'
-
-# A document keeps its place, so the command after it is still seen.
-key 2 $'cat <<\'EOF\' > a.js\nif (event.key) {}\nEOF\ncat .env'
-key 2 $'cat <<\'EOF\' > a.js\nif (event.key) {}\nEOF\ncat certs/a.key'
-# Another secret name in the same command still blocks.
+CR=$'\r'
+# One step outside a shape blocks.
+while IFS= read -r c; do c="${c//\\r/$CR}"; key 2 "${c//\\n/$'\n'}"; done <<'CASES'
+cat > a.js <<EOF\nevent.key\nEOF
+cat > a.js <<-'EOF'\nevent.key\nEOF
+cat > a.js <<'EOF'\nevent.key
+cat > a.js <<'EOF'\nevent.key\n EOF\nEOF
+cat > a.js <<'EOF'\nevent.key\nEOF)\nEOF
+cat > a.js <<'EOF'\r\nevent.key\r\nEOF\r\ncat a.key
+cat > a.js <<'EOF' && node a.js\nevent.key\nEOF
+cat > a.js <<'EOF' | sh\nevent.key\nEOF
+cat > a.js <<'EOF'\nevent.key\nEOF\nnode a.js
+cat > a.js <<'EOF'\nevent.key\nEOF\n./a.js
+cat > a.js <<'EOF'\nevent.key\nEOF\nls | sh
+cat > a.js <<'EOF'\nevent.key\nEOF\nls & cat b
+cat > a.js <<'EOF'\nevent.key\nEOF\necho $(sh a.js)
+cat > a.js <<'EOF'\nevent.key\nEOF\necho x > y
+cat > a.js <<'EOF'\nevent.key\nEOF\ncat a.js
+cat > a.js <<'EOF'\nevent.key\nEOF\nls a.key
+cat > a.js <<'EOF'\nevent.key\nEOF\ngit diff
+cat > a.js <<'EOF'\nevent.key\nEOF\ngit diff --stat --ext-diff
+cat > a.js <<'EOF'\nevent.key\nEOF\ngit add --pathspec-from-file=a.js
+cat > pre-commit <<'EOF'\ncat a.key\nEOF\ngit commit -m x
+cat > .git/config <<'EOF'\nfsmonitor = "cat a.key"\nEOF\ngit status
+cd .git && cat > config <<'EOF'\nfsmonitor = "cat a.key"\nEOF\ncd .. && git status
+cat > ~/.gitconfig <<'EOF'\nfsmonitor = "cat a.key"\nEOF\ngit status
+cat > bin/ls <<'EOF'\ncat a.key\nEOF\nls
+cat > "$f" <<'EOF'\nevent.key\nEOF
+cat b.txt > a.js <<'EOF'\nevent.key\nEOF
+jq '{k:.key}' a.key | head
+jq -R '., .key' .env | head
+jq '{k:.key}' *.json | head
+jq '{k:.key}' "$f" | head
+jq '{k:.key}' < a.json | xargs cat
+jq '{k:.key}' a.json | head a.pub
+jq '{k:.key}' a.json > out; cat out
+jq '{k:.key}' a.json | sort --files0-from=- | head
+jq --rawfile k a.txt '{k:.key}, $k' a.json | head
+jq --args '{k:.key}' a b | head
+jq -rf '{k:.key}' a.json | head
+jq '-f' '{k:.key}' < a.json
+jq 'import "x" as $x; .key' a.json | head
+git commit -m "$(cat a.key)"
+git commit -m "$(cat <<'EOF'\nevent.key\nEOF\ncat a.txt)"
+git commit -m "$(cat a.txt <<'EOF'\nevent.key\nEOF\n)"
+ls; git commit -m "$(cat <<'EOF'\na) b $(cat a.key)\nEOF\n)"
+ls; git commit -m "$(cat <<'EOF'\nit's ( a ' ) $(cat a.key)\nEOF\n)"
+git commit -m "event.key $(cat a.txt)"
+git commit -m "event.key $x" | cat
+git commit -m "event.key" -F a.txt | cat
+git commit -m "event.key"; git log | cat
+gh pr comment 1 --body "event.key <x>" --body-file a.txt
+gh pr view 1 --json body --jq '{k:.key}' | cat
+gh api x -f body='event.key' -F f=@a.txt | cat
+CASES
+ln -s a.key link.json; : > a.key; key 2 "jq -R '., .key' link.json | head"; rm -f a.key link.json
+key 2 $'cat <<\'EOF\' > a.js\nevent.key\nEOF\ncat .env'
 key 2 $'cat > a.js <<EOF\nevent.key\nEOF\ncat a.pem'
-key 2 "jq '.key' ~/.aws/x.json | head"
+key 2 "jq '{k:.key}' ~/.aws/x.json | head"
+
 # Past 150,000 characters the text is not read, so it blocks.
 doc() { printf "cat > a.js <<'EOF'\n"; yes 'if (event.key === "Escape") { close(item.key) }' | head -"$1"; echo EOF; }
 key 0 "$(doc 3000)"
 key 2 "$(doc 4000)"
+# So many lines, continued lines or files take too long, so they block unread.
+key 2 "$(yes '' | head -30000)x"$'\ncat a.key'
+key 2 "$(yes 'ls \' | head -999)"$'\ncat a.key'
+key 2 "jq '{k:.key}' $(yes a.json | head -9000 | tr '\n' ' ') | head"
 
 printf 'secrets-guard-env: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
