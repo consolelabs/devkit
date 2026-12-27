@@ -509,8 +509,8 @@ printed_files() {
 # In 1 and 3, cd, mkdir, ls, echo, wc and git add|status|diff --stat may stand around them.
 # Do not add a command that can run a file, print one, or take file names from its input.
 key_is_text() {
-  local out f; local -a files
-  [ "${#1}" -le 150000 ] || return 1
+  local out f r; local -a files
+  case "$1" in *$'\001'*) return 1 ;; esac # the record separator below
   out=$(printf '%s' "$1" | env LC_ALL=C awk '
     # Take the pattern off the front of s. What is not a message or a document lands in rest.
     function eat(re) {
@@ -520,18 +520,18 @@ key_is_text() {
     }
     function take(re) { if (!eat(re)) return 0; rest = rest tok; return 1 }
     # Skip a document. A line that only starts like the delimiter can end it in some shells.
-    function document(    end, i, j, k, n, line, part, t, used, depth, quote, live) {
+    function document(    end, i, j, k, n, line, part, t, used, depth, quote) {
       if (++documents > 50) return 0
       end = tok; sub(/^.*<<[ \t]*/, "", end); sub(/[ \t>].*$/, "", end); gsub(/[\047"\n]/, "", end)
-      live = s ~ /[$\140]/; n = split(s, line, "\n")
+      n = split(s, line, "\n")
       for (i = 1; i <= n; i++) {
         t = line[i]; sub(/^[ \t]+/, "", t)
         if (substr(t, 1, length(end)) == end) { s = substr(s, used + length(end) + 1); return line[i] == end }
-        used += length(line[i]) + 1
-        # Bash 3.2 can end $( ) at a ")" in a document, and then run the text after it.
-        k = live ? split(t, part, ")") : 0
+        used += length(line[i]) + 1; if (t ~ /\\$/) early = 1
+        # Bash 3.2 can end $( ) at a ")" in a document, or join two lines, and run the text after it.
+        k = split(t, part, ")")
         for (j = 1; j <= k; j++) {
-          depth += gsub(/[(]/, "", part[j]); if (part[j] ~ /[\047"\\]/) quote = 1
+          depth += gsub(/[(]/, "", part[j]); if (part[j] ~ /[\047"\\\140$#]/) quote = 1
           if (j < k && (--depth < 0 || quote)) early = 1
         }
       }
@@ -544,22 +544,22 @@ key_is_text() {
     # The file must not be one that a shell, git or a command name here would use.
     function plain_target(t) {
       gsub(/<<[ \t]*[\047"][A-Za-z0-9_]*[\047"]|\/dev\/null|[>\n]/, " ", t); sub(/^(cat|tee([ \t]+-a)?)[ \t]/, "", t)
-      return t !~ /(^|[\/ \t])([.][^\/ \t]*|config|cat|tee|cd|mkdir|ls|echo|wc|git)[ \t]*$/
+      return tolower(t) !~ /(^|[\/ \t])([.][^\/ \t]*|config|cat|tee|cd|mkdir|ls|echo|wc|git)[ \t]*$/
     }
     function item() {
       if (take("cat[ \t]*(>>?[ \t]*" W "[ \t]*<<[ \t]*" MARK "|<<[ \t]*" MARK "[ \t]*>>?[ \t]*" W ")[ \t]*\n") ||
-          take("tee(" B "-a)?" B W "[ \t]*<<[ \t]*" MARK "[ \t]*(>[ \t]*/dev/null[ \t]*)?\n")) {
+          take("tee(" B "-a)?" B W "[ \t]*(>[ \t]*/dev/null[ \t]*)?<<[ \t]*" MARK "[ \t]*(>[ \t]*/dev/null[ \t]*)?\n")) {
         files++
         return plain_target(tok) && document()
       }
       if (take("git" B "commit")) {
         while ((take(B "(-[aqs]*m|--message)") && (message() || bad())) || take(B "(-[aqs]+|--amend|--no-edit|--signoff|--quiet|--all)"));
-        return sent = 1
+        return 1
       }
       if (take("gh" B "(pr|issue)" B "(create|comment|edit)(" B W ")?")) {
         while (take(B "(--draft|-d)") || take(B "(--base|-B|--head|-H|--label|-l|--add-label|--repo|-R|--assignee|-a)" B "(" W "|" TEXT ")") ||
                (take(B "(--title|-t|--body|-b)") && (message() || bad())));
-        return sent = 1
+        return 1
       }
       return take("cd" B W) || take("mkdir(" B "-p)?(" B W ")+") || take("(ls|wc)(" B "-[A-Za-z0-9]+)*(" B W ")*") ||
         take("echo(" B "(" W "|" TEXT "))*") || take("git" B "add(" B "(-A|-u|--all|" W "))+") ||
@@ -571,7 +571,7 @@ key_is_text() {
       if (!take("jq(" B "-[acCejMnrRsS]+)*") || !eat(B TEXT)) return 0
       if (tok ~ /^[ \t]*[\047"][ \t]*-|import|include/) return 0
       if (take("(" B W ")*([ \t]*<[ \t]*" W ")?(" B "2>[ \t]*/dev/null)?")) operand(tok)
-      while (take("[ \t]*[|][ \t]*(head|tail|sort|uniq|wc|cat)(" B "(-[A-Za-z0-9]+|[0-9]+))*"));
+      while (take("[ \t]*[|][ \t]*((head|tail)" B "-[nc]" B "[0-9]+|(head|tail|sort|uniq|wc|cat)(" B "-[A-Za-z0-9]+)*)"));
       return s ~ /^[ \t\n]*$/
     }
     function operand(t) { gsub(/2>[ \t]*\/dev\/null|<|[|]/, " ", t); sub(/^cat[ \t]/, "", t); gsub(/[ \t]+/, "\n", t); names = names "\n" t }
@@ -589,8 +589,8 @@ key_is_text() {
       if (!ok) {
         s = all; rest = names = ""; ok = 1
         while (ok && !eat("[ \t\n]*$")) { eat("[ \t\n]*"); ok = item() && !broken && take("[ \t]*(\n|;|&&|$)") }
-        # A hook or a git setting could run the file that the same command wrote.
-        if ((files && sent) || rest ~ /[.]git|config\/git/) ok = 0
+        # A git hook, filter or setting could run the file that the same command wrote.
+        if ((files && rest ~ /(^|[;&\n \t])(git|gh)[ \t]/) || rest ~ /[.]git|config\/git/) ok = 0
       }
       if (ok && rest !~ /[.]key/) print "text" names
     }
@@ -600,8 +600,9 @@ key_is_text() {
   files=(${out#text})
   [ "${#files[@]}" -le 20 ] || return 1 # each one starts realpath
   for f in ${files[@]+"${files[@]}"}; do # jq prints these, so no other secret and no link to a key
-    is_secret "$f" && return 1
-    normpath "$f"; case "$(realpath "$NORM" 2>/dev/null)" in *.key) return 1 ;; esac
+    case "$f" in *..*|?*~*|~[!/]*) return 1 ;; esac
+    normpath "$f"; r=$(realpath "$NORM" 2>/dev/null) || return 1
+    if [[ -z "$r" || "$r" == *.key ]] || is_secret "$f" || is_secret "$r"; then return 1; fi
   done
   return 0
 }
@@ -622,10 +623,10 @@ case "$TOOL" in
     [ -z "$CMD" ] && exit 0
     RAW="$CMD"
     TAKES='\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[^[:alnum:]_./-])(/usr/bin/)?ssh[[:blank:]]|<'
-    # The view needs seconds for a text of so many lines, so with ".key" it blocks unread.
-    if [[ "$CMD" == *.key* ]] && (( $(grep -c '' <<<"$CMD") > 20000 || $(grep -c '\\$' <<<"$CMD") > 100 )) && grep -qE "$TAKES" <<<"$CMD"; then
+    # The checks below need seconds for so much text, so with ".key" it blocks unread.
+    if [[ "$CMD" == *.key* ]] && (( ${#CMD} > 50000 || $(grep -c '' <<<"$CMD") > 20000 || $(grep -c '\\$' <<<"$CMD") > 100 )) && grep -qE "$TAKES" <<<"$CMD"; then
       log_block "Bash" "too long to read"
-      jq -cn '{decision:"block",reason:"secrets-guard: this command names .key and has too many lines to check. Split it."}'
+      jq -cn '{decision:"block",reason:"secrets-guard: this command names .key and is too long to check. Split it."}'
       exit 2
     fi
     if ! CMD=$(ssh_guard_view "$CMD"); then

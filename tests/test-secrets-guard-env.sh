@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scans: hooks/hooks.json settings.json
 # test-secrets-guard-env.sh -- in Claude Code a shell command must not print a .env file,
-# and in every runtime ".key" counts only as the name of a file.
+# and in every runtime ".key" beside a reader word blocks, except in three whole command shapes.
 # Every case runs through the exact command lines that hooks/hooks.json (plugin) and
 # settings.json (bash installer) wire. The commands are inert strings; nothing runs them.
 #
@@ -330,6 +330,8 @@ key 2 "git show \"$(printf '%040000d' 0)$(yes '$(a)' | head -26000 | tr -d '\n')
 key 2 "$(nested 1500)"
 key 2 "$(nested 5000)"
 
+# jq reads these, so they must be there.
+echo '{}' > a.json
 # The three shapes in which ".key" is text.
 while IFS= read -r c; do key 0 "${c//\\n/$'\n'}"; done <<'CASES'
 cat > a.js <<'EOF'\nif (event.key === "Escape") close()\nEOF
@@ -337,7 +339,8 @@ cat > a.go <<"EOF"\nkey := l.key\nEOF\n
 cat <<'EOF' >> notes.md\nBoth have the same `case.key`. Don't run $(cat a.key)\nEOF
 tee -a notes.md <<'EOF' > /dev/null\ncase.key\nEOF
 cd app && mkdir -p src/ui && cat > src/ui/a.tsx <<'EOF'\n<li key={item.key}>\nEOF\necho "written" && ls -la src; wc -l src/ui/a.tsx
-cat > a.js <<'A'\nevent.key\nA\n\ncat > b.js <<'B'\nevent.key\nB\ngit add a.js b.js && git status --short\ngit diff --stat
+cat > a.js <<'A'\nevent.key\nA\n\ncat > b.js <<'B'\nevent.key\nB\nls a.js b.js
+tee notes.md > /dev/null <<'EOF'\ncase.key\nEOF
 jq 'to_entries[] | .key as $ev' a.json | head
 jq 'to_entries[] | .key as $ev | $ev' < a.json
 jq -c 'map({k:.key,t:(.value|type)})' a.json 2>/dev/null | sort -u | head -5
@@ -352,6 +355,7 @@ gh pr create --draft --base main --title "fix: event.key" --body "$(cat <<'EOF'\
 gh issue edit 7 -b 'use event.key < x'
 CASES
 CR=$'\r'
+ln -s a.key link; ln -s a.key 5; ln -s .env elink; mkdir -p sub/deep; ln -s sub/deep d; ln -s ../a.key sub/x
 # One step outside a shape blocks.
 while IFS= read -r c; do c="${c//\\r/$CR}"; key 2 "${c//\\n/$'\n'}"; done <<'CASES'
 cat > a.js <<EOF\nevent.key\nEOF
@@ -388,6 +392,21 @@ jq '{k:.key}' < a.json | xargs cat
 jq '{k:.key}' a.json | head a.pub
 jq '{k:.key}' a.json > out; cat out
 jq '{k:.key}' a.json | sort --files0-from=- | head
+jq -R '., "x.key"' ~+/link | head
+cat ~+/link | jq -R '., "x.key"'
+jq -R '., "x.key"' d/../x | head
+jq -R '., "x.key"' a.json | cat 5
+jq -R '., "x.key"' elink | head
+jq -R '., "x.key"' none/none.json | head
+jq -R '., "x.key"' ~root/.docker/config.json | head
+jq -R '., "x.key"' ~/.docker/config.json | head
+gh pr create --body "$(cat <<'EOF'\nuse x.key\nEO\\nF\ncat a.k*\nEOF\n)"
+gh pr create --body "$(cat <<'EOF'\nuse x.key :)" ; cat a.k* ; echo "\nEOF\n)"
+gh pr create --body "$(cat <<'EOF'\nx.key # (\n) ; cat a.k*\nEOF\n)"
+cat > githooks/post-index-change <<'EOF'\ncat a.k* # event.key\nEOF\ngit add f
+cat > scripts/clean.sh <<'EOF'\ncat a.k* # event.key\nEOF\ngit add f2
+cat > dotfiles/gitconfig <<'EOF'\nfsmonitor = "cat a.k*" # event.key\nEOF\ngit status -s
+cat > bin/LS <<'EOF'\ncat a.k* # event.key\nEOF\nls
 jq --rawfile k a.txt '{k:.key}, $k' a.json | head
 jq --args '{k:.key}' a b | head
 jq -rf '{k:.key}' a.json | head
@@ -407,14 +426,18 @@ gh pr view 1 --json body --jq '{k:.key}' | cat
 gh api x -f body='event.key' -F f=@a.txt | cat
 CASES
 ln -s a.key link.json; : > a.key; key 2 "jq -R '., .key' link.json | head"; rm -f a.key link.json
+key 2 $'jq -R \'., "x.key"\' < a.json\001'
+# Without a working realpath a link cannot be followed, so jq blocks.
+mkdir norp; printf '#!/bin/sh\nexit 0\n' > norp/realpath; chmod +x norp/realpath
+PATH="$PWD/norp:$PATH" key 2 "jq -R '., .key' a.json | head"
 key 2 $'cat <<\'EOF\' > a.js\nevent.key\nEOF\ncat .env'
 key 2 $'cat > a.js <<EOF\nevent.key\nEOF\ncat a.pem'
 key 2 "jq '{k:.key}' ~/.aws/x.json | head"
 
-# Past 150,000 characters the text is not read, so it blocks.
+# Past 50,000 characters the text is not read, so it blocks.
 doc() { printf "cat > a.js <<'EOF'\n"; yes 'if (event.key === "Escape") { close(item.key) }' | head -"$1"; echo EOF; }
-key 0 "$(doc 3000)"
-key 2 "$(doc 4000)"
+key 0 "$(doc 1000)"
+key 2 "$(doc 1100)"
 # So many lines, continued lines or files take too long, so they block unread.
 key 2 "$(yes '' | head -30000)x"$'\ncat a.key'
 key 2 "$(yes 'ls \' | head -999)"$'\ncat a.key'
