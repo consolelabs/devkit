@@ -501,112 +501,6 @@ printed_files() {
   '
 }
 
-# ".key" is also a property in code. True only when the WHOLE command $1 is one of three
-# shapes in which ".key" is text; one token outside the grammar means false:
-#  1. cat > file <<'EOF' or tee file <<'EOF', where nothing in the command runs the file
-#  2. jq 'filter' file, alone or into head, sort and the like
-#  3. git commit -m, or gh pr|issue create|comment|edit, with literal text
-# In 1 and 3, cd, mkdir, ls, echo, wc and git add|status|diff --stat may stand around them.
-# Do not add a command that can run a file, print one, or take file names from its input.
-key_is_text() {
-  local out f r; local -a files
-  case "$1" in *$'\001'*) return 1 ;; esac # the record separator below
-  out=$(printf '%s' "$1" | env LC_ALL=C awk '
-    # Take the pattern off the front of s. What is not a message or a document lands in rest.
-    function eat(re) {
-      if (++steps > 2000 || match(s, "^" re) != 1) return 0 # one awk gives -1 for a miss
-      tok = substr(s, 1, RLENGTH); s = substr(s, RLENGTH + 1)
-      return 1
-    }
-    function take(re) { if (!eat(re)) return 0; rest = rest tok; return 1 }
-    # Skip a document. A line that only starts like the delimiter can end it in some shells.
-    function document(    end, i, j, k, n, line, part, t, used, depth, quote) {
-      if (++documents > 50) return 0
-      end = tok; sub(/^.*<<[ \t]*/, "", end); sub(/[ \t>].*$/, "", end); gsub(/[\047"\n]/, "", end)
-      n = split(s, line, "\n")
-      for (i = 1; i <= n; i++) {
-        t = line[i]; sub(/^[ \t]+/, "", t)
-        if (substr(t, 1, length(end)) == end) { s = substr(s, used + length(end) + 1); return line[i] == end }
-        used += length(line[i]) + 1; if (t ~ /\\$/) early = 1
-        # Bash 3.2 can end $( ) at a ")" in a document, or join two lines, and run the text after it.
-        k = split(t, part, ")")
-        for (j = 1; j <= k; j++) {
-          depth += gsub(/[(]/, "", part[j]); if (part[j] ~ /[\047"\\\140$#]/) quote = 1
-          if (j < k && (--depth < 0 || quote)) early = 1
-        }
-      }
-      return 0
-    }
-    function message() {
-      if (eat(B TEXT)) return 1
-      return eat(B "\"[$][(]cat[ \t]*<<[ \t]*" MARK "[ \t]*\n") && document() && !early && eat("\n[ \t]*[)]\"")
-    }
-    # The file must not be one that a shell, git or a command name here would use.
-    function plain_target(t) {
-      gsub(/<<[ \t]*[\047"][A-Za-z0-9_]*[\047"]|\/dev\/null|[>\n]/, " ", t); sub(/^(cat|tee([ \t]+-a)?)[ \t]/, "", t)
-      return tolower(t) !~ /(^|[\/ \t])([.][^\/ \t]*|config|cat|tee|cd|mkdir|ls|echo|wc|git)[ \t]*$/
-    }
-    function item() {
-      if (take("cat[ \t]*(>>?[ \t]*" W "[ \t]*<<[ \t]*" MARK "|<<[ \t]*" MARK "[ \t]*>>?[ \t]*" W ")[ \t]*\n") ||
-          take("tee(" B "-a)?" B W "[ \t]*(>[ \t]*/dev/null[ \t]*)?<<[ \t]*" MARK "[ \t]*(>[ \t]*/dev/null[ \t]*)?\n")) {
-        files++
-        return plain_target(tok) && document()
-      }
-      if (take("git" B "commit")) {
-        while ((take(B "(-[aqs]*m|--message)") && (message() || bad())) || take(B "(-[aqs]+|--amend|--no-edit|--signoff|--quiet|--all)"));
-        return 1
-      }
-      if (take("gh" B "(pr|issue)" B "(create|comment|edit)(" B W ")?")) {
-        while (take(B "(--draft|-d)") || take(B "(--base|-B|--head|-H|--label|-l|--add-label|--repo|-R|--assignee|-a)" B "(" W "|" TEXT ")") ||
-               (take(B "(--title|-t|--body|-b)") && (message() || bad())));
-        return 1
-      }
-      return take("cd" B W) || take("mkdir(" B "-p)?(" B W ")+") || take("(ls|wc)(" B "-[A-Za-z0-9]+)*(" B W ")*") ||
-        take("echo(" B "(" W "|" TEXT "))*") || take("git" B "add(" B "(-A|-u|--all|" W "))+") ||
-        take("git" B "status(" B "(-s|-sb|--short))?") || take("git" B "diff" B "--stat(" B W ")*")
-    }
-    function bad() { broken = 1; return 0 }
-    function jq(    pipe) {
-      if (take("cat" B W "[ \t]*[|][ \t]*")) operand(tok)
-      if (!take("jq(" B "-[acCejMnrRsS]+)*") || !eat(B TEXT)) return 0
-      if (tok ~ /^[ \t]*[\047"][ \t]*-|import|include/) return 0
-      if (take("(" B W ")*([ \t]*<[ \t]*" W ")?(" B "2>[ \t]*/dev/null)?")) operand(tok)
-      while (take("[ \t]*[|][ \t]*((head|tail)" B "-[nc]" B "[0-9]+|(head|tail|sort|uniq|wc|cat)(" B "-[A-Za-z0-9]+)*)"));
-      return s ~ /^[ \t\n]*$/
-    }
-    function operand(t) { gsub(/2>[ \t]*\/dev\/null|<|[|]/, " ", t); sub(/^cat[ \t]/, "", t); gsub(/[ \t]+/, "\n", t); names = names "\n" t }
-    BEGIN {
-      RS = "\001"; B = "[ \t]+"
-      W = "[A-Za-z0-9_./~@+][A-Za-z0-9_./~@+=%,:-]*"
-      TEXT = "(\047[^\047]*\047|\"[^\"$\\\\\140]*\")"
-      MARK = "(\047[A-Za-z_][A-Za-z0-9_]*\047|\"[A-Za-z_][A-Za-z0-9_]*\")"
-    }
-    NR > 1 { exit }
-    { s = all = $0 }
-    END {
-      if (NR != 1) exit
-      ok = jq()
-      if (!ok) {
-        s = all; rest = names = ""; ok = 1
-        while (ok && !eat("[ \t\n]*$")) { eat("[ \t\n]*"); ok = item() && !broken && take("[ \t]*(\n|;|&&|$)") }
-        # A git hook, filter or setting could run the file that the same command wrote.
-        if ((files && rest ~ /(^|[;&\n \t])(git|gh)[ \t]/) || rest ~ /[.]git|config\/git/) ok = 0
-      }
-      if (ok && rest !~ /[.]key/) print "text" names
-    }
-  ') || return 1
-  [ "${out%%$'\n'*}" = text ] || return 1
-  # shellcheck disable=SC2206 # reason: the grammar lets no blank or pattern into a name
-  files=(${out#text})
-  [ "${#files[@]}" -le 20 ] || return 1 # each one starts realpath
-  for f in ${files[@]+"${files[@]}"}; do # jq prints these, so no other secret and no link to a key
-    case "$f" in *..*|?*~*|~[!/]*) return 1 ;; esac
-    normpath "$f"; r=$(realpath "$NORM" 2>/dev/null) || return 1
-    if [[ -z "$r" || "$r" == *.key ]] || is_secret "$f" || is_secret "$r"; then return 1; fi
-  done
-  return 0
-}
-
 case "$TOOL" in
   Read|Edit)
     FP=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.path // empty' 2>/dev/null) || exit 0
@@ -622,24 +516,22 @@ case "$TOOL" in
     CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
     [ -z "$CMD" ] && exit 0
     RAW="$CMD"
-    TAKES='\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[^[:alnum:]_./-])(/usr/bin/)?ssh[[:blank:]]|<'
-    # The checks below need seconds for so much text, so with ".key" it blocks unread.
-    if [[ "$CMD" == *.key* ]] && (( ${#CMD} > 50000 || $(grep -c '' <<<"$CMD") > 20000 || $(grep -c '\\$' <<<"$CMD") > 100 )) && grep -qE "$TAKES" <<<"$CMD"; then
-      log_block "Bash" "too long to read"
-      jq -cn '{decision:"block",reason:"secrets-guard: this command names .key and is too long to check. Split it."}'
-      exit 2
-    fi
     if ! CMD=$(ssh_guard_view "$CMD"); then
       log_block "Bash" "identity check failed"
       jq -cn '{decision:"block",reason:"secrets-guard: could not inspect the command."}'
       exit 2
     fi
+    # ".key" is on its own because it is also a property in code.
+    OTHER_SECRET='\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json'
     # Check the remaining operands, including copies, key extraction and stdin.
-    if grep -qE "$TAKES" <<<"$CMD" \
-       && { grep -qE '(\.ssh\b|id_(rsa|ed25519|ecdsa|dsa)|\.aws/|\.config/(gh|cloudflared)/|\.cloudflared/|\.gnupg/|\.git-credentials|\.pem\b|\.p12\b|\.kube/config|\.npmrc|\.codex/auth\.json)' <<<"$CMD" \
-            || { grep -qE '\.key\b' <<<"$CMD" && ! key_is_text "$RAW"; }; }; then
+    if grep -qE '\b(cat|less|more|head|tail|xxd|strings|od|tac|nl|base64|bat|hexdump|rtk[[:blank:]]+read|cp|scp|ssh-keygen)\b|(^|[^[:alnum:]_./-])(/usr/bin/)?ssh[[:blank:]]|<' <<<"$CMD" \
+       && grep -qE "$OTHER_SECRET|\.key\b" <<<"$CMD"; then
       log_block "Bash" "secret-read command"
-      jq -cn '{decision:"block",reason:"secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead."}'
+      HINT=""
+      if ! grep -qE "$OTHER_SECRET|(^|[^[:alnum:]_])\.env\b|\.pfx\b|\.docker/config" <<<"$RAW $CMD"; then
+        HINT=' When .key is a property in code and not a file, write that text with the Write tool, or use .["key"] in a jq filter.'
+      fi
+      jq -cn --arg hint "$HINT" '{decision:"block",reason:("secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead." + $hint)}'
       exit 2
     fi
     # Check single files with the test that Read uses. The runtime adapters pass

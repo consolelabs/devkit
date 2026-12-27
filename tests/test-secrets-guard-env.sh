@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scans: hooks/hooks.json settings.json
 # test-secrets-guard-env.sh -- in Claude Code a shell command must not print a .env file,
-# and in every runtime ".key" beside a reader word blocks, except in three whole command shapes.
+# and in every runtime ".key" beside a reader word blocks.
 # Every case runs through the exact command lines that hooks/hooks.json (plugin) and
 # settings.json (bash installer) wire. The commands are inert strings; nothing runs them.
 #
@@ -274,7 +274,7 @@ echo $((x<<y))\ncat a.key
 cat a.key 'open
 CASES
 
-# The commands of the review that broke the first version, and the forms it listed beside them.
+# Forms in which ".key" looks like text but a key file is read.
 while IFS= read -r c; do key 2 "${c//\\n/$'\n'}"; done <<'CASES'
 jq -Rs '.' a.key > k.json; cat x.txt
 jq -R '.' a.key | head
@@ -324,124 +324,25 @@ cat <<'EOF' > x\n\tEOF\necho '\nEOF\ncat a.key #'
 echo "`echo \`cat a.key\``"
 cat <<'EOF' > s.sh\ncd /tmp # .key\nEOF\ncd ~/.aws && awk 1 credentials
 CASES
-nested() { local i; for ((i = 0; i < $1; i++)); do printf 'cat <<E%d\n' "$i"; done; echo 'cat a.key'; }
-key 2 "echo $(yes tee | head -16000 | tr '\n' ' ') <<X"$'\nx\nX\ncat a.key'
-key 2 "git show \"$(printf '%040000d' 0)$(yes '$(a)' | head -26000 | tr -d '\n')\"; cat a.key"
-key 2 "$(nested 1500)"
-key 2 "$(nested 5000)"
 
-# jq reads these, so they must be there.
-echo '{}' > a.json
-# The three shapes in which ".key" is text.
-while IFS= read -r c; do key 0 "${c//\\n/$'\n'}"; done <<'CASES'
-cat > a.js <<'EOF'\nif (event.key === "Escape") close()\nEOF
-cat > a.go <<"EOF"\nkey := l.key\nEOF\n
-cat <<'EOF' >> notes.md\nBoth have the same `case.key`. Don't run $(cat a.key)\nEOF
-tee -a notes.md <<'EOF' > /dev/null\ncase.key\nEOF
-cd app && mkdir -p src/ui && cat > src/ui/a.tsx <<'EOF'\n<li key={item.key}>\nEOF\necho "written" && ls -la src; wc -l src/ui/a.tsx
-cat > a.js <<'A'\nevent.key\nA\n\ncat > b.js <<'B'\nevent.key\nB\nls a.js b.js
-tee notes.md > /dev/null <<'EOF'\ncase.key\nEOF
-jq 'to_entries[] | .key as $ev' a.json | head
-jq 'to_entries[] | .key as $ev | $ev' < a.json
-jq -c 'map({k:.key,t:(.value|type)})' a.json 2>/dev/null | sort -u | head -5
-cat a.json | jq -r 'to_entries[] | "\(.key)=\(.value)"'
-jq -r ".items[] | .key" a.json | head -n 3
-git commit -m "fix: compare event.key, not cat a.key <x>"
-git add a.js && git commit -qam 'fix: a <b> tag for case.key' -m "it's .key"
-git commit -m "fix: keys\n\nevent.key is <Escape>"
-git commit -m "$(cat <<'EOF'\nfix(ui): compare event.key\n\nIt's the same `case.key`: do not cat a.key\nEOF\n)"
-gh pr comment 1 --body "case.key is <empty>"
-gh pr create --draft --base main --title "fix: event.key" --body "$(cat <<'EOF'\nuse event.key\nEOF\n)"
-gh issue edit 7 -b 'use event.key < x'
-CASES
-CR=$'\r'
-ln -s a.key link; ln -s a.key 5; ln -s .env elink; mkdir -p sub/deep; ln -s sub/deep d; ln -s ../a.key sub/x
-# One step outside a shape blocks.
-while IFS= read -r c; do c="${c//\\r/$CR}"; key 2 "${c//\\n/$'\n'}"; done <<'CASES'
-cat > a.js <<EOF\nevent.key\nEOF
-cat > a.js <<-'EOF'\nevent.key\nEOF
-cat > a.js <<'EOF'\nevent.key
-cat > a.js <<'EOF'\nevent.key\n EOF\nEOF
-cat > a.js <<'EOF'\nevent.key\nEOF)\nEOF
-cat > a.js <<'EOF'\r\nevent.key\r\nEOF\r\ncat a.key
-cat > a.js <<'EOF' && node a.js\nevent.key\nEOF
-cat > a.js <<'EOF' | sh\nevent.key\nEOF
-cat > a.js <<'EOF'\nevent.key\nEOF\nnode a.js
-cat > a.js <<'EOF'\nevent.key\nEOF\n./a.js
-cat > a.js <<'EOF'\nevent.key\nEOF\nls | sh
-cat > a.js <<'EOF'\nevent.key\nEOF\nls & cat b
-cat > a.js <<'EOF'\nevent.key\nEOF\necho $(sh a.js)
-cat > a.js <<'EOF'\nevent.key\nEOF\necho x > y
-cat > a.js <<'EOF'\nevent.key\nEOF\ncat a.js
-cat > a.js <<'EOF'\nevent.key\nEOF\nls a.key
-cat > a.js <<'EOF'\nevent.key\nEOF\ngit diff
-cat > a.js <<'EOF'\nevent.key\nEOF\ngit diff --stat --ext-diff
-cat > a.js <<'EOF'\nevent.key\nEOF\ngit add --pathspec-from-file=a.js
-cat > pre-commit <<'EOF'\ncat a.key\nEOF\ngit commit -m x
-cat > .git/config <<'EOF'\nfsmonitor = "cat a.key"\nEOF\ngit status
-cd .git && cat > config <<'EOF'\nfsmonitor = "cat a.key"\nEOF\ncd .. && git status
-cat > ~/.gitconfig <<'EOF'\nfsmonitor = "cat a.key"\nEOF\ngit status
-cat > bin/ls <<'EOF'\ncat a.key\nEOF\nls
-cat > "$f" <<'EOF'\nevent.key\nEOF
-cat b.txt > a.js <<'EOF'\nevent.key\nEOF
-jq '{k:.key}' a.key | head
-jq -R '., .key' .env | head
-jq '{k:.key}' *.json | head
-jq '{k:.key}' "$f" | head
-jq '{k:.key}' < a.json | xargs cat
-jq '{k:.key}' a.json | head a.pub
-jq '{k:.key}' a.json > out; cat out
-jq '{k:.key}' a.json | sort --files0-from=- | head
-jq -R '., "x.key"' ~+/link | head
-cat ~+/link | jq -R '., "x.key"'
-jq -R '., "x.key"' d/../x | head
-jq -R '., "x.key"' a.json | cat 5
-jq -R '., "x.key"' elink | head
-jq -R '., "x.key"' none/none.json | head
-jq -R '., "x.key"' ~root/.docker/config.json | head
-jq -R '., "x.key"' ~/.docker/config.json | head
-gh pr create --body "$(cat <<'EOF'\nuse x.key\nEO\\nF\ncat a.k*\nEOF\n)"
-gh pr create --body "$(cat <<'EOF'\nuse x.key :)" ; cat a.k* ; echo "\nEOF\n)"
-gh pr create --body "$(cat <<'EOF'\nx.key # (\n) ; cat a.k*\nEOF\n)"
-cat > githooks/post-index-change <<'EOF'\ncat a.k* # event.key\nEOF\ngit add f
-cat > scripts/clean.sh <<'EOF'\ncat a.k* # event.key\nEOF\ngit add f2
-cat > dotfiles/gitconfig <<'EOF'\nfsmonitor = "cat a.k*" # event.key\nEOF\ngit status -s
-cat > bin/LS <<'EOF'\ncat a.k* # event.key\nEOF\nls
-jq --rawfile k a.txt '{k:.key}, $k' a.json | head
-jq --args '{k:.key}' a b | head
-jq -rf '{k:.key}' a.json | head
-jq '-f' '{k:.key}' < a.json
-jq 'import "x" as $x; .key' a.json | head
-git commit -m "$(cat a.key)"
-git commit -m "$(cat <<'EOF'\nevent.key\nEOF\ncat a.txt)"
-git commit -m "$(cat a.txt <<'EOF'\nevent.key\nEOF\n)"
-ls; git commit -m "$(cat <<'EOF'\na) b $(cat a.key)\nEOF\n)"
-ls; git commit -m "$(cat <<'EOF'\nit's ( a ' ) $(cat a.key)\nEOF\n)"
-git commit -m "event.key $(cat a.txt)"
-git commit -m "event.key $x" | cat
-git commit -m "event.key" -F a.txt | cat
-git commit -m "event.key"; git log | cat
-gh pr comment 1 --body "event.key <x>" --body-file a.txt
-gh pr view 1 --json body --jq '{k:.key}' | cat
-gh api x -f body='event.key' -F f=@a.txt | cat
-CASES
-ln -s a.key link.json; : > a.key; key 2 "jq -R '., .key' link.json | head"; rm -f a.key link.json
-key 2 $'jq -R \'., "x.key"\' < a.json\001'
-# Without a working realpath a link cannot be followed, so jq blocks.
-mkdir norp; printf '#!/bin/sh\nexit 0\n' > norp/realpath; chmod +x norp/realpath
-PATH="$PWD/norp:$PATH" key 2 "jq -R '., .key' a.json | head"
-key 2 $'cat <<\'EOF\' > a.js\nevent.key\nEOF\ncat .env'
-key 2 $'cat > a.js <<EOF\nevent.key\nEOF\ncat a.pem'
-key 2 "jq '{k:.key}' ~/.aws/x.json | head"
-
-# Past 50,000 characters the text is not read, so it blocks.
-doc() { printf "cat > a.js <<'EOF'\n"; yes 'if (event.key === "Escape") { close(item.key) }' | head -"$1"; echo EOF; }
-key 0 "$(doc 1000)"
-key 2 "$(doc 1100)"
-# So many lines, continued lines or files take too long, so they block unread.
-key 2 "$(yes '' | head -30000)x"$'\ncat a.key'
-key 2 "$(yes 'ls \' | head -999)"$'\ncat a.key'
-key 2 "jq '{k:.key}' $(yes a.json | head -9000 | tr '\n' ' ') | head"
+# The reason tells the writer how to get through, only when ".key" is the one secret pattern.
+hint() { # <yes|no> <command>, which must block
+  local mode rc out got
+  for mode in "" --check-paths; do
+    rc=0; out="$(printf '%s' "$2" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' | bash "$HOOK" ${mode:+"$mode"} 2>/dev/null)" || rc=$?
+    got=no; case "$(jq -r .reason <<<"$out")" in *'write that text with the Write tool, or use .["key"] in a jq filter.') got=yes ;; esac
+    if [ "$rc" = 2 ] && [ "$got" = "$1" ]; then pass=$((pass+1)); else
+      fail=$((fail+1)); printf 'FAIL hint %s: want %s, got %s (exit %s): %s\n' "${mode:-normal}" "$1" "$got" "$rc" "$2"; fi
+  done
+}
+hint yes "jq '.items[] | .key' a.json | head"
+key 0 "jq '.items[] | .[\"key\"]' a.json | head"
+hint yes $'cat > a.js <<\'EOF\'\nif (event.key) close(process.env.X)\nEOF'
+hint yes 'cat a.key'
+hint no 'cat a.key a.pem'
+hint no 'cat a.pem'
+hint no "ssh -i ~/.ssh/id_ed25519 host 'cat a.key'"
+hint no 'cat .env; cat a.key'
 
 printf 'secrets-guard-env: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
