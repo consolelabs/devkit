@@ -579,6 +579,83 @@ _union_marked() {
   return 1
 }
 
+# _union_new_lines <local> <base> <origin> [stray|mark] -- prints, in order and with repeats, the
+# lines of <local> a carry must keep. The rule, per entry (a heading with all below it, a dated
+# line, a board row, else a blank-separated block):
+#   1. A line whose text <origin> holds nowhere is kept, always.
+#   2. A line the operator added, whose text origin does hold, is kept when its entry also has
+#      an added line of rule 1, and the entry has a new heading or date or origin has fewer
+#      copies of it. A heading the operator added leads its lines.
+#   3. An entry with no line of rule 1 has landed, unless origin has fewer copies of every line
+#      the operator added to it.
+#      `stray` never counts copies: after a pull the local copy can hold a line twice, and a
+#      count would carry it on every apply. Without counts a carry ends: once it lands, its
+#      text is on origin.
+#   4. An old line is kept only as the short body of an opener that was replaced (see body).
+# In doubt a line is kept, because a duplicate is visible and a lost line is not. `stray` and
+# `mark` do not count a line <base> holds under rule 1. `mark` prints all of <local> with _UNION_MARK behind each kept
+# line. Returns 1 when the files cannot be compared: a NUL byte, or a tool that failed.
+_UNION_MARK="$(printf '\001wrap-new\001')"
+_union_new_lines() {
+  local f d rc
+  for f in "$1" "$2" "$3"; do tr -d '\000' < "$f" | cmp -s - "$f" || return 1; done   # a NUL byte
+  d="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
+  diff "$2" "$1" > "$d"; [ $? -le 1 ] || { rm -f "$d"; return 1; }
+  env LC_ALL=C awk -v mode="${4:-}" -v mark="$_UNION_MARK" '
+    function blank(s) { return s ~ /^\r?$/ }
+    function lvl(s) {   # 1-6 heading, 7 dated line or board row, 8 any other line
+      if (match(s, /^#+ /)) return RLENGTH - 1
+      return (s ~ /^([-*|] *)?20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ || s ~ /^\| *[A-Z]+-[0-9]+ *\|/) ? 7 : 8
+    }
+    function fresh(i) { return !(X[i] in O) && !(mode != "" && (X[i] in B)) }
+    function few(i) { return mode != "stray" && L[X[i]] > O[X[i]] + 0 }
+    function entry(s, e,   i, at, all) {
+      all = 1
+      for (i = s; i <= e; i++) {
+        if (blank(X[i])) continue
+        if (fresh(i)) { if (!at && !(X[i] in B)) at = i }
+        else if (F[i] && !few(i)) all = 0
+        else if (!F[i] && F[s]) all = 0   # only the heading reads as added: the diff slid
+      }
+      for (i = s; i <= e; i++) {
+        if (blank(X[i])) continue
+        if (fresh(i)) Keep[i] = 1
+        else if (F[i]) Keep[i] = at ? (few(i) || (fresh(s) && F[s] && lvl(X[s]) < 8)) : all
+      }
+      if (fresh(s) && (!F[s] || (Chg[s] && X[s] !~ /^ *([-*+|]|[0-9]+[.)])/))) body(s, e)
+      if (at && lvl(X[s]) < 7 && L[X[s]] > B[X[s]] + 0) Keep[s] = 1
+    }
+    # The old lines right below an opener that took the place of an old one, or that comes back
+    # whole: diff reads them as unchanged. Five at most, so a long old log is never copied.
+    function body(s, e,   i, n) {
+      for (i = s + 1; i <= e && lvl(X[i]) == 8 && !(blank(X[i]) && lvl(X[s]) == 8); i++) if (!blank(X[i]) && !F[i]) n++
+      if (n <= 5) while (--i > s) if (!blank(X[i]) && !F[i]) Keep[i] = 1
+    }
+    part == "d" { if (/^[0-9,]+[ac][0-9,]+$/) {
+        split($0, p, /[ac]/); m = split(p[2], q, ",")
+        for (i = q[1] + 0; i <= q[m] + 0; i++) { F[i] = 1; Chg[i] = /c/ }
+      }; next }
+    part == "b" { B[$0 ""]++; next }
+    part == "o" { O[$0 ""]++; next }
+    { X[++n] = $0 ""; L[$0 ""]++ }
+    END {
+      for (i = 1; i <= n; i++) {
+        if (blank(X[i])) { gap = 1; continue }
+        l = lvl(X[i]); rule = (X[i] ~ /^---\r?$/)
+        if (!s || rule || (l < 8 && l <= cur) || (cur == 8 && gap)) { if (s) entry(s, i - 1); s = i; cur = (rule || l == 1) ? 8 : l; if (rule) gap = 1 }
+        if (!rule) gap = 0
+      }
+      if (s) entry(s, n)
+      for (i = 1; i <= n; i++) {   # a blank line inside a kept run is marked with it
+        if (mode == "mark" && blank(X[i]) && Keep[i - 1]) { for (l = i; l < n && blank(X[l]); l++) ; Keep[i] = Keep[l] }
+        if (mode == "mark") print X[i] (Keep[i] ? mark : "")
+        else if (Keep[i] || (mode == "" && blank(X[i]) && !(X[i] in O))) print X[i]
+      }
+    }' part=d "$d" part=b "$2" part=o "$3" part=l "$1"; rc=$?
+  rm -f "$d"
+  return "$rc"
+}
+
 # ---------------------------------------------------- merge cycle: merge, verify, push
 
 # The recovery `land` (and `merge`) runs when GitHub refuses a PR as CONFLICTING while the

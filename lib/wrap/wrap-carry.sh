@@ -1,12 +1,22 @@
 # wrap-carry.sh -- stray-line and autoland carry helpers; sourced by lib/wrap/wrap.sh.
 
 
-# _stray_lines <repo> <def> <path> -- prints, in working-copy order and once each, every
-# non-blank line of the working copy that neither origin/<def>'s version nor HEAD's version
-# holds: a line written into this checkout that no commit origin can see carries.
+# _stray_lines <repo> <def> <path> -- prints, in working-copy order and with repeats, every
+# non-blank line of the working copy that no commit origin can see carries: one that neither
+# origin/<def>'s version nor HEAD's version holds, with the repeated lines written beside it.
+# Returns 1 when the versions cannot be compared.
 _stray_lines() {
-  awk 'FNR == NR { seen[$0] = 1; next } $0 != "" && !($0 in seen) { seen[$0] = 1; print }' \
-    <(git -C "$1" show "origin/$2:$3" 2>/dev/null; echo; git -C "$1" show "HEAD:$3" 2>/dev/null) "$1/$3"
+  local d rc; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || return 1
+  git -C "$1" show "HEAD:$3" > "$d/head" 2>/dev/null
+  git -C "$1" show "origin/$2:$3" > "$d/origin" 2>/dev/null
+  _union_new_lines "$1/$3" "$d/head" "$d/origin" stray; rc=$?
+  rm -rf "$d"
+  return "$rc"
+}
+
+_stray_failed() {
+  echo "     FAILED stray lines: $1 could not be compared with origin; its lines stay in the working copy"
+  FAILURES=1
 }
 
 # _stray_board_rows <base-file> <lines-file> -- on a kanban board (backlog.sh's row shape), a
@@ -211,7 +221,7 @@ _carry_stray_file() {
     if [ "$all" = 1 ]; then
       git -C "$repo" fetch -q origin "$def" 2>/dev/null || {
         echo "     SKIP ${f}: the carry landed, but fetching origin/${def} failed; the next pass carries the rest"; return 0; }
-      _stray_lines "$repo" "$def" "$f" > "$add"
+      _stray_lines "$repo" "$def" "$f" > "$add" || { _stray_failed "$f"; return 0; }
       n="$(grep -c '' "$add")"
       [ "$n" -gt 0 ] 2>/dev/null || { echo "     ${f}: the landed carry held every stray line"; return 0; }
       held=""
@@ -273,7 +283,7 @@ _carry_stray() {
   while IFS= read -r -d '' f; do
     [ -f "$repo/$f" ] && _union_marked "$repo" "$f" || continue
     add="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")"
-    _stray_lines "$repo" "$def" "$f" > "$add"
+    _stray_lines "$repo" "$def" "$f" > "$add" || { _stray_failed "$f"; found=1; rm -f "$add"; continue; }
     n="$(grep -c '' "$add")"
     if [ "$n" -gt 0 ] 2>/dev/null; then
       found=1

@@ -1,0 +1,1 @@
+- fixed: `wrap apply` and `wrap land` keep an uncommitted line in a `merge=union` file when the same text already stands elsewhere in the file, on the pull and on the `wrap/stray-*` branch; an entry that already landed is not added twice.
