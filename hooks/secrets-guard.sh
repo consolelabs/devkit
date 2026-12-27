@@ -515,7 +515,6 @@ case "$TOOL" in
   Bash)
     CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
     [ -z "$CMD" ] && exit 0
-    RAW="$CMD"
     if ! CMD=$(ssh_guard_view "$CMD"); then
       log_block "Bash" "identity check failed"
       jq -cn '{decision:"block",reason:"secrets-guard: could not inspect the command."}'
@@ -528,7 +527,9 @@ case "$TOOL" in
        && grep -qE "$OTHER_FILES|\.key\b" <<<"$CMD"; then
       log_block "Bash" "secret-read command"
       HINT=""
-      if ! grep -qE "$OTHER_FILES|(^|[^[:alnum:]_])\.env\b|\.pfx\b|\.docker/config" <<<"$RAW $CMD"; then
+      # The view above hides some words, so look at the whole command too. A long text gets no hint.
+      if [ "${#INPUT}" -le 100000 ] && [ "$({ printf '%s\n' "$CMD"; jq -r '.tool_input.command' <<<"$INPUT"; } \
+           | grep -cE "$OTHER_FILES|(^|[^[:alnum:]_])\.env\b|\.pfx\b|\.docker/config|\.codex/|Library/Keychains/")" = 0 ]; then
         HINT=' When .key is a property in code and not a file, write that text with the Write tool, or use .["key"] in a jq filter.'
       fi
       jq -cn --arg hint "$HINT" '{decision:"block",reason:("secrets-guard: this command appears to read a secret file (ssh key / aws creds / .pem). Blocked. Read the value from an env var or a secrets manager instead." + $hint)}'

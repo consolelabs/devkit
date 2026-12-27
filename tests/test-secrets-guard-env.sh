@@ -343,6 +343,9 @@ hint no 'cat a.key a.pem'
 hint no 'cat a.pem'
 hint no "ssh -i ~/.ssh/id_ed25519 host 'cat a.key'"
 hint no 'cat .env; cat a.key'
+hint no 'cat a.key ~/Library/Keychains/x'
+hint no 'cat a.key ~/.codex/x'
+hint no "cat a.key $words"
 
 printf 'secrets-guard-env: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

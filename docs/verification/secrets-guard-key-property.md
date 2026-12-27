@@ -10,7 +10,7 @@ Two earlier versions released commands in which `.key` is text. They are gone: t
 Command: bash tests/test-secrets-guard-env.sh
 Exit: 0
 Output:
-secrets-guard-env: 495 passed, 0 failed
+secrets-guard-env: 501 passed, 0 failed
 
 Command: bash tests/test-ssh-identity.sh
 Exit: 0
@@ -40,14 +40,18 @@ if (event.key) close(process.env.X)
 EOF
 FAIL hint normal: want yes, got no (exit 2): cat a.key
 FAIL hint --check-paths: want yes, got no (exit 2): cat a.key
-secrets-guard-env: 489 passed, 6 failed
+secrets-guard-env: 495 passed, 6 failed
 Verdict: RED, as expected
 
 Broke: perl -pi -e 's/^ *HINT=. When.*$/        :/' hooks/secrets-guard.sh (changed: hooks/secrets-guard.sh). Restored with git checkout; the tree is clean and the test is green again (exit 0).
 ```
 
+## Review
+
+A fresh reviewer found that a first draft kept a copy of the command in a new variable. With a variable of that name already in the environment and a command over 128 KB, a block became a pass. The copy is gone, and the hint is worked out only after the block is decided. The same input blocks now, and so does a 25 MB command within the time of the old hook.
+
 ## Limits
 
 - The hint also stands under a real read such as `cat a.key`. It names no other way to read the file.
-- A command that also names `.env`, `.pfx` or `.docker/config` gets no hint, though those are not in the pattern of this check.
+- A command that also names `.env`, `.pfx`, `.docker/config`, `.codex/` or a keychain gets no hint, though those are not in the pattern of this check. A call over 100,000 characters gets none either.
 - Commands that read a key without a reader word (`awk 1 a.key`, `grep . a.key`) pass, as on `master`.
