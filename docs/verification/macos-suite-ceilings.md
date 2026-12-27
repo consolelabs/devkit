@@ -62,3 +62,37 @@ Verdict: PASS
 The suite itself did not get slower. The 23 Dec commit (1c98be59) and the 25 Dec commit (ba5f7b26) ran side by side on one busy Mac, load average 60, and were stopped after 110 seconds. Each had passed 33 cases with no failure.
 
 Not proven here: a full nightly on hosted macOS with the new limits. If the suite comes near 600 seconds there, look at the suite or the runner; do not raise the limit again.
+
+## A third suite: `test-ship-gate-push-guard`
+
+The nightly runs of 22 and 27 December killed it at 600 seconds. No assertion failed. Its limit was 600, and it needs almost that long on hosted macOS:
+
+| Nightly | Seconds |
+|---|---|
+| 21 Dec | 479 |
+| 22 Dec | killed at 600 |
+| 23 Dec | 492 |
+| 24 Dec | 575 |
+| 25 Dec | 590 |
+| 26 Dec | 485 |
+| 27 Dec | killed at 600 |
+
+The limit is now 1200, over 2 x 590. `tests/run-all.timings.macos` gets the median, 492 in place of 150, so the suite starts first and the two shards stay even. The same check as above with the line `test-ship-gate-push-guard 590`:
+
+```
+Command: bash check-limits.sh HEAD
+Exit: 0
+Output:
+PASS test-ship-gate-push-guard limit 1200, worst clean time 590
+Verdict: PASS
+```
+
+```
+Command: bash check-limits.sh origin/master   # negative control: the data file without this change
+Exit: 1
+Output:
+FAIL test-ship-gate-push-guard limit 600, worst clean time 590
+Verdict: RED
+```
+
+Not proven here: a full nightly on hosted macOS with the new limit.
