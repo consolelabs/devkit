@@ -1,4 +1,5 @@
-version = "v0.11.0"
+version = "v0.24.0"
+changelog_dir = "changelog.d/"
 
 [[file]]
   path = ".claude/memory/MEMORY.md"
@@ -34,7 +35,7 @@ version = "v0.11.0"
 
 [[file]]
   path = ".cursor/rules/repokit.mdc"
-  status = "kept"
+  status = "written"
 
 [[file]]
   path = ".gemini/settings.json"

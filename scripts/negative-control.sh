@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# negative-control.sh (VER-03) - the negative control in one command: green, break one thing, red, restore, green.
+# negative-control.sh (show-the-test-can-fail) - the negative control in one command: green, break one thing, red, restore, green.
 #
 #   bash scripts/negative-control.sh [--timeout <seconds>] "<test command>" "<mutate command>"
 #   bash scripts/negative-control.sh --help
@@ -28,7 +28,7 @@
 set -euo pipefail
 
 usage() {
-    awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
+    awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"
 }
 
 timeout_secs="${NEGCTL_TIMEOUT:-0}"
@@ -94,16 +94,19 @@ watchdog=""
 mutating=0
 created_known=0
 restore_failed=0
+main_subshell="${BASH_SUBSHELL:-0}"
 
 tracked_changes() { git -c core.quotepath=off diff HEAD --no-renames --name-only; }
 untracked_files() { git -c core.quotepath=off ls-files --others --exclude-standard | LC_ALL=C sort; }
 show_tail() { tail -n 15 "$out" | sed 's/^/    /' >&2; }
 
-# The test runs as a background job in its own process group, so a signal or
-# timeout can stop the whole test tree before the restore starts.
+# The test and the timeout watchdog each run in their own process group, so a
+# signal or timeout stops the whole test tree. The watchdog is stopped with KILL:
+# Bash 5.0-5.3.11 can drop a TERM sent to a subshell that was just forked, and the
+# watchdog then reports a timeout for a test that ended long ago.
 kill_child() {
     if [ -n "$watchdog" ]; then
-        kill "$watchdog" 2>/dev/null || true
+        kill -KILL -- "-$watchdog" 2>/dev/null || kill -KILL "$watchdog" 2>/dev/null || true
         wait "$watchdog" 2>/dev/null || true
         watchdog=""
     fi
@@ -123,35 +126,36 @@ run_test() {
         exec bash -c "$test_cmd"
     ) >"$out" 2>&1 </dev/null &
     child=$!
-    set +m
     if [ "$timeout_secs" -gt 0 ]; then
         (
-            sp=""
-            trap '[ -n "$sp" ] && kill "$sp" 2>/dev/null || true; exit 0' TERM INT
-            sleep "$timeout_secs" &
-            sp=$!
-            wait "$sp" 2>/dev/null || exit 0
+            sleep "$timeout_secs" || exit 0
+            # A test that already ended did not time out, even when a busy host
+            # kept the parent from stopping this timer in time. Ask ps first: the
+            # parent can reap the child meanwhile, and only kill -0 sees that.
+            case "$(ps -o stat= -p "$child" 2>/dev/null || true)" in *Z*) exit 0 ;; esac
+            kill -0 "$child" 2>/dev/null || exit 0
             : >"$timeout_flag"
             kill -TERM -- "-$child" 2>/dev/null || kill -TERM "$child" 2>/dev/null || true
-            sleep 1 &
-            sp=$!
-            wait "$sp" 2>/dev/null || true
+            sleep 1 || true
             kill -KILL -- "-$child" 2>/dev/null || kill -KILL "$child" 2>/dev/null || true
-        ) >/dev/null 2>&1 &
+        ) >/dev/null 2>&1 </dev/null &
         watchdog=$!
     fi
+    set +m
     rc=0
     wait "$child" || rc=$?
     if [ -n "$watchdog" ]; then
-        kill "$watchdog" 2>/dev/null || true
+        kill -KILL -- "-$watchdog" 2>/dev/null || kill -KILL "$watchdog" 2>/dev/null || true
         wait "$watchdog" 2>/dev/null || true
         watchdog=""
     fi
-    child=""
     if [ -f "$timeout_flag" ]; then
+        # The test leader may exit on TERM and leave a child that ignores it.
+        kill -KILL -- "-$child" 2>/dev/null || true
         echo "negative-control: timed out after ${timeout_secs}s (killed process group, exit 124)" >>"$out"
         rc=124
     fi
+    child=""
 }
 
 on_signal() {
@@ -206,6 +210,12 @@ EOF
 
 cleanup() {
     local status=$?
+    if [ -n "${BASHPID:-}" ] && [ "$BASHPID" != "$$" ]; then
+        return 0
+    fi
+    if [ "${BASH_SUBSHELL:-0}" -ne "$main_subshell" ]; then
+        return 0
+    fi
     restore
     case "$work" in
     */negative-control.*) rm -rf "$work" ;;
@@ -221,10 +231,13 @@ die() {
     exit 1
 }
 
-trap cleanup EXIT
+# Register signal traps before EXIT so bash records SIG_DFL (not
+# termsig_sighandler) as their original disposition; unpatched bash 5.0-5.3.11
+# (Savannah bug 67745 / bash53-012) otherwise runs cleanup in a killed subshell.
 trap 'on_signal 130' INT
 trap 'on_signal 143' TERM
 trap 'on_signal 129' HUP
+trap cleanup EXIT
 
 echo "negative-control: 1/4 test before the change" >&2
 run_test

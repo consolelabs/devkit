@@ -26,7 +26,7 @@ INDEX_NAMES="INDEX.md index.md MATERIAL-INDEX.md"
 IGNORED_FILES=" README.md INDEX.md index.md MATERIAL-INDEX.md "
 
 usage() {
-    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
