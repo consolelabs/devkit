@@ -2598,6 +2598,23 @@ chk_has "PB4: pr create carried the body file" "$calls" "--body-file $TMPD/pb4-b
 chk_no "PB4: the proof body is not sent" "$calls" "## Proof of done"
 chk_has "PB4: the block is still printed" "$out" "PROOF OF DONE"
 
+echo "--- PB4b: a branch with no proof file takes its body from the branch description, and the gate gets that text"
+printf '#!/usr/bin/env bash\njq -r .proof_text > "%s/pb4b.text"\n' "$TMPD" > "$TMPD/pb4b-gate.sh"; chmod +x "$TMPD/pb4b-gate.sh"
+build_land pb4b; PB_WT="$(cd "$TMPD/ld-repo-pb4b/wt" && pwd -P)"
+git -C "$PB_WT" config branch.feat/land.description "$(printf 'Notes only.')"
+out="$(pb_land pb4b WRAP_LAND_SHIP_GATE="$TMPD/pb4b-gate.sh")"
+chk_no "PB4b: a description with no proof stays at home" "$(cat "$GH_STUB_CALLS" "$TMPD/pb4b.text")" "Notes only."
+build_land pb4c; PB_WT="$(cd "$TMPD/ld-repo-pb4c/wt" && pwd -P)"
+git -C "$PB_WT" config branch.feat/land.description "$(printf '## Proof\nOutput:\nt: all 4 passed')"
+out="$(pb_land pb4c WRAP_LAND_SHIP_GATE="$TMPD/pb4b-gate.sh")"
+chk_has "PB4b: the body carries the proof of the description" "$(cat "$GH_STUB_CALLS")" "t: all 4 passed"
+chk_has "PB4b: the gate judges the text the PR gets" "$(cat "$TMPD/pb4b.text")" "t: all 4 passed"
+build_land pb4d; PB_WT="$(cd "$TMPD/ld-repo-pb4d/wt" && pwd -P)"
+git -C "$PB_WT" config branch.feat/land.description "$(printf '## Proof\nOutput:\nt: all 4 passed')"
+out="$(pb_land pb4d GH_STUB_EDIT_RC=1 GH_STUB_OPEN_HEAD_feat_land="$(pb_open 18 "feat: the landed change")")"; rc=$?
+chk "PB4b: a PR that cannot take the proof is not merged" "$([ "$rc" -eq 2 ]; echo $?)"
+chk_no "PB4b: ... no merge ran" "$(cat "$GH_STUB_CALLS")" "pr merge"
+
 echo "--- PB5: a branch with no proof file lands as before: title as the body, no block"
 build_land pb5
 PB_WT="$(cd "$TMPD/ld-repo-pb5/wt" && pwd -P)"

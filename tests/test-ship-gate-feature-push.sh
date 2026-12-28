@@ -83,7 +83,7 @@ if grep -q 'hard path (ci' <<< "$N1" && grep -q 'Before this branch can merge' <
 else no "F14 the notice says what the merge still needs (got: $(notice | head -c 300))"; fi
 passes "F15 a behavior change with no proof" "$R" '@P -u origin feat/behavior-x'
 N1="$(notice)"
-if grep -q 'no committed proof' <<< "$N1" && grep -q 'docs/verification/behavior-x.md' <<< "$N1" && grep -qx 'Fix: /kit:verify' <<< "$N1"; then ok "F15 the notice names the proof file and one fix"
+if grep -q 'no proof' <<< "$N1" && grep -q 'docs/verification/behavior-x.md' <<< "$N1" && grep -qF 'git config branch.feat/behavior-x.description "$(cat proof.md)"' <<< "$N1" && grep -qx 'Fix: /kit:verify' <<< "$N1"; then ok "F15 the notice names the proof file and one fix"
 else no "F15 the notice names the proof file and one fix (got: $(notice | head -c 300))"; fi
 grep -q 'DEFERRED | proof-gate | behavior-x' "$T/ledger/hooks/ship-gate.log" && ok "F15 the deferral is logged" || no "F15 the deferral is logged"
 
@@ -96,7 +96,7 @@ blocks "N7 --all" "$R" '@P --all origin' "--all"
 blocks "a push beside another step" "$R" 'cd "@R" && @P -u origin feat/y' "cannot account for"
 blocks "a heredoc fed to a shell" "$R" "$(printf 'bash <<EOF\n@P origin feat/y\nEOF')" "cannot account for"
 blocks "a plain force push" "$R" '@P --force' "plain force push"
-blocks "a +refspec with no proof" "$R" '@P origin +feat/behavior-x' "no committed proof"
+blocks "a +refspec with no proof" "$R" '@P origin +feat/behavior-x' "no proof"
 blocks "an unknown \$B" "$R" '@P origin $B' "cannot account for"
 git -C "$R" switch -q main
 blocks "N3 a bare push on main" "$R" '@P' "lands on 'main'"
@@ -108,25 +108,25 @@ git -C "$L" switch -q -c main origin/main; git -C "$L" add -A; git -C "$L" commi
 git -C "$L" update-ref refs/remotes/origin/main HEAD; git -C "$L" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 git -C "$L" switch -q -c feat/z; mkdir -p "$L/lib"; echo x > "$L/lib/z.sh"; git -C "$L" add -A; git -C "$L" commit -qm "feat: z"
 passes "lane gates off: a push the parser reads gets a notice" "$L" '@P -u origin feat/z'
-blocks "lane gates off: a push it cannot read needs the proof at once" "$L" 'git status; @P -u origin feat/z' "no committed proof"
+blocks "lane gates off: a push it cannot read needs the proof at once" "$L" 'git status; @P -u origin feat/z' "no proof"
 
 echo "== RED: the merge stage needs proof =="
 export KIT_SHIP_GATE_STAGE=merge
-blocks "stage=merge, behavior change, no proof" "$R" '@P -u origin feat/behavior-x' "no committed proof"
+blocks "stage=merge, behavior change, no proof" "$R" '@P -u origin feat/behavior-x' "no proof"
 unset KIT_SHIP_GATE_STAGE
 pr() { printf '%s %s\n' "$2" "$(git -C "$R" rev-parse "$2")" | tee "$T/pr/$1" > "$T/pr/${2//\//_}"; }
 pr 12 feat/behavior-x; pr 13 feat/proven; pr 14 feat/y; pr 15 data/notes
-blocks "gh pr merge <n>, no proof" "$R" '@M 12 --squash' "no committed proof"
-blocks "gh pr merge --auto, no proof" "$R" '@M 12 --auto --squash' "no committed proof"
-blocks "gh pr merge beside another step" "$R" 'cd "@R" && @M 12 --squash 2>&1 | tail -1' "no committed proof"
+blocks "gh pr merge <n>, no proof" "$R" '@M 12 --squash' "no proof"
+blocks "gh pr merge --auto, no proof" "$R" '@M 12 --auto --squash' "no proof"
+blocks "gh pr merge beside another step" "$R" 'cd "@R" && @M 12 --squash 2>&1 | tail -1' "no proof"
 passes "gh pr merge <n>, proof committed" "$R" '@M 13 --squash'
 passes "gh pr merge <n>, docs only" "$R" '@M 14 --squash'
-blocks "two merges, the second has no proof" "$R" '@M 13 --squash; @M 12 --squash' "no committed proof"
+blocks "two merges, the second has no proof" "$R" '@M 13 --squash; @M 12 --squash' "no proof"
 blocks "a loop over PR numbers" "$R" 'for n in 13 12; do @M $n --squash; done' "as its own call"
 blocks "a PR that cannot be read" "$R" '@M 99 --squash' "could not read the head commit of PR 99"
 blocks "a PR number in a variable" "$R" '@M "$N" --squash' "Fix: $M <number> --squash"
 git -C "$R" switch -q feat/behavior-x
-blocks "gh pr merge of the current branch, no proof" "$R" '@M --squash' "no committed proof"
+blocks "gh pr merge of the current branch, no proof" "$R" '@M --squash' "no proof"
 git -C "$R" switch -q feat/y
 N="$T/n"; git init -q -b main "$N"; git -C "$N" -c user.email=d@e.dev -c user.name=D commit -q --allow-empty -m init
 passes "gh pr merge in a repo that never adopted the kit" "$N" '@M 99 --squash'
@@ -134,8 +134,8 @@ passes "gh pr merge in a repo that never adopted the kit" "$N" '@M 99 --squash'
 echo "== inert_dirs: content the repo listed on its default branch =="
 passes "a merge of data and memory files needs no proof" "$R" '@M 15 --squash'
 pr 16 data/script; pr 17 data/self
-blocks "RED: a script in a listed directory still does" "$R" '@M 16 --squash' "no committed proof"
-blocks "RED: a branch cannot list its own directory" "$R" '@M 17 --squash' "no committed proof"
+blocks "RED: a script in a listed directory still does" "$R" '@M 16 --squash' "no proof"
+blocks "RED: a branch cannot list its own directory" "$R" '@M 17 --squash' "no proof"
 
 echo "== the spec is read at the head of the PR, not in the checkout =="
 # Each merge runs from a checkout of main. The `stale-*` specs are on main too, in another shape.
@@ -182,7 +182,7 @@ same "RED: a Lane header on main, none on the PR" 40 feat/stale-lane "does not s
 same "no Lane header on main, a good spec on the PR" 35 feat/stale-bad -
 same "RED: a spec that git archive would leave out" 36 feat/hidden "says DO NOT SHIP"
 same "RED: a spec beside a tool, no Lane header" 37 feat/deep "does not say how big the change is"
-same "RED: a full lane whose proof has no negative control" 38 feat/control "no committed proof"
+same "RED: a full lane whose proof has no negative control" 38 feat/control "no proof"
 same "no spec at all" 14 feat/y -
 hook "$R" '@M 31 --squash' >/dev/null
 if grep -q " to docs/specs/SPEC-001-nolane.md$" "$T/err"; then ok "the message names the spec by its path in the repo"; else no "the message names the spec by its path in the repo ($(head -c 300 "$T/err"))"; fi

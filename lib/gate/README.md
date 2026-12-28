@@ -115,6 +115,10 @@ phase's latest row, satisfies `check()`. Every other marker is *additive*, meani
 the ship-gate all ignore it (they key on `$2=="GATE"`). A TOKENS, DEBT, OUTCOME or MUTATION line
 can never fake, satisfy, or mask a gate. Keep that property when adding a marker verb.
 
+### A proof that stands in text (`proof-text.sh`)
+
+`hooks/ship-gate.sh` collects the texts (the command, the branch description, the pull request), and `proof-ledger.sh check --texts` judges each with the rules of a file plus the ones in `docs/verification/README.md`, "The proof as text". `proof-text.sh` holds the readers: the section, the `Commit:` line, what changed after it, and the text a command gives. A wrap verb merges with a text of its own, so it hands that text to the hook in the payload field `.proof_text`, and the hook then asks GitHub nothing. **What the gate does not see:** the text can change on GitHub after the gate read it, and a body the shell makes (`--body "$X"`) is not a text for the gate.
+
 ### The review verdict rule (`ship-rules.sh`)
 
 **Stage.** `hooks/ship-gate.sh` runs the proof-of-done check and the ledger-completeness rules (required lane gates, the `Lane:` header, validate-by-size, the hard-path floor, the full-lane notes file) as blocks at merge: a PR merge in an agent's shell, or `KIT_SHIP_GATE_STAGE=merge`, set by the wrap verbs (mega-merge runs the same rules directly). A push of one feature branch that the push parser fully reads, `--force-with-lease` included, gets the same gaps as a notice and goes through, so a PR can open for CI and review. Any other push that passes the parser keeps the blocks.
@@ -321,6 +325,7 @@ bash tests/test-ship-gate-fail-closed.sh # SPEC-048
 bash tests/test-ship-gate-bypasses.sh    # commands reviews used to move the default branch, and commit status writes that could become a merge; `open` ones wait for the follow-up
 bash tests/test-ship-gate-bypasses-merge.sh # commands reviews used to skip the merge check
 bash tests/test-ship-gate-feature-push.sh # a feature push is never stopped for proof or steps; a merge is
+bash tests/test-ship-gate-proof-text.sh  # a proof in the branch description, a command, a PR; stale commit; no network
 bash tests/test-ship-gate-refs-block.sh  # past bypasses: a push that could reach the default branch is refused
 bash tests/test-ceremony-fits-diff.sh    # docs-only diffs class inert; comment-only edits skip the hard-path floor
 bash tests/test-ship-gate-review-verdict.sh # DO NOT SHIP verdict blocks; last wins; ledger cross-check; key off

@@ -1,0 +1,3 @@
+- gate: the ship gate takes a proof of done from the text of the pull request, from `--body` or `--body-file`, and at a push from the branch description. A file under `docs/verification/` still counts.
+- gate: a `Commit:` line in that text names the commit the check ran on. The gate stops and names the files when code changed after it.
+- verify: `/kit:verify` writes the proof as text. A repo that wants files sets `store = "file"` under `[docs.proof]` in `kit.toml` or `.kit.toml`.

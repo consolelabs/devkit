@@ -130,7 +130,7 @@ Quick scan of changed files:
 
 Respond with EXACTLY one of these three verdicts. **Every verdict carries a
 `Verification record` block** , the captured proof of what you actually ran. The
-orchestrator transcribes this block into `docs/verification/<spec-slug>.md`, so it must
+orchestrator transcribes this block into the proof of the branch, so it must
 be real and re-runnable, never paraphrased.
 
 The `Verification record` block, included under every verdict:

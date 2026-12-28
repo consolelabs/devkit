@@ -186,7 +186,7 @@ chk "merge_fetches_base: the clone starts behind origin" \
   "$([ "$(git -C "$MG" rev-parse origin/main)" != "$(git -C "$TMPD/mg-bare-f1" rev-parse main)" ]; echo $?)"
 out="$(mg_merge 89 DWARVES_KIT_LOG_DIR="$TMPD/f1-log")"; rc=$?
 chk "merge_fetches_base: exits 2" "$([ "$rc" -eq 2 ]; echo $?)"
-chk_has "merge_fetches_base: the missing proof is the reason" "$out" "no committed proof"
+chk_has "merge_fetches_base: the missing proof is the reason" "$out" "no proof"
 chk "merge_fetches_base: no pr merge call" "$([ "$(mg_merged)" -eq 1 ]; echo $?)"
 chk "merge_fetches_base: origin/main is the one on the remote" \
   "$([ "$(git -C "$MG" rev-parse origin/main)" = "$(git -C "$TMPD/mg-bare-f1" rev-parse main)" ]; echo $?)"

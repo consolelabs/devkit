@@ -107,7 +107,66 @@ each report's own captures embedded inline (SPEC-215). A proof that carries a ca
 picture there; a proof that carries none shows an honest text card. That page is the reason the
 inline rule matters.
 
-## Layout: one design + a runs/ directory per work item
+## The proof as text (the default)
+
+The proof stands in the text of the pull request, not in a new file. The squash merge writes that text into the
+commit, so the proof stays with the change and no folder grows. The text is the captured run of part 1 and the
+negative control of part 2, under one heading:
+
+````markdown
+## Proof
+Commit: <sha the check ran on>
+
+Command: bash tests/test-retry.sh
+Exit: 0
+Output:
+  12 passed, 0 failed
+Verdict: PASS
+
+## Negative control
+Command: bash tests/test-retry.sh
+Exit: 1
+Output:
+  FAIL a timeout is tried again
+Verdict: RED
+````
+
+**Where it can stand.** Before the pull request exists, in the branch description. The gate takes the first of these
+that holds a whole proof; halves are not added up:
+
+| When | What the gate reads |
+|---|---|
+| a push, a new pull request | the text the command gives (`--body-file`, `--body`), the branch description, a file, then the text of the open pull request |
+| a merge | the text the command gives, the text of the pull request, a file |
+
+```
+git config branch.<branch>.description "$(cat proof.md)"
+gh pr edit <branch> --body-file body.md
+```
+
+The branch description does not count at a merge: it stays on one machine and no commit keeps it. `wrap land` uses it
+as the body of the pull request it opens when the branch has no proof file.
+
+**The rules of a file hold**, and three more:
+
+- The section starts at `## Proof` and ends at the next heading of level 1 or 2. A heading with the words
+  "negative control" does not end it. An HTML comment does not count, nor does a heading or an empty form.
+- Where a negative control is owed, the text shows its red run: a `Verdict: RED` line or an exit code that is not 0.
+- `Commit:` names a commit of this branch, and no code changed after it. Without the line the gate gives a note. With
+  a wrong one it stops and names the files. A plain merge of the default branch, and a change to documents alone,
+  leave the proof valid.
+
+A body file counts only when nothing else in the same command writes it: the gate reads it before the command runs.
+Write the file first, then merge in a call of its own.
+
+**Without a network** the gate waits 4 seconds at a push and 10 at a merge, and a failed look is not a proof. It asks
+GitHub only when no text or file at hand holds one. Nothing in a text is ever run.
+
+**The setting.** `store` in the table `[docs.proof]` says where `/kit:verify` writes: `text` (the default) or `file`.
+It stands in the `kit.toml` that Repokit reads, else in `.kit.toml`. `gate proof-ledger store` prints it. It is about
+writing only: the gate takes both forms in every repo.
+
+## Layout of a proof file: one design + a runs/ directory per work item
 
 ```
 docs/verification/<slug>/
@@ -120,7 +179,7 @@ docs/verification/<slug>/
 
 `<slug>` is the feature branch name minus its `type/` prefix (same slug as the spec and
 `docs/implementation-notes/<slug>.md`). The older flat shape `docs/verification/<slug>.md`
-(append-entry, one file) is still accepted by the gate.
+(append-entry, one file) is still accepted by the gate. Write files only where the repo asks for them (`store = "file"`).
 
 **One deliberate exception: `docs/verification/rejected-findings.md` (SPEC-144).** Every other
 file directly under `docs/verification/` is a proof-of-done record scoped to one work item's
@@ -260,8 +319,8 @@ proof of done. It keys off the **branch diff**, not a spec, so it fires the same
 work came through `/kit:execute` or a freeform `/goal` loop. Properties:
 
 - **Opt-in per repo.** Engages only where this `docs/verification/README.md` exists.
-- **Fresh proof only.** The proof must be one the branch itself added/modified.
-- **Committed proof only.** The gate reads the proof, and any image it embeds, from the pushed commit.
+- **Fresh proof only.** A file must be one the branch itself added/modified; a text names its commit.
+- **Committed files only.** The gate reads a proof file, and any image a proof embeds, from the pushed commit.
   An untracked, staged or unstaged proof does not count: commit it, then run `check`.
 - **Set-wise for the directory layout.** A `<slug>/` work item is satisfied when, ACROSS its
   files, there is both a green run AND a negative control , the two may live in different
@@ -366,8 +425,10 @@ hand with `bash lib/gate/proof-gate.sh coverage <spec> <proof.md ...>` (`OK` / `
 
 ## Who writes it
 
+With `store = "text"` each of them adds to the `## Proof` text; with `store = "file"` to the files above.
+
 - `/kit:execute` , appends a run record for the end verification pass and at completion.
-- `/kit:verify` , the read-only on-demand check writes one `runs/<ts>.md` per run, drives the
+- `/kit:verify` , the read-only on-demand check records each run, drives the
   quality loop, and produces the negative control. Writing the record is the point, not a
   change to the artifact under test.
 - `task-verifier` (agent) , reports a `Verification record` block in its verdict; the
@@ -378,7 +439,7 @@ hand with `bash lib/gate/proof-gate.sh coverage <spec> <proof.md ...>` (`OK` / `
 Record a negative control at least once per change: in a throwaway `git worktree` off the
 merge-base, revert the implementation, run the same command, confirm it FAILS, then discard
 the worktree (the shared checkout is never reverted). Record the RED run as its own
-`runs/<ts>.md` with verdict `RED-as-expected` and the real failing exit + excerpt. This is
+block with verdict `RED-as-expected` and the real failing exit + excerpt. This is
 the difference between "it passes" and "it would have failed without the work."
 
 Source: extends ADR-0005 (verify-then-trust), SPEC-041 (the implementation-notes log),
