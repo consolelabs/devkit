@@ -3,7 +3,7 @@
 The same text stands in the pull request, which is the new way. This file is here because the check `pr-shape` of `master` still asks for one.
 
 ## Proof
-Commit: 842fe36f2fb6ea9a5dd769367da5878c6b2ae760
+Commit: 27e13e90a478748db91c1324cacfa6378b2c69e6
 
 The new cases, each with its negative control (155 checks):
 
