@@ -865,6 +865,7 @@ _proof_rule() {
       echo "BLOCKED: ship-gate. This branch changes behavior and has no proof that the change works."
       echo "  - a text with \`## Proof\`: a real run, its output, and a check that fails without the change"
     fi
+    printf '%s\n' "$pmsg" | sed -n 's/^HEADING: //p'
     echo "Write it to a file outside the repo, then give it to the branch or to its open pull request:"
     [ "$STAGE" = merge ] || echo "  git config $(printf '%q' "branch.$BRANCH.description") \"\$(cat proof.md)\""
     echo "  gh pr edit $(printf '%q' "$BRANCH") --body-file body.md   (the whole text, the proof in it)"

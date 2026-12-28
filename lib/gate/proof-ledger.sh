@@ -718,16 +718,19 @@ _texts_snapshot() {
   while IFS= read -r -d $'\036' rec; do
     name="${rec%%$'\037'*}"
     printf '%s\n' "${rec#*$'\037'}" | pt_section > "$2/$PT_DIR$name"
-    grep -q '[^[:space:]]' "$2/$PT_DIR$name" && printf '%s\n' "$PT_DIR$name"
+    if grep -q '[^[:space:]]' "$2/$PT_DIR$name"; then printf '%s\n' "$PT_DIR$name"
+    elif [ "$(printf '%s\n' "${rec#*$'\037'}" | pt_section other)" = 1 ]; then
+      printf 'HEADING: In %s the heading is `## Proof of done`, and only `## Proof` counts.\n' "$name" >> "$2/::why"
+    fi
   done < "$1"
   return 0
 }
 
 # _text_holds <path>: the two rules that only a text has, asked after it passed the rules of a file. It shows the red
 # run of its negative control, and the commit it names is one of this branch with no code changed after it. A text
-# that names none passes with a note. The `STALE` lines are read by hooks/ship-gate.sh. Uses the locals of _check.
+# that names none passes with a note. hooks/ship-gate.sh reads the `STALE` and `HEADING` lines. Uses the locals of _check.
 _text_holds() {
-  local f="$1" name="${1#"$PT_DIR"}" sha after rc=0
+  local f="$1" name="${1#"$PT_DIR"}" sha says after rc=0
   case "$f" in "$PT_DIR"*) ;; *) return 0 ;; esac
   if [ "$class" = behavioral ] && [ "$negctl_req" = yes ] && ! pt_red < "$snap/$f"; then
     text_why="${text_why}  Hint: $name says \"negative control\" and shows no red run: give it a \`Verdict: RED\` line."$'\n'; return 1
@@ -736,9 +739,11 @@ _text_holds() {
   if [ -z "$sha" ]; then
     echo "note: the proof in $name has no \`Commit: <sha>\` line, so nobody can tell which code it ran on." >&2
   else
+    # the text can come from a stranger, so only a hash is ever printed
+    case "$sha" in *[!0123456789abcdefABCDEF]*) says="has no commit hash on its \`Commit:\` line" ;; *) says="names the commit ${sha:0:64}, which is not a commit of this branch" ;; esac
     after="$(pt_changed_after "$root" "$base" "$head" "$sha")" || rc=$?
     if [ "$rc" -ne 0 ]; then
-      text_why="${text_why}STALE: $name names the commit ${sha:0:64}, which is not a commit of this branch."$'\n'; return 1
+      text_why="${text_why}STALE: $name $says."$'\n'; return 1
     fi
     after="$(printf '%s\n' "$after" | sed '/^$/d' | _nondoc_paths | _minus_inert_dirs "$root" "$base")"
     if [ -n "$after" ]; then
@@ -819,6 +824,7 @@ _check() {
   printf '%s\n' "$files" | _snapshot "$root" "$head" "$snap"
   if [ -n "${raw:-}" ] && type pt_section >/dev/null 2>&1; then
     texts="$(_texts_snapshot "$raw" "$snap")"
+    [ ! -f "$snap/::why" ] || text_why="$(cat "$snap/::why")"$'\n'
     files="$files${files:+${texts:+$'\n'}}$texts"
   fi
   # per-file (back-compat): a flat docs/verification/<slug>.md or a co-located

@@ -190,8 +190,8 @@ _land_web_url() {
 }
 
 # _land_proof_body <wt> <base> <title> <head sha> <origin url> -- the PR body `land` writes
-# when the caller gave none: the title as a one-line summary, then `## Proof of done` with
-# each proof file's content, so the captured output is in the PR and not only in the tree.
+# when the caller gave none: the title as a one-line summary, then `## Proof` with
+# each proof file's content, its headings two levels lower, so the captured output is in the PR and not only in the tree.
 # A relative image link that resolves in the tree becomes an absolute URL pinned to the head
 # sha, because a PR body renders no repo-relative path. A branch with no proof file whose
 # branch description holds a `## Proof` section gives that description as the body. Prints
@@ -200,16 +200,18 @@ _land_web_url() {
 _LAND_BODY_MAX=40000
 _land_proof_body() {
   local wt="$1" base="$2" title="$3" sha="$4" web files f text link path body
+  # shellcheck source=lib/gate/proof-text.sh
+  source "${PROOF_LEDGER_SH%/*}/proof-text.sh"
   web="$(_land_web_url "$5")"
   files="$(_land_proof_files "$wt" "$base")"
   if [ -z "$files" ]; then
-    text="$(git -C "$wt" config --get "branch.$(git -C "$wt" branch --show-current).description" 2>/dev/null)"
-    ! grep -qiE '^## +Proof *$' <<< "${text//$'\r'/}" || printf '%s\n\n%s\n' "$title" "$text"
+    text="$(git -C "$wt" config --get "branch.$(git -C "$wt" branch --show-current).description" 2>/dev/null)"; text="${text#$'\357\273\277'}"
+    [ -z "$(pt_section <<< "$text")" ] || printf '%s\n\n%s\n' "$title" "$text"
     return 0
   fi
-  body="${title}"$'\n\n'"## Proof of done"
+  body="${title}"$'\n\n'"## Proof"
   while IFS= read -r f; do
-    text="$(cat "$wt/$f")"
+    text="$(pt_demote < "$wt/$f")"
     if [ -n "$web" ]; then
       while IFS=$'\t' read -r link path; do
         [ -n "$link" ] || continue

@@ -144,6 +144,43 @@ SHA="$(g rev-parse HEAD)"; desc "$(proof)"; g switch -q main; echo q > "$R/lib/q
 git -C "$T/o.git" fetch -q "$R" main:main; g switch -q feat/x; g merge -q --no-edit main; echo d > "$R/a.md"; commit "docs: d"
 LOC="$(locale -a 2>/dev/null | grep -iE '^en_US\.utf-?8$' | head -1)" want proven "the order of names in another locale changes nothing" "$PUSH"
 
+ctl() { env LC_ALL=C grep -q "$(printf '[\001-\010\013-\037\177]')" "$T/err" || env LC_ALL=C grep -q "$(printf '\342\200\256')" "$T/err"; }
+SHA="$(g rev-parse HEAD)"; desc "$(proof)"; ESC="$(printf '\033]0;pwned\007')"; RLO="$(printf '\342\200\256')"; DEL="$(printf '\177')"; CR="$(printf '\rSPOOF')"
+for v in "$ESC" "$SHA$CR" "$SHA$DEL" "$RLO$SHA"; do
+  proof "s|^Commit:.*|Commit: $v|" > "$T/pr.md"; want stale "RED: a control or direction mark on the Commit line" '@M 7 --squash'
+  if ctl; then no "... reaches no message"; else ok "... reaches no message"; fi
+  case "$SAID" in *SPOOF*|*pwned*) no "... nor do its letters" ;; *) ok "... nor do its letters" ;; esac
+done
+says "... and the message says why" 'has no commit hash on its `Commit:` line'
+proof "s|^Commit:.*|Commit: $(printf 'a%.0s' $(seq 90))|" > "$T/pr.md"; want stale "RED: a hash that is too long" '@M 7 --squash'
+says "... is cut to 64" " $(printf 'a%.0s' $(seq 64)),"
+: > "$T/pr.md"
+
+echo "== comments, fences and headings =="
+pre() { { printf '%b\n' "$1"; proof; [ -z "${2:-}" ] || printf '%b\n' "$2"; } > "$T/pr.md"; }
+pre 'A `x`<!-- hidden' '-->'; want missing "RED: a comment right behind a code span is hidden" '@M 7 --squash'
+pre 'A `x`<!-- closed -->'; want proven "... a closed one hides only itself" '@M 7 --squash'
+pre 'A ``<!-- ` `` and `<!--`'; want proven "a comment mark inside a code span is shown" '@M 7 --squash'
+pre 'A `x\ny` <!-- z` hidden' '-->'; want missing "RED: a span from the line above does not cover a comment" '@M 7 --squash'
+pre '<pre>\n\n`<!--`' '-->'; want missing "RED: a code mark inside an HTML block does not cover one" '@M 7 --squash'
+pre '<div>\n```\n\n<pre>\n```\n\nA `<!--` mark' '-->'; want missing "RED: nor one that only looks fenced" '@M 7 --squash'
+pre '<details>x</details>\n\nA `<!--` mark'; want proven "... but an empty line ends a <details> block" '@M 7 --squash'
+pre 'See <https://example.com>.\n\nA `<!--` mark'; want proven "... and a link is no block" '@M 7 --squash'
+pre 'A \\`<!--` hidden' '-->'; want missing "RED: an escaped backtick opens no span" '@M 7 --squash'
+pre '```x``` in a sentence'; want proven "a code span of three backticks at a line start opens no fence" '@M 7 --squash'
+pre '```x\nin a sentence'; want missing "RED: a real open fence hides the proof" '@M 7 --squash'
+{ printf '\357\273\277'; proof '1,2d'; } > "$T/pr.md"; want proven "a BOM before the heading" '@M 7 --squash'
+B="$(printf '\357\273\277')"; F='```'
+pre "Text\n\n$B$F\n<!--\n$B$F\n" '-->'; want missing "RED: a BOM further down opens no fence around a comment mark" '@M 7 --squash'
+pre "$F\nx\n$B$F\n"; want missing "RED: ... and closes none" '@M 7 --squash'
+{ printf '\357\273\277'; proof '1,3d'; } > "$T/pr.md"; want missing "RED: a BOM and no heading" '@M 7 --squash'
+proof 's/^## Proof/## Proof of done/' > "$T/pr.md"; want missing "RED: the heading ## Proof of done does not count" '@M 7 --squash'
+H='the heading is `## Proof of done`, and only `## Proof` counts.'; says "... and the message says so" "In the text of the pull request $H"
+want missing "RED: ... at a push" "$(desc ""; echo "$PUSH")"; says "... with the same sentence" "$H"
+proof "$DRY" > "$T/pr.md"; echo '## Proof of done' >> "$T/pr.md"; want missing "RED: both headings, no output" '@M 7 --squash'
+case "$SAID" in *"$H"*) no "... gets no such sentence" ;; *) ok "... gets no such sentence" ;; esac
+: > "$T/pr.md"
+
 echo "== the text a command gives =="
 SHA="$(g rev-parse HEAD)"; desc ""; proof > "$T/body.md"; proof "$DRY" > "$T/bad.md"
 want proven "a new PR with --body-file" '@C --head feat/x --title t --body-file @T/body.md'
@@ -226,6 +263,8 @@ if source "$KIT/lib/gate/proof-text.sh" 2>/dev/null; then
   cd "$T" || exit 1; echo file > rel.md; mkfifo pipe
   t() { is "$1" "$(pt_from_command "$T" "${2//@C/$C}")" "$3"; }
   t "a relative file" '@C -F rel.md' file; t "--body-file=" '@C --body-file=rel.md' file; t "-F with no blank" '@C -Frel.md' file
+  t "a flag in the value of --subject" "@C --subject '--body-file=rel.md'" ''; t "... of -t" "@C -t '--body-file=rel.md'" ''; t "... of -t, two words" '@C -t -F rel.md' ''
+  t "a flag behind the value" "@C --subject 'a b' -t c -F rel.md" file
   t "-b in double quotes" '@C -b "a \"b\" c"' 'a "b" c'; t "the file wins, as in gh" '@C -b x -F rel.md' file
   t "a variable is not a text" '@C -b "$X"' ''; t "a variable in single quotes is" "@C -b '\$X'" '$X'
   t "standard input is not read" '@C -F -' ''; t "a pipe is not read" '@C -F pipe' ''

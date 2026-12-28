@@ -4,43 +4,86 @@
 # Sourced by hooks/ship-gate.sh, which collects the texts, and by proof-ledger.sh, which judges them.
 # The form is in docs/verification/README.md, "The proof as text". Text is data here: nothing in it is ever run.
 
+# fenced(s), for the awk programs below: 1 when the line opens, holds or closes a code block. A line of three
+# backticks with one more backtick behind them is a code span in a sentence and opens nothing.
+_PT_FENCED='
+  function fenced(s,   r, k) {
+    if (s !~ /^ ? ? ?(```|~~~)/) return fence > 0
+    r = s; sub(/^ +/, "", r); match(r, /^(`+|~+)/); k = RLENGTH; s = substr(r, 1, 1); r = substr(r, k + 1)
+    if (!fence) { if (s == "`" && index(r, "`")) return 0; fence = k; fc = s }
+    else if (s == fc && k >= fence && r ~ /^[ \t]*$/) fence = 0
+    return 1
+  }'
+
 # pt_section: stdin = a text, stdout = its `## Proof` part, or nothing. HTML comments are dropped: a form that
 # only stands in a comment is not a proof. The part ends at the next heading of level 1 or 2, but not at one that
 # says "negative control", because negctl.sh prints such a heading. A link to an image of this repo on GitHub
 # becomes the path of the image, so the check can look for it in the commit.
+# `pt_section other` prints 1 when the text has the heading `## Proof of done` and no `## Proof`, else nothing.
+#
+# A comment mark inside a code span is shown, so it opens no comment. spans() masks such a mark, and only where the
+# span is sure: it opens and closes on this line, with no backslash before it, no comment before it on the line, no
+# span left open above in the paragraph, and no HTML tag above, whose block shows no code spans. Such a block ends at
+# an empty line, but not one like <pre>. Else it is a comment.
 pt_section() {
-  env LC_ALL=C awk '
-    { sub(/\r$/, "") }
-    !cm && /^ ? ? ?(```|~~~)/ {
-      m = $0; sub(/^ +/, "", m); c = substr(m, 1, 1); k = 1; while (substr(m, k, 1) == c) k++; k--
-      if (!fence) { fence = k; fc = c } else if (c == fc && k >= fence && substr(m, k + 1) ~ /^[ \t]*$/) fence = 0
-      if (on) print; next
+  env LC_ALL=C awk -v ask="${1:-}" "$_PT_FENCED"'
+    function spans(s,   a, n, i, j, r, e) {
+      n = split(s, a, "`"); if (n > 2000) raw = 1
+      if ((cm || loose) && s ~ tag) raw = 1
+      if (cm || raw || loose) return s
+      for (i = 1; i <= n; i = j) {
+        if (a[i] ~ tag) { raw = 1; break }
+        if (a[i] ~ /<!--/) { for (e = i + 1; e <= n; e++) if (a[e] ~ tag) raw = 1; break }
+        if (i == n) break
+        if (a[i] ~ /\\$/) { loose = 1; break }
+        r = 1; while (i + r < n && a[i + r] == "") r++   # the span opens with r backticks
+        for (j = i + r; j < n; j = j + e) {
+          e = 1; while (j + e < n && a[j + e] == "") e++
+          if (e == r) break
+        }
+        if (j >= n) { loose = 1; break }
+        for (e = i + r; e <= j; e++) gsub(/<!--/, "<\001--", a[e])
+        j += r
+      }
+      s = a[1]; for (i = 2; i <= n; i++) s = s "`" a[i]
+      return s
     }
-    fence { if (on) print; next }
+    BEGIN { tag = "<([A-Za-z/?]|!([^-]|$))" }
+    { sub(/\r$/, "") }
+    NR == 1 { sub(/^\357\273\277/, "") }   # Markdown drops a BOM only there
+    tolower($0) ~ /<(pre|script|style|textarea|[?]|![^-])/ { hard = 1 }   # in a fence too: HTML above can make it no fence
+    !cm && fenced($0) { if (on && !ask) print; next }
     {
-      out = ""; s = $0
+      if ($0 ~ /^[ \t]*$/) { loose = 0; raw = hard }
+      out = ""; s = (index($0, "`") || index($0, "<")) ? spans($0) : $0
       while (s != "") {
         if (cm) { e = index(s, "-->"); if (!e) break; s = substr(s, e + 3); cm = 0; continue }
         b = index(s, "<!--"); if (!b) { out = out s; break }
-        if (b > 1 && substr(s, b - 1, 1) == "`") { out = out substr(s, 1, b + 3); s = substr(s, b + 4); continue }   # shown as code
         out = out substr(s, 1, b - 1); s = substr(s, b + 4); cm = 1
       }
+      gsub(/<\001--/, "<!--", out)
       l = tolower(out)
-      if (l ~ /^ ? ? ?##[ \t]+proof[ \t]*#*[ \t]*$/) { on = 1; next }
+      if (l ~ /^ ? ? ?##[ \t]+proof[ \t]*#*[ \t]*$/) { on = 1; seen = 1; next }
+      if (l ~ /^ ? ? ?##[ \t]+proof of done[ \t]*#*[ \t]*$/) other = 1
       if (l ~ /^ ? ? ?##?[ \t]/ && l !~ /negative control/) on = 0
-      if (on) print out
-    }' | env LC_ALL=C sed -E 's#\]\(https://github\.com/[^/() ]+/[^/() ]+/(blob|raw)/[^/() ]+/([^() ?]+)(\?raw=(true|1))?\)#](\2)#g'
+      if (on && !ask) print out
+    }
+    END { if (ask && other && !seen) print 1 }' | env LC_ALL=C sed -E 's#\]\(https://github\.com/[^/() ]+/[^/() ]+/(blob|raw)/[^/() ]+/([^() ?]+)(\?raw=(true|1))?\)#](\2)#g'
 }
 
+# pt_demote: stdin = a proof file, stdout = the same with each heading two levels lower, so that it can stand under a
+# `## Proof` heading and does not end that part.
+pt_demote() { env LC_ALL=C awk "$_PT_FENCED"'{ sub(/\r$/, "") } NR == 1 { sub(/^\357\273\277/, "") } { if (!fenced($0) && $0 ~ /^ ? ? ?##?#?#?[ \t]/) sub(/#/, "###"); print }'; }
+
 # pt_commit: stdin = a proof part, stdout = the word after its last `Commit:`. A line outside a code block wins
-# over one inside, which can be output of a run.
+# over one inside, which can be output of a run. The word is not checked here: a message never prints it as it is.
 pt_commit() {
-  env LC_ALL=C awk '
-    /^ ? ? ?(```|~~~)/ { fence = !fence; next }
+  env LC_ALL=C awk "$_PT_FENCED"'
+    { f = fenced($0) }
     tolower($0) ~ /^[ \t>*-]*commit[*]*:/ {
       v = $0; sub(/^[^:]*:/, "", v); gsub(/[`*]/, "", v); sub(/^[ \t]+/, "", v); sub(/[ \t].*/, "", v)
       if (v == "") next
-      if (fence) inner = v; else outer = v
+      if (f) inner = v; else outer = v
     }
     END { print (outer != "" ? outer : inner) }'
 }
@@ -89,6 +132,7 @@ pt_from_command() {
           for (k += 2; k <= n; k++) {
             if (w[k] == "--body-file" || w[k] == "-F") { k++; take("F", w[k], k <= n && l[k]) }
             else if (w[k] == "--body" || w[k] == "-b") { k++; take("T", w[k], k <= n && l[k]) }
+            else if (w[k] == "--subject" || w[k] == "-t") k++   # its value is no flag
             else if (match(w[k], /^(--body-file=|--body=|-F=?|-b=?)/)) {
               len = RLENGTH; kind = (w[k] ~ /^(--body-file|-F)/) ? "F" : "T"
               take(kind, substr(w[k], len + 1), l[k])

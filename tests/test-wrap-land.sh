@@ -2563,7 +2563,7 @@ out="$(pb_land pb1)"; rc=$?
 calls="$(cat "$GH_STUB_CALLS")"
 chk "PB1: exits 0" "$rc"
 chk_has "PB1: the body opens with the title as the summary" "$calls" "--body feat: the landed change"
-chk_has "PB1: the body carries the proof section" "$calls" "## Proof of done"
+chk_has "PB1: the body carries the proof section" "$calls" "## Proof"
 chk_has "PB1: the body carries the captured output" "$calls" "t: all 3 passed"
 chk_has "PB1: the land ends on the PROOF OF DONE block, then the one LAND line" "$(printf '%s\n' "$out" | tail -5)" "PROOF OF DONE"
 chk_has "PB1: the block names the proof file" "$out" "  proof: docs/verification/land.md"
@@ -2576,7 +2576,7 @@ out="$(pb_land pb2 GH_STUB_OPEN_HEAD_feat_land="$(pb_open 18 "feat: the landed c
 calls="$(cat "$GH_STUB_CALLS")"
 chk "PB2: exits 0" "$rc"
 chk_has "PB2: the body is set on the adopted PR" "$calls" "pr edit 18"
-chk_has "PB2: the set body carries the proof section" "$calls" "## Proof of done"
+chk_has "PB2: the set body carries the proof section" "$calls" "## Proof"
 chk_has "PB2: says the body was set" "$out" "PR #18 body set from the proof of done"
 chk_has "PB2: the block names the adopted PR" "$out" "  PR:    https://github.com/o/r/pull/18"
 
@@ -2585,7 +2585,7 @@ pb_build pb3
 out="$(pb_land pb3 GH_STUB_OPEN_HEAD_feat_land="$(pb_open 19 "What changed and why, written by hand.")")"; rc=$?
 calls="$(cat "$GH_STUB_CALLS")"
 chk "PB3: exits 0" "$rc"
-chk_no "PB3: the body is not replaced" "$calls" "## Proof of done"
+chk_no "PB3: the body is not replaced" "$calls" "## Proof"
 chk_has "PB3: the block is still printed" "$out" "PROOF OF DONE"
 
 echo "--- PB4: --body-file wins over the proof body; the block is still printed"
@@ -2595,7 +2595,7 @@ out="$(PB_FLAGS="--body-file $TMPD/pb4-body.md" pb_land pb4)"; rc=$?
 calls="$(cat "$GH_STUB_CALLS")"
 chk "PB4: exits 0" "$rc"
 chk_has "PB4: pr create carried the body file" "$calls" "--body-file $TMPD/pb4-body.md"
-chk_no "PB4: the proof body is not sent" "$calls" "## Proof of done"
+chk_no "PB4: the proof body is not sent" "$calls" "## Proof"
 chk_has "PB4: the block is still printed" "$out" "PROOF OF DONE"
 
 echo "--- PB4b: a branch with no proof file takes its body from the branch description, and the gate gets that text"
@@ -3327,7 +3327,7 @@ out="$(dr_land)"; rc=$?
 DR7_CALLS="$(cat "$GH_STUB_CALLS")"
 chk "draft_new_pr_is_draft_with_proof: exits 0" "$rc"
 chk "draft_new_pr_is_draft_with_proof: the create call carries --draft" "$([ "$(dr_calls '^pr create .* --draft ')" -eq 1 ]; echo $?)"
-chk_has "draft_new_pr_is_draft_with_proof: the body carries the proof section" "$DR7_CALLS" "## Proof of done"
+chk_has "draft_new_pr_is_draft_with_proof: the body carries the proof section" "$DR7_CALLS" "## Proof"
 chk_has "draft_new_pr_is_draft_with_proof: the body carries the captured output" "$DR7_CALLS" "t: all 3 passed"
 chk_has "draft_new_pr_is_draft_with_proof: reports the push" "$out" "pushed feat/land"
 chk_has "draft_new_pr_is_draft_with_proof: reports the draft" "$out" "opened draft PR #42"
@@ -3355,7 +3355,7 @@ chk "draft_adopt_stays_draft: exits 0" "$rc"
 chk "draft_adopt_stays_draft: no pr ready call" "$(dr_calls '^pr ready')"
 chk "draft_adopt_stays_draft: no pr create call" "$(dr_calls '^pr create')"
 chk "draft_adopt_stays_draft: the title-only body is replaced" "$([ "$(dr_calls '^pr edit 18 ')" -eq 1 ]; echo $?)"
-chk_has "draft_adopt_stays_draft: and the new body is the proof body" "$(cat "$GH_STUB_CALLS")" "## Proof of done"
+chk_has "draft_adopt_stays_draft: and the new body is the proof body" "$(cat "$GH_STUB_CALLS")" "## Proof"
 chk_has "draft_adopt_stays_draft: says adopted draft" "$out" "adopted draft PR #18"
 chk_has "draft_adopt_stays_draft: says the body was set" "$out" "PR #18 body set from the proof of done"
 chk "draft_adopt_stays_draft: no pr merge call" "$(dr_calls '^pr merge')"
@@ -3470,7 +3470,7 @@ dr_build dr18
 out="$(env -u CLAUDE_PLUGIN_ROOT GH_STUB_OPEN_PRS='[]' GH_STUB_CREATE_NUM=42 WRAP_LAND_SHIP_GATE="$DR_PASS" \
   bash -C "$KIT_DIR/lib/wrap/wrap.sh" land "$DR_WT" --draft 2>&1)"; rc=$?
 chk "draft_noclobber_body_nonempty: exits 0 under noclobber" "$rc"
-chk_has "draft_noclobber_body_nonempty: the body holds the proof section" "$(cat "$GH_STUB_CALLS")" "## Proof of done"
+chk_has "draft_noclobber_body_nonempty: the body holds the proof section" "$(cat "$GH_STUB_CALLS")" "## Proof"
 
 echo "--- draft_created_ready_refused: a PR the stub reports as ready after create refuses"
 dr_build dr19
