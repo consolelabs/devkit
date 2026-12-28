@@ -110,8 +110,7 @@ inline rule matters.
 ## The proof as text (the default)
 
 The proof stands in the text of the pull request, not in a new file. The squash merge writes that text into the
-commit, so the proof stays with the change and no folder grows. The text is the captured run of part 1 and the
-negative control of part 2, under one heading:
+commit, so no folder grows. The text is the captured run of part 1 and the negative control of part 2:
 
 ````markdown
 ## Proof
@@ -131,36 +130,26 @@ Output:
 Verdict: RED
 ````
 
-**Where it can stand.** Before the pull request exists, in the branch description. The gate takes the first of these
-that holds a whole proof; halves are not added up:
+**Where it can stand.** The gate takes the first of these that holds a whole proof; halves are not added up:
 
 | When | What the gate reads |
 |---|---|
 | a push, a new pull request | the text the command gives (`--body-file`, `--body`), the branch description, a file, then the text of the open pull request |
 | a merge | the text the command gives, the text of the pull request, a file |
 
-```
-git config branch.<branch>.description "$(cat proof.md)"
-gh pr edit <branch> --body-file body.md
-```
-
-The branch description does not count at a merge: it stays on one machine and no commit keeps it. `wrap land` uses it
-as the body of the pull request it opens when the branch has no proof file.
+The branch description does not count at a merge: no commit keeps it. `wrap land` opens the pull request with it when the branch has no proof file.
 
 **The rules of a file hold**, and three more:
-
 - The section starts at `## Proof` and ends at the next heading of level 1 or 2. A heading with the words
   "negative control" does not end it. An HTML comment does not count, nor does a heading or an empty form.
 - Where a negative control is owed, the text shows its red run: a `Verdict: RED` line or an exit code that is not 0.
-- `Commit:` names a commit of this branch, and no code changed after it. Without the line the gate gives a note. With
-  a wrong one it stops and names the files. A plain merge of the default branch, and a change to documents alone,
-  leave the proof valid.
+- `Commit:` names a commit of this branch, and no code changed after it. Missing: a note. Wrong: the gate stops. A
+  plain merge of the default branch, and a change to documents alone, leave the proof valid.
 
-A body file counts only when nothing else in the same command writes it: the gate reads it before the command runs.
-Write the file first, then merge in a call of its own.
+A body file counts only when nothing else in the same command writes it: write it first, then merge in its own call.
 
-**Without a network** the gate waits 4 seconds at a push and 10 at a merge, and a failed look is not a proof. It asks
-GitHub only when no text or file at hand holds one. Nothing in a text is ever run.
+**Without a network** the gate waits 4 seconds at a push and 10 at a merge, and a failed look is not a proof. A merge
+whose whole check has no answer after 25 seconds is refused. Nothing in a text is ever run.
 
 **The setting.** `place` in the table `[docs.proof]` says where `/kit:verify` writes. It stands in the `kit.toml` that
 Repokit reads, else in `.kit.toml`. `gate proof-ledger place` prints it.
