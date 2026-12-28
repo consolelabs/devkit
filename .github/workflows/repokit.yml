@@ -16,3 +16,19 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: consolelabs/releases/repokit/pr-checks@6e562027fc5e4f9e44d3ddd6ae59e76b3c6ade5b # 0.24.0
+  # The branch rule of master asks for the name pr-shape, so this job stays until the rule asks
+  # for pr-checks. always(): a skipped job would count as passed. It runs nothing of the PR.
+  pr-shape:
+    needs: pr-checks
+    if: always() && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless pr-checks succeeded
+        env:
+          PR_CHECKS_RESULT: ${{ needs.pr-checks.result }}
+        run: |
+          if [ "$PR_CHECKS_RESULT" != "success" ]; then
+            echo "pr-checks ended with: $PR_CHECKS_RESULT" >&2
+            exit 1
+          fi
