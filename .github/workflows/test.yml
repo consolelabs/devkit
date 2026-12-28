@@ -7,7 +7,7 @@ name: test
 #   401..600s  -> test-fast (3 shards ubuntu, 2 shards macOS if selected)
 #   > 600s     -> full sharded matrix (5 shards ubuntu, 2 shards macOS if selected)
 # A push to master runs ubuntu-latest only. The full macOS suite runs on the nightly schedule
-# (04:00 ICT / 21:00 UTC), v* tags, workflow_dispatch, and a ready PR with the `macos` label. A
+# (10:00 ICT / 03:00 UTC), v* tags, workflow_dispatch, and a ready PR with the `macos` label. A
 # ready PR that touches a macOS-sensitive path (install.sh, deploy/macos/, the CI lane files, the
 # bypass suites; list in tests/lib/ci-plan.sh) runs `test (macos small)` (tests/lib/macos-small.sh).
 # Every other PR and every draft runs ubuntu-latest only, and `test (summary)` names why macOS was
@@ -24,7 +24,9 @@ on:
     branches: [master]
     tags: ['v*']
   schedule:
-    - cron: '0 21 * * *'
+    # GitHub starts this 3 to 5 hours late. From 10:00 to 15:00 ICT it has free macOS machines;
+    # from 07:00 to 10:00 it often has none, and a shard is cancelled after 15 minutes.
+    - cron: '0 3 * * *'
   workflow_dispatch:
 
 # Least-privilege token: workflow only reads code, runs tests, and queries this
