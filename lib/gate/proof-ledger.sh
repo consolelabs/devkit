@@ -43,7 +43,7 @@
 #                                     envelope instead (schema devkit.proof.check/1). With --texts first,
 #                                     stdin holds texts that may carry the proof too (proof-text.sh), each as
 #                                     <name>\037<text>\036. One of them, or the files, must hold it alone
-#   store    [root]                   print text or file: where this repo wants a proof ([docs.proof] store)
+#   place    [root]                   print text, text-only or file: where this repo wants a proof ([docs.proof] place)
 #   override <slug> <reason>          log a human override for this branch (leaves a trace); inside
 #                                     a git repo the entry ends in ` | head=<HEAD>`
 #   is-overridden <slug> [root] [head]
@@ -773,6 +773,7 @@ _check() {
 
   local class last_v; class="$(classify "$root" "$base" "$only")"
   [ "$class" = "inert" ] && return 0          # docs/cosmetic: no ritual.
+  ! type pt_place >/dev/null 2>&1 || pt_place "$root" >/dev/null || true   # only for its note on an unknown value
   local negctl_req=yes
   [ "$class" = "behavioral" ] && negctl_req="$(_negctl_required "$root" "$base" "$slug" "$only")"
 
@@ -1053,7 +1054,7 @@ case "$cmd" in
   images)        [ $# -ge 2 ] || { echo "usage: images <proof-file> <root>" >&2; exit 64; }; _committed_images "$@" ;;
   deployable)    deployable "$@" ;;
   delivery-ratio) delivery_ratio "$@" ;;
-  store)         pt_store "${1:-.}" ;;
+  place)         pt_place "${1:-.}" ;;
   negctl)        negctl "$@" ;;
-  *) echo "usage: proof-ledger.sh {classify|check [--json]|override|is-overridden|proof-files|captured-output|images|deployable|delivery-ratio|store|negctl} ..." >&2; exit 64 ;;
+  *) echo "usage: proof-ledger.sh {classify|check [--json]|override|is-overridden|proof-files|captured-output|images|deployable|delivery-ratio|place|negctl} ..." >&2; exit 64 ;;
 esac

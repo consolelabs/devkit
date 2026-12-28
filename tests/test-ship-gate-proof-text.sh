@@ -203,10 +203,23 @@ is "a variable on the command line stops it, as before" "$(hook "@C --head feat/
 echo "== a file still counts, and the setting =="
 printf 'Command: bash lib/app.sh\nExit: 0\nOutput:\nhi\nVerdict: PASS\n\n## NEGATIVE CONTROL\nResult: RED as expected\n' > "$R/docs/verification/x.md"; commit "docs: proof"
 echo down > "$T/net"; want proven "a proof file, with no network" "$PUSH"; want proven "... and at a merge" '@M 7 --squash'
-store() { bash "$KIT/lib/gate/proof-ledger.sh" store "$R" 2>/dev/null; }
-is "the default is the text" "$(store)" text
-printf '[docs.proof]\nstore = "file"\n' > "$R/.kit.toml"; is ".kit.toml can ask for files" "$(store)" file
-printf '[docs.proof]\nstore = "text"\n' > "$R/kit.toml"; is "kit.toml of Repokit wins" "$(store)" text
+place() { bash "$KIT/lib/gate/proof-ledger.sh" place "$R" 2>"$T/note"; }
+is "the default is the text" "$(place)" text
+for v in text text-only file; do
+  rm -f "$R/kit.toml"; printf '[docs.proof]\nplace = "%s"\n' "$v" > "$R/.kit.toml"; is ".kit.toml: $v" "$(place)" "$v"; is "... with no note" "$(cat "$T/note")" ""
+  printf '[docs.proof]\nplace = "bad"\n' > "$R/.kit.toml"; printf '[docs.proof]\nplace = "%s"\n' "$v" > "$R/kit.toml"; is "kit.toml: $v, and it wins" "$(place)" "$v"
+  want proven "$v: a proof file passes a merge" '@M 7 --squash'
+done
+printf '[docs.proof]\nplace = "File"\n' > "$R/kit.toml"; is "an unknown value acts as text" "$(place)" text
+want proven "... and stops no push" "$PUSH"; says "... with a note" 'place = "File" is not text, text-only or file'
+want proven "... and no merge" '@M 7 --squash'
+printf '[docs]\nplace = "bad"\n[docs.proof]\nmax_image_kb = 500\nplaces = "bad"\nvideo = "link"\nplace = "file"   # why\nformats = ["png", "gif"]\n[docs.proof.video]\nplace = "bad"\n' > "$R/kit.toml"
+is "other keys in the table change nothing" "$(place)" file; is "... and give no note" "$(cat "$T/note")" ""
+printf '[docs.proof]\nmax_image_kb = 500\n' > "$R/kit.toml"; rm -f "$R/.kit.toml"; is "a table with other keys alone is the default" "$(place)" text
+g rm -q --cached docs/verification/x.md; rm "$R/docs/verification/x.md"; g commit -qm "docs: no file"; desc ""
+want missing "RED: with no proof left the message names the file" "$PUSH"; says "... as the old way" 'The old way still counts'
+printf '[docs.proof]\nplace = "text-only"\n' > "$R/kit.toml"; want missing "RED: text-only, no proof" "$PUSH"
+case "$SAID" in *"The old way"*) no "text-only does not send anyone to a file" ;; *) ok "text-only does not send anyone to a file" ;; esac
 
 echo "== the parser of a command =="
 if source "$KIT/lib/gate/proof-text.sh" 2>/dev/null; then

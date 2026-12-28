@@ -162,9 +162,16 @@ Write the file first, then merge in a call of its own.
 **Without a network** the gate waits 4 seconds at a push and 10 at a merge, and a failed look is not a proof. It asks
 GitHub only when no text or file at hand holds one. Nothing in a text is ever run.
 
-**The setting.** `store` in the table `[docs.proof]` says where `/kit:verify` writes: `text` (the default) or `file`.
-It stands in the `kit.toml` that Repokit reads, else in `.kit.toml`. `gate proof-ledger store` prints it. It is about
-writing only: the gate takes both forms in every repo.
+**The setting.** `place` in the table `[docs.proof]` says where `/kit:verify` writes. It stands in the `kit.toml` that
+Repokit reads, else in `.kit.toml`. `gate proof-ledger place` prints it.
+
+| Value | `/kit:verify` writes | A new proof file |
+|---|---|---|
+| `text` (the default) | the text | counts; Repokit gives a tip |
+| `text-only` | the text | counts for the ship gate; Repokit refuses it |
+| `file` | a file | counts |
+
+The ship gate takes a text and a file in every repo. Another value acts as `text` with a note and stops nothing.
 
 ## Layout of a proof file: one design + a runs/ directory per work item
 
@@ -179,7 +186,7 @@ docs/verification/<slug>/
 
 `<slug>` is the feature branch name minus its `type/` prefix (same slug as the spec and
 `docs/implementation-notes/<slug>.md`). The older flat shape `docs/verification/<slug>.md`
-(append-entry, one file) is still accepted by the gate. Write files only where the repo asks for them (`store = "file"`).
+(append-entry, one file) is still accepted by the gate. Write files only where the repo asks for them (`place = "file"`).
 
 **One deliberate exception: `docs/verification/rejected-findings.md` (SPEC-144).** Every other
 file directly under `docs/verification/` is a proof-of-done record scoped to one work item's
@@ -425,7 +432,7 @@ hand with `bash lib/gate/proof-gate.sh coverage <spec> <proof.md ...>` (`OK` / `
 
 ## Who writes it
 
-With `store = "text"` each of them adds to the `## Proof` text; with `store = "file"` to the files above.
+With `place = "text"` each of them adds to the `## Proof` text; with `place = "file"` to the files above.
 
 - `/kit:execute` , appends a run record for the end verification pass and at completion.
 - `/kit:verify` , the read-only on-demand check records each run, drives the

@@ -168,9 +168,9 @@ screenshot. One image per PR, never one per tweak.
 
 ### Step 8: Record the run (the main write)
 
-`bash lib/gate/proof-ledger.sh store` prints where this repo wants its proof.
+`bash lib/gate/proof-ledger.sh place` prints where this repo wants its proof.
 
-- `text` (the default): write no file into the repo. Keep the text in `P="$(git rev-parse --git-path proof.md)"`,
+- `text` (the default) or `text-only`: write no file into the repo. Keep the text in `P="$(git rev-parse --git-path proof.md)"`,
   start it with `## Proof` and `Commit: <sha the run saw>`, and give it to the branch with
   `git config branch.<branch>.description "$(cat "$P")"`. When the branch has an open pull request, put the same
   section into its text too, in place of the old one, and leave the rest of that text as it is:
@@ -223,7 +223,7 @@ fall** across rounds (a loop where findings do not decrease is a finding, not a 
 the converged verdict + the round-by-round counts in the run. At the start of each round, and after any context loss, run `bash lib/loop/ql-verdict.sh resume <run record>` and continue from the printed `round=`; never count rounds in context. `/kit:verify` itself is
 read-only (it reports, it does not revise); the revise step is `/kit:next` / `/kit:execute`.
 
-Where `store` is `file`, the run record follows the layout in `docs/verification/README.md`: the directory shape
+Where that is `file`, the run record follows the layout in `docs/verification/README.md`: the directory shape
 `docs/verification/<slug>/runs/<timestamp>.md` (one immutable file per execution) for new
 work, or the back-compat flat `docs/verification/<slug>.md` (append-entry) for existing logs.
 

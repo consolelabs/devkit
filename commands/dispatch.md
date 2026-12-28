@@ -67,7 +67,7 @@ rules in the prompt itself instead:
   a scanner blocks on shape alone.
 - The proof of done is a GATE GREP, not a prose artifact: the `## Proof` text of your branch
   (`git config branch.<branch>.description`, then the pull request; a `docs/verification/<slug>.md` only where
-  `proof-ledger.sh store` prints `file`) must carry literal `Command: <cmd>` / `Exit: <n>` / `Verdict:` lines (one set
+  `proof-ledger.sh place` prints `file`) must carry literal `Command: <cmd>` / `Exit: <n>` / `Verdict:` lines (one set
   per verification command, under `## Proof`), a `NEGATIVE CONTROL`
   entry for a behavioral change, and a `## Rollback` section for a stateful one.
   `lib/gate/proof-ledger.sh check` greps those exact strings at push; a markdown results

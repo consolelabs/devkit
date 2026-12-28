@@ -202,7 +202,7 @@ bash lib/gate/recheck-sample.sh decide "$RID" 1    # Lane: full (effective lane 
 - **behavioral**: run the REAL primary flow the change adds, record it, and produce the negative control above.
 - **inert** (docs / comments / cosmetic): exempt. Record `[PROOF OF DONE: exempt -- <reason>]`; skip the negative control. Marking a behavioral or stateful task inert is a finding, not a pass.
 
-After an end PASS, check off every task: `bash lib/spec/spec.sh task-done docs/specs/SPEC-NNN-<slug>.md TASK-A --commit <sha> --verify-log docs/verification/<spec-slug>.md --command '<cmd>' --exit <n> --excerpt '<output>' --verdict PASS` (never commits; commit both paths yourself). When `gate proof-ledger store` prints `text`, the log is `$(git rev-parse --git-path proof.md)`: `/kit:verify` Step 8. The `(verified)` tag separates pipeline-verified tasks from manually approved ones.
+After an end PASS, check off every task: `bash lib/spec/spec.sh task-done docs/specs/SPEC-NNN-<slug>.md TASK-A --commit <sha> --verify-log docs/verification/<spec-slug>.md --command '<cmd>' --exit <n> --excerpt '<output>' --verdict PASS` (never commits; commit both paths yourself). When `gate proof-ledger place` prints `text`, the log is `$(git rev-parse --git-path proof.md)`: `/kit:verify` Step 8. The `(verified)` tag separates pipeline-verified tasks from manually approved ones.
 
 ### Step 3b: Strip slop (before the PR)
 

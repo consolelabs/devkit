@@ -133,12 +133,18 @@ pt_from_command() {
   return 0
 }
 
-# pt_store <root>: `text` or `file`, where the repo wants its proofs: `store` in the table [docs.proof] of kit.toml
-# (Repokit reads the same table), else of .kit.toml, else `text`. Needs kit-config.sh.
-pt_store() {
+# pt_place <root>: where the repo wants its proofs, `place` in the table [docs.proof] of kit.toml (Repokit reads the
+# same key), else of .kit.toml. Prints `text` (the default), `text-only` or `file`. Another value counts as the
+# default and gives a note on stderr. Needs kit-config.sh.
+pt_place() {
   local v
-  v="$(_kit_toml_get "$1/kit.toml" docs.proof store)"
-  [ -n "$v" ] || v="$(_kit_toml_get "$1/.kit.toml" docs.proof store)"
-  [ "$v" = file ] || v=text
+  v="$(_kit_toml_get "$1/kit.toml" docs.proof place)"
+  [ -n "$v" ] || v="$(_kit_toml_get "$1/.kit.toml" docs.proof place)"
+  case "$v" in \'*\') v="${v#?}"; v="${v%?}" ;; esac   # a TOML literal string
+  case "$v" in
+    text|text-only|file) ;;
+    '') v=text ;;
+    *) printf 'note: [docs.proof] place = "%s" is not text, text-only or file, so it counts as text.\n' "$(printf '%s' "${v:0:40}" | tr -d '[:cntrl:]')" >&2; v=text ;;
+  esac
   printf '%s\n' "$v"
 }

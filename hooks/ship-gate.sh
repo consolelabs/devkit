@@ -868,7 +868,8 @@ _proof_rule() {
     echo "Write it to a file outside the repo, then give it to the branch or to its open pull request:"
     [ "$STAGE" = merge ] || echo "  git config $(printf '%q' "branch.$BRANCH.description") \"\$(cat proof.md)\""
     echo "  gh pr edit $(printf '%q' "$BRANCH") --body-file body.md   (the whole text, the proof in it)"
-    echo "The old way still counts: commit it as docs/verification/$SLUG.md"
+    # Repokit refuses a new proof file in a `text-only` repo, so the message does not send anyone there
+    [ "$(bash "$PROOF" place "$ROOT" 2>/dev/null)" = text-only ] || echo "The old way still counts: commit it as docs/verification/$SLUG.md"
     echo "Fix: /kit:verify"
     [ "$DEFER" = 0 ] || return 2
     echo "If the change needs no proof (docs or deploy files only), log the reason instead: $ov"
