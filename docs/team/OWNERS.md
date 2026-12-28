@@ -43,6 +43,6 @@
 | Path | What it does | Owner | Sponsor |
 |---|---|---|---|
 | `.github/workflows/release.yml` | Verifies VERSION against v* tag, extracts CHANGELOG.md notes, builds checksummed tarball, and creates or updates the GitHub Release | @consolelabs | |
-| `.github/workflows/repokit.yml` | Runs pr-checks (and transitional pr-shape), the doc freshness gate, owners check, secret-scan, private-data check, and non-blocking readiness Step Summary on every PR using base-branch scripts on ubuntu-latest | @consolelabs | |
-| `.github/workflows/repokit-docs.yml` | Reconciles roadmap rows with issue state and, when the doc precheck wakes, runs the doc-sync skill and opens the one chore/doc-sync PR, on ubuntu-latest | @consolelabs | |
+| `.github/workflows/repokit.yml` | Calls the shared Repokit action for pr-checks (PR shape, doc freshness, owners, secret scan, private data) with the scripts of the base branch, on ubuntu-latest; the job `pr-shape` repeats its result under the name that the branch rule asks for | @consolelabs | |
+| `.github/workflows/repokit-docs.yml` | Calls the shared Repokit action that reconciles roadmap rows with issue state and, when the doc precheck wakes, runs the doc-sync skill and opens the one chore/doc-sync PR, on ubuntu-latest | @consolelabs | |
 | `.github/workflows/test.yml` | Runs fast `lint` plus weight-planned `tests/run-all.sh --changed` (1-3 ubuntu / 1-2 macOS fast shards, label/path-gated macOS) on PRs and full sharded matrix (5 ubuntu / 2 macOS, neutral no-runner macOS cancel) on `master`, `v*` tags, nightly schedule, and manual dispatch | @consolelabs | |
