@@ -56,13 +56,16 @@ pt_section() {
     {
       if ($0 ~ /^[ \t]*$/) { loose = 0; raw = hard }
       out = ""; s = (index($0, "`") || index($0, "<")) ? spans($0) : $0
-      while (s != "") {
-        if (cm) { e = index(s, "-->"); if (!e) break; s = substr(s, e + 3); cm = 0; continue }
-        b = index(s, "<!--"); if (!b) { out = out s; break }
-        out = out substr(s, 1, b - 1); s = substr(s, b + 4); cm = 1
+      n = split(s, part, /<!--/)   # one pass: to cut the line again at each mark takes the BSD awk seconds
+      for (i = 1; i <= n; i++) {
+        s = part[i]
+        if (i > 1) { if (cm) s = "--" s; cm = 1 }   # inside a comment the mark can end it: <!-->
+        if (cm) { e = index(s, "-->"); if (!e) continue; s = substr(s, e + 3); cm = 0 }
+        out = out s
       }
       gsub(/<\001--/, "<!--", out)
       l = tolower(out)
+      if (l ~ /^ ? ? ?##?[ \t]/) gsub(/[ \t]+/, " ", l)   # a long run of blanks takes the patterns below minutes
       if (l ~ /^ ? ? ?##[ \t]+proof[ \t]*#*[ \t]*$/) { on = 1; seen = 1; next }
       if (l ~ /^ ? ? ?##[ \t]+proof of done[ \t]*#*[ \t]*$/) other = 1
       if (l ~ /^ ? ? ?##?[ \t]/ && l !~ /negative control/) on = 0
@@ -145,9 +148,11 @@ pt_from_command() {
     }
     { s = (NR == 1 ? $0 : s "\n" $0) }
     END {
-      len = length(s); lit = 1; q = ""
+      len = length(s); lit = 1; q = ""   # taken from a short piece: a newer BSD awk counts from the start of s each time
+      for (i = 1; i <= len; i += 256) { wd = substr(s, i, 256); for (k = 1; k <= 256; k++) ch[i + k - 1] = substr(wd, k, 1) }
+      wd = ""
       for (i = 1; i <= len; i++) {
-        c = substr(s, i, 1); nx = substr(s, i + 1, 1)
+        c = ch[i]; nx = ch[i + 1]
         if (q == "\047") { if (c == q) q = ""; else wd = wd c; continue }
         if (c == "$" || c == "`") lit = 0
         if (c == "\\") {
@@ -157,7 +162,7 @@ pt_from_command() {
         }
         if (q == "\"") { if (c == q) q = ""; else wd = wd c; continue }
         if (c == "\"" || c == "\047") { q = c; inw = 1; continue }
-        if (c == "#" && !inw) { while (i < len && substr(s, i + 1, 1) != "\n") i++; continue }
+        if (c == "#" && !inw) { while (i < len && ch[i + 1] != "\n") i++; continue }
         if (c == " " || c == "\t") { endw(); continue }
         if (c ~ /[;&|()<>\n]/) { endseg(); continue }
         if (c ~ /[*?{[]/) lit = 0

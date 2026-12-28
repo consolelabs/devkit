@@ -268,6 +268,10 @@ W="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; printf '\357\273\277# P
 [ "$({ echo '## Proof'; pt_demote < "$W/p.md"; } | pt_section)" = $'### Proof: x\n```\n# out\n```\n#### Green run\nend' ] && pass "a file with a BOM and CRLF stays in one section" || fail "a file with a BOM and CRLF ends the section early"
 grep -q '^end' <<<"$({ echo '## Proof'; cat "$W/p.md"; } | pt_section)" && fail "negative control: the raw file should end the section" || pass "negative control: the raw file ends the section"
 rm -rf "$W"
+echo '# Second' > "$D/docs/verification/two.md"; git -C "$D" add -A; git -C "$D" commit -qm "docs: second"
+[ -z "$(_land_proof_body "$D" "$BASE" "feat: the change" "$SHA" "" | pt_section)" ] && pass "two proof files are not added up in one '## Proof' section" || fail "two proof files stand in one '## Proof' section"
+git -C "$D" reset -q --hard HEAD~1
+[ -z "$(_LAND_BODY_MAX=60; _land_proof_body "$D" "$BASE" "feat: the change" "$SHA" "" | pt_section)" ] && pass "a proof that was cut is no '## Proof' section" || fail "a proof that was cut stands as '## Proof'"
 grep -qx 'test-thing: all 12 passed' <<<"$BODY" && pass "body carries the captured output" || fail "body lost the captured output"
 grep -qF "![after](https://github.com/acme/widget/blob/$SHA/docs/verification/shot.png?raw=true)" <<<"$BODY" \
   && pass "a relative image link is pinned to the head sha" || fail "image link not rewritten: $(printf '%s\n' "$BODY" | grep after)"

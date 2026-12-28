@@ -209,7 +209,10 @@ _land_proof_body() {
     [ -z "$(pt_section <<< "$text")" ] || printf '%s\n\n%s\n' "$title" "$text"
     return 0
   fi
-  body="${title}"$'\n\n'"## Proof"
+  # Only one whole file counts as a text: the gate never adds up two files, and a cut can take the last verdict away.
+  local head="## Proof"
+  case "$files" in *$'\n'*) head="## Proof of done" ;; esac
+  body=""
   while IFS= read -r f; do
     text="$(pt_demote < "$wt/$f")"
     if [ -n "$web" ]; then
@@ -230,12 +233,13 @@ _land_proof_body() {
     body="${body}"$'\n\n'"From \`${f}\`:"$'\n\n'"${text}"
   done <<< "$files"
   if [ "${#body}" -gt "$_LAND_BODY_MAX" ]; then
+    head="## Proof of done"
     body="${body:0:$_LAND_BODY_MAX}"
     # A cut inside a fenced block would render the pointer as code: close the fence first.
     [ $(( $(printf '%s\n' "$body" | grep -cE '^[[:space:]]*(```|~~~)') % 2 )) -eq 0 ] || body="${body}"$'\n''```'
     body="${body}"$'\n\n'"[cut at ${_LAND_BODY_MAX} characters; the full proof is in $(printf '%s\n' "$files" | sed "s|^|${web:+${web}/blob/${sha}/}|" | paste -sd ' ' -)]"
   fi
-  printf '%s\n' "$body"
+  printf '%s\n\n%s%s\n' "$title" "$head" "$body"
 }
 
 # _land_proof_block <wt> <base> <pr> -- the operator's view of the proof, printed last by a

@@ -407,7 +407,7 @@ override() {
 # at push time; a dangling or typo'd reference prints nothing.
 # With <git-root> <head>, <root> is a _snapshot dir and the image must be in that commit instead.
 _committed_images() {
-  local pf="$1" root="$2" groot="${3:-}" head="${4:-}" link path rel hit
+  local pf="$1" root="$2" groot="${3:-}" head="${4:-}" link path rel hit seen=$'\n' k=0
   [ -f "$pf" ] || return 0
   rel="$(dirname "${pf#"$root"/}")"
   while IFS= read -r link; do
@@ -415,6 +415,10 @@ _committed_images() {
     path="${link%%[#?]*}"          # strip #anchor / ?query
     path="${path#./}"
     if [ -n "$head" ]; then
+      # each look starts git twice, so only the first 50 different links are looked up
+      case "$link" in http://*|https://*) continue ;; esac
+      case "$seen" in *$'\n'"$link"$'\n'*) continue ;; esac
+      seen="$seen$link"$'\n'; k=$((k + 1)); [ "$k" -le 50 ] || break
       # ls-tree folds `..` in the path and fails on one that leaves the repo
       hit="$(git --literal-pathspecs -C "$groot" ls-tree --name-only "$head" -- "$rel/$path" 2>/dev/null)"
       [ -n "$hit" ] || hit="$(git --literal-pathspecs -C "$groot" ls-tree --name-only "$head" -- "$path" 2>/dev/null)"
@@ -450,8 +454,8 @@ _has_committed_image() { [ -n "$(_committed_images "$@")" ]; }
 # the run printed. It cannot judge whether pasted lines are true; that stays with review.
 _captured_output() {
   awk '
-    function real(s,   t) {
-      gsub(/^[ \t>*]+|[ \t*]+$/, "", s); t = tolower(s)
+    function real(s,   t, n, p) {   # the end is cut without a pattern: one takes half a minute on a long run of blanks
+      sub(/^[ \t>*]+/, "", s); n = split(s, p, /[^ \t*]+/); s = substr(s, 1, length(s) - length(p[n])); t = tolower(s)
       if (s ~ /^<[^>]*>$/ || t ~ /^(none|n\/a|na|tbd|todo|-+|\.\.\.+)$/ \
           || t ~ /^\((see|none|n\/a|tbd|omitted)[^)]*\)$/ || t ~ /^see[ \t]/) return ""
       return s

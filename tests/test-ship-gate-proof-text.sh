@@ -29,7 +29,7 @@ P="git pu""sh"; C="gh pr cre""ate"; M="gh pr me""rge"
 mkdir -p "$T/bin"
 cat > "$T/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-net="$(cat "$GH_T/net")"
+net="$(cat "$GH_T/net")"; [ "$net" != stuck ] || exec sleep 60
 case "$1 $2" in
   "pr view") jq -n --rawfile b "$GH_T/pr.md" --arg o "$(git rev-parse feat/x)" '{headRefName: "feat/x", headRefOid: $o, body: $b}' ;;
   "api "*) echo "$*" >> "$GH_T/api"
@@ -213,8 +213,32 @@ proof > "$T/pr.md"; GIVE='""' KIT_SHIP_GATE_STAGE=merge want missing "RED: an em
 echo "== a long text, an old install =="
 awk 'BEGIN { for (i = 0; i < 6000; i++) print "Ki\341\273\203m tra \304\221\341\272\247u ra c\341\273\247a l\341\272\247n ch\341\272\241y" }' > "$T/long.md"; : > "$T/pr.md"
 s=$SECONDS; LOC=C.UTF-8 want missing "RED: 250 KB with no proof" '@M 7 --squash --body-file @T/long.md'
+{ printf '## Proof%65000s\n' x; printf '## Proof of done%60000s\n' x; } > "$T/blanks.md"; want missing "RED: a heading with 65000 blanks behind it" '@M 7 --squash --body-file @T/blanks.md'
 GIVE_FILE="$T/long.md" LOC=C.UTF-8 KIT_SHIP_GATE_STAGE=merge want missing "RED: ... from a wrap verb" "$PUSH"
 s=$((SECONDS - s)); [ "$s" -lt 20 ] && ok "... and both end in time" || no "... and both end in time (${s}s)"
+fast() { local s=$SECONDS; "${@:2}"; s=$((SECONDS - s)); [ "$s" -lt "$1" ] && ok "... in time" || no "... in time (${s}s)"; }
+awk 'BEGIN { print "## Proof"; for (i = 0; i < 4000; i++) print "![](" i ".png)" }' > "$T/pr.md"; fast 10 want missing "RED: 4000 links to images that are not there" '@M 7 --squash'
+echo png > "$R/shot.png"; commit "feat: add a picture"
+printf '## Proof\nOutput: <%65000s\n' x > "$T/pr.md"; fast 10 want missing "RED: an output with 65000 blanks in it" '@M 7 --squash'
+shot() { { printf '## Proof\n'; for _ in $(seq 60); do echo '![](gone.png)'; done; echo "$1"; proof "$DRY" | grep -vE '^(## Proof|Commit:)'; } > "$T/pr.md"; }
+shot ''; want missing "RED: one link to a missing image, 60 times" '@M 7 --squash'
+shot '![](shot.png)'; want proven "... it is looked up once, so the image behind it counts" '@M 7 --squash'
+shot "$(for i in $(seq 60); do echo "![](https://example.com/$i.png)"; done; echo '![](shot.png)')"; want proven "... and pictures on the web are not looked up" '@M 7 --squash'
+g reset -q --hard HEAD~1; : > "$T/pr.md"
+awk 'BEGIN { for (i = 0; i < 36000; i++) printf "<!---->"; print "" }' > "$T/marks.md"; fast 10 want missing "RED: 36000 comments on one line" '@M 7 --squash --body-file @T/marks.md'
+{ cat "$T/marks.md"; proof; } > "$T/marked.md"; want proven "... and a proof behind them counts" '@M 7 --squash --body-file @T/marked.md'
+pre 'A <!-- hidden <!--> shown'; want proven "a mark inside a comment can end it" '@M 7 --squash'
+pre 'A <!-- hidden <!-- hidden' '-->'; want missing "RED: ... and does not open it a second time" '@M 7 --squash'
+# The hook out of time: the first awk that starts sleeps longer than the hook may take.
+printf '#!/bin/sh\nif [ -f "$GH_T/slow" ]; then rm -f "$GH_T/slow"; sleep 5; fi\nexec "%s" "$@"\n' "$(command -v awk)" > "$T/bin/awk"; chmod +x "$T/bin/awk"; hash -r
+proof > "$T/pr.md"; export _SHIP_GATE_MAX=2; touch "$T/slow"
+is "RED: a good proof and no answer in time" "$(hook '@M 7 --squash')" 2; SAID="$(cat "$T/err")"; says "... and the message says why" 'it gets 2 seconds, and a merge without an answer is refused.'
+late() { jq -n --arg cwd "$R" --arg c "$M 7 --squash" '{cwd: $cwd, tool_input: {command: $c}}' | (cd "$R" && _SHIP_GATE_MAX=9 bash "$KIT/hooks/ship-gate.sh" 2>&1) | grep -c BLOCKED > "$T/n"; is "RED: slow, and then a network that hangs" "$(cat "$T/n")" 1; }
+g remote set-url origin "$T/o.git"; echo stuck > "$T/net"; touch "$T/slow"; fast 13 late; echo up > "$T/net"
+desc "$(proof)"; touch "$T/slow"; is "a slow push is not stopped" "$(hook "$PUSH")" 0; desc ""
+_SHIP_GATE_MAX=20; touch "$T/slow"; want proven "the same merge with an answer in time" '@M 7 --squash'; unset _SHIP_GATE_MAX
+rm "$T/bin/awk"; hash -r; : > "$T/pr.md"
+api() { RC="$(_SHIP_GATE_MAX=3 hook "gh api -X PUT repos/o/r/merges -f x='$(printf '%13000s' '' | sed 's/ /ghapi/g')'")"; is "RED: a long merge through the API" "$RC" 2; }; fast 10 api
 cp -R "$KIT/lib" "$T/oldlib"; mkdir "$T/old"; mv "$T/oldlib" "$T/old/lib"; sed 's/= --texts/= --never/' "$KIT/lib/gate/proof-ledger.sh" > "$T/old/lib/gate/proof-ledger.sh"
 proof > "$T/pr.md"; CLAUDE_PLUGIN_ROOT="$T/old" want missing "RED: an old proof-ledger.sh lets no merge through" '@M 7 --squash'; is "... exit 2" "$RC" 2
 { echo 'A form starts with `<!--`.'; proof; } > "$T/pr.md"; want proven "a comment mark shown as code hides nothing" '@M 7 --squash'
@@ -263,6 +287,7 @@ if source "$KIT/lib/gate/proof-text.sh" 2>/dev/null; then
   cd "$T" || exit 1; echo file > rel.md; mkfifo pipe
   t() { is "$1" "$(pt_from_command "$T" "${2//@C/$C}")" "$3"; }
   t "a relative file" '@C -F rel.md' file; t "--body-file=" '@C --body-file=rel.md' file; t "-F with no blank" '@C -Frel.md' file
+  W="$(printf '%60000s' x)"; fast 5 t "a text of 60000 characters" "@C --body '$W'" "$W"
   t "a flag in the value of --subject" "@C --subject '--body-file=rel.md'" ''; t "... of -t" "@C -t '--body-file=rel.md'" ''; t "... of -t, two words" '@C -t -F rel.md' ''
   t "a flag behind the value" "@C --subject 'a b' -t c -F rel.md" file
   t "-b in double quotes" '@C -b "a \"b\" c"' 'a "b" c'; t "the file wins, as in gh" '@C -b x -F rel.md' file

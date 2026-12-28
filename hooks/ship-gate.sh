@@ -32,7 +32,8 @@ HOME="${HOME:-}"
 # One jq call reads both fields, split on the first \x1f. A cwd that holds a \x1f only adds text
 # in front of the command, so it cannot hide one.
 # A wrap verb adds .proof_text, the PR text it merges with. It comes first, between two \x1e, and holds no \x1f.
-PAYLOAD=$(jq -j '(.proof_text | strings | gsub("[\u001e\u001f]"; "") | "\u001e\(.)\u001e"), (.cwd // ""), "\u001f", (.tool_input.command // "")' 2>/dev/null || true)
+if [ -n "${_SHIP_GATE_PAYLOAD:-}" ]; then PAYLOAD=$(cat); unset _SHIP_GATE_PAYLOAD   # the child of the watch below
+else PAYLOAD=$(jq -j '(.proof_text | strings | gsub("[\u001e\u001f]"; "") | "\u001e\(.)\u001e"), (.cwd // ""), "\u001f", (.tool_input.command // "")' 2>/dev/null || true); fi
 GIVEN=0; GIVEN_TEXT=""   # GIVEN=1 when the payload holds .proof_text, an empty one too
 case "$PAYLOAD" in $'\x1e'*)   # read, not ${...}: a pattern on a long text takes bash minutes
   GIVEN=1; { IFS= read -r -d $'\x1e' _; IFS= read -r -d $'\x1e' GIVEN_TEXT; IFS= read -r -d '' PAYLOAD; } <<< "$PAYLOAD" || true
@@ -46,13 +47,47 @@ CMD="${PAYLOAD#*$'\x1f'}"
 # Widen this list in the same change as any engage regex.
 # MERGE_TXT=1 when the text could hold a PR merge; lib/gate/merge-refs.sh reads it below.
 MERGE_TXT=0; _t="$CMD"; [ "${#CMD}" -gt 20000 ] || _t="${CMD//[\"\'\\]/}"   # mer""ge is merge
+if [ "${#CMD}" -gt 20000 ] && [ "$GIVEN" = 0 ] && [ -z "${_SHIP_GATE_WATCHED:-}" ]; then
+  case "$CMD" in *erge*|*api*|*ueuePull*) MERGE_TXT=1 ;; esac   # bash 3.2 can take minutes below, so the watched child reads it
+else
 case "$_t" in *pr*merge*|*merge*pr*|*pulls*merge*|*merge*pulls*|*mergePullRequest*|*nablePullRequestAutoMerge*|*nqueuePullRequest*|*mergeBranch*|*gh*api*refs/heads*|*gh*api*/merges*) MERGE_TXT=1 ;; esac
 # Any gh api call that could write: its address may be put together with no merge word in sight.
 case "$_t" in *api*) case "$_t" in *gh*|*\$*) case "$_t" in *-X*|*--method*|*PUT*|*POST*|*PATCH*|*[[:space:]]-[fF]*|*--field*|*--raw-field*|*--input*) MERGE_TXT=1 ;; esac ;; esac ;; esac
+fi
 case "$MERGE_TXT$CMD" in
   1*|*\\$'\n'*|*git*push*|*gh*pr*create*|*gh*pr*new*) ;;
   *) exit 0 ;;
 esac
+_log() { mkdir -p "$(kit_hook_log_dir)" 2>/dev/null || true; echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | $*" >> "$(kit_hook_log_dir)/ship-gate.log" 2>/dev/null || true; }
+# _stop <code>: refuse. stdin is the message in plain words: what is missing, one "  - " line per item, and one
+# "Fix: <command>" line. The code is printed only by --json. Feed it a heredoc, never a pipe (exit must be ours).
+_stop() {
+  local msg; msg=$(cat); msg="${msg#BLOCKED: ship-gate. }"
+  if [ "$JSON" = 1 ]; then
+    jq -n --arg code "$1" --arg m "$msg" '($m | split("\n")) as $l | {schema: "devkit.ship-gate/1", ok: false, code: $code, message: $m,
+      missing: [$l[] | select(startswith("  - ")) | ltrimstr("  - ")], fix: ([$l[] | select(startswith("Fix: ")) | ltrimstr("Fix: ")][0])}'
+  else printf 'BLOCKED: ship-gate. %s\n' "$msg" >&2; fi
+  exit 2
+}
+# Claude Code stops a hook after 30 seconds and then lets the command run. So a call that can merge is checked in a
+# child, which is stopped after 25 seconds, and that is a refusal. A wrap verb (GIVEN=1) waits for the answer itself.
+if [ "$MERGE_TXT$GIVEN" = 10 ] && [ -z "${_SHIP_GATE_WATCHED:-}" ]; then
+  # One watch for all runs of this call. The network ends 7 seconds sooner: a call of _net can outlive the kill.
+  export _SHIP_GATE_WATCHED=1 _SHIP_GATE_NET_END="$(($(date +%s) + ${_SHIP_GATE_MAX:-25} - 7))"
+  set -m   # as in _net: the child and what it starts stop together
+  _SHIP_GATE_PAYLOAD=1 bash "${BASH_SOURCE[0]}" ${1+"$1"} <<< "$PAYLOAD" & _pid=$!
+  ( sleep "${_SHIP_GATE_MAX:-25}"; kill -KILL -- "-$_pid" ) </dev/null >/dev/null 2>&1 & _dog=$!
+  set +m
+  wait "$_pid" 2>/dev/null; _rc=$?
+  kill -KILL -- "-$_dog" 2>/dev/null; wait "$_dog" 2>/dev/null
+  [ "$_rc" -gt 128 ] || exit "$_rc"
+  _log "BLOCKED | out of time | (exit $_rc)"
+  _stop gate-out-of-time <<MSG
+The gate was stopped before it had an answer: it gets ${_SHIP_GATE_MAX:-25} seconds, and a merge without an answer is refused.
+Fix: gh pr merge <number> --squash
+Run the merge as its own call. If it stops here again, look for a very long text or proof file in the pull request.
+MSG
+fi
 # The tool's real cwd: the payload .cwd, else the cwd anchor-root.sh saved before it cd'd
 # to the repo root, else $PWD (a direct invocation). A relative `cd` resolves against this.
 REAL_CWD="${PAYLOAD%%$'\x1f'*}"
@@ -449,17 +484,6 @@ _verdict() {
   [ "$SHELL_HD" = 0 ] || code="$CMD_RAW"   # the body goes to a shell
   if [ "$STAGE$CAP_FAIL" = push0 ]; then VERDICT=$(bash "${PREFS%/*}/push-guard.sh" judge "$ROOT" "$REAL_CWD" "$CMD_RAW" "$code" 2>/dev/null); fi
   [ -n "$VERDICT" ] || VERDICT=none
-}
-_log() { mkdir -p "$(kit_hook_log_dir)" 2>/dev/null || true; echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | $*" >> "$(kit_hook_log_dir)/ship-gate.log" 2>/dev/null || true; }
-# _stop <code>: refuse. stdin is the message in plain words: what is missing, one "  - " line per item, and one
-# "Fix: <command>" line. The code is printed only by --json. Feed it a heredoc, never a pipe (exit must be ours).
-_stop() {
-  local msg; msg=$(cat); msg="${msg#BLOCKED: ship-gate. }"
-  if [ "$JSON" = 1 ]; then
-    jq -n --arg code "$1" --arg m "$msg" '($m | split("\n")) as $l | {schema: "devkit.ship-gate/1", ok: false, code: $code, message: $m,
-      missing: [$l[] | select(startswith("  - ")) | ltrimstr("  - ")], fix: ([$l[] | select(startswith("Fix: ")) | ltrimstr("Fix: ")][0])}'
-  else printf 'BLOCKED: ship-gate. %s\n' "$msg" >&2; fi
-  exit 2
 }
 # _default_block <branch> <remote>: refuse a git push onto a default branch. Safety-gate reads only
 # the ref tokens typed on the command, so a plain `git push` on main, or a push to a remote whose
