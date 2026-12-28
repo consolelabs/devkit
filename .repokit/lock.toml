@@ -1,12 +1,13 @@
-version = "v0.11.0"
+version = "v0.24.0"
+changelog_dir = "changelog.d/"
 
 [[file]]
   path = ".claude/memory/MEMORY.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".claude/memory/checks-go-stale-after-ci-rule-change.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".claude/memory/ci-true-in-tests.md"
@@ -26,47 +27,44 @@ version = "v0.11.0"
 
 [[file]]
   path = ".claude/settings.json"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".codex/hooks.json"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".cursor/rules/repokit.mdc"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".gemini/settings.json"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".githooks/pre-commit"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".githooks/pre-push"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".github/ISSUE_TEMPLATE/task.yml"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".github/pull_request_template.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
-  path = ".github/workflows/repokit-docs.yml"
+  path = ".repokit/run"
   status = "written"
-
-[[file]]
-  path = ".github/workflows/repokit.yml"
-  status = "written"
+  digest = "sha256:a9886bf08be24333baad91854e9dd21b373cb0fe40ade91424fcf241f69baaf7"
 
 [[file]]
   path = "AGENTS.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "CHANGELOG.md"
@@ -74,15 +72,15 @@ version = "v0.11.0"
 
 [[file]]
   path = "changelog.d/README.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "docs/SYSTEM-DESIGN.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "docs/decisions/README.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "docs/product/design/guideline.md"
@@ -90,23 +88,23 @@ version = "v0.11.0"
 
 [[file]]
   path = "docs/team/OWNERS.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "docs/team/TEAM-WORKFLOW.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "docs/team/onboarding.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "docs/team/release.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "docs/verification/README.md"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "kit.toml"
@@ -114,64 +112,48 @@ version = "v0.11.0"
 
 [[file]]
   path = "scripts/agent-guard.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/agent-lessons.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/check-features-sync.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/check-no-private-data.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/check-no-tenant-leak.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/check-owners.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/check.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/doc-gate.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/doctor.sh"
-  status = "written"
-
-[[file]]
-  path = "scripts/negative-control.sh"
-  status = "written"
-
-[[file]]
-  path = "scripts/negctl.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/pr-merge.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/pr-shape.sh"
-  status = "written"
-
-[[file]]
-  path = "scripts/proof-index.sh"
-  status = "written"
-
-[[file]]
-  path = "scripts/release-notes.sh"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = "scripts/secret-scan.sh"
-  status = "written"
+  status = "kept"

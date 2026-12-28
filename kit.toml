@@ -23,6 +23,57 @@ changelog_paths = []
 # GitHub-hosted runners: free on a public repo, and no private runner is exposed to fork PRs.
 runner_labels = ["ubuntu-latest"]
 
+# Files that repokit sync leaves alone: two short workflows from the folder repokit/ of
+# consolelabs/releases, and two about release pull requests. Nothing is released by pull request
+# here (docs/team/release.md), and release-card.yml would need the right to write comments.
+sync_exclude = [
+  ".github/workflows/repokit.yml",
+  ".github/workflows/repokit-docs.yml",
+  ".github/workflows/release-card.yml",
+  ".github/workflows/package-size.yml",
+  # Agent sessions and git hooks run these files, and check.sh runs the rest. They stay full files,
+  # so they answer with no network, and our tests run copies of them.
+  ".claude/settings.json",
+  ".codex/hooks.json",
+  ".gemini/settings.json",
+  ".githooks/pre-commit",
+  ".githooks/pre-push",
+  "scripts/agent-guard.sh",
+  "scripts/agent-lessons.sh",
+  "scripts/check.sh",
+  "scripts/check-features-sync.sh",
+  "scripts/check-no-private-data.sh",
+  "scripts/check-no-tenant-leak.sh",
+  "scripts/check-owners.sh",
+  "scripts/doc-gate.sh",
+  "scripts/doctor.sh",
+  "scripts/pr-merge.sh",
+  "scripts/pr-shape.sh",
+  "scripts/secret-scan.sh",
+  # Notes that a session reads at its start: for a public repo, repokit sync would take them out of git.
+  ".claude/memory/MEMORY.md",
+  ".claude/memory/checks-go-stale-after-ci-rule-change.md",
+  ".claude/memory/ci-true-in-tests.md",
+  ".claude/memory/guards-match-command-text.md",
+  ".claude/memory/negative-control-must-compile.md",
+  ".claude/memory/queued-runs-missing-from-gh-run-list.md",
+  # .agents/skills/ holds what install.sh gives to each user, so no skill of Repokit goes there.
+  ".agents/skills/ci-setup/SKILL.md",
+  ".claude/skills/ci-setup/SKILL.md",
+  ".agents/skills/doc-sync/SKILL.md",
+  ".claude/skills/doc-sync/SKILL.md",
+  ".agents/skills/repokit-adopt/SKILL.md",
+  ".claude/skills/repokit-adopt/SKILL.md",
+  ".agents/skills/repokit-check/SKILL.md",
+  ".claude/skills/repokit-check/SKILL.md",
+  ".agents/skills/ship-pr/SKILL.md",
+  ".claude/skills/ship-pr/SKILL.md",
+  ".agents/skills/ui-change/SKILL.md",
+  ".claude/skills/ui-change/SKILL.md",
+  ".agents/skills/write-proof/SKILL.md",
+  ".claude/skills/write-proof/SKILL.md",
+]
+
 # The bash suites test every stack, lib/stats/pyproject.toml included; test.yml runs this on every PR (CI-03).
 test_commands = ["bash tests/run-all.sh"]
 
