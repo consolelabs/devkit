@@ -23,9 +23,6 @@ changelog_paths = []
 # GitHub-hosted runners: free on a public repo, and no private runner is exposed to fork PRs.
 runner_labels = ["ubuntu-latest"]
 
-# The guard, the hook wiring, the Cursor mirror and the notes stay in git: they work in a fresh clone.
-agent_files = "committed"
-
 # Files that repokit sync leaves alone: two short workflows from the folder repokit/ of
 # consolelabs/releases, and two about release pull requests. Nothing is released by pull request
 # here (docs/team/release.md), and release-card.yml would need the right to write comments.
@@ -53,6 +50,13 @@ sync_exclude = [
   "scripts/pr-merge.sh",
   "scripts/pr-shape.sh",
   "scripts/secret-scan.sh",
+  # Notes that a session reads at its start: for a public repo, repokit sync would take them out of git.
+  ".claude/memory/MEMORY.md",
+  ".claude/memory/checks-go-stale-after-ci-rule-change.md",
+  ".claude/memory/ci-true-in-tests.md",
+  ".claude/memory/guards-match-command-text.md",
+  ".claude/memory/negative-control-must-compile.md",
+  ".claude/memory/queued-runs-missing-from-gh-run-list.md",
   # .agents/skills/ holds what install.sh gives to each user, so no skill of Repokit goes there.
   ".agents/skills/ci-setup/SKILL.md",
   ".claude/skills/ci-setup/SKILL.md",

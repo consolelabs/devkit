@@ -35,7 +35,7 @@ changelog_dir = "changelog.d/"
 
 [[file]]
   path = ".cursor/rules/repokit.mdc"
-  status = "written"
+  status = "kept"
 
 [[file]]
   path = ".gemini/settings.json"
