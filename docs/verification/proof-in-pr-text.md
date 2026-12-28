@@ -3,22 +3,22 @@
 The same text stands in the pull request, which is the new way. This file is here because the check `pr-shape` of `master` still asks for one.
 
 ## Proof
-Commit: 3330f6ed3e71962633ca25834de931715dc39863
+Commit: 99e73e6b29e78164b7cbf02be1cea865c69eef97
 
-The new cases, each with its negative control (94 checks):
+The new cases, each with its negative control (115 checks):
 
 ```
 Command: bash tests/test-ship-gate-proof-text.sh
 Exit: 0
 Output:
-passed 94, failed 0
+passed 115, failed 0
 Verdict: PASS
 ```
 
-The same suite 30 times, three at a time, beside 30 runs of the changed part of `test-wrap-land.sh` on the same 4 cores:
+The same suite 30 times, three at a time, beside 41 related suites and the negative control on the same 4 cores:
 
 ```
-Command: bash thirty.sh   (three loops of ten runs at once, exit codes counted with sort | uniq -c)
+Command: bash thirty3.sh   (three loops of ten runs at once, exit codes counted with sort | uniq -c)
 Exit: 0
 Output:
      30 0
@@ -42,14 +42,14 @@ The time of the gate for a push with nothing to say, median of 21 runs, master a
 Command: bash time.sh   (a loop around the hook with a fixture repo, one push command on stdin)
 Exit: 0
 Output:
-feat/doc: before 707 ms, after 723 ms (median of 21)
-feat/x: before 744 ms, after 765 ms (median of 21)
+feat/doc: before 594 ms, after 604 ms (median of 21)
+feat/x: before 682 ms, after 702 ms (median of 21)
 Verdict: PASS
 ```
 
 ## Negative control: the hook and the ledger of master under the new cases
 
-55 of the 94 checks go red. The other 39 are the texts that must not count, which both refuse, and the parser.
+70 of the 115 checks go red. The other 45 are the texts that must not count, which both refuse, and the parser.
 
 ```
 Command: bash tests/test-ship-gate-proof-text.sh
@@ -64,7 +64,7 @@ Output:
   ok - an echo of the command is not one
   ok - nor one in a comment
   
-  passed 94, failed 0
+  passed 115, failed 0
 
 Mutation: git checkout -q origin/master -- hooks/ship-gate.sh lib/gate/proof-ledger.sh
 Changed: hooks/ship-gate.sh, lib/gate/proof-ledger.sh
@@ -79,7 +79,7 @@ Output:
   ok - an echo of the command is not one
   ok - nor one in a comment
   
-  passed 39, failed 55
+  passed 45, failed 70
 
 Restore: git checkout HEAD -- hooks/ship-gate.sh lib/gate/proof-ledger.sh
 Exit: 0 (green after restore)
@@ -90,5 +90,5 @@ Verdict: RED, as expected. The `PASS` above is the word of `negctl.sh` for a con
 
 ## Not proven
 
-- Real bash 3.2 and a BSD awk: the macOS job of the CI is the first run there.
-- The other half of the pair, Repokit, was not visible from here. Both must use the same key, `[docs.proof] store`.
+- A real Mac: the macOS job of the CI is the first run there. On Linux the new cases pass 115 of 115 on bash 3.2.57 with the BSD awk.
+- The other half of the pair, Repokit, was not run from here. The key and its three values, `[docs.proof] place`, come from the maintainer.
