@@ -58,6 +58,11 @@ changelog_dir = "changelog.d/"
   status = "kept"
 
 [[file]]
+  path = ".repokit/run"
+  status = "written"
+  digest = "sha256:a9886bf08be24333baad91854e9dd21b373cb0fe40ade91424fcf241f69baaf7"
+
+[[file]]
   path = "AGENTS.md"
   status = "kept"
 
@@ -142,28 +147,12 @@ changelog_dir = "changelog.d/"
   status = "kept"
 
 [[file]]
-  path = "scripts/negative-control.sh"
-  status = "written"
-
-[[file]]
-  path = "scripts/negctl.sh"
-  status = "written"
-
-[[file]]
   path = "scripts/pr-merge.sh"
   status = "kept"
 
 [[file]]
   path = "scripts/pr-shape.sh"
   status = "kept"
-
-[[file]]
-  path = "scripts/proof-index.sh"
-  status = "written"
-
-[[file]]
-  path = "scripts/release-notes.sh"
-  status = "written"
 
 [[file]]
   path = "scripts/secret-scan.sh"
