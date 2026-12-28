@@ -54,7 +54,7 @@ if [ "$section" = "Unreleased" ]; then
             fragments="${fragments}$(cat "$frag")
 "
         done <<EOF
-$(find "$frag_dir" -maxdepth 1 -type f -name '*.md' ! -name README.md | env LC_ALL=C sort)
+$(find "$frag_dir" -maxdepth 1 -type f -name '*.md' ! -name README.md | LC_ALL=C sort)
 EOF
     fi
 fi
