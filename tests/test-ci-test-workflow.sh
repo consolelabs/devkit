@@ -494,7 +494,7 @@ check_workflow() {
     add_err "forbidden pull_request_target"
   fi
 
-  # 3. Triggers: pull_request (+ ready_for_review), push master + v*, schedule 0 21 * * *, workflow_dispatch.
+  # 3. Triggers: pull_request (+ ready_for_review), push master + v*, schedule 0 3 * * *, workflow_dispatch.
   grep -qE '^[[:space:]]+pull_request:' "$wf" || add_err "missing pull_request trigger"
   grep -qE 'ready_for_review' "$wf" || add_err "missing ready_for_review PR event type"
   grep -qE '^[[:space:]]+types:.*[[ ,]labeled[],]' "$wf" || add_err "missing labeled PR event type (the macos label must re-plan)"
@@ -503,7 +503,7 @@ check_workflow() {
   grep -qE '^[[:space:]]+branches:[[:space:]]*\[master\]' "$wf" || add_err "missing push master branch"
   grep -qE "^[[:space:]]+tags:[[:space:]]*\['v\*'\]" "$wf" || add_err "missing push v* tag"
   grep -qE '^[[:space:]]+schedule:' "$wf" || add_err "missing schedule trigger"
-  grep -qE "cron:[[:space:]]*'0 21 \* \* \*'" "$wf" || add_err "missing nightly cron 0 21 * * *"
+  grep -qE "cron:[[:space:]]*'0 3 \* \* \*'" "$wf" || add_err "missing nightly cron 0 3 * * *"
   grep -qE '^[[:space:]]+workflow_dispatch:' "$wf" || add_err "missing workflow_dispatch trigger"
 
   # 4. Concurrency never cancels non-PR events (schedule, push, tag, workflow_dispatch).
