@@ -58,14 +58,6 @@ changelog_dir = "changelog.d/"
   status = "kept"
 
 [[file]]
-  path = ".github/workflows/repokit-docs.yml"
-  status = "written"
-
-[[file]]
-  path = ".github/workflows/repokit.yml"
-  status = "written"
-
-[[file]]
   path = "AGENTS.md"
   status = "kept"
 
