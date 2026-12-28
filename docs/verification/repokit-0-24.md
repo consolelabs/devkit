@@ -28,7 +28,7 @@ secret-scan: 2515 tracked files, no secret found
 Verdict: PASS
 ```
 
-The commit before and this one ran side by side in fresh clones, with an empty home, no Repokit and no network. Exit codes and messages were compared.
+`master` and this branch, before its last two commits, ran side by side in fresh clones, with an empty home, no Repokit and no network. Exit codes and messages were compared. The files below did not change after that.
 
 | What ran | Runs | Result |
 |---|---|---|
