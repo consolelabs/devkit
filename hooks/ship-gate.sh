@@ -32,8 +32,11 @@ HOME="${HOME:-}"
 # One jq call reads both fields, split on the first \x1f. A cwd that holds a \x1f only adds text
 # in front of the command, so it cannot hide one.
 # A wrap verb adds .proof_text, the PR text it merges with. It comes first, between two \x1e, and holds no \x1f.
+_JQ='(.proof_text | strings | gsub("[\u001e\u001f]"; "") | "\u001e\(.)\u001e"), (.cwd // ""), "\u001f", (.tool_input.command // "")'
 if [ -n "${_SHIP_GATE_PAYLOAD:-}" ]; then PAYLOAD=$(cat); unset _SHIP_GATE_PAYLOAD   # the child of the watch below
-else PAYLOAD=$(jq -j '(.proof_text | strings | gsub("[\u001e\u001f]"; "") | "\u001e\(.)\u001e"), (.cwd // ""), "\u001f", (.tool_input.command // "")' 2>/dev/null || true); fi
+  # No \x1f: this is the JSON of Claude Code, and the variable was in the environment before.
+  case "$PAYLOAD" in *$'\x1f'*) ;; *) PAYLOAD=$(jq -j "$_JQ" <<< "$PAYLOAD" 2>/dev/null || true) ;; esac
+else PAYLOAD=$(jq -j "$_JQ" 2>/dev/null || true); fi
 GIVEN=0; GIVEN_TEXT=""   # GIVEN=1 when the payload holds .proof_text, an empty one too
 case "$PAYLOAD" in $'\x1e'*)   # read, not ${...}: a pattern on a long text takes bash minutes
   GIVEN=1; { IFS= read -r -d $'\x1e' _; IFS= read -r -d $'\x1e' GIVEN_TEXT; IFS= read -r -d '' PAYLOAD; } <<< "$PAYLOAD" || true
@@ -80,7 +83,7 @@ if [ "$MERGE_TXT$GIVEN" = 10 ] && [ -z "${_SHIP_GATE_WATCHED:-}" ]; then
   set +m
   wait "$_pid" 2>/dev/null; _rc=$?
   kill -KILL -- "-$_dog" 2>/dev/null; wait "$_dog" 2>/dev/null
-  [ "$_rc" -gt 128 ] || exit "$_rc"
+  case "$_rc" in 0|2) exit "$_rc" ;; esac   # any other code is no answer: Claude Code would let the command run
   _log "BLOCKED | out of time | (exit $_rc)"
   _stop gate-out-of-time <<MSG
 The gate was stopped before it had an answer: it gets ${_SHIP_GATE_MAX:-25} seconds, and a merge without an answer is refused.

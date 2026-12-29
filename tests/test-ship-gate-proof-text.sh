@@ -238,6 +238,9 @@ g remote set-url origin "$T/o.git"; echo stuck > "$T/net"; touch "$T/slow"; fast
 desc "$(proof)"; touch "$T/slow"; is "a slow push is not stopped" "$(hook "$PUSH")" 0; desc ""
 _SHIP_GATE_MAX=20; touch "$T/slow"; want proven "the same merge with an answer in time" '@M 7 --squash'; unset _SHIP_GATE_MAX
 rm "$T/bin/awk"; hash -r; : > "$T/pr.md"
+printf '#!/bin/sh\ncase "$1$_SHIP_GATE_PAYLOAD" in */ship-gate.sh1) exit 127 ;; esac\nexec "%s" "$@"\n' "$(command -v bash)" > "$T/bin/bash"; chmod +x "$T/bin/bash"; hash -r
+is "RED: a check that cannot start lets no merge through" "$(hook '@M 7 --squash')" 2; rm "$T/bin/bash"; hash -r
+is "RED: nor does a variable of the watch in the environment" "$(_SHIP_GATE_PAYLOAD=1 hook '@M 7 --squash')" 2
 api() { RC="$(_SHIP_GATE_MAX=3 hook "gh api -X PUT repos/o/r/merges -f x='$(printf '%13000s' '' | sed 's/ /ghapi/g')'")"; is "RED: a long merge through the API" "$RC" 2; }; fast 10 api
 cp -R "$KIT/lib" "$T/oldlib"; mkdir "$T/old"; mv "$T/oldlib" "$T/old/lib"; sed 's/= --texts/= --never/' "$KIT/lib/gate/proof-ledger.sh" > "$T/old/lib/gate/proof-ledger.sh"
 proof > "$T/pr.md"; CLAUDE_PLUGIN_ROOT="$T/old" want missing "RED: an old proof-ledger.sh lets no merge through" '@M 7 --squash'; is "... exit 2" "$RC" 2
