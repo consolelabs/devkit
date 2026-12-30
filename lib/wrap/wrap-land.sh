@@ -190,21 +190,31 @@ _land_web_url() {
 }
 
 # _land_proof_body <wt> <base> <title> <head sha> <origin url> -- the PR body `land` writes
-# when the caller gave none: the title as a one-line summary, then `## Proof of done` with
-# each proof file's content, so the captured output is in the PR and not only in the tree.
+# when the caller gave none: the title as a one-line summary, then `## Proof` with
+# each proof file's content, its headings two levels lower, so the captured output is in the PR and not only in the tree.
 # A relative image link that resolves in the tree becomes an absolute URL pinned to the head
-# sha, because a PR body renders no repo-relative path. Prints nothing when the branch has
-# no proof file. Cut at _LAND_BODY_MAX characters (GitHub refuses a body over 65536), ending
+# sha, because a PR body renders no repo-relative path. A branch with no proof file whose
+# branch description holds a `## Proof` section gives that description as the body. Prints
+# nothing when the branch has neither. Cut at _LAND_BODY_MAX characters (GitHub refuses a body over 65536), ending
 # on a pointer to the file.
 _LAND_BODY_MAX=40000
 _land_proof_body() {
   local wt="$1" base="$2" title="$3" sha="$4" web files f text link path body
+  # shellcheck source=lib/gate/proof-text.sh
+  source "${PROOF_LEDGER_SH%/*}/proof-text.sh"
   web="$(_land_web_url "$5")"
   files="$(_land_proof_files "$wt" "$base")"
-  [ -n "$files" ] || return 0
-  body="${title}"$'\n\n'"## Proof of done"
+  if [ -z "$files" ]; then
+    text="$(git -C "$wt" config --get "branch.$(git -C "$wt" branch --show-current).description" 2>/dev/null)"; text="${text#$'\357\273\277'}"
+    [ -z "$(pt_section <<< "$text")" ] || printf '%s\n\n%s\n' "$title" "$text"
+    return 0
+  fi
+  # Only one whole file counts as a text: the gate never adds up two files, and a cut can take the last verdict away.
+  local head="## Proof"
+  case "$files" in *$'\n'*) head="## Proof of done" ;; esac
+  body=""
   while IFS= read -r f; do
-    text="$(cat "$wt/$f")"
+    text="$(pt_demote < "$wt/$f")"
     if [ -n "$web" ]; then
       while IFS=$'\t' read -r link path; do
         [ -n "$link" ] || continue
@@ -223,12 +233,13 @@ _land_proof_body() {
     body="${body}"$'\n\n'"From \`${f}\`:"$'\n\n'"${text}"
   done <<< "$files"
   if [ "${#body}" -gt "$_LAND_BODY_MAX" ]; then
+    head="## Proof of done"
     body="${body:0:$_LAND_BODY_MAX}"
     # A cut inside a fenced block would render the pointer as code: close the fence first.
     [ $(( $(printf '%s\n' "$body" | grep -cE '^[[:space:]]*(```|~~~)') % 2 )) -eq 0 ] || body="${body}"$'\n''```'
     body="${body}"$'\n\n'"[cut at ${_LAND_BODY_MAX} characters; the full proof is in $(printf '%s\n' "$files" | sed "s|^|${web:+${web}/blob/${sha}/}|" | paste -sd ' ' -)]"
   fi
-  printf '%s\n' "$body"
+  printf '%s\n\n%s%s\n' "$title" "$head" "$body"
 }
 
 # _land_proof_block <wt> <base> <pr> -- the operator's view of the proof, printed last by a
@@ -773,7 +784,13 @@ _land_run() {
   [ "$draft" -eq 0 ] || refused="DRAFT REFUSED"
   local gate_stage=merge
   [ "$draft" -eq 0 ] || gate_stage=push   # a draft land opens a PR for CI and review; it merges nothing
-  _ship_gate_check "$wt" "$obranch" "$refused" "$gate_stage" || return 2
+  # The gate reads the proof in the text the PR has or gets below, not in one that stays on this machine.
+  local gate_text; gate_text="$(printf '%s' "$open_json" | jq -r '.[0] | if ((.body // "") == "" or .body == .title) then "" else .body end' 2>/dev/null)"
+  if [ -z "$gate_text" ]; then
+    if [ -z "$body_file" ]; then gate_text="$proof_body"
+    elif [ "$open_count" -eq 0 ] || [ "$draft" -eq 1 ]; then gate_text="$(cat "$body_file" 2>/dev/null || true)"; fi
+  fi
+  _ship_gate_check "$wt" "$obranch" "$refused" "$gate_stage" "$gate_text" || return 2
 
   _LAND_STEP=push
   if [ "$by_sha" -eq 1 ]; then
@@ -834,6 +851,10 @@ _land_run() {
           if [ -n "$body_file" ]; then merge_body="$(cat "$body_file" 2>/dev/null || true)"; else merge_body="$proof_body"; fi
         else
           echo "     note: PR #${n} body could not be set from the proof of done" >&2
+          # With no proof file, the text the gate judged would now reach neither the PR nor the commit.
+          if [ "$draft" -eq 0 ] && [ -n "$proof_body" ] && [ -z "$(_land_proof_files "$wt" "$proof_base")" ]; then
+            echo "     MERGE REFUSED #${n}: the proof stands only in the branch description" >&2; return 2
+          fi
         fi
       fi
     fi

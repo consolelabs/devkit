@@ -50,7 +50,7 @@ git -C "$T/up" merge -q -X theirs --no-edit main; git -C "$T/mo.git" fetch -q "$
 pr 12 feat/bad "$(git -C "$T/up" rev-parse HEAD)"; git -C "$R" switch -q feat/doc
 old="$(sha origin/main)"; rc="$(hook "$R" "gh pr merge 12 --squash" "$T/err")"
 verdict ms1 block "merge: another PR's proof behind an old origin/main" "$rc" "$T/err"
-grep -q 'no committed proof' "$T/err"; verdict ms2 pass "merge: ... and the reason is the missing proof" "$?" "$T/err"
+grep -q 'no proof' "$T/err"; verdict ms2 pass "merge: ... and the reason is the missing proof" "$?" "$T/err"
 rc=0; [ "$(sha origin/main)" != "$old" ] || rc=1
 verdict ms3 pass "merge: ... read from the fetched default branch" "$rc" "$T/err"
 

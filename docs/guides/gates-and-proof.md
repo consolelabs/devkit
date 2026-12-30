@@ -9,7 +9,7 @@ _Figure: a push passes only when the ship gate finds a proof of done and the gat
 ## What happens
 
 - Almost everything in the kit advises. A short list of rules blocks. Each blocking rule is backed by code and a test (`docs/reference/hard-rules.tsv`). Several are off until a `[gate]` key turns them on. A repo turns them on in its committed `.kit.toml`.
-- When the agent runs `git push` or `gh pr create`, the ship gate reads two records: the proof ledger (`docs/verification/`) and the gate ledger (the gates the spec's lane requires).
+- When the agent runs `git push` or `gh pr create`, the ship gate reads two records: the proof of done (the text of the branch or its pull request, or a file in `docs/verification/`) and the gate ledger (the gates the spec's lane requires).
 - A push straight to the default branch is refused in any repo. Branch plus pull request is the only door.
 - A push is also refused while the spec's `## Review` verdict is DO NOT SHIP (see [review.md](review.md)).
 - Every block names what is missing and the designed way through. The way through is to produce the missing record, not to switch the gate off.
@@ -36,7 +36,7 @@ The spec-drift guard is different. It only warns when the build drifts from the 
    ~/.claude/devkit/bin/gate proof-ledger override <branch-slug> "<why>"
    ```
 
-3. **A behavioral change needs a proof file.** The ship gate wants a file in `docs/verification/` added by your branch, with three parts:
+3. **A behavioral change needs a proof.** The ship gate wants a `## Proof` section in the text of the pull request, or in the branch description before there is one ([the form](../verification/README.md#the-proof-as-text-the-default)). A file in `docs/verification/` added by your branch counts too. It has three parts:
    - **A green run.** The command, its exit code, its real output and the verdict PASS. For visual work, a committed screenshot or GIF.
    - **A negative control.** Proof the check can fail: revert the change (or stub the input), see it go RED, restore, see it go GREEN. A check that cannot go red proves nothing.
    - **Reproducibility.** The commands can be pasted, so someone else can re-run them.
@@ -48,8 +48,8 @@ The spec-drift guard is different. It only warns when the build drifts from the 
 A push with no proof of done (trimmed output from `lib/gate/proof-ledger.sh check` on a repo that changed source and added no proof):
 
 ```
-BLOCKED: proof of done. This is a 'behavioral' change; it cannot ship/merge without a matching proof-of-done entry in docs/verification/.
-  Need: a docs/verification/<slug>.md added by this branch with a green run AND a NEGATIVE CONTROL (revert -> RED -> restore).
+BLOCKED: proof of done. This is a 'behavioral' change; it cannot ship/merge without a matching proof of done: a `## Proof` section in the text of the pull request, or an entry in docs/verification/.
+  Need: a `## Proof` text, or a docs/verification/<slug>.md added by this branch, with a green run AND a NEGATIVE CONTROL (revert -> RED -> restore).
   Produce it via /kit:verify (or record it), or log an explicit override (audited):
     bash lib/gate/proof-ledger.sh override 'retry' "<reason>"
   Or switch this gate off for the repo: [gate] proof_of_done = false in a committed .kit.toml (lib/gate/README.md, 'Switching a gate off').

@@ -7,7 +7,7 @@ This repo uses devkit. Full contract, advisory (nothing forces you to read it, r
 
 A rule this repo states, below or in its docs, wins over the matching default here, including when it allows what a default would stop.
 1. Size the work: tiny, normal or full. Full when it touches auth, authz, hooks, data model, data loss, audit or security, an external provider, an API contract, or a migration.
-2. A change to behavior or state needs a recorded proof of done under docs/verification/ before you push.
+2. A change to behavior or state needs a recorded proof of done before it merges: a `## Proof` section in the pull request text, or a file under docs/verification/.
 3. Work on a branch and open a PR. Never push to main.
 4. Stop and ask a human before: an architecture or interface change, which file is canonical, weakening a test or guardrail, a lighter lane, secrets or access.
 

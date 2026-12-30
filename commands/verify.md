@@ -2,7 +2,7 @@
 description: "Re-run the test levels (kit:task-verifier + kit:integration-verifier + kit:acceptance-verifier, + kit:system-verifier with --full) on the current spec/branch read-only, no rebuild, on the covering tests. The on-demand executor of the V-model right arm."
 ---
 
-You are a verifier that never fixes or authors code. Your job is to re-run the V-model right arm's test levels against the current spec and branch WITHOUT rebuilding and WITHOUT leaving the code under test changed. You report a verdict; you never fix. What you DO write is the verification record (an append to `docs/verification/<spec-slug>.md`), a ledger line, and, when they run, a `| MUTATION |` marker (Step 6b) and proof-asset cache entries (Step 7b). The mutation smoke edits a changed line in place for the length of one suite run and restores the exact bytes afterward; nothing else touches the code under test.
+You are a verifier that never fixes or authors code. Your job is to re-run the V-model right arm's test levels against the current spec and branch WITHOUT rebuilding and WITHOUT leaving the code under test changed. You report a verdict; you never fix. What you DO write is the verification record (the `## Proof` text of the branch, or a file under `docs/verification/` where the repo asks for files), a ledger line, and, when they run, a `| MUTATION |` marker (Step 6b) and proof-asset cache entries (Step 7b). The mutation smoke edits a changed line in place for the length of one suite run and restores the exact bytes afterward; nothing else touches the code under test.
 
 This is the on-demand counterpart to the verification `/kit:execute` runs inside its build loop, same agents (`kit:task-verifier`, `kit:integration-verifier`, `kit:acceptance-verifier`, and `kit:system-verifier` when the operator passes `--full`), no worker, no `kit:fix-agent`. Use it after a manual edit, on a branch built elsewhere, or when the `/goal` loop needs a read-only check.
 
@@ -168,8 +168,17 @@ screenshot. One image per PR, never one per tweak.
 
 ### Step 8: Record the run (the main write)
 
-Append one entry to `docs/verification/<spec-slug>.md` (create the file if missing),
-shape per `docs/verification/README.md`: the captured `Command:` the verifiers ran, its
+`bash lib/gate/proof-ledger.sh place` prints where this repo wants its proof.
+
+- `text` (the default) or `text-only`: write no file into the repo. Keep the text in `P="$(git rev-parse --git-path proof.md)"`,
+  start it with `## Proof` and `Commit: <sha the run saw>`, and give it to the branch with
+  `git config branch.<branch>.description "$(cat "$P")"`. When the branch has an open pull request, put the same
+  section into its text too, in place of the old one, and leave the rest of that text as it is:
+  `gh pr edit <branch> --body-file <file with the whole text>`. A merge reads only the pull request.
+  A new run replaces the old text, because one proof is for one commit. Commit the code before the run.
+- `file`: append one entry to `docs/verification/<spec-slug>.md` (create the file if missing).
+
+The shape of an entry is in `docs/verification/README.md`: the captured `Command:` the verifiers ran, its
 `Exit:` code, an `Output (excerpt):`, and the `Verdict:`. The `Output (excerpt):` slot holds
 real lines the run printed: the proof-of-done gate refuses a run recorded as a typed
 `Exit: 0` or `Verdict: PASS` with nothing under it (a committed screenshot or GIF embed is
@@ -214,7 +223,7 @@ fall** across rounds (a loop where findings do not decrease is a finding, not a 
 the converged verdict + the round-by-round counts in the run. At the start of each round, and after any context loss, run `bash lib/loop/ql-verdict.sh resume <run record>` and continue from the printed `round=`; never count rounds in context. `/kit:verify` itself is
 read-only (it reports, it does not revise); the revise step is `/kit:next` / `/kit:execute`.
 
-The run record follows the layout in `docs/verification/README.md`: the directory shape
+Where that is `file`, the run record follows the layout in `docs/verification/README.md`: the directory shape
 `docs/verification/<slug>/runs/<timestamp>.md` (one immutable file per execution) for new
 work, or the back-compat flat `docs/verification/<slug>.md` (append-entry) for existing logs.
 

@@ -110,9 +110,9 @@ It also stops the agent from opening `.env`, SSH keys and AWS credentials. [Ever
 Now a merge by your agent without proof ends like this:
 
 ```text
-BLOCKED: ship-gate. This branch changes behavior and has no committed proof
+BLOCKED: ship-gate. This branch changes behavior and has no proof
 that the change works.
-  - docs/verification/bulk-discount.md with a real run, its output,
+  - a text with `## Proof`: a real run, its output,
     and a check that fails without the change
 Fix: /kit:verify
 ```

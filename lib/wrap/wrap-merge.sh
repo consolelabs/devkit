@@ -311,12 +311,12 @@ _merge_ship_gate_sig() {
   kill -s "$1" $$
 }
 
-# _merge_ship_gate <repo> <n> <branch> <head-oid> <def> -- run the ship-gate on PR <n>'s head before
+# _merge_ship_gate <repo> <n> <branch> <head-oid> <def> <text> -- run the ship-gate on PR <n>'s head before
 # it merges. origin/<def> is fetched first: the gate reads from it which changes and which proof
 # belong to the PR, and behind an old one a proof that another PR landed looks like part of this PR.
 # A fetch that fails refuses the merge. The head is <head-oid> itself (the head the gates read, fetched by sha when the
 # checkout lacks it), checked out detached in a scratch worktree removed on every path; the
-# repo's own worktrees are never touched. 0 when the gate passes; 2 (reason on stderr) when it
+# repo's own worktrees are never touched. <text> is the body the merge writes; it may hold the proof. 0 when the gate passes; 2 (reason on stderr) when it
 # refuses or the head cannot be read, so the caller leaves the PR open.
 _merge_ship_gate() {
   local repo="$1" n="$2" branch="$3" head_oid="$4" def="$5" scratch rc
@@ -346,7 +346,7 @@ _merge_ship_gate() {
   ti="$(trap -p INT)"; tt="$(trap -p TERM)"; th="$(trap -p HUP)"
   _MSG_REPO="$repo"; _MSG_SCRATCH="$scratch"
   trap '_merge_ship_gate_sig INT' INT; trap '_merge_ship_gate_sig TERM' TERM; trap '_merge_ship_gate_sig HUP' HUP
-  _ship_gate_check "${scratch}/wt" "$branch" "MERGE REFUSED #${n}"; rc=$?
+  _ship_gate_check "${scratch}/wt" "$branch" "MERGE REFUSED #${n}" merge "$6"; rc=$?
   if [ -n "$ti" ]; then eval "$ti"; else trap - INT; fi
   if [ -n "$tt" ]; then eval "$tt"; else trap - TERM; fi
   if [ -n "$th" ]; then eval "$th"; else trap - HUP; fi
@@ -1409,7 +1409,7 @@ _merge_go() {
   if [ -n "$slug" ]; then
     echo "note: ship-gate skipped for #${first_eligible}: --repo has no local checkout to read the head in"
   else
-    _merge_ship_gate "$repo" "$first_eligible" "$gate_branch" "$head_oid" "$def" || return 2
+    _merge_ship_gate "$repo" "$first_eligible" "$gate_branch" "$head_oid" "$def" "$merge_body" || return 2
   fi
 
   # Squash only, one PR per call, never --delete-branch (a worktree may hold the branch)

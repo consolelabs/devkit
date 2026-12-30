@@ -198,6 +198,7 @@ If the current branch is not main/master:
   $ npm test
   Tests: 42 passed, 0 failed
   ```
+- **Proof.** When `git config branch.<branch>.description` holds a `## Proof` section, copy it into the PR body word for word: the merge gate reads the PR and not the description.
 - If the spec references issue numbers, link them in the PR.
 - Tell the user the PR is ready.
 - **Draft default for unattended runs (autonomous path only).** Interactive `/kit:ship` opens a normal PR, unchanged. When this run was launched by the autonomous queue (`lib/queue/queue.sh`), the typed `/goal` line carries a clause to open the PR as a draft (`gh pr create --draft`) and append a provenance footer naming the run: `[unattended orchestrator run; journal <path>; slug <s>]`. That draft posture marks the PR as machine-opened and unreviewed; a human clicks "Ready for review". The `--ready` queue flag (or `QUEUE_PR_READY=1`) drops the clause and opens a normal PR, mirroring OpenHands' model-overridable `draft=False`. Nothing here changes the interactive path: `_goal_line` is the only place the draft default is injected, and interactive shipping never calls it.

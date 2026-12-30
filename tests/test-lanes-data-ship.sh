@@ -96,9 +96,9 @@ case_ship_hard_path_no_proof_no_review() {
   local op bad=""; op="$KIT_DIR/tests/fixtures/gates-on"
   ship_fixture migration none
   HOOK_OPERATOR="$op" run_hook
-  { [ "$HOOK_RC" = 2 ] && grep -q 'no committed proof' <<< "$HOOK_ERR"; } || bad="$bad [no review, no proof: rc=$HOOK_RC $HOOK_ERR]"
+  { [ "$HOOK_RC" = 2 ] && grep -q 'no proof' <<< "$HOOK_ERR"; } || bad="$bad [no review, no proof: rc=$HOOK_RC $HOOK_ERR]"
   record_gates build review; HOOK_OPERATOR="$op" run_hook
-  { [ "$HOOK_RC" = 2 ] && grep -q 'no committed proof' <<< "$HOOK_ERR"; } || bad="$bad [review, no proof: rc=$HOOK_RC]"
+  { [ "$HOOK_RC" = 2 ] && grep -q 'no proof' <<< "$HOOK_ERR"; } || bad="$bad [review, no proof: rc=$HOOK_RC]"
   ship_fixture migration none
   printf 'Command: bash t.sh\nExit: 0\nOutput:\nok\nVerdict: PASS\n\n## NEGATIVE CONTROL\nResult: RED as expected\nRollback: revert the commit\n' > "$ROOT/docs/verification/x.md"; _commit "docs: proof"
   HOOK_OPERATOR="$op" run_hook

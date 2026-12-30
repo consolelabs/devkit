@@ -40,7 +40,10 @@
 #                                     as committed at <head> (default HEAD): its name, its text and
 #                                     its images are read from that commit, never from the tree.
 #                                     A <head> that is not a commit exits 1. --json prints one AX
-#                                     envelope instead (schema devkit.proof.check/1)
+#                                     envelope instead (schema devkit.proof.check/1). With --texts first,
+#                                     stdin holds texts that may carry the proof too (proof-text.sh), each as
+#                                     <name>\037<text>\036. One of them, or the files, must hold it alone
+#   place    [root]                   print text, text-only or file: where this repo wants a proof ([docs.proof] place)
 #   override <slug> <reason>          log a human override for this branch (leaves a trace); inside
 #                                     a git repo the entry ends in ` | head=<HEAD>`
 #   is-overridden <slug> [root] [head]
@@ -83,6 +86,8 @@ source "$LIB_ROOT/config/kit-config.sh" || { echo "FATAL: lib/config/kit-config.
 source "$PROOF_LEDGER_DIR/proof-classes.sh" || exit 1
 # shellcheck source=lib/proof/digest.sh
 source "$LIB_ROOT/proof/digest.sh" || { echo "FATAL: lib/proof/digest.sh missing or unreadable" >&2; exit 1; }
+# shellcheck source=lib/gate/proof-text.sh
+source "$PROOF_LEDGER_DIR/proof-text.sh" 2>/dev/null || true   # without it no text counts, and a file still does
 # shellcheck source=lib/spec/spec-find.sh
 # A stale install without spec-find.sh keeps the root-only lookup (mirrors hooks/ship-gate.sh).
 if ! source "$LIB_ROOT/spec/spec-find.sh" 2>/dev/null; then
@@ -402,7 +407,7 @@ override() {
 # at push time; a dangling or typo'd reference prints nothing.
 # With <git-root> <head>, <root> is a _snapshot dir and the image must be in that commit instead.
 _committed_images() {
-  local pf="$1" root="$2" groot="${3:-}" head="${4:-}" link path rel hit
+  local pf="$1" root="$2" groot="${3:-}" head="${4:-}" link path rel hit seen=$'\n' k=0
   [ -f "$pf" ] || return 0
   rel="$(dirname "${pf#"$root"/}")"
   while IFS= read -r link; do
@@ -410,6 +415,10 @@ _committed_images() {
     path="${link%%[#?]*}"          # strip #anchor / ?query
     path="${path#./}"
     if [ -n "$head" ]; then
+      # each look starts git twice, so only the first 50 different links are looked up
+      case "$link" in http://*|https://*) continue ;; esac
+      case "$seen" in *$'\n'"$link"$'\n'*) continue ;; esac
+      seen="$seen$link"$'\n'; k=$((k + 1)); [ "$k" -le 50 ] || break
       # ls-tree folds `..` in the path and fails on one that leaves the repo
       hit="$(git --literal-pathspecs -C "$groot" ls-tree --name-only "$head" -- "$rel/$path" 2>/dev/null)"
       [ -n "$hit" ] || hit="$(git --literal-pathspecs -C "$groot" ls-tree --name-only "$head" -- "$path" 2>/dev/null)"
@@ -445,8 +454,8 @@ _has_committed_image() { [ -n "$(_committed_images "$@")" ]; }
 # the run printed. It cannot judge whether pasted lines are true; that stays with review.
 _captured_output() {
   awk '
-    function real(s,   t) {
-      gsub(/^[ \t>*]+|[ \t*]+$/, "", s); t = tolower(s)
+    function real(s,   t, n, p) {   # the end is cut without a pattern: one takes half a minute on a long run of blanks
+      sub(/^[ \t>*]+/, "", s); n = split(s, p, /[^ \t*]+/); s = substr(s, 1, length(s) - length(p[n])); t = tolower(s)
       if (s ~ /^<[^>]*>$/ || t ~ /^(none|n\/a|na|tbd|todo|-+|\.\.\.+)$/ \
           || t ~ /^\((see|none|n\/a|tbd|omitted)[^)]*\)$/ || t ~ /^see[ \t]/) return ""
       return s
@@ -590,7 +599,7 @@ _proofs_link_url() {
 _visual_proof() {
   local root="$1" base="$2" head="$3" snap="$4"
   local proofs manifests changed
-  proofs="$(_fresh_proof_files "$root" "$base" "$head")"
+  proofs="$(_fresh_proof_files "$root" "$base" "$head")"$'\n'"${texts:-}"   # <texts> is _check's list
   changed="$(_changed "$root" "$base" "$head")"
   manifests="$(printf '%s\n' "$changed" | grep -E '(^|/)docs/verification/[^/]+/assets\.json$' || true)"
   printf '%s\n' "$manifests" | _snapshot "$root" "$head" "$snap"
@@ -703,10 +712,56 @@ _visual_proof() {
   return 1
 }
 
+# A text stands in the snapshot of _check as `<PT_DIR><name>`, a path no file of a repo can have in a proof list.
+PT_DIR="::text/"
+
+# _texts_snapshot <raw> <snap>: write the `## Proof` part of each text and print the paths. <raw> is the --texts input.
+_texts_snapshot() {
+  local rec name
+  mkdir -p "$2/$PT_DIR" || return 0
+  while IFS= read -r -d $'\036' rec; do
+    name="${rec%%$'\037'*}"
+    printf '%s\n' "${rec#*$'\037'}" | pt_section > "$2/$PT_DIR$name"
+    if grep -q '[^[:space:]]' "$2/$PT_DIR$name"; then printf '%s\n' "$PT_DIR$name"
+    elif [ "$(printf '%s\n' "${rec#*$'\037'}" | pt_section other)" = 1 ]; then
+      printf 'HEADING: In %s the heading is `## Proof of done`, and only `## Proof` counts.\n' "$name" >> "$2/::why"
+    fi
+  done < "$1"
+  return 0
+}
+
+# _text_holds <path>: the two rules that only a text has, asked after it passed the rules of a file. It shows the red
+# run of its negative control, and the commit it names is one of this branch with no code changed after it. A text
+# that names none passes with a note. hooks/ship-gate.sh reads the `STALE` and `HEADING` lines. Uses the locals of _check.
+_text_holds() {
+  local f="$1" name="${1#"$PT_DIR"}" sha says after rc=0
+  case "$f" in "$PT_DIR"*) ;; *) return 0 ;; esac
+  if [ "$class" = behavioral ] && [ "$negctl_req" = yes ] && ! pt_red < "$snap/$f"; then
+    text_why="${text_why}  Hint: $name says \"negative control\" and shows no red run: give it a \`Verdict: RED\` line."$'\n'; return 1
+  fi
+  sha="$(pt_commit < "$snap/$f")"
+  if [ -z "$sha" ]; then
+    echo "note: the proof in $name has no \`Commit: <sha>\` line, so nobody can tell which code it ran on." >&2
+  else
+    # the text can come from a stranger, so only a hash is ever printed
+    case "$sha" in *[!0123456789abcdefABCDEF]*) says="has no commit hash on its \`Commit:\` line" ;; *) says="names the commit ${sha:0:64}, which is not a commit of this branch" ;; esac
+    after="$(pt_changed_after "$root" "$base" "$head" "$sha")" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      text_why="${text_why}STALE: $name $says."$'\n'; return 1
+    fi
+    after="$(printf '%s\n' "$after" | sed '/^$/d' | _nondoc_paths | _minus_inert_dirs "$root" "$base")"
+    if [ -n "$after" ]; then
+      text_why="${text_why}STALE: $name names the commit ${sha:0:64}, and this code changed after it:"$'\n'"$(printf '%s\n' "$after" | sed 's/^/  - /')"$'\n'; return 1
+    fi
+  fi
+  echo "proof-of-done: read from $name" >&2
+}
+
 check() {
-  local snap rc
+  local snap rc raw=""
   snap="$(mktemp -d "${TMPDIR:-/tmp}/kit-proof.XXXXXX")" || { echo "proof-of-done: no temp dir, the committed proof cannot be read" >&2; return 1; }
   trap 'rm -rf "$snap"' EXIT
+  if [ "${1:-}" = --texts ]; then shift; raw="$snap/::raw"; cat > "$raw"; fi
   _check "$snap" "$@"; rc=$?
   rm -rf "$snap"; trap - EXIT
   return "$rc"
@@ -727,6 +782,7 @@ _check() {
 
   local class last_v; class="$(classify "$root" "$base" "$only")"
   [ "$class" = "inert" ] && return 0          # docs/cosmetic: no ritual.
+  ! type pt_place >/dev/null 2>&1 || pt_place "$root" >/dev/null || true   # only for its note on an unknown value
   local negctl_req=yes
   [ "$class" = "behavioral" ] && negctl_req="$(_negctl_required "$root" "$base" "$slug" "$only")"
 
@@ -761,7 +817,7 @@ _check() {
   # line reads FAIL/INCONCLUSIVE , read only on the BLOCKED path below, never touches ok.
   # no_output: one path per file/group with no captured output and no committed image; read
   # only on the BLOCKED path, which names what to add.
-  local near_miss="" no_output="" has_negctl has_green has_out last_ok
+  local near_miss="" no_output="" has_negctl has_green has_out last_ok texts="" text_why=""
   # A run counts only with its CAPTURED OUTPUT: a green marker (Exit: 0 / Verdict: PASS) is a
   # typed claim, so it needs real lines under an `Output:` slot (see _captured_output).
   # A committed screenshot/GIF embed counts as captured run-evidence too (visual/demo work
@@ -770,6 +826,11 @@ _check() {
   # _has_committed_image, so a dangling `![x](missing.gif)` reference does not count.
   files="$(_fresh_proof_files "$root" "$base" "$head")"
   printf '%s\n' "$files" | _snapshot "$root" "$head" "$snap"
+  if [ -n "${raw:-}" ] && type pt_section >/dev/null 2>&1; then
+    texts="$(_texts_snapshot "$raw" "$snap")"
+    [ ! -f "$snap/::why" ] || text_why="$(cat "$snap/::why")"$'\n'
+    files="$files${files:+${texts:+$'\n'}}$texts"
+  fi
   # per-file (back-compat): a flat docs/verification/<slug>.md or a co-located
   # proof-of-done.md carries both markers in one file.
   if [ -n "$files" ]; then
@@ -787,6 +848,7 @@ _check() {
         has_green=1; [ "$has_out" -eq 0 ] && { _green_marks < "$p" || _has_committed_image "$p" "$snap" "$root" "$head"; } && has_green=0
         last_ok=1; ! grep -qiE 'Verdict:[[:space:]]*(INCONCLUSIVE|FAIL)' <<< "$last_v" && last_ok=0
         if [ "$has_negctl" -eq 0 ] && [ "$has_green" -eq 0 ] && [ "$last_ok" -eq 0 ]; then
+          _text_holds "$f" || continue
           ok=0; break
         fi
         if [ "$has_negctl" -eq 0 ] && [ "$has_green" -eq 0 ] && [ "$last_ok" -ne 0 ]; then
@@ -795,7 +857,7 @@ _check() {
       else # stateful
         # [UNAVAILABLE: reason] says no run was possible, so it owes no output.
         grep -qiE 'rollback|\[UNAVAILABLE' "$p" && { [ "$has_out" -eq 0 ] || grep -qi '\[UNAVAILABLE' "$p"; } \
-          && { grep -qE 'Command:|Exit:' "$p" || _has_committed_image "$p" "$snap" "$root" "$head"; } && ok=0 && break
+          && { grep -qE 'Command:|Exit:' "$p" || _has_committed_image "$p" "$snap" "$root" "$head"; } && _text_holds "$f" && ok=0 && break
       fi
     done <<< "$files"
   fi
@@ -906,13 +968,15 @@ _check() {
   fi
 
   # blocked: name exactly what is missing.
+  near_miss="${near_miss//"$PT_DIR"/}"; no_output="${no_output//"$PT_DIR"/}"
   {
-    echo "BLOCKED: proof of done. This is a '$class' change; it cannot ship/merge without a matching proof-of-done entry in docs/verification/."
+    echo "BLOCKED: proof of done. This is a '$class' change; it cannot ship/merge without a matching proof of done: a \`## Proof\` section in the text of the pull request, or an entry in docs/verification/."
+    printf '%s' "$text_why"
     if [ "$class" = "behavioral" ]; then
       if [ "$negctl_req" = no ]; then
-        echo "  Need: a docs/verification/<slug>.md added by this branch with a green run ([gate] negative_control = full: no NEGATIVE CONTROL owed for this non-hard-path diff)."
+        echo "  Need: a \`## Proof\` text, or a docs/verification/<slug>.md added by this branch, with a green run ([gate] negative_control = full: no NEGATIVE CONTROL owed for this non-hard-path diff)."
       else
-        echo "  Need: a docs/verification/<slug>.md added by this branch with a green run AND a NEGATIVE CONTROL (revert -> RED -> restore)."
+        echo "  Need: a \`## Proof\` text, or a docs/verification/<slug>.md added by this branch, with a green run AND a NEGATIVE CONTROL (revert -> RED -> restore)."
       fi
       echo "        ('green run' = a text run-table (Command:/Exit:/Output:/Verdict: PASS) with the run's real output under Output: (or after Exit: inside the run's fenced block), OR a committed screenshot/GIF embed for visual/demo work.)"
       # A file that IS found and carries a NEGATIVE CONTROL + a green run, but is
@@ -926,7 +990,7 @@ _check() {
         done <<< "$near_miss"
       fi
     else
-      echo "  Need: a docs/verification/<slug>.md added by this branch with a recorded run AND a rollback note, or [UNAVAILABLE: reason] if no such flow exists here."
+      echo "  Need: a \`## Proof\` text, or a docs/verification/<slug>.md added by this branch, with a recorded run AND a rollback note, or [UNAVAILABLE: reason] if no such flow exists here."
       echo "        ('recorded run' = Command:/Exit:/Output: text with the run's real output under Output:, OR a committed screenshot/GIF embed for visual/demo work.)"
     fi
     # A proof sitting in the working tree is the common miss: say that it has to be committed.
@@ -1000,6 +1064,7 @@ case "$cmd" in
   images)        [ $# -ge 2 ] || { echo "usage: images <proof-file> <root>" >&2; exit 64; }; _committed_images "$@" ;;
   deployable)    deployable "$@" ;;
   delivery-ratio) delivery_ratio "$@" ;;
+  place)         pt_place "${1:-.}" ;;
   negctl)        negctl "$@" ;;
-  *) echo "usage: proof-ledger.sh {classify|check [--json]|override|is-overridden|proof-files|captured-output|images|deployable|delivery-ratio|negctl} ..." >&2; exit 64 ;;
+  *) echo "usage: proof-ledger.sh {classify|check [--json]|override|is-overridden|proof-files|captured-output|images|deployable|delivery-ratio|place|negctl} ..." >&2; exit 64 ;;
 esac
