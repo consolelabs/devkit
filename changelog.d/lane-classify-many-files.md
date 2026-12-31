@@ -1,0 +1,1 @@
+- fixed: The ship gate no longer runs out of its 25 seconds on a pull request with hundreds of files. `lane-classify.sh explain --files` started about 30 processes for each file; it now scans the whole path list once per kind of hard path, with the same answer.

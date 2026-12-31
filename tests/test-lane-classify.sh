@@ -146,5 +146,111 @@ classify_files_is "apps/memo/src/data/qa/changelog-2025-01-15-ten-years-strong.j
 classify_files_is "docs/changelog-notes.json" "add a new data file" normal "changelog [NC] docs/changelog-notes.json -> not full"
 
 echo ""
+echo "=== --files over a long path list: one scan per kind, same answer as a scan per file ==="
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+trap 'rm -rf "$WORK"' EXIT
+# A project whose merge base carries one auth and one migration exemption and one extra pattern.
+PROJ="$WORK/proj"; mkdir -p "$PROJ"
+cat > "$PROJ/.kit.toml" <<'TOML'
+[lanes]
+extra_hard_paths = "^billing/"
+[[gate.hard_path_exempt]]
+paths = ["scripts/login-*.sh", "ops/login.pem"]
+kinds = ["auth"]
+reason = "smoke scripts"
+[[gate.hard_path_exempt]]
+paths = ["docs/migrations/*"]
+kinds = ["migration"]
+reason = "notes only"
+TOML
+pgit() { git -C "$PROJ" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false "$@"; }
+{ git init -q "$PROJ" && pgit checkout -q -b main && pgit add .kit.toml && pgit commit -qm "chore: cfg"; } || exit 1
+
+many() { local i; for ((i = 1; i <= $1; i++)); do printf 'src/mod%d/file%d.go ' "$i" "$i"; done; }
+# A UTF-8 locale this machine has.
+U8="$(locale -a 2>/dev/null | grep -iE '^(C|en_US)\.utf-?8$')"; U8="${U8%%$'\n'*}"; U8="${U8:-C.UTF-8}"
+# hit_is <label> <files> <expected "<kind>: <path>", or empty for no hit>: the full explain output is pinned. LOC=<locale> sets the locale.
+hit_is() {
+  TOTAL=$((TOTAL+1)); local got rc=0 want
+  want="$(printf 'normal\nreason: bounded feature/fix (default)\nflags: none')"
+  [ -z "$3" ] || want="$(printf 'full\nreason: hard path in --files (%s)\nflags: hard-path' "$3")"
+  got="$(env ${LOC:+LC_ALL="$LOC"} KIT_PROJECT_ROOT="$PROJ" bash "$LC" explain --files "$2" "add a new data file" 2>/dev/null)" || rc=$?
+  if [ "$rc" = 0 ] && [ "$got" = "$want" ]; then echo -e "  ${GREEN}PASS${NC} $1 (${3:-no hit})"; PASS=$((PASS+1))
+  else echo -e "  ${RED}FAIL${NC} $1 -- rc=$rc got '$got', expected '$want'"; FAIL=$((FAIL+1)); fi
+}
+
+# Counting shims: every tool the --files path can start adds one line per process.
+mkdir -p "$WORK/shim"
+for t in grep sed awk cut head tail tr cat sort paste wc mktemp git env; do
+  printf '#!/bin/bash\necho %s >> "$SHIM_LOG"\nexec "%s" "$@"\n' "$t" "$(command -v "$t")" > "$WORK/shim/$t"
+done
+chmod +x "$WORK/shim"/*
+# started <n>: how many of these tools `explain --files` starts for <n> harmless paths.
+started() {
+  : > "$WORK/log"
+  SHIM_LOG="$WORK/log" PATH="$WORK/shim:$PATH" KIT_PROJECT_ROOT="$PROJ" \
+    bash "$LC" explain --files "$(many "$1")" "add a new data file" >/dev/null 2>&1
+  wc -l < "$WORK/log" | tr -d ' '
+}
+TOTAL=$((TOTAL+1)); n30="$(started 30)"; n300="$(started 300)"
+if [ "$n30" -gt 0 ] && [ "$n30" = "$n300" ]; then echo -e "  ${GREEN}PASS${NC} 30 and 300 paths start the same number of tools ($n300)"; PASS=$((PASS+1))
+else echo -e "  ${RED}FAIL${NC} started tools grow with the paths: $n30 for 30, $n300 for 300"; FAIL=$((FAIL+1)); fi
+TIMEFORMAT='  time for 300 paths: %R s (printed, not asserted; the goal is under 2)'
+time hit_is "300 harmless paths" "$(many 300)" ""
+
+hit_is "one hard path in the middle of 300" "$(many 150)config/app.pem $(many 150)" "secret: config/app.pem"
+hit_is "first in file order wins over an earlier kind" "a.go .github/workflows/ci.yml db/migrations/1.sql" "ci: .github/workflows/ci.yml"
+hit_is "one path, two kinds: the first kind wins" "a.go db/migrations/login.sql" "migration: db/migrations/login.sql"
+hit_is "exempt paths and an auth test path are passed over" "scripts/login-smoke.sh tests/auth/login.go docs/migrations/a.md Dockerfile" "infra: Dockerfile"
+hit_is "only exempt paths" "scripts/login-smoke.sh tests/auth/login.go docs/migrations/a.md" ""
+hit_is "an exempt auth path still hits another kind" "ops/login.pem src/auth/a.go" "secret: ops/login.pem"
+hit_is "an exempt migration path still hits auth" "docs/migrations/login.md" "auth: docs/migrations/login.md"
+hit_is "only an extra pattern hits" "a.go billing/run.go" "extra: billing/run.go"
+hit_is "an extra hit before a built-in hit" "billing/run.go src/auth/a.go" "extra: billing/run.go"
+hit_is "a built-in kind wins over extra on one path" "billing/login.go" "auth: billing/login.go"
+hit_is "an empty file list" "" ""
+hit_is "the test-path rule is case-sensitive" "Tests/auth/a.go" "auth: Tests/auth/a.go"
+LOC="$U8" hit_is "a hard path with a byte that is not UTF-8 still hits" "$(printf 'a.go src/auth/\377.go')" "$(printf 'auth: src/auth/\377.go')"
+hit_is "a path with a byte that is not UTF-8 hides no other path" "$(printf 'a\377.go src/auth/a.go')" "auth: src/auth/a.go"
+
+(shopt -s nullglob; export BASHOPTS; KIT_PROJECT_ROOT="$PROJ" bash "$LC" explain --files "a.go src/auth/[id].go" "add a new data file") > "$WORK/glob" 2>&1
+TOTAL=$((TOTAL+1))
+if grep -qF 'auth: src/auth/[id].go' "$WORK/glob"; then echo -e "  ${GREEN}PASS${NC} an exported nullglob drops no [id] path"; PASS=$((PASS+1))
+else echo -e "  ${RED}FAIL${NC} an exported nullglob drops an [id] path"; FAIL=$((FAIL+1)); fi
+
+# A grep that forces color puts an escape code before the line number.
+printf '#!/bin/bash\nexec "%s" --color=always "$@"\n' "$(command -v grep)" > "$WORK/shim/grep"
+rm -f "$WORK/shim"/[!g]* "$WORK/shim/git"
+PATH="$WORK/shim:$PATH" hit_is "a grep that forces color still finds the hit" "a.go scripts/login-smoke.sh src/auth/a.go" "auth: src/auth/a.go"
+# A grep that cannot scan the whole list must not read as "no hit": each path is then asked alone.
+printf '#!/bin/bash\ncase "$1" in -*n*) exit 2 ;; esac\nexec "%s" "$@"\n' "$(command -v grep)" > "$WORK/shim/grep"
+PATH="$WORK/shim:$PATH" hit_is "a failing list scan still finds the hit" "a.go scripts/login-smoke.sh src/auth/a.go" "auth: src/auth/a.go"
+# The grep of macOS obeys GREP_OPTIONS: -m1 would end the list scan at the test path.
+printf '#!/bin/bash\nexec "%s" $GREP_OPTIONS "$@"\n' "$(command -v grep)" > "$WORK/shim/grep"
+GREP_OPTIONS=-m1 PATH="$WORK/shim:$PATH" hit_is "GREP_OPTIONS=-m1 hides no hit" "tests/auth/a.go src/auth/b.go" "auth: src/auth/b.go"
+# A grep that adds -c or -q prints a bare count or nothing.
+for o in -c -q; do
+  printf '#!/bin/bash\ncase "$1" in -an*) set -- %s "$@" ;; esac\nexec "%s" "$@"\n' "$o" "$(command -v grep)" > "$WORK/shim/grep"
+  PATH="$WORK/shim:$PATH" hit_is "a grep with a forced $o still finds the hit" "a.go scripts/login-smoke.sh src/auth/a.go" "auth: src/auth/a.go"
+done
+# BSD grep in a UTF-8 locale: a line with an invalid byte never matches, with no error. The shim blanks
+# such lines (the byte 0xFF) unless LC_ALL is C. The second round also refuses the list scan.
+for refuse in none '-an*'; do
+  cat > "$WORK/shim/grep" <<SHIM
+#!/bin/bash
+case "\$1" in $refuse) exit 2 ;; esac
+case "\$LC_ALL:\$1" in
+  C:*) ;;
+  *:-an*|*:-qEi) env LC_ALL=C sed \$'s/.*\\377.*//' | "$(command -v grep)" "\$@"; exit ;;
+esac
+exec "$(command -v grep)" "\$@"
+SHIM
+  LOC="$U8" PATH="$WORK/shim:$PATH" hit_is "BSD grep: an invalid byte hides no hit (refused: $refuse)" "$(printf 'a.go src/auth/\377.go')" "$(printf 'auth: src/auth/\377.go')"
+done
+# The scan in the caller's locale stays: with LC_ALL=C a bracket holds bytes, not accented letters.
+printf '[lanes]\nextra_hard_paths = "^caf[\303\251\303\250]/"\n' > "$PROJ/.kit.toml"
+LOC="$U8" hit_is "an extra pattern with accented letters still hits" "$(printf 'a.go caf\303\251/a.go')" "$(printf 'extra: caf\303\251/a.go')"
+
+echo ""
 echo "=== $PASS/$TOTAL passed, $FAIL failed ==="
 [ "$FAIL" -eq 0 ]
