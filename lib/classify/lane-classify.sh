@@ -156,7 +156,6 @@ _hp_re() {
     kit-config) printf '%s' "$_HP_kitconfig" ;;
   esac
 }
-_hp_is_test_path() { grep -Eq -- "$_HP_testpath" <<< "$1"; }
 # The extra_hard_paths union, loaded once per process (each load reads config and shells out).
 _EXTRA_LOADED=0; _EXTRA_LIST=""
 _load_extras() {
@@ -180,38 +179,53 @@ _load_exempt() {
   _EXEMPT_MIG="$(printf '%s\n' "$recs" | awk -F'\t' '$2 == "migration" { print $3 }' | paste -sd'|' -)"
 }
 
-# _path_kind <path> -- print the hard-path kind a changed path hits (first match), else nothing.
-# Kind auth skips test paths and the auth entries; kind migration skips the migration entries; no
-# other kind skips anything. Extras still apply.
-_path_kind() {
-  local f="$1" k extra
-  _load_exempt
-  for k in $_HP_KINDS; do
-    case "$k" in
-      auth) _hp_is_test_path "$f" && continue
-            [ -n "$_EXEMPT_AUTH" ] && grep -Eq -e "$_EXEMPT_AUTH" <<< "$f" && continue ;;
-      migration) [ -n "$_EXEMPT_MIG" ] && grep -Eq -e "$_EXEMPT_MIG" <<< "$f" && continue ;;
-    esac
-    if grep -Eiq -- "$(_hp_re "$k")" <<< "$f"; then printf '%s' "$k"; return 0; fi
+# _files_mark <grep flags> <ere> <mark>: set _mark[<n>] to <mark> for each path of the caller's _files
+# that matches; <n> counts from 1. One grep reads the whole list from a pipe (a here-string this long
+# needs a temp file). When that grep fails, each path is asked alone, so an error never reads as "no hit".
+_files_mark() {
+  local out rc=0 line i IFS=$'\n'
+  out="$(printf '%s\n' "${_files[@]}" | grep "-an$1" -- "$2" 2>/dev/null)" || rc=$?
+  if [ "$rc" -le 1 ]; then
+    for line in $out; do _mark[${line%%:*}]="$3"; done
+    return 0
+  fi
+  for i in "${!_files[@]}"; do
+    if grep "-q$1" -- "$2" <<< "${_files[$i]}"; then _mark[$((i + 1))]="$3"; fi
   done
-  _load_extras
-  while IFS= read -r extra; do
-    [ -n "$extra" ] || continue
-    if grep -Eiq -- "$extra" <<< "$f"; then printf 'extra'; return 0; fi
-  done <<< "$_EXTRA_LIST"
-  return 0
 }
 
-# _files_hard_hit -- first `<kind>: <path>` among the --files paths, else nothing.
+# _files_hard_hit -- first `<kind>: <path>` among the --files paths, else nothing. The first path that
+# hits wins, then the first kind in _HP_KINDS order, `extra` last. Kind auth skips test paths and the
+# auth entries; kind migration skips the migration entries; no other kind skips anything.
 _files_hard_hit() {
-  local f k _files=()
+  local k n extra best=0 kind="" _files=() _mark
   IFS=' ' read -ra _files <<< "$FILES"
+  [ "${#_files[@]}" -gt 0 ] || return 1
   _load_exempt
-  for f in ${_files[@]+"${_files[@]}"}; do
-    k="$(_path_kind "$f")"
-    [ -n "$k" ] && { printf '%s: %s' "$k" "$f"; return 0; }
+  for k in $_HP_KINDS extra; do
+    _mark=(none)   # index 0 is no path; it keeps the array set for bash 3.2 under `set -u`
+    if [ "$k" = extra ]; then
+      [ "$best" != 1 ] || break
+      _load_extras
+      while IFS= read -r extra; do
+        [ -z "$extra" ] || _files_mark Ei "$extra" hit
+      done <<< "$_EXTRA_LIST"
+    else
+      _files_mark Ei "$(_hp_re "$k")" hit
+    fi
+    case "$k" in
+      auth) _files_mark E "$_HP_testpath" skip
+            [ -z "$_EXEMPT_AUTH" ] || _files_mark E "$_EXEMPT_AUTH" skip ;;
+      migration) [ -z "$_EXEMPT_MIG" ] || _files_mark E "$_EXEMPT_MIG" skip ;;
+    esac
+    for n in "${!_mark[@]}"; do
+      [ "${_mark[$n]}" = hit ] || continue
+      if [ "$best" = 0 ] || [ "$n" -lt "$best" ]; then best="$n"; kind="$k"; fi
+      break
+    done
   done
-  return 1
+  [ "$best" != 0 ] || return 1
+  printf '%s: %s' "$kind" "${_files[$((best - 1))]}"
 }
 
 # _files_touch_machinery -- true if any touched file is under lib/ or hooks/ (the kit's
