@@ -181,22 +181,34 @@ _load_exempt() {
 
 # _files_mark <grep flags> <ere> <mark>: set _mark[<n>] to <mark> for each path of the caller's _files
 # that matches; <n> counts from 1. One grep reads the whole list from a pipe (a here-string this long
-# needs a temp file). When that grep fails, or prints a line with no number in front (forced color), each
-# path is asked alone, so an error never reads as "no hit". Globbing is off for the split: a path such as
-# `app/[id].go` is a pattern, and an inherited nullglob would drop it.
+# needs a temp file). When that grep fails, or its output is not `<n>:<path>` lines (forced color, or -c
+# or -q), each path is asked alone, so an error never reads as "no hit". GREP_OPTIONS is emptied for the
+# list scan: the grep of macOS obeys it, and `-m1` would end the scan at the first match. Mark `hit`
+# scans again with LC_ALL=C: in a UTF-8 locale BSD grep skips a line with an invalid byte and reports no
+# error. Mark `skip` does not: a missed skip only makes the gate stricter. Globbing is off for the split:
+# a path such as `app/[id].go` is a pattern, and an inherited nullglob would drop it.
 _files_mark() {
-  local out rc=0 line i opts=$- IFS=$'\n'
-  out="$(printf '%s\n' "${_files[@]}" | grep "-an$1" -- "$2" 2>/dev/null)" || rc=$?
-  set -f
-  [ "$rc" -gt 1 ] || for line in $out; do
-    line="${line%%:*}"
-    case "$line" in ''|*[!0-9]*) rc=2; break ;; esac
-    _mark[$line]="$3"
-  done
-  case "$opts" in *f*) ;; *) set +f ;; esac
-  [ "$rc" -gt 1 ] || return 0
-  for i in "${!_files[@]}"; do
-    if grep "-q$1" -- "$2" <<< "${_files[$i]}"; then _mark[$((i + 1))]="$3"; fi
+  local out rc line n i loc g opts=$- IFS=$'\n'
+  for loc in caller C; do
+    g=(grep)
+    if [ "$loc" = C ]; then
+      [ "$3" = hit ] || break
+      g=(env LC_ALL=C grep)
+    fi
+    rc=0
+    out="$(printf '%s\n' "${_files[@]}" | GREP_OPTIONS='' "${g[@]}" "-an$1" -- "$2" 2>/dev/null)" || rc=$?
+    [ "$rc" != 0 ] || [ -n "$out" ] || rc=2
+    set -f
+    [ "$rc" -gt 1 ] || for line in $out; do
+      n="${line%%:*}"
+      case "$n" in "$line"|''|*[!0-9]*) rc=2; break ;; esac
+      _mark[$n]="$3"
+    done
+    case "$opts" in *f*) ;; *) set +f ;; esac
+    [ "$rc" -gt 1 ] || continue
+    for i in "${!_files[@]}"; do
+      if "${g[@]}" "-q$1" -- "$2" <<< "${_files[$i]}"; then _mark[$((i + 1))]="$3"; fi
+    done
   done
 }
 

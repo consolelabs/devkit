@@ -167,6 +167,8 @@ pgit() { git -C "$PROJ" -c user.name=t -c user.email=t@example.com -c commit.gpg
 { git init -q "$PROJ" && pgit checkout -q -b main && pgit add .kit.toml && pgit commit -qm "chore: cfg"; } || exit 1
 
 many() { local i; for ((i = 1; i <= $1; i++)); do printf 'src/mod%d/file%d.go ' "$i" "$i"; done; }
+# A UTF-8 locale this machine has.
+U8="$(locale -a 2>/dev/null | grep -iE '^(C|en_US)\.utf-?8$')"; U8="${U8%%$'\n'*}"; U8="${U8:-C.UTF-8}"
 # hit_is <label> <files> <expected "<kind>: <path>", or empty for no hit>: the full explain output is pinned. LOC=<locale> sets the locale.
 hit_is() {
   TOTAL=$((TOTAL+1)); local got rc=0 want
@@ -208,7 +210,7 @@ hit_is "an extra hit before a built-in hit" "billing/run.go src/auth/a.go" "extr
 hit_is "a built-in kind wins over extra on one path" "billing/login.go" "auth: billing/login.go"
 hit_is "an empty file list" "" ""
 hit_is "the test-path rule is case-sensitive" "Tests/auth/a.go" "auth: Tests/auth/a.go"
-LOC=C.UTF-8 hit_is "a hard path with a byte that is not UTF-8 still hits" "$(printf 'a.go src/auth/\377.go')" "$(printf 'auth: src/auth/\377.go')"
+LOC="$U8" hit_is "a hard path with a byte that is not UTF-8 still hits" "$(printf 'a.go src/auth/\377.go')" "$(printf 'auth: src/auth/\377.go')"
 hit_is "a path with a byte that is not UTF-8 hides no other path" "$(printf 'a\377.go src/auth/a.go')" "auth: src/auth/a.go"
 
 (shopt -s nullglob; export BASHOPTS; KIT_PROJECT_ROOT="$PROJ" bash "$LC" explain --files "a.go src/auth/[id].go" "add a new data file") > "$WORK/glob" 2>&1
@@ -223,6 +225,31 @@ PATH="$WORK/shim:$PATH" hit_is "a grep that forces color still finds the hit" "a
 # A grep that cannot scan the whole list must not read as "no hit": each path is then asked alone.
 printf '#!/bin/bash\ncase "$1" in -*n*) exit 2 ;; esac\nexec "%s" "$@"\n' "$(command -v grep)" > "$WORK/shim/grep"
 PATH="$WORK/shim:$PATH" hit_is "a failing list scan still finds the hit" "a.go scripts/login-smoke.sh src/auth/a.go" "auth: src/auth/a.go"
+# The grep of macOS obeys GREP_OPTIONS: -m1 would end the list scan at the test path.
+printf '#!/bin/bash\nexec "%s" $GREP_OPTIONS "$@"\n' "$(command -v grep)" > "$WORK/shim/grep"
+GREP_OPTIONS=-m1 PATH="$WORK/shim:$PATH" hit_is "GREP_OPTIONS=-m1 hides no hit" "tests/auth/a.go src/auth/b.go" "auth: src/auth/b.go"
+# A grep that adds -c or -q prints a bare count or nothing.
+for o in -c -q; do
+  printf '#!/bin/bash\ncase "$1" in -an*) set -- %s "$@" ;; esac\nexec "%s" "$@"\n' "$o" "$(command -v grep)" > "$WORK/shim/grep"
+  PATH="$WORK/shim:$PATH" hit_is "a grep with a forced $o still finds the hit" "a.go scripts/login-smoke.sh src/auth/a.go" "auth: src/auth/a.go"
+done
+# BSD grep in a UTF-8 locale: a line with an invalid byte never matches, with no error. The shim blanks
+# such lines (the byte 0xFF) unless LC_ALL is C. The second round also refuses the list scan.
+for refuse in none '-an*'; do
+  cat > "$WORK/shim/grep" <<SHIM
+#!/bin/bash
+case "\$1" in $refuse) exit 2 ;; esac
+case "\$LC_ALL:\$1" in
+  C:*) ;;
+  *:-an*|*:-qEi) env LC_ALL=C sed \$'s/.*\\377.*//' | "$(command -v grep)" "\$@"; exit ;;
+esac
+exec "$(command -v grep)" "\$@"
+SHIM
+  LOC="$U8" PATH="$WORK/shim:$PATH" hit_is "BSD grep: an invalid byte hides no hit (refused: $refuse)" "$(printf 'a.go src/auth/\377.go')" "$(printf 'auth: src/auth/\377.go')"
+done
+# The scan in the caller's locale stays: with LC_ALL=C a bracket holds bytes, not accented letters.
+printf '[lanes]\nextra_hard_paths = "^caf[\303\251\303\250]/"\n' > "$PROJ/.kit.toml"
+LOC="$U8" hit_is "an extra pattern with accented letters still hits" "$(printf 'a.go caf\303\251/a.go')" "$(printf 'extra: caf\303\251/a.go')"
 
 echo ""
 echo "=== $PASS/$TOTAL passed, $FAIL failed ==="
