@@ -181,14 +181,20 @@ _load_exempt() {
 
 # _files_mark <grep flags> <ere> <mark>: set _mark[<n>] to <mark> for each path of the caller's _files
 # that matches; <n> counts from 1. One grep reads the whole list from a pipe (a here-string this long
-# needs a temp file). When that grep fails, each path is asked alone, so an error never reads as "no hit".
+# needs a temp file). When that grep fails, or prints a line with no number in front (forced color), each
+# path is asked alone, so an error never reads as "no hit". Globbing is off for the split: a path such as
+# `app/[id].go` is a pattern, and an inherited nullglob would drop it.
 _files_mark() {
-  local out rc=0 line i IFS=$'\n'
+  local out rc=0 line i opts=$- IFS=$'\n'
   out="$(printf '%s\n' "${_files[@]}" | grep "-an$1" -- "$2" 2>/dev/null)" || rc=$?
-  if [ "$rc" -le 1 ]; then
-    for line in $out; do _mark[${line%%:*}]="$3"; done
-    return 0
-  fi
+  set -f
+  [ "$rc" -gt 1 ] || for line in $out; do
+    line="${line%%:*}"
+    case "$line" in ''|*[!0-9]*) rc=2; break ;; esac
+    _mark[$line]="$3"
+  done
+  case "$opts" in *f*) ;; *) set +f ;; esac
+  [ "$rc" -gt 1 ] || return 0
   for i in "${!_files[@]}"; do
     if grep "-q$1" -- "$2" <<< "${_files[$i]}"; then _mark[$((i + 1))]="$3"; fi
   done
