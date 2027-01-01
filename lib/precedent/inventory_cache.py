@@ -3,8 +3,7 @@
 Stores scanned inventory units, section ops, items, and an FTS5 index in
 `${XDG_CACHE_HOME:-~/.cache}/devkit/precedent/inventory.sqlite`. Each unit records stat
 signatures only for the existing directories and files it actually inspects, skipping volatile
-directories (`__pycache__`, `.git`, `node_modules`, `.venv`, `venv`, `site-packages`, `target`,
-`dist`, `build`, and `.claude/worktrees`) and absent paths.
+directories (`__pycache__`, `.git`, `node_modules`, `.venv`, `venv`, `site-packages`, and `.claude/worktrees`) and absent paths.
 
 On a warm query, the DB is opened read-only and queried via FTS5. When a directory or file changes,
 only the affected unit(s) are re-scanned and updated in place. Any read-only, corrupt, or unusable
@@ -26,10 +25,6 @@ import zlib
 
 VERSION = 2
 KEEP = 8  # profiles kept per DB; oldest updated_ns go first
-PRUNE_DIRS = frozenset((
-    "__pycache__", ".git", "node_modules", ".venv", "venv",
-    "site-packages", "target", "dist", "build",
-))
 TOKEN_SPLIT_RE = re.compile(r"[^a-z0-9]+")
 _real_stat = os.stat
 
@@ -63,16 +58,6 @@ def signature(path: str) -> list:
     return [2, st.st_mtime_ns, st.st_size, st.st_mode]
 
 
-def is_pruned_path(path: str) -> bool:
-    parts = path.split(os.sep)
-    for i, part in enumerate(parts):
-        if part in PRUNE_DIRS:
-            return True
-        if part == "worktrees" and i > 0 and parts[i - 1] == ".claude":
-            return True
-    return False
-
-
 def deepest_existing_ancestor(path: str) -> str | None:
     cur = os.path.abspath(path)
     while True:
@@ -92,7 +77,8 @@ def watches_valid(watches: list) -> bool:
 
 
 class WatchSet:
-    """Collects stat signatures for existing directories and files only, excluding pruned dirs."""
+    """Collects stat signatures for existing directories and files only. The scanners prune volatile
+    dirs; a path check here would drop every watch of a repo below .claude/worktrees or build."""
 
     def __init__(self):
         self._map = {}
@@ -104,7 +90,7 @@ class WatchSet:
             abs_p = os.path.abspath(os.fspath(path))
         except TypeError:
             return
-        if abs_p in self._map or is_pruned_path(abs_p):
+        if abs_p in self._map:
             return
         sig = signature(abs_p)
         if sig[0] != 0:

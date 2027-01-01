@@ -88,14 +88,15 @@ ESTATE_FIELDS = ("layer", "cluster", "owner", "harness", "drives", "parent", "st
 # Never walked by the exec scan: dependency trees, caches, and dirs that name themselves dead.
 WALK_SKIP_DIRS = frozenset((
     "__pycache__", ".git", "node_modules", ".venv", "venv",
-    "site-packages", "target", "dist", "build",
+    "site-packages",
 ))
 SKIP_DIRS = WALK_SKIP_DIRS | frozenset(("retired", "archive", "tests", "test", "fixtures"))
 NON_EXEC_EXTS = (".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".plist", ".bak")
 
 
 def _is_pruned_dir(parent: str, name: str, skip_set=WALK_SKIP_DIRS) -> bool:
-    return name in skip_set or (name == "worktrees" and os.path.basename(parent) == ".claude")
+    return (name in skip_set or (name == "worktrees" and os.path.basename(parent) == ".claude")) \
+        and os.path.isdir(os.path.join(parent, name))
 
 
 def safe_text(text: str) -> str:

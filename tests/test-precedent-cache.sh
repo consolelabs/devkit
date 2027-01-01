@@ -103,6 +103,19 @@ case "$(q cogs)" in *"polishes cogs"*) ok "an edited file is re-read" ;; *) no "
 mv "$T/extra/sprocket-sweep.sh" "$T/sprocket-sweep.gone"
 case "$(q sprocket)" in *sprocket-sweep*) no "removed file still listed (stale cache)" ;; *) ok "a removed file is dropped" ;; esac
 
+# a repo root below a volatile dir name still misses on an edit; items named build/dist are listed
+for sub in app/.claude/worktrees/wt1 build/app; do
+  R="$T/$sub"; mkdir -p "$R/scripts"; REPO_ROOT="$R" q quokka >/dev/null; sleep 0.05
+  printf '#!/usr/bin/env bash\n# quokka job\n' > "$R/scripts/quokka-job.sh"
+  case "$(REPO_ROOT="$R" q quokka)" in *quokka-job*) ok "an added file is seen in $sub" ;; *) no "stale cache in $sub" ;; esac
+done
+R="$T/named"; mkdir -p "$R/scripts" "$R/tools/dist" "$R/.claude/skills/build"
+printf '#!/usr/bin/env bash\n# numbat script\n' > "$R/scripts/build"
+printf 'description = "numbat tool"\n' > "$R/tools/dist/tool.toml"
+printf -- '---\nname: build\ndescription: numbat skill\n---\n' > "$R/.claude/skills/build/SKILL.md"
+got="$(REPO_ROOT="$R" q numbat | grep -cE 'scripts/build|tools/dist/|skill build')"
+[ "$got" = 3 ] && ok "a script, tool and skill named build or dist are listed" || no "items named build/dist: $got of 3 listed"
+
 # negative control: the same scan with the signature check removed serves stale output
 NK="$T/nokey"; mkdir -p "$NK"; cp "$KIT/lib/precedent/inventory.py" "$KIT/lib/precedent/inventory_cache.py" "$NK/"
 sed 's|if signature(p) != sig:|if False:|' "$KIT/lib/precedent/inventory_cache.py" > "$NK/inventory_cache.py"
