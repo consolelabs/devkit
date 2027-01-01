@@ -8,6 +8,8 @@
 #        PACK_REVIEW_REPO_DIR (same as --repo-dir), PACK_REVIEW_GH_TIMEOUT (30 s per gh call), PACK_REVIEW_JOBS (16 parallel file reads).
 # A checkout that holds the PR head and its base (--repo-dir, else the current directory) supplies the diff, the
 # file list and every file text from local git: no contents call per file. Otherwise the reads run in parallel.
+# A claude review that does not approve keeps the session of pass A for 7 days, so round 2 can resume it:
+#        stderr names the command. Every other session file is removed.
 # --test-cmd and --mutants RUN THE PR's CODE on this host: use them for trusted PRs only.
 set -uo pipefail
 set -f
@@ -38,17 +40,18 @@ case "$ROLE" in gemini|claude_light|claude_full|claude_same) ;; *) die "unknown 
 for t in gh jq git python3; do command -v "$t" >/dev/null || die "missing tool: $t"; done
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/pack-review.XXXXXX")" || die "mktemp failed"
-CHILD="" PASSES="" BG=""
+CHILD="" PASSES="" BG="" KEEP_A=0
+PROJECTS="${CLAUDE_CONFIG_DIR:-${HOME:-/nonexistent}/.claude}/projects/" KEPT=.pack-review-kept
 cleanup() { # CHILD and PASSES lead their own process groups; BG are plain background reads
-  local p suf="${T##*pack-review.}"
+  local p suf="${T##*pack-review.}" passes=ab
+  [ "$KEEP_A" -eq 1 ] && passes=b
   for p in $CHILD $PASSES; do kill -KILL -- "-$p" 2>/dev/null; done
   for p in $BG; do kill -KILL "$p" 2>/dev/null; done
   # A claude -p run that persists its session files them under ~/.claude/projects/<cwd>; the cwd is
-  # this run's temp dir, so nothing will ever read them. Remove exactly this run's two dirs (the
-  # mktemp suffix is in the name), never a neighbour's.
+  # this run's temp dir. Remove exactly this run's dirs (the mktemp suffix is in the name), never a
+  # neighbour's; the dir of pass A stays when KEEP_A says round 2 needs it.
   if [[ "$suf" =~ ^[A-Za-z0-9]+$ ]]; then
-    find "${CLAUDE_CONFIG_DIR:-${HOME:-/nonexistent}/.claude}/projects" -maxdepth 1 -type d \
-      -name "*pack-review?${suf}-[ab]-empty" -exec rm -rf {} + 2>/dev/null
+    find "$PROJECTS" -maxdepth 1 -type d -name "*pack-review?${suf}-[$passes]-empty" -exec rm -rf {} + 2>/dev/null
   fi
   rm -rf "${T:?}"
 }
@@ -402,17 +405,22 @@ SCHEMA='{"type":"object","required":["verdict","blockers","missing_tests","notes
 effort=()
 [ "$EFFORT" = "-" ] || effort=(--effort "$EFFORT")
 # claude -p files every run under ~/.claude/projects, one dir per pass: over a thousand piled up
-# that nothing reads. The flag keeps the session id in the output and writes nothing; a claude
-# without it still gets the two dirs removed by cleanup.
+# that nothing reads. Pass B never needs its session, so the flag makes it write nothing; a claude
+# without the flag still gets the dir removed by cleanup. Pass A writes its session because round 2
+# resumes it; cleanup removes it too unless the verdict asks for a round 2.
 nopersist=()
 if [ "$AGENT" = claude ]; then
   claude_help="$(claude --help </dev/null 2>&1)"
   case "$claude_help" in *--no-session-persistence*) nopersist=(--no-session-persistence) ;; esac
+  # Only a dir with our own mark goes, 7 days after its review.
+  find "$PROJECTS" -mindepth 2 -maxdepth 2 -type f -name "$KEPT" -path '*pack-review?*-a-empty/*' -mmin +10080 2>/dev/null |
+    while IFS= read -r old; do rm -rf "${old%/*}"; done
 fi
 
 # call_pass <a|b>: one tool-free call. Writes $T/<p>/verdict and $T/<p>/tokens; exits 2 on error.
 call_pass() {
-  local d="$T/$1"
+  local d="$T/$1" flags=()
+  [ "$1" = a ] || flags=(${nopersist[@]+"${nopersist[@]}"})
   mkdir "$d" "$d/empty" || die "mkdir failed"
   cat "$T/head" "$T/focus-$1" "$T/pack" >"$d/prompt"
   if [ "$AGENT" = antigravity ]; then
@@ -430,7 +438,7 @@ call_pass() {
     jq -e '.status == "SUCCESS"' "$d/res" >/dev/null || die "pass $1: agy status: $(jq -r '.status, .error // empty' "$d/res")"
     jq -r '.usage.total_tokens // "unknown"' "$d/res" >"$d/tokens"
   else
-    (cd "$d/empty" && perl -e 'alarm 900; exec @ARGV' claude -p ${nopersist[@]+"${nopersist[@]}"} --tools "" --safe-mode --strict-mcp-config --output-format json \
+    (cd "$d/empty" && perl -e 'alarm 900; exec @ARGV' claude -p ${flags[@]+"${flags[@]}"} --tools "" --safe-mode --strict-mcp-config --output-format json \
       --model "$MODEL" ${effort[@]+"${effort[@]}"} --json-schema "$SCHEMA" \
       <"$d/prompt" >"$d/out" 2>"$d/err") || die "pass $1: claude failed: $(tail -c 500 "$d/err")"
     jq -e 'if type == "array" then last else . end' "$d/out" >"$d/res" 2>/dev/null ||
@@ -493,6 +501,14 @@ SESSION="$(cat "$T/a/session" 2>/dev/null)"
 [[ "$SESSION" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || SESSION=""
 if [ -n "$SESSION" ]; then echo "pack-review: reviewer session $SESSION" >&2
 elif [ "$AGENT" = claude ]; then echo "pack-review: the reviewer named no session, so this review cannot count as another session" >&2; fi
+if [ -n "$SESSION" ] && [ "$(jq -r .verdict "$T/verdict")" != APPROVE ]; then
+  saved="$(find "$PROJECTS" -mindepth 2 -maxdepth 2 -type f -name "$SESSION.jsonl" -path "*pack-review?${T##*pack-review.}-a-empty/*" 2>/dev/null)"
+  if [ -n "$saved" ] && : >"${saved%/*}/$KEPT"; then
+    KEEP_A=1
+    echo "pack-review: kept 7 days for round 2: claude -p --resume $SESSION --tools '' --safe-mode --strict-mcp-config --model $MODEL ${effort[*]-}" >&2
+    echo "pack-review: give it the whole verdict and the fix diff: this session saw only its own pass" >&2
+  else echo "pack-review: the reviewer session was not saved, so round 2 cannot resume it" >&2; fi
+fi
 
 jq . "$T/verdict"
 jq -r --arg head "$HEAD" --arg models "$ANSWERED" --arg session "$SESSION" '

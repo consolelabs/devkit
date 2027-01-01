@@ -1,0 +1,1 @@
+- fixed: `pack-review.sh` keeps the reviewer session for 7 days when the verdict is not APPROVE, so round 2 can resume the same reviewer.
