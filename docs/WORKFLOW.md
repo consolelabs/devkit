@@ -24,7 +24,7 @@ and no `kit` uber-dispatcher, and each command's own `--help` is the discovery s
 multi-verb subsystem is also callable as a standalone `<subsystem> <verb>` command (`board next`,
 `gate ledger ...`, `classify ...`, `spec ...`, `goal ...`, `session ...`) that forwards to the
 owning script; the internal `bash lib/<subsystem>/<file>.sh` form used throughout this file still
-works unchanged. Read-side reporting is `stats`, a stateless projection recomputed on demand from
+works unchanged. Read-side reporting is `stats`, a projection recomputed on demand from
 the append-only ledger (never a persisted second source). Adoption is layered: `install.sh` wires
 the essential spine unconditionally (safety-gate, ship-gate, spec-drift-guard, secrets-guard,
 commit-format, anti-rationalization) plus the core `board` module, and optional modules opt in

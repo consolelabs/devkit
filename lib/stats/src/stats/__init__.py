@@ -1,8 +1,9 @@
-"""stats: a read-only, stateless projection over the kit ledger + source ledgers.
+"""stats: a read-only projection over the kit ledger + source ledgers.
 
 The FILES (the append-only ledger + the source stores) are canonical. `stats` materializes
-an in-memory DuckDB lens per invocation, runs the query, and persists NOTHING:
-delete its output (there is none) and re-run and you get the same answer from the log.
+an in-memory DuckDB lens per invocation, runs the query, and discards the lens. The one file
+it keeps is a disposable cache of parsed transcript rows (`session_cache`): delete it, re-run,
+and you get the same answer from the log.
 Nothing here ever writes back to a source ledger.
 """
 

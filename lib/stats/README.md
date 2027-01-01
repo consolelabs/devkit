@@ -1,16 +1,24 @@
 ## stats
 
-The kit's **read plane**: a stateless projection over the append-only ledger (the write
+The kit's **read plane**: a projection over the append-only ledger (the write
 plane, `lib/ledger/ledger.sh` + gate/proof/telemetry writers) and the scattered source
 ledgers (the learning ledger, tide's state, tg-cleanup snapshots, the understanding-debt
 and token-cost markers). One agent-callable, **read-only** observability surface, with a
 feedback loop that proposes backlog rows off anomalies instead of letting them pile up
 unseen.
 
-**Persists NOTHING.** Every command materializes an in-memory DuckDB lens from
-the canonical files, runs the query, and discards it: delete stats' output (there is none)
-and re-run and you get the same answer from the log. A projection is never a second source
-of truth. This retires the earlier persistent `~/.cache/.../ledger.duckdb` cache.
+**The lens is never kept.** Every command materializes an in-memory DuckDB lens from
+the canonical files, runs the query, and discards it. A build reads only the sources of the
+tables the query names. A projection is never a second source of truth.
+
+**One disposable cache.** Transcripts are the one source too big to read each time (tens of GB),
+so the parsed `sessions` rows are kept in `<XDG cache>/devkit/stats-sessions.sqlite`, and only a
+transcript whose mtime or size changed is parsed again. It holds the `sessions` columns (numbers,
+timestamps, slugs) and the transcript path, never message text, and only its owner can read it.
+Delete it at any time: the next run gives the same answer, only slower. A corrupt cache is built
+again; a locked or unwritable one is skipped with one line on stderr. `STATS_CACHE_DIR` moves it,
+and an empty `STATS_CACHE_DIR=` turns it off. A file changed in place with the same size AND the
+same mtime is not noticed; transcripts only grow, so this takes a restore that keeps old mtimes.
 
 **History.** Renamed from `ledger-observatory` (kit-modularity SG-02, 2026-07-05): the read
 side never carries a `-ledger` name (write-side streams correctly keep it). Previously
@@ -22,8 +30,7 @@ see "Source roots" below.
 
 **DuckDB is a read-only LENS, never a second source of truth.** The FILES stay canonical;
 the lens is materialized IN MEMORY per invocation (`:memory:`) and never touches disk, so
-there is nothing to delete and nothing that can drift (`stats rebuild` just reports what it
-would see). The tool never writes back to any source ledger (the icy-ops/asus-mesh/growatt-pull
+nothing in it can drift (`stats rebuild` just reports what it would see). The tool never writes back to any source ledger (the icy-ops/asus-mesh/growatt-pull
 read-only-by-contract shape). The one exception is the feedback loop's `--propose`, and even
 that writes only the gitignored cc-backlog *staging* buffer, never a board, never a ledger
 (see "The feedback loop" below).
@@ -54,8 +61,8 @@ uv run stats query "SELECT k.repo, count(m.id) FROM kit_runs k \
     JOIN tide_moves m ON m.route = k.lane GROUP BY 1"   # arbitrary read-only SQL + JOINs
 ```
 
-Materialized tables: `kit_runs` (the whole kit corpus, read via lane-telemetry's own
-parser), `tide_moves` + `tide_tier_b_calls` (tide's `state.sqlite`), `tg_dialogs`
+Materialized tables: `kit_runs` (the whole kit corpus, with the rules of lane-telemetry's
+`_rows()`), `tide_moves` + `tide_tier_b_calls` (tide's `state.sqlite`), `tg_dialogs`
 (tg-cleanup `*.json`, both shapes), `learned` (`learned-ledger.md`).
 
 A write-shaped `query` is refused two ways: a statement guard rejects it before execution,
@@ -93,8 +100,6 @@ was already host-generic (Claude Code's own dirs, XDG state) and is unaffected.
 | `KIT_LEDGER_DIR` | (canonical ledger root; wins over `DEVKIT_LOG_DIR` and `DWARVES_KIT_LOG_DIR`) | host-generic |
 | `DEVKIT_LOG_DIR` | `~/.local/state/devkit/logs` (the old `dwarves-kit/logs` dir stays in use while it holds data and kit-migrate has not set `devkit/logs/.state-migrated`) | host-generic |
 | `DWARVES_KIT_LOG_DIR` | back-compat alias of `DEVKIT_LOG_DIR`; `DEVKIT_LOG_DIR` wins when both are set | host-generic |
-| `DEVKIT_LIB` | this repo's own `lib/` (wins over `DWARVES_KIT_LIB`) | kit-internal |
-| `DWARVES_KIT_LIB` | back-compat alias of `DEVKIT_LIB` | kit-internal |
 | `STATS_GIT_REPO_DIR` | this repo's own root | kit-internal |
 | `STATS_MEMORY_REPO_DIR` | this repo's own root | kit-internal |
 | `STATS_TIDE_DB` | none (was `~/.local/state/tide/state.sqlite`) | ops-toolkit-specific |
@@ -104,6 +109,7 @@ was already host-generic (Claude Code's own dirs, XDG state) and is unaffected.
 | `CC_BACKLOG_STAGING` | none (was `_meta/backlog-staging.md`; the feedback loop's ONLY write target) | ops-toolkit-specific |
 | `CC_BACKLOG_BACKLOG` | none (was `_meta/BACKLOG.md`; read-only dedup source for the feedback loop) | ops-toolkit-specific |
 | `STATS_SESSIONS_DIR` | `~/.claude/projects` | host-generic |
+| `STATS_CACHE_DIR` | `${XDG_CACHE_HOME:-~/.cache}/devkit` (set but empty: no cache) | host-generic |
 | `STATS_SECRET_GUARD_LOG` | `~/.cache/claude-secret-guard.log` | host-generic |
 | `STATS_MEMORY_PROJECTS_ROOT` | `~/.claude/projects` | host-generic |
 
@@ -184,11 +190,9 @@ suites listed below; these four are not, and the docs should not pretend otherwi
    15-field order `read_kit()` parses into) and `materialize._KIT_DDL` (the DuckDB column
    types) list the same 15 fields independently. Nothing asserts they stay in lockstep; a
    column added to one and not the other silently drifts.
-2. **The kit-side read couples to lane-telemetry's private `_rows()` helper.** This is the
-   mandated reuse (do not re-implement the pipe-log parser), but it means a field-count
-   change in lane-telemetry's TSV output truncate-pads with empty strings
-   (`adapters.read_kit`) rather than failing loud. A silent schema drift upstream shows up
-   here as blank columns, not an error.
+2. **The run-ledger rules live twice.** `adapters._kit_row` repeats the rules of lane-telemetry's
+   `_rows()`, because a shell start and a second read of every ledger cost more than the whole
+   pass. `tests/test-lazy-cache.sh` runs both over the same odd ledgers and fails when they differ.
 3. **Anomaly `home` attribution is a static per-detector guess** (`"dwarves-kit"` for
    waived_gates/misfire, `"ops-toolkit"` for cost-spike), not derived from the actual data; the
    operator re-homes on promote. Waived-gates and misfire sums are GLOBAL across every repo in
@@ -209,6 +213,7 @@ suites listed below; these four are not, and the docs should not pretend otherwi
 | Path | Purpose |
 |---|---|
 | `src/stats/{config,adapters,materialize,cli}.py` | the package: env config, the 4 readers, the DuckDB build/query, the CLI |
+| `src/stats/session_cache.py` | the disposable cache of parsed transcript rows |
 | `src/stats/render.py` | pure formatters (`render_terminal`/`render_artifact`), zero I/O, the SG-03 render layer |
 | `src/stats/anomalies.py` | the SG-04 detectors + the propose-not-autofile stager |
 | `../../skills/stats/SKILL.md` | the render skill source (repo-root skills/, relocated per ADR-0034 decision 8; see Install above) |
@@ -221,6 +226,8 @@ suites listed below; these four are not, and the docs should not pretend otherwi
 | `tests/test-feedback.sh` | the SG-04 over-test: threshold correctness both sides, the false-positive NC, propose-not-autofile, dedup idempotency, read-only NC, plus the 05K no-staging-config refusal NC |
 | `tests/test-docs-wiring.sh` | the SG-05 no-orphan wiring check: docs presence, skill-fires -> CLI-invoked -> work-intake-fed, and an over-claim negative control |
 | `tests/test-mega-durations.sh` | the 05K over-test: golden fixture with known per-rid durations, the all-NULL/stripped NC (exit 0, honest zero), delete-and-rematerialize, read-only NC |
+| `tests/test-lazy-cache.sh` | lazy builds and the session cache: parity with a full decode and with `_rows()`, corrupt, locked, killed and concurrent runs |
+| `tests/lib/bench_corpus.py` | writes a synthetic corpus of any size, to time a command before and after a change |
 
 ### Run the tests
 

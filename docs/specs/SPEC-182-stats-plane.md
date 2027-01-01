@@ -72,6 +72,11 @@ asserts no persisted derived-view file (`*.db`, `*.duckdb`, `.stats-cache/`) can
 `stats` module output path across a lens run , so a future "perf cache" cannot silently
 re-persist a projection.
 
+**Amendment to D3 and D5: one disposable cache.** `lib/stats/src/stats/session_cache.py` keeps the
+parsed `sessions` rows between runs, because the transcripts grew to tens of GB and one build took
+minutes. The invariant that stays: delete the file, re-run, same answer. The lens itself is still
+`:memory:` only, and the lint allows a disk file from that one module and no other.
+
 ## Verification
 
 Run from the worktree root.

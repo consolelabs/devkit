@@ -1,8 +1,8 @@
 """The source readers. Each returns (columns, rows); each is skip-safe on a
 missing source (returns its known columns + an empty row list). None writes back.
 
-- kit        : REUSES lane-telemetry.sh `_rows()` (the pipe-log parser). No re-parse.
-- kit_gates  : a NEW per-line parser over the same run-ledger files.
+- kit, kit_gates, ledger_lines : one pass over the run ledgers (`read_runs`). The kit row follows
+  lane-telemetry.sh `_rows()`; `tests/test-lazy-cache.sh` compares the two.
 - git_fixes  : `git log` over a repo's full history, the tool's first git-sourced read.
 - impl_notes : a filesystem walk over hook-enforced `docs/implementation-notes/*.md` files
 , the upstream-unknowns half of the benchmark bridge.
@@ -34,70 +34,95 @@ import datetime as _dt
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
-from . import config, memory_lens, schemas
+from . import config, memory_lens, schemas, session_cache
 from .ceremony import parse_ts
 
-# ---- kit corpus (mandated reuse of lane-telemetry) -------------------------
+# ---- run ledgers: kit_runs, kit_gates and ledger_lines in one pass --------------
 
-# lane-telemetry `_rows()` emits a 15-field TSV per run ledger, in this order.
-# Column names/order come from `schemas.KIT_SCHEMA`, the single source of truth
-# shared with materialize.py's DDL (see schemas.py docstring for the drift bug
-# this structurally prevents).
 KIT_COLUMNS = schemas.column_names(schemas.KIT_SCHEMA)
-_KIT_INT_IDX = {6, 7, 8, 9, 10, 11}  # count/bool columns -> int
 
 
-def read_kit(lib_dir: Path | None = None):
-    """Reuse lane-telemetry's own parser. We source the script and call its private
-    `_rows` function; we do NOT re-implement the `ISO8601 | VERB | payload` parse.
+class RunLedgers(NamedTuple):
+    kit: list
+    gates: list
+    lines: list
 
-    The `|| true; set +e` shape is required because lane-telemetry.sh has no
-    `[[ ${BASH_SOURCE} == $0 ]]` guard: sourcing runs `main "$@"` (returns 64 with no
-    subcommand) and re-arms `set -euo pipefail`, which would abort the subshell before
-    `_rows` is callable. See impl-notes.
-    """
-    lib = lib_dir or config.kit_lib_dir()
-    # Post-restructure: lane-telemetry.sh lives in the telemetry subsystem,
-    # not flat at lib/ root. Fall back to the flat path for a pre-restructure kit copy.
-    script = lib / "telemetry" / "lane-telemetry.sh"
-    if not script.exists():
-        script = lib / "lane-telemetry.sh"
-    if not script.exists():
-        return KIT_COLUMNS, []
-    # The script path is passed as an ARGV param ($1), never string-interpolated into the
-    # bash body (LOW-2 hardening): a path with quotes/`$(...)` cannot inject.
-    cmd = 'source "$1" >/dev/null 2>&1 || true; set +e; _rows'
-    try:
-        out = subprocess.run(
-            ["bash", "-c", cmd, "_", str(script)],
-            capture_output=True, text=True, timeout=120,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return KIT_COLUMNS, []
-    rows = []
-    for line in out.splitlines():
-        if not line.strip():
+
+def read_runs(runs_dir: Path | None = None) -> RunLedgers:
+    """Read every `runs/*.log` ONCE and return the rows of the three tables built from them.
+    Skip-safe: a missing dir gives no rows, an unreadable or non-regular file is skipped, and a
+    byte that is not UTF-8 is replaced, never fatal."""
+    d = runs_dir or (config.kit_log_dir() / "runs")
+    out = RunLedgers([], [], [])
+    if not d.exists():
+        return out
+    for f in sorted(d.glob("*.log")):
+        try:
+            if not f.is_file():
+                continue
+            text = f.read_bytes().decode("utf-8", "replace")
+        except OSError:
             continue
-        fields = line.split("\t")
-        if len(fields) < len(KIT_COLUMNS):
-            fields += [""] * (len(KIT_COLUMNS) - len(fields))
-        fields = fields[: len(KIT_COLUMNS)]
-        row = []
-        for i, v in enumerate(fields):
-            if i in _KIT_INT_IDX:
-                try:
-                    row.append(int(v))
-                except ValueError:
-                    row.append(0)
-            else:
-                row.append(v)
-        rows.append(row)
-    rows.sort(key=lambda r: r[0])  # deterministic: by rid
-    return KIT_COLUMNS, rows
+        # kit_runs counts awk records (split on newline only); the other two use splitlines().
+        records = [ln.rstrip("\r").split(" | ") for ln in text.removesuffix("\n").split("\n")] if text else []
+        lines = [ln.split(" | ") for ln in text.splitlines()]
+        if not f.name.startswith("."):  # the shell glob of `_rows()` skips dotfiles
+            out.kit.append(_kit_row(f.stem, records))
+        out.gates.extend(_gate_rows(f.stem, lines))
+        markers = [p[1].strip() for p in lines if len(p) > 1]
+        out.lines.append([f.stem] + [markers.count(m) for m in ("START", "TOKENS", "GATE")])
+    out.kit.sort(key=lambda r: r[0])  # deterministic: by rid
+    return out
+
+
+def _start_kv(payload: str) -> dict[str, str]:
+    """`k=v` tokens the way `_rows()` splits them: the value ends at a second `=`."""
+    pairs = (t.split("=") for t in payload.replace("\t", " ").split(" ") if t)
+    return {p[0]: p[1] if len(p) > 1 else "" for p in pairs}
+
+
+def _kit_row(rid: str, records: list[list[str]]) -> list:
+    """One `kit_runs` row with the rules of lane-telemetry.sh `_rows()`: the first START wins,
+    each START-AMEND overrides it, `rejected` counts as skipped, the last review reason is kept."""
+    meta: dict[str, str] = {}
+    started = False
+    ran = skipped = overridden = shipped = 0
+    review = ""
+    for p in records:
+        verb = p[1] if len(p) > 1 else ""
+        if verb == "START-AMEND" or (verb == "START" and not started):
+            started = True
+            meta.update(_start_kv(p[2] if len(p) > 2 else ""))
+        elif verb == "GATE" and len(p) > 3:
+            outcome = p[3]
+            if outcome == "ran":
+                ran += 1
+                if p[2] == "review":
+                    review = " | ".join(p[4:])
+                elif p[2] == "ship":
+                    shipped = 1
+            elif outcome in ("skipped", "rejected"):
+                skipped += 1
+            elif outcome == "override":
+                overridden += 1
+    lane, classified, type_, ctype, repo = (
+        meta.get(k) or "?" for k in ("lane", "classified", "type", "ctype", "repo"))
+    first, last = (r[0].split("\t")[0] for r in (records[0], records[-1])) if records else ("", "")
+    return [rid, repo, lane, classified, type_, ctype, ran, skipped, overridden,
+            int("?" not in (lane, classified) and lane != classified),
+            int("?" not in (type_, ctype) and type_ != ctype),
+            shipped, review.replace("\t", " ") or "-", first, last]
+
+
+def read_kit(runs_dir: Path | None = None):
+    """One row per run ledger: lane, type, gate counts, shipped, review, first and last ts."""
+    return KIT_COLUMNS, read_runs(runs_dir).kit
 
 
 # ---- kit gate ledger, per-GATE-line -----------------------------
@@ -119,10 +144,8 @@ def _outcome_kv(field: str) -> dict[str, str]:
 
 def read_kit_gates(runs_dir: Path | None = None):
     """One row per `| GATE |` ledger line: `(rid, gate, outcome, caught, reason, start_ts,
-    end_ts, cost)`. A direct line-level parse of the SAME run-ledger files lane-telemetry.sh's
-    `_rows()` aggregates (kit grammar: `TS | GATE | <phase> | ran|skipped|rejected|override |
-    <reason>`); `_rows()` has no per-line output mode, so this is a NEW small parser, not a
-    second copy of an existing one (see impl-notes).
+    end_ts, cost)` (kit grammar: `TS | GATE | <phase> | ran|skipped|rejected|override |
+    <reason>`).
 
     `caught` / `start_ts` / `end_ts` come from a SEPARATE, additive `| OUTCOME |` start/end
     bracket (kit's own `TS | OUTCOME | <phase> | start | at=<epoch>` then `... | end
@@ -142,71 +165,66 @@ def read_kit_gates(runs_dir: Path | None = None):
     (kept/ignored raw, never raises); and a repeated gate name within one rid (each GATE line is
     its own row, never deduped).
     """
-    d = runs_dir or (config.kit_log_dir() / "runs")
-    if not d.exists():
-        return KIT_GATES_COLUMNS, []
+    return KIT_GATES_COLUMNS, read_runs(runs_dir).gates
+
+
+def _gate_rows(rid: str, lines: list[list[str]]) -> list[list]:
+    """The `read_kit_gates` rows of one ledger, from its lines already split on ` | `."""
     rows = []
-    for f in sorted(d.glob("*.log")):
-        rid = f.stem
-        try:
-            text = f.read_text()
-        except OSError:
+    pending_start: dict[str, str] = {}
+    # phase -> FIFO queue of completed (start_ts, end_ts, caught) brackets.
+    brackets: dict[str, list[tuple[str | None, str | None, bool | None]]] = {}
+    # phase -> FIFO queue of cost values, from `| TOKENS | ... phase=<phase>` lines only.
+    costs: dict[str, list[float | None]] = {}
+    gate_lines: list[tuple[str, str, str | None, str | None]] = []  # (gate, outcome, reason, ts)
+    for parts in lines:
+        if len(parts) < 2:
             continue
-        pending_start: dict[str, str] = {}
-        # phase -> FIFO queue of completed (start_ts, end_ts, caught) brackets.
-        brackets: dict[str, list[tuple[str | None, str | None, bool | None]]] = {}
-        # phase -> FIFO queue of cost values, from `| TOKENS | ... phase=<phase>` lines only.
-        costs: dict[str, list[float | None]] = {}
-        gate_lines: list[tuple[str, str, str | None, str | None]] = []  # (gate, outcome, reason, ts)
-        for line in text.splitlines():
-            parts = line.split(" | ")
-            if len(parts) < 2:
+        marker = parts[1].strip()
+        if marker == "GATE":
+            if len(parts) < 4:
+                continue  # too malformed to even name gate+outcome; skip, don't crash
+            gate = parts[2].strip()
+            outcome = parts[3].strip()
+            reason = parts[4].strip() if len(parts) > 4 else None
+            raw_ts = parts[0].strip()
+            gate_lines.append((gate, outcome, reason, raw_ts if parse_ts(raw_ts) else None))
+        elif marker == "OUTCOME":
+            if len(parts) < 4:
                 continue
-            marker = parts[1].strip()
-            if marker == "GATE":
-                if len(parts) < 4:
-                    continue  # too malformed to even name gate+outcome; skip, don't crash
-                gate = parts[2].strip()
-                outcome = parts[3].strip()
-                reason = parts[4].strip() if len(parts) > 4 else None
-                raw_ts = parts[0].strip()
-                gate_lines.append((gate, outcome, reason, raw_ts if parse_ts(raw_ts) else None))
-            elif marker == "OUTCOME":
-                if len(parts) < 4:
-                    continue
-                phase = parts[2].strip()
-                event = parts[3].strip()
-                kv = _outcome_kv(parts[4]) if len(parts) > 4 else {}
-                if event == "start":
-                    pending_start[phase] = kv.get("at", "")
-                elif event == "end":
-                    start_ts = pending_start.pop(phase, None)
-                    end_ts = kv.get("at")
-                    caught = {"true": True, "false": False}.get((kv.get("caught") or "").lower())
-                    brackets.setdefault(phase, []).append((start_ts, end_ts, caught))
-            elif marker == "TOKENS":
-                if len(parts) < 3:
-                    continue
-                kv = _outcome_kv(parts[2])
-                phase = kv.get("phase")
-                if not phase:
-                    continue  # unscoped TOKENS line: not this table's concern (see docstring)
-                raw_cost = kv.get("cost")
-                cost: float | None
-                try:
-                    cost = float(raw_cost) if raw_cost else None
-                except ValueError:
-                    cost = None  # malformed cost=: excluded from averages, never a fake 0.0
-                costs.setdefault(phase, []).append(cost)
-        for gate, outcome, reason, ts in gate_lines:
-            queue = brackets.get(gate)
-            start_ts = end_ts = caught = None
-            if queue:
-                start_ts, end_ts, caught = queue.pop(0)
-            cost_queue = costs.get(gate)
-            cost = cost_queue.pop(0) if cost_queue else None
-            rows.append([rid, gate, outcome, caught, reason, start_ts, end_ts, cost, ts])
-    return KIT_GATES_COLUMNS, rows
+            phase = parts[2].strip()
+            event = parts[3].strip()
+            kv = _outcome_kv(parts[4]) if len(parts) > 4 else {}
+            if event == "start":
+                pending_start[phase] = kv.get("at", "")
+            elif event == "end":
+                start_ts = pending_start.pop(phase, None)
+                end_ts = kv.get("at")
+                caught = {"true": True, "false": False}.get((kv.get("caught") or "").lower())
+                brackets.setdefault(phase, []).append((start_ts, end_ts, caught))
+        elif marker == "TOKENS":
+            if len(parts) < 3:
+                continue
+            kv = _outcome_kv(parts[2])
+            phase = kv.get("phase")
+            if not phase:
+                continue  # unscoped TOKENS line: not this table's concern (see docstring)
+            raw_cost = kv.get("cost")
+            cost: float | None
+            try:
+                cost = float(raw_cost) if raw_cost else None
+            except ValueError:
+                cost = None  # malformed cost=: excluded from averages, never a fake 0.0
+            costs.setdefault(phase, []).append(cost)
+    for gate, outcome, reason, ts in gate_lines:
+        queue = brackets.get(gate)
+        start_ts = end_ts = caught = None
+        if queue:
+            start_ts, end_ts, caught = queue.pop(0)
+        cost_queue = costs.get(gate)
+        cost = cost_queue.pop(0) if cost_queue else None
+        rows.append([rid, gate, outcome, caught, reason, start_ts, end_ts, cost, ts])
+    return rows
 
 
 # ---- tg-cleanup json (both shapes) -----------------------------------------
@@ -616,6 +634,115 @@ def _safe_int(v) -> int:
         return 0
 
 
+class _SessionTotals:
+    """The running numbers of one transcript. Change what it counts, bump
+    `session_cache.SCHEMA_VERSION`."""
+
+    def __init__(self):
+        self.first_ts = self.last_ts = None
+        self.input_tokens = self.output_tokens = self.cache_read = self.cache_creation = 0
+        self.tool_calls = self.errors = self.compactions = self.canary_drops = 0
+
+    def add(self, raw: bytes) -> None:
+        """Decode one line and count it."""
+        # The WHOLE per-line body is wrapped in a broad `except Exception: return`
+        # (not just json.loads). This is a privacy guard, not only a robustness one: a
+        # bare `int(usage_field)` on a valid-JSON-but-non-numeric value raises a
+        # ValueError whose message embeds the offending value VERBATIM; if that
+        # propagated out of rebuild() into a CLI traceback it would print transcript-
+        # sourced content in the clear (a `kit:code-reviewer` CRITICAL finding on the
+        # finished diff). One malformed line is skipped, never crashes
+        # the whole file's parse and never surfaces its content in an exception string.
+        try:
+            line = raw.decode("utf-8").strip()
+            if not line:
+                return
+            try:
+                d = json.loads(line)
+            except (ValueError, TypeError):
+                return  # malformed/truncated line: skip, never crash the file's parse
+            if not isinstance(d, dict):
+                return
+            ts = d.get("timestamp")
+            if isinstance(ts, str) and _TS_RE.match(ts):
+                if self.first_ts is None or ts < self.first_ts:
+                    self.first_ts = ts
+                if self.last_ts is None or ts > self.last_ts:
+                    self.last_ts = ts
+            dtype = d.get("type")
+            if dtype == "system":
+                if d.get("subtype") == "compact_boundary":
+                    self.compactions += 1
+                return
+            if dtype == "user":
+                # ONLY the tool_result/is_error shape is ever inspected here -- a user
+                # line's own text content (a real prompt) is never read, not even
+                # transiently (stricter than the assistant-text case above).
+                msg = d.get("message")
+                content = msg.get("content") if isinstance(msg, dict) else None
+                if isinstance(content, list):
+                    for c in content:
+                        if (isinstance(c, dict) and c.get("type") == "tool_result"
+                                and c.get("is_error")):
+                            self.errors += 1
+                return
+            if dtype != "assistant":
+                return
+            msg = d.get("message")
+            if not isinstance(msg, dict):
+                return
+            usage = msg.get("usage")
+            if isinstance(usage, dict):
+                self.input_tokens += _safe_int(usage.get("input_tokens"))
+                self.output_tokens += _safe_int(usage.get("output_tokens"))
+                self.cache_read += _safe_int(usage.get("cache_read_input_tokens"))
+                self.cache_creation += _safe_int(usage.get("cache_creation_input_tokens"))
+            content = msg.get("content")
+            last_text = None  # transient only; never accumulated, never returned
+            if isinstance(content, list):
+                for c in content:
+                    if not isinstance(c, dict):
+                        continue
+                    ctype = c.get("type")
+                    if ctype == "tool_use":
+                        self.tool_calls += 1
+                    elif ctype == "text":
+                        t = c.get("text")
+                        if isinstance(t, str):
+                            last_text = t
+            if msg.get("stop_reason") != "tool_use" and last_text is not None:
+                if not last_text.rstrip().endswith(_CANARY_LINE):
+                    self.canary_drops += 1
+            last_text = None  # drop the reference before the next line is parsed
+        except Exception:  # noqa: BLE001 -- privacy: a raise here could leak line content
+            return
+
+
+_TRUE_ERROR_RE = re.compile(rb'"is_error"\s*:\s*(?!\s|false)')
+_ESCAPED_ASCII_RE = re.compile(rb"\\u00[2-7]")
+_TS_FIELD_RE = re.compile(rb'"timestamp"\s*:\s*"([^"\\]*)"')
+_PENDING_MAX_BYTES = 4 << 20
+
+
+def _skip_ts(raw: bytes) -> list[str] | None:
+    """None when the line must be decoded. Otherwise the line can count for nothing but its
+    timestamp, and these are all the timestamps in it, at any depth (so a bound, not the value).
+    A quote inside a JSON string is always escaped, so message text cannot match a quoted key."""
+    if b'"assistant"' in raw or b'"compact_boundary"' in raw:
+        return None
+    if b'"is_error"' in raw and _TRUE_ERROR_RE.search(raw):
+        return None
+    if b"\\u00" in raw and _ESCAPED_ASCII_RE.search(raw):
+        return None  # a key or type spelled with escapes: only a decode can tell
+    found = _TS_FIELD_RE.findall(raw)
+    if len(found) != raw.count(b'"timestamp"'):
+        return None
+    try:
+        return [t for t in (v.decode("utf-8") for v in found) if _TS_RE.match(t)]
+    except UnicodeDecodeError:
+        return None
+
+
 def _parse_session_file(path: Path) -> list | None:
     """Parse ONE session `*.jsonl` file into one row of NUMBERS/timestamps/short-slugs ONLY --
     the field whitelist enforced at parse time below. Per line, this function reads
@@ -649,95 +776,45 @@ def _parse_session_file(path: Path) -> list | None:
     are NOT filtered out: every assistant-typed line in a file contributes to that one file's row
     (-- one file is one session, whether or not it dispatched subagents).
 
-    Tolerant: a malformed/truncated JSON line is skipped, never raises; a file with zero
-    timestamped lines returns `None` (no row -- an empty/junk file is not a counted session).
+    Most lines only move the last timestamp, so a line `_skip_ts` proves free of every other
+    fact is not decoded: it waits in `pending` with the newest timestamp it could carry, and only
+    the line that decides `last_ts` is decoded. Same row as decoding every line, for any line a
+    JSON writer that leaves printable ASCII unescaped (every transcript) can produce.
+
+    Tolerant: a malformed/truncated line is skipped, never raises; a file with zero timestamped
+    lines returns `None` (no row -- an empty/junk file is not a counted session). Raises OSError
+    when the file cannot be read: the caller drops the file and must not cache that.
     """
-    first_ts = last_ts = None
-    input_tokens = output_tokens = cache_read = cache_creation = 0
-    tool_calls = errors = compactions = canary_drops = 0
-    try:
-        with path.open(encoding="utf-8") as fh:
-            for line in fh:
-                # The WHOLE per-line body is wrapped in a broad `except Exception: continue`
-                # (not just json.loads). This is a privacy guard, not only a robustness one: a
-                # bare `int(usage_field)` on a valid-JSON-but-non-numeric value raises a
-                # ValueError whose message embeds the offending value VERBATIM; if that
-                # propagated out of rebuild() into a CLI traceback it would print transcript-
-                # sourced content in the clear (a `kit:code-reviewer` CRITICAL finding on the
-                # finished diff). One malformed line is skipped, never crashes
-                # the whole file's parse and never surfaces its content in an exception string.
-                try:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        d = json.loads(line)
-                    except (ValueError, TypeError):
-                        continue  # malformed/truncated line: skip, never crash the file's parse
-                    if not isinstance(d, dict):
-                        continue
-                    ts = d.get("timestamp")
-                    if isinstance(ts, str) and _TS_RE.match(ts):
-                        if first_ts is None or ts < first_ts:
-                            first_ts = ts
-                        if last_ts is None or ts > last_ts:
-                            last_ts = ts
-                    dtype = d.get("type")
-                    if dtype == "system":
-                        if d.get("subtype") == "compact_boundary":
-                            compactions += 1
-                        continue
-                    if dtype == "user":
-                        # ONLY the tool_result/is_error shape is ever inspected here -- a user
-                        # line's own text content (a real prompt) is never read, not even
-                        # transiently (stricter than the assistant-text case above).
-                        msg = d.get("message")
-                        content = msg.get("content") if isinstance(msg, dict) else None
-                        if isinstance(content, list):
-                            for c in content:
-                                if (isinstance(c, dict) and c.get("type") == "tool_result"
-                                        and c.get("is_error")):
-                                    errors += 1
-                        continue
-                    if dtype != "assistant":
-                        continue
-                    msg = d.get("message")
-                    if not isinstance(msg, dict):
-                        continue
-                    usage = msg.get("usage")
-                    if isinstance(usage, dict):
-                        input_tokens += _safe_int(usage.get("input_tokens"))
-                        output_tokens += _safe_int(usage.get("output_tokens"))
-                        cache_read += _safe_int(usage.get("cache_read_input_tokens"))
-                        cache_creation += _safe_int(usage.get("cache_creation_input_tokens"))
-                    content = msg.get("content")
-                    last_text = None  # transient only; never accumulated, never returned
-                    if isinstance(content, list):
-                        for c in content:
-                            if not isinstance(c, dict):
-                                continue
-                            ctype = c.get("type")
-                            if ctype == "tool_use":
-                                tool_calls += 1
-                            elif ctype == "text":
-                                t = c.get("text")
-                                if isinstance(t, str):
-                                    last_text = t
-                    if msg.get("stop_reason") != "tool_use" and last_text is not None:
-                        if not last_text.rstrip().endswith(_CANARY_LINE):
-                            canary_drops += 1
-                    last_text = None  # drop the reference before the next line is parsed
-                except Exception:  # noqa: BLE001 -- privacy: a raise here could leak line content
-                    continue
-    except OSError:
-        return None
-    if first_ts is None:
+    n = _SessionTotals()
+    pending: list[tuple[str, bytes]] = []
+    pending_bytes = 0
+
+    def settle():
+        for newest, raw in sorted(pending, key=lambda p: p[0], reverse=True):
+            if newest <= n.last_ts:
+                break
+            n.add(raw)
+        pending.clear()
+
+    with path.open("rb") as fh:
+        for raw in fh:
+            ts = _skip_ts(raw)
+            if ts is None or (ts and (n.first_ts is None or min(ts) < n.first_ts)):
+                n.add(raw)
+            elif ts and max(ts) > n.last_ts:
+                pending.append((max(ts), raw))
+                pending_bytes += len(raw)
+                if pending_bytes > _PENDING_MAX_BYTES:
+                    settle()
+                    pending_bytes = 0
+    settle()
+    if n.first_ts is None:
         return None  # zero timestamped lines: not a counted session
     return [
-        path.stem, path.parent.name, first_ts, last_ts,
-        _duration_seconds(first_ts, last_ts),
-        input_tokens, output_tokens, cache_read, cache_creation,
-        tool_calls, errors, compactions, canary_drops,
+        path.stem, path.parent.name, n.first_ts, n.last_ts,
+        _duration_seconds(n.first_ts, n.last_ts),
+        n.input_tokens, n.output_tokens, n.cache_read, n.cache_creation,
+        n.tool_calls, n.errors, n.compactions, n.canary_drops,
     ]
 
 
@@ -752,19 +829,46 @@ def _duration_seconds(first_ts: str, last_ts: str) -> int:
     return max(0, int((b - a).total_seconds()))
 
 
-def read_sessions(root: Path | None = None):
+# A cold build saves its progress each time it has parsed this much, so a killed run resumes.
+_SAVE_EVERY_BYTES = 256 << 20
+
+
+def read_sessions(root: Path | None = None, cache_dir: Path | None = None):
     """One row per `*.jsonl` session file under `root` (default `config.sessions_dir()`, one
     subdirectory per project-cwd slug). Skip-safe on a missing root; each file is parsed
-    independently (one bad file never drops a sibling's row)."""
-    d = root or config.sessions_dir()
+    independently (one bad file never drops a sibling's row). Only a file whose mtime or size
+    differs from its row in `session_cache` is parsed; the stat is taken BEFORE the read, so a
+    transcript that grows meanwhile is parsed again next time."""
+    d = Path(root or config.sessions_dir()).absolute()
     if not d.exists():
         return SESSIONS_COLUMNS, []
-    rows = []
+    cache = session_cache.SessionCache(cache_dir or config.cache_dir())
+    known = cache.load()
+    rows, seen, fresh, fresh_bytes = [], set(), [], 0
     for proj_dir in sorted(p for p in d.iterdir() if p.is_dir()):
         for f in sorted(proj_dir.glob("*.jsonl")):
-            row = _parse_session_file(f)
+            key = str(f)
+            try:
+                st = f.stat()
+                if not stat.S_ISREG(st.st_mode) or not os.access(f, os.R_OK):
+                    continue  # unreadable gives no row, cached or not
+                mtime, size, row = known.get(key, (-1, -1, None))
+                if (mtime, size) != (st.st_mtime_ns, st.st_size):
+                    row = _parse_session_file(f)
+                    fresh.append((key, st.st_mtime_ns, st.st_size, row))
+                    fresh_bytes += st.st_size
+            except OSError:
+                continue
+            seen.add(key)
             if row is not None:
                 rows.append(row)
+            if fresh_bytes > _SAVE_EVERY_BYTES:
+                cache.save(fresh)
+                fresh, fresh_bytes = [], 0
+    cache.save(fresh)
+    # A row of another root stays while its file exists, so two roots can share the cache.
+    cache.prune([k for k in known.keys() - seen
+                 if k.startswith(f"{d}{os.sep}") or not os.path.exists(k)])
     rows.sort(key=lambda r: (r[2] or "", r[0]))  # deterministic: by first_ts, then session_id
     return SESSIONS_COLUMNS, rows
 
@@ -879,22 +983,7 @@ def read_git_lines(repo_path: Path | None = None, since: _dt.datetime | None = N
 
 def read_ledger_lines(runs_dir: Path | None = None):
     """One row per run ledger: how many `START`, `TOKENS` and `GATE` lines it holds."""
-    d = runs_dir or (config.kit_log_dir() / "runs")
-    if not d.exists():
-        return LEDGER_LINES_COLUMNS, []
-    rows = []
-    for f in sorted(d.glob("*.log")):
-        try:
-            text = f.read_text()
-        except OSError:
-            continue
-        n = {"START": 0, "TOKENS": 0, "GATE": 0}
-        for line in text.splitlines():
-            parts = line.split(" | ", 2)
-            if len(parts) >= 2 and parts[1].strip() in n:
-                n[parts[1].strip()] += 1
-        rows.append([f.stem, n["START"], n["TOKENS"], n["GATE"]])
-    return LEDGER_LINES_COLUMNS, rows
+    return LEDGER_LINES_COLUMNS, read_runs(runs_dir).lines
 
 
 _RID_TAG_RE = re.compile(r"\brid=([A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*)")

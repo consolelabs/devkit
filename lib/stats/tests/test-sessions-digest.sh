@@ -72,6 +72,7 @@ export STATS_TIDE_DB="$FIX/state.sqlite"
 export STATS_TGCLEANUP_DIR="$FIX/tg"
 export STATS_LEARNED_MD="$FIX/learned.md"
 export STATS_SESSIONS_DIR="$SESSIONS_DIR"
+export STATS_CACHE_DIR="$FIX/stats-cache"
 export STATS_SECRET_GUARD_LOG="$SAFETY_LOG"
 export STATS_MEMORY_REPO_DIR="$FIX/nonexistent-memory-repo"      # absent -> skip-safe empty memories (repo store)
 export STATS_MEMORY_PROJECTS_ROOT="$FIX/nonexistent-memory-projects"  # absent -> skip-safe empty memories (builtin store)

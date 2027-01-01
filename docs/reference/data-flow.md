@@ -145,7 +145,7 @@ One append-only corpus, one resolver. Every path below is derived, never hardcod
                         │                                            │ ◄──── stats  (kit_runs,
   proof-ledger.sh ────► │            │                               │        kit_gates tables;
    proof + override     │            ▼                               │        in-memory DuckDB,
-                        │   <root>/runs/<rid>.log     (per run)      │        persists nothing)
+                        │   <root>/runs/<rid>.log     (per run)      │        never kept)
   queue.sh        ────► │   <root>/completeness.log                  │
    journal (idempotency)│   <root>/queue-journal.tsv                 │ ◄──── reflect debt list
                         └────────────────────────────────────────────┘        (| DEBT | rows)
