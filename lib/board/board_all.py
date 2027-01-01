@@ -381,7 +381,7 @@ def main(argv) -> int:
             try:
                 file_lines[path] = read_lines(path)
             except OSError:
-                file_lines[path] = []
+                pass  # rendered as unreadable below, never as an empty board
     finally:
         if pool is not None:
             for path, fut in futures.items():
@@ -410,7 +410,7 @@ def main(argv) -> int:
             cnt = stale_map.get(path)
             if cnt:
                 stale_items.append(f"{name}({cnt} behind)")
-            out = render_priority(file_lines[path], prio_re, inflight_states, args.mode, args.cls)
+            out = f"board: cannot read {path}" if path not in file_lines else render_priority(file_lines[path], prio_re, inflight_states, args.mode, args.cls)
             chunks.append(f"\n=== {name}{stale_marker(cnt)} ===\n{out}\n")
     else:
         states_text = "\n".join(states_order)
@@ -423,6 +423,9 @@ def main(argv) -> int:
                 stale_items.append(f"{name}({cnt} behind)")
             if args.sub == "states":
                 out = states_text
+            elif path not in file_lines:
+                out = (f"backlog.sh: no board at {path} (the kit's own board is not in the public tree; "
+                       "set BACKLOG_FILE or pass a file)")
             else:
                 rows = parse_backlog_rows(file_lines[path], id_re)
                 out = render_next(rows) if args.sub == "next" else render_board(rows, states_order, known_states)

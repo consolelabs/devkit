@@ -109,6 +109,14 @@ for sub_args in "board" "next" "states" "priority overview" "priority overview w
   fi
 done
 
+# BACKLOG_ID_RE is an awk pattern: alternation and POSIX classes must keep every row.
+for re in 'SD-[0-9]+|RP-[0-9]+' '[[:upper:]]+-[0-9]+'; do
+  py_out="$(BACKLOG_ID_RE="$re" bash "$BOARD_SH" all board --registry "$BREG" 2>&1)"
+  sh_out="$(PATH="$NO_PY_PATH" BACKLOG_ID_RE="$re" bash "$BOARD_SH" all board --registry "$BREG" 2>&1)"
+  if [ "$py_out" = "$sh_out" ] && grep -q 'RP-006' <<<"$py_out"; then ok "BACKLOG_ID_RE='$re' keeps the rows"
+  else bad "BACKLOG_ID_RE='$re' lost rows"; fi
+done
+
 nostale_out="$(bash "$BOARD_SH" all board --no-stale --registry "$BREG" 2>&1)"
 if grep -q 'STALE' <<<"$nostale_out"; then
   bad "--no-stale still emitted STALE marker/trailer"

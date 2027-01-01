@@ -454,7 +454,8 @@ cmd_all() {
   local class="${POSITIONAL[2]:-all}"
   case "$mode" in all|work|learn) class="$mode"; mode="overview" ;; esac
 
-  if command -v python3 >/dev/null 2>&1; then
+  # BACKLOG_ID_RE is an awk pattern; Python re reads some of them differently, so awk keeps it.
+  if [ -z "${BACKLOG_ID_RE:-}" ] && command -v python3 >/dev/null 2>&1; then
     case "$sub" in
       board|next|states|priority)
         local -a py_args=(--registry "$registry" --states "$BOARD_DIR/states.tsv" --sub "$sub" --mode "$mode" --class "$class")
