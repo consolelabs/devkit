@@ -9,7 +9,7 @@
 # A checkout that holds the PR head and its base (--repo-dir, else the current directory) supplies the diff, the
 # file list and every file text from local git: no contents call per file. Otherwise the reads run in parallel.
 # A claude review that does not approve keeps the session of pass A for 7 days, so round 2 can resume it:
-#        claude -p --resume <reviewer session>, from any directory. Every other session file is removed.
+#        stderr names the command. Every other session file is removed.
 # --test-cmd and --mutants RUN THE PR's CODE on this host: use them for trusted PRs only.
 set -uo pipefail
 set -f
@@ -41,7 +41,7 @@ for t in gh jq git python3; do command -v "$t" >/dev/null || die "missing tool: 
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/pack-review.XXXXXX")" || die "mktemp failed"
 CHILD="" PASSES="" BG="" KEEP_A=0
-PROJECTS="${CLAUDE_CONFIG_DIR:-${HOME:-/nonexistent}/.claude}/projects" KEPT=.pack-review-kept
+PROJECTS="${CLAUDE_CONFIG_DIR:-${HOME:-/nonexistent}/.claude}/projects/" KEPT=.pack-review-kept
 cleanup() { # CHILD and PASSES lead their own process groups; BG are plain background reads
   local p suf="${T##*pack-review.}" passes=ab
   [ "$KEEP_A" -eq 1 ] && passes=b
@@ -413,7 +413,7 @@ if [ "$AGENT" = claude ]; then
   claude_help="$(claude --help </dev/null 2>&1)"
   case "$claude_help" in *--no-session-persistence*) nopersist=(--no-session-persistence) ;; esac
   # Only a dir with our own mark goes, 7 days after its review.
-  find "$PROJECTS" -mindepth 2 -maxdepth 2 -type f -name "$KEPT" -path '*pack-review?*-a-empty/*' -mtime +6 2>/dev/null |
+  find "$PROJECTS" -mindepth 2 -maxdepth 2 -type f -name "$KEPT" -path '*pack-review?*-a-empty/*' -mmin +10080 2>/dev/null |
     while IFS= read -r old; do rm -rf "${old%/*}"; done
 fi
 
@@ -505,7 +505,8 @@ if [ -n "$SESSION" ] && [ "$(jq -r .verdict "$T/verdict")" != APPROVE ]; then
   saved="$(find "$PROJECTS" -mindepth 2 -maxdepth 2 -type f -name "$SESSION.jsonl" -path "*pack-review?${T##*pack-review.}-a-empty/*" 2>/dev/null)"
   if [ -n "$saved" ] && : >"${saved%/*}/$KEPT"; then
     KEEP_A=1
-    echo "pack-review: kept 7 days for round 2: claude -p --resume $SESSION" >&2
+    echo "pack-review: kept 7 days for round 2: claude -p --resume $SESSION --tools '' --safe-mode --strict-mcp-config --model $MODEL ${effort[*]-}" >&2
+    echo "pack-review: give it the whole verdict and the fix diff: this session saw only its own pass" >&2
   else echo "pack-review: the reviewer session was not saved, so round 2 cannot resume it" >&2; fi
 fi
 

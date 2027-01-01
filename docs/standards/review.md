@@ -109,7 +109,7 @@ Everything else is a non-blocking note.
 `[rounds] max` in `policy/review-policy.toml` sets the cap at 2 rounds:
 
 1. Round 1 lists every blocker together.
-2. Round 2 uses the same reviewer and checks fixes only (no scope expansion). A Claude review by `pack-review.sh` that does not approve keeps its session for 7 days: `claude -p --resume <reviewer session>` continues it from any directory. An approval keeps nothing.
+2. Round 2 uses the same reviewer and checks fixes only (no scope expansion). A Claude review by `pack-review.sh` that does not approve keeps its session for 7 days and prints the command that resumes it, without tools, from any directory. Give it the whole verdict and the fix diff: it saw only one of the two passes. An approval keeps nothing.
 3. If a blocker still fails after round 2, cut what fails. Do not open a third round.
 
 ## Wide-rename rule

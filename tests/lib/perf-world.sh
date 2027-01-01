@@ -247,7 +247,7 @@ perf_build_pr() {
 # got in $FX/prompt.<pass> and answers APPROVE. The fake claude files a project dir under
 # $CLAUDE_CONFIG_DIR/projects the way the real one does, unless given --no-session-persistence;
 # its --help names that flag only when FAKE_CLAUDE_FLAG=1. Each pass has its own session id (..0a and
-# ..0b) and files it as <id>.jsonl; FAKE_VERDICT sets the verdict, FAKE_CLAUDE_RC=1 fails pass B.
+# ..0b) and files it as <id>.jsonl; FAKE_VERDICT sets the verdict, FAKE_CLAUDE_RC=1 fails pass B, FAKE_NO_FILE=1 saves no file.
 perf_install_agents() {
   local bin="$1"
   cat > "$bin/agy" <<'AGY'
@@ -266,7 +266,7 @@ persist=1; case " $* " in *" --no-session-persistence "*) persist=0 ;; esac
 p="$(basename "$(dirname "$PWD")")" id="0b0e1c5e-7a9b-4c1d-8e2f-00000000000$(basename "$(dirname "$PWD")")"
 if [ "$persist" = 1 ]; then
   dir="${CLAUDE_CONFIG_DIR:?}/projects/$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')"
-  mkdir -p "$dir"; echo '{}' > "$dir/$id.jsonl"
+  mkdir -p "$dir"; [ "${FAKE_NO_FILE:-0}" = 1 ] || echo '{}' > "$dir/$id.jsonl"
 fi
 cat > "$FX/in.$$"; mv "$FX/in.$$" "$FX/prompt.$$"
 [ "$p" = b ] && [ "${FAKE_CLAUDE_RC:-0}" != 0 ] && { sleep 1; exit "$FAKE_CLAUDE_RC"; }

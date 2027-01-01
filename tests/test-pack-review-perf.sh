@@ -162,18 +162,27 @@ for flag in 1 0; do
     FAKE_VERDICT="$v" FAKE_CLAUDE_FLAG="$flag" pack "$PR10" --role claude_full
     printed="$(sed -n 's/^Reviewer session: //p' "$T/out")"
     check "$v, flag $flag: the printed session is saved, and only that one" test "$printed" = "$SID_A" -a "$(kept)" = "$printed"
-    check "$v, flag $flag: the resume command is named" has "$T/err" "claude -p --resume $SID_A"
+    check "$v, flag $flag: the resume command is named" has "$T/err" "claude -p --resume $SID_A --tools '' --safe-mode --strict-mcp-config --model opus"
     kept_dirs | while IFS= read -r d; do rm -rf "$d"; done
   done
 done
 FAKE_VERDICT=REQUEST_CHANGES pack "$PR10" --role claude_full
-old="$(kept_dirs)"; touch -t 202001010000 "$old/.pack-review-kept" "$NEIGHBOR"
-FAKE_VERDICT=REQUEST_CHANGES pack "$PR10" --role claude_full
+old="$(kept_dirs)"; touch -t 202001010000 "$NEIGHBOR"
+age() { python3 -c 'import os,sys,time; t=time.time()-float(sys.argv[2])*86400; os.utime(sys.argv[1],(t,t))' "$old/.pack-review-kept" "$1"; }
+age 6.9; pack "$PR10" --role claude_full
+check "a session kept 6.9 days stays" test -d "$old"
+age 7.1; FAKE_VERDICT=REQUEST_CHANGES pack "$PR10" --role claude_full
 new="$(kept_dirs)"
-check "a session kept over 7 days goes at the next review, the new one stays" test ! -d "$old" -a -d "$new" -a "$(kept)" = "$SID_A"
+check "a session kept 7.1 days goes at the next review, the new one stays" test ! -d "$old" -a -d "$new" -a "$(kept)" = "$SID_A"
 check "an old dir without the mark stays" test -d "$NEIGHBOR"
 pack "$PR10" --role claude_full
 check "an APPROVE of another review leaves a young kept session" test -d "$new"
+FAKE_NO_FILE=1 FAKE_VERDICT=REQUEST_CHANGES pack "$PR10" --role claude_full
+check "a session that was not saved is named, no command is printed" test "$RC" -eq 1 -a "$(grep -c 'was not saved' "$T/err")" -eq 1 -a "$(grep -c -- --resume "$T/err")" -eq 0
+check "and its dir is removed" test "$(kept_dirs)" = "$new"
+mv "$CLAUDE_CONFIG_DIR/projects" "$T/real-projects"; ln -s "$T/real-projects" "$CLAUDE_CONFIG_DIR/projects"
+pack "$PR10" --role claude_full
+check "a linked projects dir is cleaned too" test "$(find "$T/real-projects" -maxdepth 1 -name '*-a-empty' ! -name '*NEIGHB*' | wc -l | tr -d ' ')" -eq 1
 
 printf '\ntest-pack-review-perf.sh: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
