@@ -138,16 +138,42 @@ echo "=== cleanup leaves finished reads alone ==="
 check "no KILL goes to the pid of a finished read" hasnt "$T/trace" "+ kill -KILL"
 
 echo "=== no Claude project dirs left behind ==="
+SID_A=0b0e1c5e-7a9b-4c1d-8e2f-00000000000a
 NEIGHBOR="$CLAUDE_CONFIG_DIR/projects/-tmp-pack-review-NEIGHB-a-empty"; mkdir -p "$NEIGHBOR"
 before="$(find "$CLAUDE_CONFIG_DIR/projects" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
 FAKE_CLAUDE_FLAG=1 pack "$PR10" --role claude_light
 check "claude with the flag: exit 0" test "$RC" -eq 0
-check "claude with the flag: the session id is still reported" has "$T/err" "reviewer session 0b0e1c5e-7a9b-4c1d-8e2f-000000000001"
+check "claude with the flag: the session id is still reported" has "$T/err" "reviewer session $SID_A"
 check "claude with the flag: no project dir is filed" test "$(find "$CLAUDE_CONFIG_DIR/projects" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" -eq "$before"
 FAKE_CLAUDE_FLAG=0 pack "$PR10" --role claude_light
 check "claude without the flag: exit 0" test "$RC" -eq 0
 check "claude without the flag: this run's dirs are removed" test "$(find "$CLAUDE_CONFIG_DIR/projects" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" -eq "$before"
 check "a neighbour's dir is never touched" test -d "$NEIGHBOR"
+FAKE_VERDICT=REQUEST_CHANGES FAKE_CLAUDE_RC=1 pack "$PR10" --role claude_light
+check "a failed pass leaves no dir" test "$RC" -eq 2 -a "$(find "$CLAUDE_CONFIG_DIR/projects" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" -eq "$before"
+
+echo "=== round 2 can resume the reviewer ==="
+# kept: the saved sessions of every pack-review dir, one file name per line
+kept() { find "$CLAUDE_CONFIG_DIR/projects" -mindepth 2 -maxdepth 2 -name '*.jsonl' -exec basename {} .jsonl \; | sort; }
+kept_dirs() { find "$CLAUDE_CONFIG_DIR/projects" -mindepth 1 -maxdepth 1 -type d -name '*pack-review?*-a-empty' ! -name '*NEIGHB*'; }
+check "after APPROVE no session is saved" test -z "$(kept)"
+for flag in 1 0; do
+  for v in REQUEST_CHANGES NEEDS_CONTEXT; do
+    FAKE_VERDICT="$v" FAKE_CLAUDE_FLAG="$flag" pack "$PR10" --role claude_full
+    printed="$(sed -n 's/^Reviewer session: //p' "$T/out")"
+    check "$v, flag $flag: the printed session is saved, and only that one" test "$printed" = "$SID_A" -a "$(kept)" = "$printed"
+    check "$v, flag $flag: the resume command is named" has "$T/err" "claude -p --resume $SID_A"
+    kept_dirs | while IFS= read -r d; do rm -rf "$d"; done
+  done
+done
+FAKE_VERDICT=REQUEST_CHANGES pack "$PR10" --role claude_full
+old="$(kept_dirs)"; touch -t 202001010000 "$old/.pack-review-kept" "$NEIGHBOR"
+FAKE_VERDICT=REQUEST_CHANGES pack "$PR10" --role claude_full
+new="$(kept_dirs)"
+check "a session kept over 7 days goes at the next review, the new one stays" test ! -d "$old" -a -d "$new" -a "$(kept)" = "$SID_A"
+check "an old dir without the mark stays" test -d "$NEIGHBOR"
+pack "$PR10" --role claude_full
+check "an APPROVE of another review leaves a young kept session" test -d "$new"
 
 printf '\ntest-pack-review-perf.sh: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

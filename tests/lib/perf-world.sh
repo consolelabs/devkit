@@ -246,7 +246,8 @@ perf_build_pr() {
 # perf_install_agents <bindir> -- a fake agy and claude for pack-review: each records the prompt it
 # got in $FX/prompt.<pass> and answers APPROVE. The fake claude files a project dir under
 # $CLAUDE_CONFIG_DIR/projects the way the real one does, unless given --no-session-persistence;
-# its --help names that flag only when FAKE_CLAUDE_FLAG=1.
+# its --help names that flag only when FAKE_CLAUDE_FLAG=1. Each pass has its own session id (..0a and
+# ..0b) and files it as <id>.jsonl; FAKE_VERDICT sets the verdict, FAKE_CLAUDE_RC=1 fails pass B.
 perf_install_agents() {
   local bin="$1"
   cat > "$bin/agy" <<'AGY'
@@ -262,9 +263,14 @@ case " $* " in
   *" --help "*) [ "${FAKE_CLAUDE_FLAG:-1}" = 1 ] && echo "  --no-session-persistence   Do not save sessions to disk"; exit 0 ;;
 esac
 persist=1; case " $* " in *" --no-session-persistence "*) persist=0 ;; esac
-if [ "$persist" = 1 ]; then mkdir -p "${CLAUDE_CONFIG_DIR:?}/projects/$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')"; fi
+p="$(basename "$(dirname "$PWD")")" id="0b0e1c5e-7a9b-4c1d-8e2f-00000000000$(basename "$(dirname "$PWD")")"
+if [ "$persist" = 1 ]; then
+  dir="${CLAUDE_CONFIG_DIR:?}/projects/$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')"
+  mkdir -p "$dir"; echo '{}' > "$dir/$id.jsonl"
+fi
 cat > "$FX/in.$$"; mv "$FX/in.$$" "$FX/prompt.$$"
-echo '{"is_error":false,"session_id":"0b0e1c5e-7a9b-4c1d-8e2f-000000000001","modelUsage":{"m":{}},"structured_output":{"verdict":"APPROVE","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
+[ "$p" = b ] && [ "${FAKE_CLAUDE_RC:-0}" != 0 ] && { sleep 1; exit "$FAKE_CLAUDE_RC"; }
+echo '{"is_error":false,"session_id":"'"$id"'","modelUsage":{"m":{}},"structured_output":{"verdict":"'"${FAKE_VERDICT:-APPROVE}"'","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
 CL
   chmod +x "$bin/agy" "$bin/claude"
 }
