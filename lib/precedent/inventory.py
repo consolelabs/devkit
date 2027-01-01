@@ -86,9 +86,17 @@ MAX_DEPTH = 8
 ITEM_KINDS = ("skill", "tool", "script", "command", "agent", "learning")
 ESTATE_FIELDS = ("layer", "cluster", "owner", "harness", "drives", "parent", "status")
 # Never walked by the exec scan: dependency trees, caches, and dirs that name themselves dead.
-SKIP_DIRS = frozenset((".git", "node_modules", "__pycache__", "venv", "site-packages",
-                       "retired", "archive", "tests", "test", "fixtures"))
+WALK_SKIP_DIRS = frozenset((
+    "__pycache__", ".git", "node_modules", ".venv", "venv",
+    "site-packages",
+))
+SKIP_DIRS = WALK_SKIP_DIRS | frozenset(("retired", "archive", "tests", "test", "fixtures"))
 NON_EXEC_EXTS = (".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".plist", ".bak")
+
+
+def _is_pruned_dir(parent: str, name: str, skip_set=WALK_SKIP_DIRS) -> bool:
+    return (name in skip_set or (name == "worktrees" and os.path.basename(parent) == ".claude")) \
+        and os.path.isdir(os.path.join(parent, name))
 
 
 def safe_text(text: str) -> str:
@@ -768,15 +776,19 @@ class Sections:
 
 
 class RecordingSections(Sections):
-    """Sections for the cold scan: logs every call as an op, in order, for replay()."""
+    """Sections for the cold scan: logs every call as an op, in order, for SQLite caching."""
 
     def __init__(self, rec: Recorder):
         super().__init__()
         self.rec = rec
         self.ops = []
+        self._ensured = set()
+        self.next_dedup = ("", "")
 
     def ensure(self, title: str):
-        self.ops.append(["ensure", title])
+        if title not in self._ensured:
+            self._ensured.add(title)
+            self.ops.append(["ensure", title])
         return super().ensure(title)
 
     def set_skip(self, title: str, note: str):
@@ -787,9 +799,16 @@ class RecordingSections(Sections):
         plan, self.rec.pending = self.rec.pending, None
         if plan is None:
             raise RuntimeError("add without a score")
+        dedup_kind, skill_dir_key = self.next_dedup
+        self.next_dedup = ("", "")
+        real_path = os.path.realpath(item["path"]) if item is not None else ""
         super().add(title, 1, text, item)
         final = item["text"] if item is not None else safe_text(text)
-        self.ops.append(["add", title, plan[0], plan[1], final, dict(item) if item is not None else None])
+        self.ops.append([
+            "add", title, plan[0], plan[1], final,
+            dict(item) if item is not None else None,
+            dedup_kind, real_path, skill_dir_key,
+        ])
 
 
 def replay(ops, terms, flt=None) -> Sections:
@@ -821,17 +840,23 @@ def suffix(text: str) -> str:
 # a skip note (one section for the whole repo location).
 # ---------------------------------------------------------------------------
 def scan_repo_files(dirpath: str, label_prefix: str, terms, sections: Sections, title: str,
-                    source: str = ""):
+                    source: str = "", watch=None):
     """scripts/*, bin/*, cli/*: every regular non-binary file, ranked into one section. A
     present-but-empty-of-hits dir still shows the section ("no match"); an absent dir is
     silently absent (no section, no note -- the spec's sub-source rule)."""
     if not os.path.isdir(dirpath):
         return
+    if watch is not None:
+        watch.dir(dirpath)
     sections.ensure(title)
     for name in sorted(os.listdir(dirpath)):
-        fp = os.path.join(dirpath, name)
-        if not os.path.isfile(fp) or name.startswith("."):
+        if name.startswith(".") or _is_pruned_dir(dirpath, name):
             continue
+        fp = os.path.join(dirpath, name)
+        if not os.path.isfile(fp):
+            continue
+        if watch is not None:
+            watch.file(fp)
         got = script_summary(fp)
         if got is None:
             continue
@@ -842,17 +867,23 @@ def scan_repo_files(dirpath: str, label_prefix: str, terms, sections: Sections, 
 
 
 def scan_repo_meta(dirpath: str, label_prefix: str, terms, sections: Sections, title: str,
-                   source: str = ""):
+                   source: str = "", watch=None):
     """_meta/* executables: executables or *.sh only, matching repo-sweep's own rule."""
     if not os.path.isdir(dirpath):
         return
+    if watch is not None:
+        watch.dir(dirpath)
     sections.ensure(title)
     for name in sorted(os.listdir(dirpath)):
+        if _is_pruned_dir(dirpath, name):
+            continue
         fp = os.path.join(dirpath, name)
         if not os.path.isfile(fp):
             continue
         if not is_executable_or_shell(fp, name):
             continue
+        if watch is not None:
+            watch.file(fp)
         got = script_summary(fp)
         if got is None:
             continue
@@ -863,18 +894,26 @@ def scan_repo_meta(dirpath: str, label_prefix: str, terms, sections: Sections, t
 
 
 def scan_repo_tools(root: str, label_prefix: str, terms, sections: Sections, title: str,
-                    source: str = ""):
+                    source: str = "", watch=None):
     tools_dir = os.path.join(root, "tools")
     if not os.path.isdir(tools_dir):
         return
+    if watch is not None:
+        watch.dir(tools_dir)
     sections.ensure(title)
     for name in sorted(os.listdir(tools_dir)):
+        if name.startswith(".") or _is_pruned_dir(tools_dir, name):
+            continue
         tdir = os.path.join(tools_dir, name)
         if not os.path.isdir(tdir):
             continue  # a stray file beside the tool dirs (.DS_Store, a README)
+        if watch is not None:
+            watch.dir(tdir)
         toml_fp = os.path.join(tdir, "tool.toml")
         tool_estate = {}
         if os.path.isfile(toml_fp):
+            if watch is not None:
+                watch.file(toml_fp)
             desc, systems = "", ""
             text = read_head(toml_fp, 8192) or ""
             tool_estate = estate_from_toml(text)
@@ -894,17 +933,26 @@ def scan_repo_tools(root: str, label_prefix: str, terms, sections: Sections, tit
         for sub in ("bin", "scripts", "lib"):
             subdir = os.path.join(tdir, sub)
             if os.path.isdir(subdir):
-                cands += [(f"tools/{name}/{sub}/{fn}", os.path.join(subdir, fn))
-                          for fn in sorted(os.listdir(subdir))]
-        cands += [(f"tools/{name}/{fn}", os.path.join(tdir, fn))
-                  for fn in sorted(os.listdir(tdir))
-                  if fn.endswith((".sh", ".py")) or os.access(os.path.join(tdir, fn), os.X_OK)]
+                if watch is not None:
+                    watch.dir(subdir)
+                for fn in sorted(os.listdir(subdir)):
+                    if fn.startswith(".") or fn.startswith("test") or _is_pruned_dir(subdir, fn):
+                        continue
+                    cands.append((f"tools/{name}/{sub}/{fn}", os.path.join(subdir, fn)))
+        for fn in sorted(os.listdir(tdir)):
+            if fn.startswith(".") or fn.startswith("test") or _is_pruned_dir(tdir, fn):
+                continue
+            fp = os.path.join(tdir, fn)
+            if os.path.isfile(fp) and (fn.endswith((".sh", ".py")) or os.access(fp, os.X_OK)):
+                cands.append((f"tools/{name}/{fn}", fp))
         for rel, fp in cands:
             fn = os.path.basename(fp)
             if not os.path.isfile(fp) or fn.startswith(".") or fn.startswith("test"):
                 continue
             if not is_executable_or_shell(fp, fn, (".sh", ".py")):
                 continue
+            if watch is not None:
+                watch.file(fp)
             got = script_summary(fp)
             if got is None:
                 continue
@@ -918,13 +966,28 @@ def scan_repo_tools(root: str, label_prefix: str, terms, sections: Sections, tit
             sections.add(title, s, f"{label_prefix}{rel}" + suffix(summary), item)
 
 
-def scan_repo_experiments(root: str, label_prefix: str, terms, sections: Sections, title: str):
+def scan_repo_experiments(root: str, label_prefix: str, terms, sections: Sections, title: str,
+                          watch=None):
     d = os.path.join(root, "experiments")
     if not os.path.isdir(d):
         return
+    if watch is not None:
+        watch.dir(d)
     sections.ensure(title)
     for slug in sorted(os.listdir(d)):
-        text = read_head(os.path.join(d, slug, "README.md"))
+        if _is_pruned_dir(d, slug):
+            continue
+        sdir = os.path.join(d, slug)
+        if not os.path.isdir(sdir):
+            continue
+        if watch is not None:
+            watch.dir(sdir)
+        rm_fp = os.path.join(sdir, "README.md")
+        if not os.path.isfile(rm_fp):
+            continue
+        if watch is not None:
+            watch.file(rm_fp)
+        text = read_head(rm_fp)
         if text is None:
             continue
         fm, body = split_frontmatter(text)
@@ -942,18 +1005,25 @@ def scan_repo_experiments(root: str, label_prefix: str, terms, sections: Section
         sections.add(title, s, f"{label_prefix}experiments/{slug}/" + suffix(title_or_desc))
 
 
-def scan_repo_research(root: str, label_prefix: str, terms, sections: Sections, title: str):
+def scan_repo_research(root: str, label_prefix: str, terms, sections: Sections, title: str,
+                       watch=None):
     """`research/*.md` reference snapshots, indexed by frontmatter title + purpose +
     description. A dated research record is often the earliest written home of a capability,
     and the surface this port lost entirely."""
     d = os.path.join(root, "research")
     if not os.path.isdir(d):
         return
+    if watch is not None:
+        watch.dir(d)
     sections.ensure(title)
     for fn in sorted(os.listdir(d)):
+        if _is_pruned_dir(d, fn):
+            continue
         fp = os.path.join(d, fn)
         if not fn.endswith(".md") or not os.path.isfile(fp) or fn.startswith("README"):
             continue
+        if watch is not None:
+            watch.file(fp)
         text = read_head(fp)
         if text is None:
             continue
@@ -976,30 +1046,51 @@ def note_score(terms, stem: str, desc: str, body_flat: str) -> int:
                        (stem, f"{desc} {body_flat}", 2, 1, True, 0))
 
 
-def add_memory_entries(sections: Sections, title: str, dirpath: str, label_prefix: str, terms):
+def add_memory_entries(sections: Sections, title: str, dirpath: str, label_prefix: str, terms,
+                       watch=None):
     """*.md directly in dirpath, plus */memory/*.md one level down (the `~/.claude/projects`
     shape). Shared by a repo's own .claude/memory/ and any registry `memory <dir>` row."""
     if not os.path.isdir(dirpath):
         return False
+    if watch is not None:
+        watch.dir(dirpath)
     sections.ensure(title)
-    for fn in sorted(os.listdir(dirpath)):
+    names = sorted(os.listdir(dirpath))
+    for fn in names:
+        if _is_pruned_dir(dirpath, fn):
+            continue
         fp = os.path.join(dirpath, fn)
         if not fn.endswith(".md") or not os.path.isfile(fp) or fn.startswith("MEMORY"):
             continue
+        if watch is not None:
+            watch.file(fp)
         got = note_frontmatter(fp)
         if got is None:
             continue
         stem, desc, body_flat = got
         s = note_score(terms, stem, desc, body_flat)
         sections.add(title, s, f"{label_prefix}{fn}" + suffix(f"{desc}{suffix(body_flat)}"))
-    for sub in sorted(os.listdir(dirpath)):
-        subdir = os.path.join(dirpath, sub, "memory")
+    for sub in names:
+        if _is_pruned_dir(dirpath, sub):
+            continue
+        sub_dir = os.path.join(dirpath, sub)
+        if not os.path.isdir(sub_dir):
+            continue
+        if watch is not None:
+            watch.dir(sub_dir)
+        subdir = os.path.join(sub_dir, "memory")
         if not os.path.isdir(subdir):
             continue
+        if watch is not None:
+            watch.dir(subdir)
         for fn in sorted(os.listdir(subdir)):
+            if _is_pruned_dir(subdir, fn):
+                continue
             fp = os.path.join(subdir, fn)
             if not fn.endswith(".md") or not os.path.isfile(fp):
                 continue
+            if watch is not None:
+                watch.file(fp)
             got = note_frontmatter(fp)
             if got is None:
                 continue
@@ -1010,7 +1101,7 @@ def add_memory_entries(sections: Sections, title: str, dirpath: str, label_prefi
 
 
 
-def add_learnings_entries(sections: Sections, title: str, dirpath: str, terms) -> bool:
+def add_learnings_entries(sections: Sections, title: str, dirpath: str, terms, watch=None) -> bool:
     """<dirpath>/*/manifest.json: one entry per browser-harness learning (a per-site recipe
     registry: id, name, domains, node/browser tool names + descriptions). A site already
     driven through the harness answers a "get X from site Y" candidate here, so a new
@@ -1018,11 +1109,22 @@ def add_learnings_entries(sections: Sections, title: str, dirpath: str, terms) -
     False when dirpath is absent (caller writes the skip note)."""
     if not os.path.isdir(dirpath):
         return False
+    if watch is not None:
+        watch.dir(dirpath)
     sections.ensure(title)
     for name in sorted(os.listdir(dirpath)):
-        fp = os.path.join(dirpath, name, "manifest.json")
+        if _is_pruned_dir(dirpath, name):
+            continue
+        ldir = os.path.join(dirpath, name)
+        if not os.path.isdir(ldir):
+            continue
+        if watch is not None:
+            watch.dir(ldir)
+        fp = os.path.join(ldir, "manifest.json")
         if not os.path.isfile(fp):
             continue
+        if watch is not None:
+            watch.file(fp)
         try:
             with open(fp, encoding="utf-8") as fh:
                 m = json.load(fh)
@@ -1035,8 +1137,10 @@ def add_learnings_entries(sections: Sections, title: str, dirpath: str, terms) -
                 tools.append(tname)
                 parts.append(f"{tname} {(decl or {}).get('description', '')}")
         for note in m.get("notes", []) or []:
-            np = os.path.join(dirpath, name, note)
+            np = os.path.join(ldir, note)
             if os.path.isfile(np):
+                if watch is not None:
+                    watch.file(np)
                 try:
                     with open(np, encoding="utf-8") as fh:
                         parts.append(fh.read(4096))
@@ -1049,17 +1153,19 @@ def add_learnings_entries(sections: Sections, title: str, dirpath: str, terms) -
         sections.add(title, s, f"learnings/{name}" + suffix(summary), item)
     return True
 
-def find_skill_files(dirpath: str, depth: int):
+def find_skill_files(dirpath: str, depth: int, watch=None):
     """[(skill_dir_name, SKILL.md path)] under dirpath, name-sorted. A dir holding a SKILL.md is
     a skill and is not walked further; any other dir is a category and is walked until `depth`
     levels below dirpath. Some harnesses nest a skill one or two categories down."""
     out = []
+    if watch is not None:
+        watch.dir(dirpath)
     try:
         entries = sorted(os.scandir(dirpath), key=lambda e: e.name)
     except OSError:
         return out
     for e in entries:
-        if e.name.startswith(".") or e.name in SKIP_DIRS:
+        if e.name.startswith(".") or _is_pruned_dir(dirpath, e.name, SKIP_DIRS):
             continue
         try:
             if not e.is_dir():
@@ -1068,14 +1174,20 @@ def find_skill_files(dirpath: str, depth: int):
             continue
         fp = os.path.join(e.path, "SKILL.md")
         if os.path.isfile(fp):
+            if watch is not None:
+                watch.dir(e.path)
+                watch.file(fp)
             out.append((e.name, fp))
         elif depth > 1:
-            out += find_skill_files(e.path, depth - 1)
+            out += find_skill_files(e.path, depth - 1, watch=watch)
+        elif watch is not None:
+            watch.dir(e.path)
     return out
 
 
 def add_skill_entries(sections: Sections, title: str, dirpath: str, terms, label_tag: str = "",
-                      seen=None, source: str = "", depth: int = DEFAULT_DEPTH["skills"]):
+                      seen=None, source: str = "", depth: int = DEFAULT_DEPTH["skills"],
+                      watch=None, record_dedup: bool = False):
     """<dirpath>/**/SKILL.md, category dirs walked to `depth`. A name/description hit scores
     double; a body-only hit ranks a flat 1, strictly below any description hit.
 
@@ -1094,15 +1206,16 @@ def add_skill_entries(sections: Sections, title: str, dirpath: str, terms, label
     if seen is None:
         seen = {}
     sections.ensure(title)
-    for name, fp in find_skill_files(dirpath, depth):
+    for name, fp in find_skill_files(dirpath, depth, watch=watch):
         real = os.path.realpath(fp)
         dir_key = ("dir", name, source if label_tag else "")
-        if real in seen or dir_key in seen:
+        if not record_dedup and (real in seen or dir_key in seen):
             continue
         got = skill_frontmatter(fp)
         if got is None:
             continue
-        seen[real] = seen[dir_key] = True
+        if not record_dedup:
+            seen[real] = seen[dir_key] = True
         skill_name, desc, body, fm = got
         skill_name = skill_name or name
         label = f"skill {label_tag}{skill_name}" if label_tag else f"skill {skill_name}"
@@ -1113,12 +1226,15 @@ def add_skill_entries(sections: Sections, title: str, dirpath: str, terms, label
                         ("", body, 2, 1, True, SKILL_BODY_MAX_TERMS))
         item = make_item("skill", skill_name, first_sentence(desc).strip("\"' "), fp, source,
                          estate_from_frontmatter(fm))
+        if record_dedup:
+            sections.next_dedup = ("skill", f"{name}\0{source if label_tag else ''}")
         sections.add(title, s, label + suffix(first_sentence(desc)), item)
     return True
 
 
 def add_markdown_entries(sections: Sections, title: str, dirpath: str, terms, kind: str,
-                         source: str, label_tag: str = "", depth: int = 2, seen=None):
+                         source: str, label_tag: str = "", depth: int = 2, seen=None,
+                         watch=None, record_dedup: bool = False):
     """<dirpath>/*.md, one `command` or `agent` per file (a namespace dir below it is walked to
     `depth`). Name = frontmatter `name:`, else the file stem. Summary = frontmatter
     description, else the first prose line (a command is often a bare heading and a paragraph)."""
@@ -1128,6 +1244,8 @@ def add_markdown_entries(sections: Sections, title: str, dirpath: str, terms, ki
     seen = seen if seen is not None else {}
 
     def walk(d, left):
+        if watch is not None:
+            watch.dir(d)
         try:
             entries = sorted(os.scandir(d), key=lambda e: e.name)
         except OSError:
@@ -1140,19 +1258,22 @@ def add_markdown_entries(sections: Sections, title: str, dirpath: str, terms, ki
             except OSError:
                 continue
             if is_dir:
-                if left > 1 and e.name not in SKIP_DIRS:
+                if left > 1 and not _is_pruned_dir(d, e.name, SKIP_DIRS):
                     yield from walk(e.path, left - 1)
             elif e.name.endswith(".md") and not e.name.upper().startswith(("README", "CLAUDE")):
                 yield e.path
 
     for fp in walk(dirpath, depth):
         real = os.path.realpath(fp)
-        if real in seen:
+        if not record_dedup and real in seen:
             continue
+        if watch is not None:
+            watch.file(fp)
         text = read_head(fp, 65536)
         if text is None:
             continue
-        seen[real] = True
+        if not record_dedup:
+            seen[real] = True
         fm, body = split_frontmatter(text)
         m = FRONTMATTER_NAME_RE.search(fm)
         fm_name = m.group(1).strip().strip("\"'") if m else None
@@ -1169,6 +1290,8 @@ def add_markdown_entries(sections: Sections, title: str, dirpath: str, terms, ki
              if stem != name else score(terms, name, desc, name_weight=4, hay_weight=2))
         item = make_item(kind, name, first_sentence(desc).strip("\"' "), fp, source,
                          estate_from_frontmatter(fm))
+        if record_dedup:
+            sections.next_dedup = ("reg_md", "")
         sections.add(title, s, f"{kind} {label_tag}{name}" + suffix(first_sentence(desc)), item)
     return True
 
@@ -1178,7 +1301,8 @@ def is_script_file(name: str) -> bool:
                 or name.endswith(("~", ".orig", ".swp", ".pyc")) or name.endswith(NON_EXEC_EXTS))
 
 
-def add_exec_entries(sections: Sections, title: str, dirpath: str, terms, label: str, depth: int):
+def add_exec_entries(sections: Sections, title: str, dirpath: str, terms, label: str, depth: int,
+                     watch=None, record_dedup: bool = False):
     """Executables (x bit or *.sh) under dirpath to `depth` levels of subdirs, summary from the
     header comment. Skips the dirs and names in SKIP_DIRS / is_script_file, binaries, and any
     file an earlier scan already indexed (same real path), so overlapping rows never double-count."""
@@ -1187,6 +1311,8 @@ def add_exec_entries(sections: Sections, title: str, dirpath: str, terms, label:
     sections.ensure(title)
 
     def walk(d, left):
+        if watch is not None:
+            watch.dir(d)
         try:
             entries = sorted(os.scandir(d), key=lambda e: e.name)
         except OSError:
@@ -1194,7 +1320,7 @@ def add_exec_entries(sections: Sections, title: str, dirpath: str, terms, label:
         for e in entries:
             try:
                 if e.is_dir():
-                    if left > 1 and not e.name.startswith(".") and e.name not in SKIP_DIRS:
+                    if left > 1 and not e.name.startswith(".") and not _is_pruned_dir(d, e.name, SKIP_DIRS):
                         yield from walk(e.path, left - 1)
                 elif e.is_file() and is_script_file(e.name):
                     yield e.name, e.path
@@ -1204,8 +1330,10 @@ def add_exec_entries(sections: Sections, title: str, dirpath: str, terms, label:
     for name, fp in walk(dirpath, depth):
         if not is_executable_or_shell(fp, name):
             continue
-        if sections.has_path(os.path.realpath(fp)):
+        if not record_dedup and sections.has_path(os.path.realpath(fp)):
             continue
+        if watch is not None:
+            watch.file(fp)
         got = script_summary(fp)
         if got is None:
             continue
@@ -1213,6 +1341,8 @@ def add_exec_entries(sections: Sections, title: str, dirpath: str, terms, label:
         rel = os.path.relpath(fp, dirpath)
         s = score(terms, name, searchable)
         item = make_item("script", name, summary, fp, label, estate_from_script(fp))
+        if record_dedup:
+            sections.next_dedup = ("exec", "")
         sections.add(title, s, f"{label}/{rel}" + suffix(summary), item)
     return True
 
@@ -1252,9 +1382,12 @@ def read_features_rows(fp: str):
     return out
 
 
-def add_feature_registry(sections: Sections, title: str, fp: str, owner: str, terms):
+def add_feature_registry(sections: Sections, title: str, fp: str, owner: str, terms, watch=None):
     if not os.path.isfile(fp):
         return False
+    if watch is not None:
+        watch.dir(os.path.dirname(fp))
+        watch.file(fp)
     sections.ensure(title)
     for name, desc in read_features_rows(fp):
         s = score(terms, name, desc)
@@ -1297,15 +1430,20 @@ def scan_repo(sections: Sections, path: str, tag: str, terms, skills_seen=None):
 # ---------------------------------------------------------------------------
 # Registry-only kinds: scripts <dir>, skills <dir>, crons <dir>, memory <dir>.
 # ---------------------------------------------------------------------------
-def add_crons_dir(sections: Sections, dirpath: str, terms, title: str):
+def add_crons_dir(sections: Sections, dirpath: str, terms, title: str, watch=None):
     if not os.path.isdir(dirpath):
         sections.set_skip(title, skip_note(dirpath))
         return
     sections.ensure(title)
-    for dirpath_walk, _dirnames, filenames in os.walk(dirpath):
+    for dirpath_walk, dirnames, filenames in os.walk(dirpath):
+        dirnames[:] = sorted(d for d in dirnames if not _is_pruned_dir(dirpath_walk, d, WALK_SKIP_DIRS))
+        if watch is not None:
+            watch.dir(dirpath_walk)
         if "wrangler.jsonc" not in filenames:
             continue
         fp = os.path.join(dirpath_walk, "wrangler.jsonc")
+        if watch is not None:
+            watch.file(fp)
         text = read_head(fp, 1 << 20)
         if text is None:
             continue
@@ -1326,16 +1464,22 @@ def add_crons_dir(sections: Sections, dirpath: str, terms, title: str):
                 sections.add(title, s, f"cron {wname} `{expr}`")
 
 
-def scan_kit_verbs(sections: Sections, kit_root: str, terms, title: str = "kit verbs"):
+def scan_kit_verbs(sections: Sections, kit_root: str, terms, title: str = "kit verbs", watch=None):
     bin_dir = os.path.join(kit_root, "bin")
     lib_dir = os.path.join(kit_root, "lib")
     if os.path.isdir(bin_dir) or os.path.isdir(lib_dir):
         sections.ensure(title)
     if os.path.isdir(bin_dir):
+        if watch is not None:
+            watch.dir(bin_dir)
         for name in sorted(os.listdir(bin_dir)):
+            if _is_pruned_dir(bin_dir, name):
+                continue
             fp = os.path.join(bin_dir, name)
             if not os.path.isfile(fp):
                 continue
+            if watch is not None:
+                watch.file(fp)
             entry = kit_script_entry(f"kit bin/{name}", fp)
             if entry is None:
                 continue
@@ -1346,9 +1490,13 @@ def scan_kit_verbs(sections: Sections, kit_root: str, terms, title: str = "kit v
             sections.add(title, s, label + suffix(summary) + extra, item)
     if os.path.isdir(lib_dir):
         for dirpath, dirnames, filenames in os.walk(lib_dir):
-            # skip dot-directories (.venv, .git, .cache, ...): virtualenv/tooling
-            # scripts under them are not kit verbs (#745)
-            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+            # skip dot-directories (.venv, .git, .cache, ...) and volatile build/cache dirs
+            dirnames[:] = sorted(
+                d for d in dirnames
+                if not d.startswith(".") and not _is_pruned_dir(dirpath, d, WALK_SKIP_DIRS)
+            )
+            if watch is not None:
+                watch.dir(dirpath)
             parts = os.path.relpath(dirpath, lib_dir).split(os.sep)
             in_bin = parts[-1] == "bin" and not {"tests", "fixtures"} & set(parts)
             for fn in sorted(filenames):
@@ -1357,6 +1505,8 @@ def scan_kit_verbs(sections: Sections, kit_root: str, terms, title: str = "kit v
                 # session-observe is Python with no extension; *.sh alone never saw it)
                 if not (fn.endswith(".sh") or (in_bin and is_executable_or_shell(fp, fn))):
                     continue
+                if watch is not None:
+                    watch.file(fp)
                 rel = os.path.relpath(fp, kit_root)
                 entry = kit_script_entry(f"kit {rel}", fp)
                 if entry is None:
@@ -1368,11 +1518,14 @@ def scan_kit_verbs(sections: Sections, kit_root: str, terms, title: str = "kit v
                 sections.add(title, s, label + suffix(summary) + extra, item)
 
 
-def scan_local_bin(sections: Sections, home: str, terms, indexed_roots, title: str = "house scripts"):
+def scan_local_bin(sections: Sections, home: str, terms, indexed_roots, title: str = "house scripts",
+                   watch=None, record_dedup: bool = False):
     d = os.path.join(home, ".local", "bin")
     if not os.path.isdir(d):
         sections.set_skip(title, skip_note(d))
         return
+    if watch is not None:
+        watch.dir(d)
     sections.ensure(title)
     for fn in sorted(os.listdir(d)):
         fp = os.path.join(d, fn)
@@ -1381,18 +1534,22 @@ def scan_local_bin(sections: Sections, home: str, terms, indexed_roots, title: s
         real = os.path.realpath(fp)
         if any(real.startswith(r.rstrip("/") + "/") for r in indexed_roots if r):
             continue
-        if sections.has_path(real):
+        if not record_dedup and sections.has_path(real):
             continue
+        if watch is not None:
+            watch.file(fp)
         got = script_summary(fp)
         if got is None:
             continue
         summary, searchable = got
         s = score(terms, fn, searchable)
         item = make_item("script", fn, summary, fp, "local-bin", estate_from_script(fp))
+        if record_dedup:
+            sections.next_dedup = ("local_bin", "")
         sections.add(title, s, f"~/.local/bin/{fn}" + suffix(summary), item)
 
 
-def scan_launchd(sections: Sections, home: str, terms, title: str = "launchd"):
+def scan_launchd(sections: Sections, home: str, terms, title: str = "launchd", watch=None):
     dirs = [os.path.join(home, "Library", "LaunchAgents"), "/Library/LaunchDaemons"]
     found_any = False
     entries = []
@@ -1400,12 +1557,20 @@ def scan_launchd(sections: Sections, home: str, terms, title: str = "launchd"):
         try:
             names = sorted(os.listdir(d))
         except OSError:
+            if watch is not None:
+                anc = inventory_cache.deepest_existing_ancestor(d)
+                if anc:
+                    watch.dir(anc)
             continue
         found_any = True
+        if watch is not None:
+            watch.dir(d)
         for fn in names:
             if not fn.endswith(".plist"):
                 continue
             fp = os.path.join(d, fn)
+            if watch is not None:
+                watch.file(fp)
             try:
                 r = subprocess.run(["plutil", "-p", fp], capture_output=True, text=True, timeout=5)
                 text = r.stdout
@@ -1921,27 +2086,278 @@ def cmd_index(args):
     return 0
 
 
-def cached_sections(root, kit_root, home, registry_path, registry_rows, terms, flt) -> Sections:
-    """build_sections, through the warm cache when it is on. The cold scan runs once with a
-    Recorder and writes its ops; a warm call replays them against this query. A scan the recorder
-    cannot describe (it raises) falls back to the plain scan and writes nothing."""
+def _glob_static_dir(pattern: str) -> str:
+    parts = pattern.split(os.sep)
+    keep = []
+    for part in parts:
+        if any(c in part for c in "*?["):
+            break
+        keep.append(part)
+    return os.sep.join(keep) or os.sep
+
+
+def _plan_repo_units(path: str, tag: str, units: list, layout: inventory_cache.WatchSet) -> None:
+    prefix = f"{tag} " if tag else ""
+    if not os.path.isdir(path):
+        anc = inventory_cache.deepest_existing_ancestor(path)
+        if anc:
+            layout.dir(anc)
+        skip_title = f"{prefix}repo".strip()
+        ukey = f"repo-missing:{tag or 'root'}:{os.path.abspath(path)}"
+        units.append((ukey, lambda _t, s, _w, st=skip_title, p=path: s.set_skip(st, skip_note(p))))
+        return
+
+    layout.dir(path)
+    for sub in (".claude", "docs", os.path.join("docs", "reference")):
+        sd = os.path.join(path, sub)
+        if os.path.isdir(sd):
+            layout.dir(sd)
+
+    label_prefix = f"{tag}/" if tag else ""
+    src = tag or os.path.basename(os.path.realpath(path))
+    ukey_base = f"repo:{tag or 'root'}:{os.path.abspath(path)}"
+    tools_title = f"{prefix}tools".strip()
+
+    if os.path.isdir(os.path.join(path, "tools")):
+        units.append((f"{ukey_base}:tools",
+                      lambda t, s, w, p=path, lp=label_prefix, tt=tools_title, sc=src:
+                          scan_repo_tools(p, lp, t, s, tt, sc, watch=w)))
+    for sub, sec_title in (("scripts", "scripts"), ("bin", "bin"), ("cli", "cli")):
+        sp = os.path.join(path, sub)
+        if os.path.isdir(sp):
+            units.append((f"{ukey_base}:{sub}",
+                          lambda t, s, w, d=sp, lp=f"{label_prefix}{sub}/", st=sec_title, sc=src:
+                              scan_repo_files(d, lp, t, s, st, sc, watch=w)))
+    meta_p = os.path.join(path, "_meta")
+    if os.path.isdir(meta_p):
+        units.append((f"{ukey_base}:meta",
+                      lambda t, s, w, d=meta_p, lp=f"{label_prefix}_meta/", sc=src:
+                          scan_repo_meta(d, lp, t, s, "meta scripts", sc, watch=w)))
+    if os.path.isdir(os.path.join(path, "experiments")):
+        units.append((f"{ukey_base}:experiments",
+                      lambda t, s, w, p=path, lp=label_prefix:
+                          scan_repo_experiments(p, lp, t, s, "experiments", watch=w)))
+    if os.path.isdir(os.path.join(path, "research")):
+        units.append((f"{ukey_base}:research",
+                      lambda t, s, w, p=path, lp=label_prefix:
+                          scan_repo_research(p, lp, t, s, "research", watch=w)))
+    mem_p = os.path.join(path, ".claude", "memory")
+    if os.path.isdir(mem_p):
+        units.append((f"{ukey_base}:memory",
+                      lambda t, s, w, d=mem_p, lp=f"{label_prefix}.claude/memory/":
+                          add_memory_entries(s, "memory", d, lp, t, watch=w)))
+    sk_p = os.path.join(path, ".claude", "skills")
+    if os.path.isdir(sk_p):
+        units.append((f"{ukey_base}:skills",
+                      lambda t, s, w, d=sk_p, lt=f"{tag}/" if tag else "", sc=src:
+                          add_skill_entries(s, "skills", d, t, label_tag=lt, source=sc,
+                                            watch=w, record_dedup=True)))
+    cmd_p = os.path.join(path, ".claude", "commands")
+    if os.path.isdir(cmd_p):
+        units.append((f"{ukey_base}:commands",
+                      lambda t, s, w, d=cmd_p, lt=f"{tag}/" if tag else "", sc=src:
+                          add_markdown_entries(s, "commands", d, t, "command", sc, lt, watch=w)))
+    ag_p = os.path.join(path, ".claude", "agents")
+    if os.path.isdir(ag_p):
+        units.append((f"{ukey_base}:agents",
+                      lambda t, s, w, d=ag_p, lt=f"{tag}/" if tag else "", sc=src:
+                          add_markdown_entries(s, "agents", d, t, "agent", sc, lt, watch=w)))
+    for registry_rel in (("docs", "reference", "FEATURES.md"), ("docs", "FEATURES.md")):
+        fp = os.path.join(path, *registry_rel)
+        if os.path.isfile(fp):
+            units.append((f"{ukey_base}:features:{'/'.join(registry_rel)}",
+                          lambda t, s, w, f=fp, ow=tag or "repo":
+                              add_feature_registry(s, "feature registries", f, ow, t, watch=w)))
+
+
+def plan_units(root: str, kit_root: str, home: str, registry_rows):
+    """Build independent scan units in the exact order of build_sections(), plus layout watches
+    whose changes require re-planning units."""
+    units = []
+    layout = inventory_cache.WatchSet()
+
+    seen_repo_paths = {os.path.realpath(root)}
+    _plan_repo_units(root, "", units, layout)
+
+    repo_tag_counts = {}
+    for row in registry_rows:
+        if row.kind != "repo":
+            continue
+        path = row.path
+        real = os.path.realpath(path)
+        if real in seen_repo_paths:
+            continue
+        seen_repo_paths.add(real)
+        tag = row.opts.get("label") or os.path.basename(path.rstrip("/")) or path
+        n = repo_tag_counts.get(tag, 0)
+        repo_tag_counts[tag] = n + 1
+        if n:
+            tag = f"{tag}-{n + 1}"
+        _plan_repo_units(path, tag, units, layout)
+
+    layout.dir(kit_root)
+    units.append(("kit:verbs", lambda t, s, w: scan_kit_verbs(s, kit_root, t, watch=w)))
+    kit_sk = os.path.join(kit_root, "skills")
+    if os.path.isdir(kit_sk):
+        units.append(("kit:skills",
+                      lambda t, s, w, d=kit_sk:
+                          add_skill_entries(s, "skills", d, t, source="kit",
+                                            watch=w, record_dedup=True)))
+    kit_cmd = os.path.join(kit_root, "commands")
+    if os.path.isdir(kit_cmd):
+        units.append(("kit:commands",
+                      lambda t, s, w, d=kit_cmd:
+                          add_markdown_entries(s, "commands", d, t, "command", "kit", watch=w)))
+    kit_ag = os.path.join(kit_root, "agents")
+    if os.path.isdir(kit_ag):
+        units.append(("kit:agents",
+                      lambda t, s, w, d=kit_ag:
+                          add_markdown_entries(s, "agents", d, t, "agent", "kit", watch=w)))
+    kit_feat = os.path.join(kit_root, "docs", "reference", "FEATURES.md")
+    if os.path.isfile(kit_feat):
+        units.append(("kit:features",
+                      lambda t, s, w, f=kit_feat:
+                          add_feature_registry(s, "feature registries", f, "kit", t, watch=w)))
+    elif os.path.isdir(os.path.join(kit_root, "docs", "reference")):
+        layout.dir(os.path.join(kit_root, "docs", "reference"))
+
+    home_claude = os.path.join(home, ".claude")
+    home_sk = os.path.join(home_claude, "skills")
+    anc_home = inventory_cache.deepest_existing_ancestor(home_sk)
+    if anc_home:
+        layout.dir(anc_home)
+    if os.path.isdir(home_sk):
+        units.append(("home:skills",
+                      lambda t, s, w, d=home_sk:
+                          add_skill_entries(s, "skills", d, t, source="user",
+                                            watch=w, record_dedup=True)))
+
+    kind_seen = {}
+    for idx, row in enumerate(registry_rows):
+        kind, path = row.kind, row.path
+        if kind == "repo":
+            continue
+        title = kind
+        label = row.opts.get("label", "")
+        if kind == "scripts":
+            n = kind_seen.get("scripts", 0)
+            disamb_title = title if n == 0 else f"{title} ({os.path.basename(path.rstrip('/'))})"
+            kind_seen["scripts"] = n + 1
+            if not os.path.isdir(path):
+                anc = inventory_cache.deepest_existing_ancestor(path)
+                if anc:
+                    layout.dir(anc)
+                units.append((f"reg:{idx}:scripts-missing:{path}",
+                              lambda _t, s, _w, st=disamb_title, p=path: s.set_skip(st, skip_note(p))))
+                continue
+            sc = label or os.path.basename(path.rstrip("/"))
+            units.append((f"reg:{idx}:scripts:{os.path.abspath(path)}:{sc}",
+                          lambda t, s, w, d=path, st=disamb_title, s_lbl=sc:
+                              scan_repo_files(d, "", t, s, st, s_lbl, watch=w)))
+        elif kind in ("skills", "exec", "commands", "agents"):
+            dirs, raw, named = row_dirs(row)
+            sec_title = "executables" if kind == "exec" else title
+            if any(c in raw for c in "*?["):
+                anc = inventory_cache.deepest_existing_ancestor(_glob_static_dir(raw))
+                if anc:
+                    layout.dir(anc)
+            if not dirs:
+                anc = inventory_cache.deepest_existing_ancestor(raw)
+                if anc:
+                    layout.dir(anc)
+                units.append((f"reg:{idx}:{kind}-missing:{raw}",
+                              lambda _t, s, _w, st=sec_title, r=raw: s.set_skip(st, skip_note(r))))
+                continue
+            depth = row.opts.get("depth", DEFAULT_DEPTH[kind])
+            for d, dlabel in dirs:
+                if any(c in raw for c in "*?["):
+                    layout.dir(os.path.dirname(d))
+                if not os.path.isdir(d):
+                    anc = inventory_cache.deepest_existing_ancestor(d)
+                    if anc:
+                        layout.dir(anc)
+                    units.append((f"reg:{idx}:{kind}-missing:{d}",
+                                  lambda _t, s, _w, st=sec_title, dd=d: s.set_skip(st, skip_note(dd))))
+                    continue
+                if kind == "skills":
+                    lt = f"{dlabel}/" if named else ""
+                    units.append((f"reg:{idx}:skills:{os.path.abspath(d)}:{dlabel}:{depth}",
+                                  lambda t, s, w, dd=d, st=title, l_t=lt, dl=dlabel, dp=depth:
+                                      add_skill_entries(s, st, dd, t, l_t, source=dl, depth=dp,
+                                                        watch=w, record_dedup=True)))
+                elif kind == "exec":
+                    units.append((f"reg:{idx}:exec:{os.path.abspath(d)}:{dlabel}:{depth}",
+                                  lambda t, s, w, dd=d, dl=dlabel, dp=depth:
+                                      add_exec_entries(s, "executables", dd, t, dl, dp,
+                                                       watch=w, record_dedup=True)))
+                else:
+                    lt = f"{dlabel}/" if named else ""
+                    units.append((f"reg:{idx}:{kind}:{os.path.abspath(d)}:{dlabel}:{depth}",
+                                  lambda t, s, w, dd=d, st=title, k=kind[:-1], dl=dlabel, l_t=lt, dp=depth:
+                                      add_markdown_entries(s, st, dd, t, k, dl, l_t, dp,
+                                                           watch=w, record_dedup=True)))
+        elif kind == "memory":
+            if not os.path.isdir(path):
+                anc = inventory_cache.deepest_existing_ancestor(path)
+                if anc:
+                    layout.dir(anc)
+                units.append((f"reg:{idx}:memory-missing:{path}",
+                              lambda _t, s, _w, st=title, p=path: s.set_skip(st, skip_note(p))))
+                continue
+            units.append((f"reg:{idx}:memory:{os.path.abspath(path)}",
+                          lambda t, s, w, d=path, st=title:
+                              add_memory_entries(s, st, d, "", t, watch=w)))
+        elif kind == "crons":
+            if not os.path.isdir(path):
+                anc = inventory_cache.deepest_existing_ancestor(path)
+                if anc:
+                    layout.dir(anc)
+                units.append((f"reg:{idx}:crons-missing:{path}",
+                              lambda _t, s, _w, st=title, p=path: s.set_skip(st, skip_note(p))))
+                continue
+            units.append((f"reg:{idx}:crons:{os.path.abspath(path)}",
+                          lambda t, s, w, d=path, st=title:
+                              add_crons_dir(s, d, t, st, watch=w)))
+        elif kind == "learnings":
+            if not os.path.isdir(path):
+                anc = inventory_cache.deepest_existing_ancestor(path)
+                if anc:
+                    layout.dir(anc)
+                units.append((f"reg:{idx}:learnings-missing:{path}",
+                              lambda _t, s, _w, st=title, p=path: s.set_skip(st, skip_note(p))))
+                continue
+            units.append((f"reg:{idx}:learnings:{os.path.abspath(path)}",
+                          lambda t, s, w, d=path, st=title:
+                              add_learnings_entries(s, st, d, t, watch=w)))
+
+    local_bin = os.path.join(home, ".local", "bin")
+    if os.path.isdir(local_bin):
+        units.append(("home:local-bin",
+                      lambda t, s, w:
+                          scan_local_bin(s, home, t, [root, kit_root], watch=w, record_dedup=True)))
+    else:
+        anc_lb = inventory_cache.deepest_existing_ancestor(local_bin)
+        if anc_lb:
+            layout.dir(anc_lb)
+        units.append(("home:local-bin-missing",
+                      lambda _t, s, _w, lb=local_bin: s.set_skip("house scripts", skip_note(lb))))
+
+    units.append(("home:launchd", lambda t, s, w: scan_launchd(s, home, t, watch=w)))
+    return units, layout.items()
+
+
+def cached_sections(root, kit_root, home, registry_path, registry_rows, terms, words_str, flt) -> Sections:
+    """build_sections, through the incremental SQLite FTS5 cache when enabled. Any read-only,
+    corrupt, or unusable cache falls back cleanly to build_sections."""
     if not inventory_cache.enabled():
         return build_sections(root, kit_root, home, registry_rows, terms, flt)
-    path = inventory_cache.cache_file(root, kit_root, home, registry_path)
-    ops = inventory_cache.load(path)
-    if ops is None:
-        rec = Recorder()
-        rs = RecordingSections(rec)
-        try:
-            with inventory_cache.Track() as track:
-                for dep in (registry_path, __file__, inventory_cache.__file__):
-                    track.touch(dep)
-                build_sections(root, kit_root, home, registry_rows, rec, None, rs)
-            ops = json.loads(json.dumps(rs.ops))
-        except (RuntimeError, TypeError, ValueError):
-            return build_sections(root, kit_root, home, registry_rows, terms, flt)
-        inventory_cache.save(path, track.deps, ops)
-    return replay(ops, terms, flt)
+    sections = inventory_cache.query_or_update(
+        root, kit_root, home, registry_path, registry_rows,
+        terms, words_str, flt, sys.modules[__name__],
+    )
+    if sections is not None:
+        return sections
+    return build_sections(root, kit_root, home, registry_rows, terms, flt)
 
 
 def main(argv):
@@ -1961,7 +2377,7 @@ def main(argv):
         or [w for w in words_str.lower().split() if w]
 
     home = os.path.expanduser("~")
-    sections = cached_sections(args.root, args.kit, home, registry_path, registry_rows, terms, flt)
+    sections = cached_sections(args.root, args.kit, home, registry_path, registry_rows, terms, words_str, flt)
     ranked = with_exact(rank_sections(sections), exact_matches(sections.catalog, words_str, flt),
                         dedupe=not args.json)
 
