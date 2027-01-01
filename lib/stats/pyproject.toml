@@ -1,7 +1,7 @@
 [project]
 name = "stats"
 version = "0.3.0"
-description = "Read-only stateless projection (in-memory DuckDB lens) over the kit ledger + scattered source ledgers. Persists nothing; recomputes from the log."
+description = "Read-only projection (in-memory DuckDB lens) over the kit ledger + scattered source ledgers. Recomputes from the log; keeps one disposable cache of parsed transcript rows."
 requires-python = ">=3.10"
 dependencies = [
     "duckdb>=1.5",

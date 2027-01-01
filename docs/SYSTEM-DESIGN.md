@@ -258,7 +258,7 @@ edges:
 
 ## Gates and ledgers
 
-Two hooks do most of the stopping: safety-gate (always on) and ship-gate (per `[gate]` key). Other policy hooks block too; `docs/reference/hard-rules.tsv` lists every rule code blocks on. Ship-gate composes push-refs, push-guard (git's own pre-push hook decides where it carries the guard line), ship-rules, the config readers and two ledgers; since Wave 2 every check pins to `$PHEAD` (the commit about to be pushed, never ambient `HEAD`) and `proof-ledger` reads committed files in `$base..$PHEAD` only. Every writer appends through one substrate, `lib/ledger/ledger.sh`, which resolves the ledger root; the read plane recomputes from those files and persists nothing.
+Two hooks do most of the stopping: safety-gate (always on) and ship-gate (per `[gate]` key). Other policy hooks block too; `docs/reference/hard-rules.tsv` lists every rule code blocks on. Ship-gate composes push-refs, push-guard (git's own pre-push hook decides where it carries the guard line), ship-rules, the config readers and two ledgers; since Wave 2 every check pins to `$PHEAD` (the commit about to be pushed, never ambient `HEAD`) and `proof-ledger` reads committed files in `$base..$PHEAD` only. Every writer appends through one substrate, `lib/ledger/ledger.sh`, which resolves the ledger root; the read plane recomputes from those files and never keeps the result.
 
 ```uml
 id: c-gates
@@ -283,7 +283,7 @@ nodes:
   - {id: megamerge, name: mega-merge, note: planes cluster, kind: ext, at: [3, 2]}
   - {id: config, name: "gate-policy, lane-data", note: the two kit.toml readers, tone: rose, at: [0, 3]}
   - {id: ledgerroot, name: ledger root, note: "runs/, proof-overrides, completeness", kind: store, at: [1, 3]}
-  - {id: readplane, name: "lane-telemetry, stats", note: "in-memory DuckDB, persists nothing", tone: rose, at: [2, 3]}
+  - {id: readplane, name: "lane-telemetry, stats", note: "in-memory DuckDB, never kept", tone: rose, at: [2, 3]}
   - {id: staging, name: backlog staging, note: board cluster, kind: store, at: [3, 3]}
   - {id: kittoml, name: kit.toml layers, kind: store, at: [0, 4]}
   - {id: spine, name: spine commands, note: spine cluster, kind: ext, at: [1, 4]}

@@ -72,6 +72,7 @@ export STATS_TIDE_DB="$FIX/state.sqlite"
 export STATS_TGCLEANUP_DIR="$FIX/tg"
 export STATS_LEARNED_MD="$FIX/learned.md"
 export STATS_SESSIONS_DIR="$SESSIONS_DIR"
+export STATS_CACHE_DIR="$FIX/stats-cache"
 export STATS_SECRET_GUARD_LOG="$SAFETY_LOG"
 export STATS_MEMORY_REPO_DIR="$FIX/nonexistent-memory-repo"      # absent -> skip-safe empty memories (repo store)
 export STATS_MEMORY_PROJECTS_ROOT="$FIX/nonexistent-memory-projects"  # absent -> skip-safe empty memories (builtin store)
@@ -402,7 +403,7 @@ cat > "$SESSIONS_DIR/proj-golden/golden-session.jsonl" <<'EOF'
 EOF
 REBUILD
 reset_staging
-DIRECT_OUT="$(R anomalies --threshold token_budget_max=100 --propose --json)"
+R anomalies --threshold token_budget_max=100 --propose --json >/dev/null
 DIRECT_STAGED="$(staged_n)"
 reset_staging
 DIGEST_OUT="$(R digest --threshold token_budget_max=100 --propose --json)"

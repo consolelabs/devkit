@@ -52,8 +52,7 @@ _FMT = typer.Option(True, "--json/--table", help="output format (json is the def
 @app.command()
 def rebuild():
     """Diagnostic: materialize the lens in-memory and print each table's row count.
-    Persists NOTHING (stats is a stateless projection; there is no cache to
-    rebuild). A 'what would I see over the current log' probe."""
+    A 'what would I see over the current log' probe; the lens itself is never kept."""
     counts = materialize.rebuild()
     typer.echo(json.dumps(counts, indent=2))
 
@@ -61,10 +60,8 @@ def rebuild():
 @app.command()
 def tables(as_json: bool = _FMT):
     """List materialized tables + their row counts."""
-    names = materialize.table_names()
-    cols = ["table", "rows"]
-    rows = [[n, len(materialize.show(n)[1])] for n in names]
-    _emit(cols, rows, as_json)
+    counts = materialize.rebuild()
+    _emit(["table", "rows"], [[n, counts[n]] for n in materialize.table_names()], as_json)
 
 
 @app.command()

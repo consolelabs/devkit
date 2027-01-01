@@ -106,6 +106,7 @@ real reader consumes it today (all rows below are, except where noted).
 | STATS_GIT_REPO_DIR | env-only | (kit repo root) | [impl] | stats | Where `stats` looks for its own git history; kit-internal, computed dynamically, never hardcoded. |
 | STATS_MEMORY_REPO_DIR | env-only | (kit repo root) | [impl] | stats | Where `stats` looks for memory-lens data; kit-internal, computed dynamically. |
 | STATS_SESSIONS_DIR | env-only | `~/.claude/projects` | [impl] | stats | Claude Code's own session-transcript dir; host-generic. |
+| STATS_CACHE_DIR | env-only | `${XDG_CACHE_HOME:-~/.cache}/devkit` | [impl] | stats | Dir of `stats-sessions.sqlite`, the disposable cache of parsed transcript rows (numbers, timestamps, slugs, paths). Set but empty turns it off. |
 | STATS_SECRET_GUARD_LOG | env-only | `~/.cache/claude-secret-guard.log` | [impl] | stats | The secret-guard hook's audit log path; host-generic. |
 | STATS_MEMORY_PROJECTS_ROOT | env-only | `~/.claude/projects` | [impl] | stats | Root `stats` scans for cross-project memory-lens data; host-generic. |
 | BACKLOG_STAGE_BACKLOG | env-only | (none) | [impl] | stats, board, reflect, session, wrap | **Canonical (SPEC-200 I2)**: read-only backlog file every proposer dedups against. Unset -> dedup source unavailable. One name, one resource: `stats --propose`, `board promote`, `reflect propose`, `session audit triage` and `hooks/backlog-stage.py` all read THIS. `wrap stage` is the one reader that does not error when unset: it defaults to the current repo's `_meta/BACKLOG.md`. |
@@ -536,7 +537,7 @@ against any of these bare tokens as covered without a registry row.
 | KIT_DIR | `lib/plugin-check/tests/smoke.sh`: test-fixture scratch dir. |
 | KIT_KNOWN_MODULES | `install.sh`: derived from `lib/config/modules.tsv` at run time, never read from the environment. |
 | KIT_MODULES_FILE | `lib/config/modules.sh`: a test seam that points the module-table readers at another file; the default is `modules.tsv` next to the script, and no shipped path sets it. |
-| KIT_LIB | Script-local computed dir in most readers (e.g. `lib/telemetry/lane-telemetry.sh`); the real env-overridable cousin is `DEVKIT_LIB` (legacy `DWARVES_KIT_LIB`; Python, `lib/stats/src/stats/config.py`), which the bash-oriented seed regex cannot see (no `$` sigil in Python source) , documented here rather than silently dropped: see `lib/stats/README.md`'s own env table for `DWARVES_KIT_LIB`'s default (this repo's own `lib/`, kit-internal). |
+| KIT_LIB | Script-local computed dir in most readers (e.g. `lib/telemetry/lane-telemetry.sh`) |
 | MEGA_ROOT | `lib/board/work.sh`: script-local, set from `--megagoals-root` or `$REPO/_meta/megagoals`, never env-read. |
 | MEGA_SH | `lib/board/board.sh`: computed `$BOARD_DIR/../mega/mega.sh`. |
 | QUEUE_SH | `lib/queue/watch-board.sh`: computed `$WATCH_DIR/queue.sh`, script-local sibling path, never env-read (same shape as `MEGA_SH`). |

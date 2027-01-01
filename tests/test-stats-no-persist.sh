@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # test-stats-no-persist.sh -- SPEC-182 (kit-modularity SG-02): the LOAD-BEARING
-# event-sourcing guarantee that `stats` is a stateless projection and persists NOTHING.
+# event-sourcing guarantee that `stats` never keeps its projection. The ONE file it may leave is the
+# disposable cache of parsed transcript rows, from `session_cache.py` alone, and only when a
+# command reads `sessions` (lib/stats/tests/test-lazy-cache.sh proves that deleting it changes nothing).
 #
 # Two layers:
 #   1. STANDING anti-drift LINT (always runs, CI-safe, no uv): grep the stats source to
@@ -41,6 +43,14 @@ if [ -z "$BADPATH" ]; then
   ok "no persistent-cache path (.duckdb / .stats-cache / db_path) in the stats source"
 else
   bad "a persistent-cache path reappeared in the stats source:"; printf '%s\n' "$BADPATH" | sed 's/^/        /'
+fi
+
+# (c) exactly one module opens a disk database: the disposable session cache.
+SQLITE="$(grep -rln "sqlite3.connect(" "$SRC" --include='*.py' | sort | tr '\n' ' ')"
+if [ "$SQLITE" = "$SRC/session_cache.py " ]; then
+  ok "only session_cache.py opens a sqlite file"
+else
+  bad "a module other than session_cache.py opens a sqlite file: $SQLITE"
 fi
 
 echo "== RUNTIME: full temp-HOME snapshot is byte-identical across two lens runs (advisor P5) =="
@@ -84,7 +94,7 @@ EOF
   # package cache under HOME/.cache/uv on first `uv run`, which is the RUNNER caching
   # packages, NOT stats persisting a projection. Warming first means S0 already contains
   # uv's cache, so any file appearing between S0 and S2 can only be a stats write.
-  run_lens; RCW=$?
+  run_lens
   S0="$(snap)"
   run_lens; RC1=$?
   S1="$(snap)"

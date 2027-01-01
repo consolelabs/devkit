@@ -2,13 +2,13 @@
 
 Every source is overridable so tests point at fixtures and the tool stays
 portable across hosts. A missing source is skipped (empty table), never fatal.
-There is no derivable db path: `stats` materializes in-memory per invocation
-and persists nothing, so no `*_DB` cache knob exists.
+`stats` materializes in-memory per invocation; the only file it keeps is the
+disposable session cache under `cache_dir()`.
 
 **Adapter-default split (SPEC/goal 05K, the ops-toolkit -> dwarves-kit move).** Two
 different flavors of default live in this file, and they now behave differently:
 
-- **Kit-internal sources** (`DWARVES_KIT_LIB`, `STATS_GIT_REPO_DIR`,
+- **Kit-internal sources** (`STATS_GIT_REPO_DIR`,
   `STATS_MEMORY_REPO_DIR`): these describe "wherever this tool's own repo is".
   Before the move that repo was ops-toolkit (hardcoded); now that the tool lives
   INSIDE dwarves-kit, the default is computed at runtime via `_kit_repo_root()`
@@ -29,6 +29,7 @@ different flavors of default live in this file, and they now behave differently:
 
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 from pathlib import Path
@@ -46,6 +47,7 @@ def _env_path_optional(name: str) -> Path | None:
     return Path(v).expanduser() if v else None
 
 
+@functools.lru_cache(maxsize=1)
 def _kit_repo_root() -> Path:
     """This tool's own repo root, now that it lives inside dwarves-kit (05K move). The
     primary lookup mirrors `lib/weekend-batch.sh`'s `_repo_root()` shell convention:
@@ -69,15 +71,6 @@ def _kit_repo_root() -> Path:
     except (OSError, subprocess.SubprocessError):
         pass
     return Path(__file__).resolve().parents[4]
-
-
-def kit_lib_dir() -> Path:
-    """dwarves-kit lib dir (holds lane-telemetry.sh, the mandated kit reader).
-    Kit-internal (05K): now that this tool lives INSIDE the kit, the default is this
-    repo's OWN `lib/` (via `_kit_repo_root()`), not a separately-installed
-    `~/.claude/devkit/lib` copy that could drift from the code actually running
-    this CLI."""
-    return _env_path("DEVKIT_LIB" if os.environ.get("DEVKIT_LIB") else "DWARVES_KIT_LIB", str(_kit_repo_root() / "lib"))
 
 
 def kit_log_dir() -> Path:
@@ -173,6 +166,15 @@ def sessions_dir() -> Path:
     (numbers/timestamps/short slugs); this knob never widens what gets read, only where from.
     Host-generic (Claude Code's own dir), unaffected by the 05K move."""
     return _env_path("STATS_SESSIONS_DIR", "~/.claude/projects")
+
+
+def cache_dir() -> Path | None:
+    """Where `session_cache` keeps its file: `STATS_CACHE_DIR`, else `<XDG cache>/devkit`. A dir,
+    not a file name, because a corrupt cache file is deleted. Set but empty turns the cache off."""
+    own = os.environ.get("STATS_CACHE_DIR")
+    if own is not None:
+        return Path(own).expanduser() if own else None
+    return Path(os.environ.get("XDG_CACHE_HOME") or "~/.cache").expanduser() / "devkit"
 
 
 def secret_guard_log_path() -> Path:

@@ -23,8 +23,7 @@ For ad-hoc SQL exploration, drive `stats query`/`stats show` directly; this skil
 
 Never re-derive a ledger reading by grepping `~/.local/state/dwarves-kit/logs/` or
 `tide`'s sqlite or `tg-cleanup`'s json yourself , that is a second, divergent data
-source and breaks the whole point of the lens (the understanding-gate work already reuses
-`lane-telemetry` for the kit read; re-implementing it here would drift). Always go through `stats`.
+source and breaks the whole point of the lens. Always go through `stats`.
 
 ## Which command answers which question
 
@@ -81,9 +80,9 @@ uv run stats render --query \
 uv run stats anomalies --propose
 ```
 
-If the db has never been built on this host, `stats render` (like `show`/`query`)
-lazy-rebuilds from the source files first (existing lane-telemetry behavior, unchanged here); no extra
-step needed.
+`stats render` (like `show`/`query`) builds the lens from the source files on each call; no extra
+step needed. The first call that reads `sessions` parses every transcript and can take minutes;
+later calls read only the changed ones.
 
 ## Install
 

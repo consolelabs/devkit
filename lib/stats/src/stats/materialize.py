@@ -1,14 +1,15 @@
 """Materialize an IN-MEMORY DuckDB lens from the canonical files, per invocation.
 
-`stats` is a stateless projection. There is no persistent db and no cache; every
-query builds a fresh `:memory:` catalog from the log, runs, and discards it. Materialization
-writes only that ephemeral in-memory catalog, never a source ledger and never a disk file.
+`stats` is a projection: every query builds a fresh `:memory:` catalog, runs, and discards it.
+A build reads only the sources of the tables the query names. The one file kept between runs is
+the disposable `session_cache`; deleting it changes no answer. No source ledger is ever written.
 The read guards (statement guard + a post-materialize `enable_external_access` latch) keep
 user-supplied `query()` SQL from touching the filesystem.
 """
 
 from __future__ import annotations
 
+import json
 import re
 
 import duckdb
@@ -91,13 +92,32 @@ _MUTATORS = re.compile(
 )
 
 
+_PY_TYPES = {"VARCHAR": (str,), "INTEGER": (int,), "BIGINT": (int,), "BOOLEAN": (bool,),
+             "DOUBLE": (float, int)}
+
+
+def _bulk_insert(con, name: str, types: list[str], rows) -> bool:
+    """Insert all rows as ONE JSON parameter. `executemany` costs about 0.1 ms per VALUE (duckdb
+    looks for pandas again each time), so 5,000 sessions took seconds. False, with nothing
+    inserted, when a value does not have its column's plain type: the caller binds one by one."""
+    if not all(v is None or type(v) in _PY_TYPES[t] for r in rows for v, t in zip(r, types)):
+        return False
+    cells = ", ".join(f"(r->>{i})::{t}" for i, t in enumerate(types))
+    try:
+        con.execute(f"INSERT INTO {name} SELECT {cells} FROM (SELECT unnest(?::JSON[]) AS r)",
+                    [json.dumps(rows, allow_nan=False)])
+    except (duckdb.Error, ValueError):
+        return False
+    return True
+
+
 def _load_python_table(con, name: str, ddl: str, cols, rows):
     # Belt-and-suspenders (schemas.assert_parity): cols and ddl both derive from the
     # same schemas.py spec, so this should never fire; it guards against a future edit
     # re-forking the two representations. See schemas.py docstring.
     schemas.assert_parity(cols, ddl)
     con.execute(f"CREATE TABLE {name} ({ddl})")
-    if rows:
+    if rows and not _bulk_insert(con, name, [d.split()[1] for d in ddl.split(", ")], rows):
         placeholders = ", ".join(["?"] * len(cols))
         con.executemany(f"INSERT INTO {name} VALUES ({placeholders})", rows)
 
@@ -107,7 +127,7 @@ def _empty_tide_table(con, name: str, cols: str):
     con.execute(f"CREATE TABLE {name} ({', '.join(c + ' VARCHAR' for c in cols.split(', '))})")
 
 
-def _load_tide(con):
+def _load_tide(con, names):
     """Copy tide's tables via a READ_ONLY sqlite ATTACH. Each table is copied
     INDEPENDENTLY (MED-3): a missing/older-schema table falls back to an empty table on
     its own, never discarding a sibling that copied fine.
@@ -126,6 +146,8 @@ def _load_tide(con):
             attached = False
     for name, cols in (("tide_moves", _TIDE_MOVES_COLS),
                        ("tide_tier_b_calls", _TIDE_TIER_B_COLS)):
+        if name not in names:
+            continue
         src = "moves" if name == "tide_moves" else "tier_b_calls"
         copied = False
         if attached:
@@ -165,54 +187,87 @@ def _build_brackets(gate_rows, cols, exclude):
     return out
 
 
-def _materialize(con, heavy: bool = True) -> None:
-    """Load every table into the given (in-memory) connection from the canonical files.
-    The ONLY write is into this ephemeral catalog; no source ledger and no disk file is
-    ever touched. This is the whole projection (: stats is a stateless read plane)."""
-    cols, rows = adapters.read_kit()
-    _load_python_table(con, "kit_runs", _KIT_DDL, cols, rows)
-    gate_cols, gate_rows = adapters.read_kit_gates()
-    _load_python_table(con, "kit_gates", _KIT_GATES_DDL, gate_cols, gate_rows)
-    exclude = config.exclude_rids()
-    ts_i = gate_cols.index("ts")
-    start, _end = ceremony.resolve_window(
-        [(r[0], r[ts_i]) for r in gate_rows],
-        _WINDOW["days"] or ceremony.DEFAULT_WINDOW_DAYS, _WINDOW["frm"], _WINDOW["to"], exclude)
-    cols, rows = adapters.read_git_lines(since=start)
-    _load_python_table(con, "git_lines", _GIT_LINES_DDL, cols, rows)
-    cols, rows = adapters.read_ledger_lines()
-    _load_python_table(con, "ledger_lines", _LEDGER_LINES_DDL, cols, rows)
-    if heavy:
-        rcols, rrows, scols, srows = adapters.read_subagents(
-            since=start, brackets=_build_brackets(gate_rows, gate_cols, exclude))
-    else:
-        rcols, rrows, scols, srows = adapters.SUBAGENT_RUNS_COLUMNS, [], adapters.SUBAGENT_SCAN_COLUMNS, []
-    _load_python_table(con, "subagent_runs", _SUBAGENT_RUNS_DDL, rcols, rrows)
-    _load_python_table(con, "subagent_scan", _SUBAGENT_SCAN_DDL, scols, srows)
-    cols, rows = adapters.read_git_fixes()
-    _load_python_table(con, "git_fixes", _GIT_FIXES_DDL, cols, rows)
-    cols, rows = adapters.read_impl_notes()
-    _load_python_table(con, "impl_notes", _IMPL_NOTES_DDL, cols, rows)
-    cols, rows = adapters.read_tgcleanup()
-    _load_python_table(con, "tg_dialogs", _TG_DDL, cols, rows)
-    cols, rows = adapters.read_learned()
-    _load_python_table(con, "learned", _LEARNED_DDL, cols, rows)
-    cols, rows = adapters.read_sessions()
-    _load_python_table(con, "sessions", _SESSIONS_DDL, cols, rows)
-    cols, rows = adapters.read_safety()
-    _load_python_table(con, "safety", _SAFETY_DDL, cols, rows)
-    cols, rows = adapters.read_memories()
-    _load_python_table(con, "memories", _MEMORY_DDL, cols, rows)
-    cols, rows = adapters.read_rejected_findings()
-    _load_python_table(con, "rejected_findings", _REJECTED_FINDINGS_DDL, cols, rows)
-    _load_tide(con)
+# Tables with one reader and no input from another table.
+_SIMPLE_TABLES = {
+    "git_fixes": (_GIT_FIXES_DDL, adapters.read_git_fixes),
+    "impl_notes": (_IMPL_NOTES_DDL, adapters.read_impl_notes),
+    "tg_dialogs": (_TG_DDL, adapters.read_tgcleanup),
+    "learned": (_LEARNED_DDL, adapters.read_learned),
+    "sessions": (_SESSIONS_DDL, adapters.read_sessions),
+    "safety": (_SAFETY_DDL, adapters.read_safety),
+    "memories": (_MEMORY_DDL, adapters.read_memories),
+    "rejected_findings": (_REJECTED_FINDINGS_DDL, adapters.read_rejected_findings),
+}
+_RUN_TABLES = {"kit_runs", "kit_gates", "ledger_lines"}
+
+
+def _materialize(con, tables: set[str] | None = None) -> None:
+    """Load `tables` (None: every table) into the given in-memory connection, reading only their
+    sources. A table that is not asked for is NOT created, so a query that reaches one fails
+    loudly instead of reading an empty table."""
+    want = set(_MATERIALIZED_TABLES) if tables is None else tables
+    windowed = want & {"git_lines", *_HEAVY_TABLES}  # bounded by the latest GATE timestamp
+    if want & _RUN_TABLES or windowed:
+        runs = adapters.read_runs()
+        for name, ddl, cols, rows in (
+                ("kit_runs", _KIT_DDL, adapters.KIT_COLUMNS, runs.kit),
+                ("kit_gates", _KIT_GATES_DDL, adapters.KIT_GATES_COLUMNS, runs.gates),
+                ("ledger_lines", _LEDGER_LINES_DDL, adapters.LEDGER_LINES_COLUMNS, runs.lines)):
+            if name in want:
+                _load_python_table(con, name, ddl, cols, rows)
+    if windowed:
+        gate_cols = adapters.KIT_GATES_COLUMNS
+        exclude = config.exclude_rids()
+        ts_i = gate_cols.index("ts")
+        start, _end = ceremony.resolve_window(
+            [(r[0], r[ts_i]) for r in runs.gates],
+            _WINDOW["days"] or ceremony.DEFAULT_WINDOW_DAYS, _WINDOW["frm"], _WINDOW["to"], exclude)
+        if "git_lines" in want:
+            _load_python_table(con, "git_lines", _GIT_LINES_DDL, *adapters.read_git_lines(since=start))
+        if want & set(_HEAVY_TABLES):
+            rcols, rrows, scols, srows = adapters.read_subagents(
+                since=start, brackets=_build_brackets(runs.gates, gate_cols, exclude))
+            _load_python_table(con, "subagent_runs", _SUBAGENT_RUNS_DDL, rcols, rrows)
+            _load_python_table(con, "subagent_scan", _SUBAGENT_SCAN_DDL, scols, srows)
+    for name, (ddl, read) in _SIMPLE_TABLES.items():
+        if name in want:
+            _load_python_table(con, name, ddl, *read())
+    if want & {"tide_moves", "tide_tier_b_calls"}:
+        _load_tide(con, want)
+
+
+# Words that can list the catalog or reach a table by a built name: duckdb does not report what
+# they read, so any of them anywhere in the text means a full build.
+_CATALOG_RE = re.compile(
+    r"information_schema|duckdb_|pg_|pragma_|sqlite_|query_table|\b(?:query|show|describe)\b",
+    re.IGNORECASE)
+
+
+def _tables_in(sqls: list[str]) -> set[str] | None:
+    """The lens tables the statements read, or None when that is not certain (SHOW, DESCRIBE, a
+    catalog view, a name the lens does not have). Duckdb's own parser names them; it gives up on
+    `JOIN ... USING`, and then every lens table whose name stands in the text counts."""
+    known = set(_MATERIALIZED_TABLES)
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute("SET enable_external_access=false")  # a name lookup must not open a file
+        found: set[str] = set()
+        for sql in sqls:
+            try:
+                names = {n.lower() for n in con.get_table_names(sql)}
+            except duckdb.Error:
+                names = known & set(re.findall(r"\w+", sql.lower()))
+            if not names or _CATALOG_RE.search(sql) or not names <= known:
+                return None
+            found |= names
+        return found
+    finally:
+        con.close()
 
 
 def rebuild() -> dict[str, int]:
     """Diagnostic probe: materialize in-memory + report a {table: row_count} map.
-    Writes NOTHING (: stats persists no derived view). This used to delete +
-    rewrite a persistent DuckDB cache; that cache is gone. Kept as a 'what would I see over
-    the current log' surface for `stats rebuild`."""
+    The 'what would I see over the current log' surface of `stats rebuild` and `stats tables`."""
     con = duckdb.connect(":memory:")
     try:
         _materialize(con)
@@ -222,11 +277,9 @@ def rebuild() -> dict[str, int]:
         con.close()
 
 
-def _read_conn(heavy: bool = True):
-    """A FRESH in-memory connection with every table materialized from the log. There is
-    no disk db and no cache: the projection is recomputed on every call, so deleting stats'
-    output (there is none) and re-running yields the same answer from the log (the
-    no-persist invariant avoids the board-mirror drift bug by construction).
+def _read_conn(tables: set[str] | None = None, heavy: bool = True):
+    """A FRESH in-memory connection with `tables` materialized from the log. None means every
+    table; with `heavy` off the transcript tables then exist but stay empty.
 
     Security: materialization needs external filesystem access (the tide sqlite ATTACH), so
     the connection starts with it ON. Once materialization is done we LATCH it OFF
@@ -234,7 +287,12 @@ def _read_conn(heavy: bool = True):
     `query()` SQL runs, so a query can never COPY TO / read_csv / ATTACH a file. The
     statement guard (`is_read_only`) is the early, explicit refusal on top."""
     con = duckdb.connect(":memory:")
-    _materialize(con, heavy)
+    if tables is not None or heavy:
+        _materialize(con, tables)
+    else:
+        _materialize(con, set(_MATERIALIZED_TABLES) - set(_HEAVY_TABLES))
+        con.execute(f"CREATE TABLE subagent_runs ({_SUBAGENT_RUNS_DDL})")
+        con.execute(f"CREATE TABLE subagent_scan ({_SUBAGENT_SCAN_DDL})")
     try:
         con.execute("SET enable_external_access=false")
     except duckdb.Error:
@@ -243,22 +301,17 @@ def _read_conn(heavy: bool = True):
 
 
 def table_names() -> list[str]:
-    con = _read_conn(heavy=False)
-    try:
-        return [r[0] for r in con.execute("SHOW TABLES").fetchall()]
-    finally:
-        con.close()
+    return sorted(_MATERIALIZED_TABLES)
 
 
 def show(name: str, limit: int | None = None):
     """Return (columns, rows) for a named table, in the pinned deterministic order."""
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         raise ValueError(f"invalid table name: {name!r}")
-    con = _read_conn(heavy=name in _HEAVY_TABLES)
+    if name not in _MATERIALIZED_TABLES:
+        raise ValueError(f"no such table: {name} (have: {', '.join(table_names())})")
+    con = _read_conn({name})
     try:
-        existing = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-        if name not in existing:
-            raise ValueError(f"no such table: {name} (have: {', '.join(sorted(existing))})")
         order = SHOW_ORDER.get(name)
         sql = f"SELECT * FROM {name}"
         if order:
@@ -302,13 +355,7 @@ def query(sql: str):
             "(SELECT/WITH/FROM/DESCRIBE/SHOW/EXPLAIN/SUMMARIZE), no mutating statements, "
             "no PRAGMA, no multi-statement"
         )
-    con = _read_conn(heavy=bool(_HEAVY_RE.search(sql)))
-    try:
-        rel = con.execute(sql)
-        cols = [d[0] for d in rel.description]
-        return cols, rel.fetchall()
-    finally:
-        con.close()
+    return query_many([sql])[0]
 
 
 def query_many(sqls: list[str]):
@@ -317,7 +364,8 @@ def query_many(sqls: list[str]):
     for sql in sqls:
         if not is_read_only(sql):
             raise PermissionError("refused: read-only lens accepts only single read queries")
-    con = _read_conn(heavy=any(_HEAVY_RE.search(q) for q in sqls))
+    tables = _tables_in(sqls)
+    con = _read_conn(tables, heavy=any(_HEAVY_RE.search(q) for q in sqls))
     try:
         out = []
         for sql in sqls:

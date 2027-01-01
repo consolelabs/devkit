@@ -50,6 +50,7 @@ lib-stats-test-deviation-rate 120  # hand-set: every call is a uv run; a cold en
 lib-stats-test-docs-wiring 120  # hand-set: every call is a uv run; a cold env under load 50 ran ledger-cli past 60 s (4 s warm)
 lib-stats-test-gate-yield 120  # hand-set: every call is a uv run; a cold env under load 50 ran ledger-cli past 60 s (4 s warm)
 lib-stats-test-kit-gates-cost 120  # hand-set: every call is a uv run; a cold env under load 50 ran ledger-cli past 60 s (4 s warm)
+lib-stats-test-lazy-cache 120  # hand-set: 2 s warm, one uv run plus 18 forked readers
 lib-stats-test-ledger-cli 120  # hand-set: every call is a uv run; a cold env under load 50 ran ledger-cli past 60 s (4 s warm)
 lib-stats-test-mega-durations 120  # hand-set: every call is a uv run; a cold env under load 50 ran ledger-cli past 60 s (4 s warm)
 lib-stats-test-render-skill 120  # hand-set: every call is a uv run; a cold env under load 50 ran ledger-cli past 60 s (4 s warm)
