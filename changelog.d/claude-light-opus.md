@@ -1,0 +1,1 @@
+- changed: the light Claude review of Gemini builds (`claude_light`) runs on Opus, effort medium.

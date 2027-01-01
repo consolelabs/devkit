@@ -168,7 +168,7 @@ check "no pass child is left" test "$left" -eq 0
 echo "=== role pick ==="
 run --role claude_light
 check "claude role exits 0" test "$RC" -eq 0
-check "claude gets the policy model" has "$FX/claude.args" 'sonnet'
+check "claude gets the policy model" has "$FX/claude.args" 'opus'
 # passed <effort>: --effort is followed by that value in the claude argv.
 passed() { [ "$(grep -A1 -xF -- --effort "$FX/claude.args" | tail -n 1)" = "$1" ]; }
 check "claude_light gets effort medium" passed medium
