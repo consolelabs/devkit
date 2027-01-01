@@ -4,7 +4,7 @@ The landing step after ship. One pass over every repo a session touched: report 
 
 **Entry points**
 - `lib/wrap/wrap.sh <verb>`: the dispatcher. `bin/wrap` forwards to it, and consumers call `bin/wrap`.
-- `scan`: report only, never writes.
+- `scan`: report only, never writes. Per repo it runs `git fetch` and one batched GraphQL read of the merged and open PRs at the same time; `--under` scans up to `WRAP_SCAN_JOBS` repos at once (default 8) and prints them in sorted order. Every network call is capped: `WRAP_GH_TIMEOUT` (30 s per gh call) and `WRAP_FETCH_TIMEOUT` (120 s per fetch); a stalled repo reports the timeout, leaves its squash-proof branches as LEAVE, and the rest of the scan goes on.
 - `apply`: gated writes, dry run unless `--apply`. Covers the pull, merged-branch sweep, `--worktrees`, `--own`, `--archive-unmerged`, and `--archive-worktrees`.
 - `sweep`: find repos under given roots (or `wrap.sweep_roots`), run the apply cleanup logic in parallel with per-repo locks and optional `--json` (`wrap-sweep/1`) output. Dry run by default.
 - `merge`: merge one own green PR, then fast-forward the checkout it was handed (`land`'s pull; `--no-pull` skips it).

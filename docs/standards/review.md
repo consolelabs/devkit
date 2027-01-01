@@ -50,6 +50,7 @@ An app the size of Spacedown or Blurred takes the short way: 1 builder, 1 PR, 1 
 `[review_shape]` in `policy/review-policy.toml` sets how a review runs.
 
 - Default `packed`: `lib/review/pack-review.sh <owner/repo#N>` packs the PR description, cited design and spec docs, diff and full touched files. Two tool-free calls judge the same pack: code correctness, and every MUST or acceptance line. A blocker from either means `REQUEST_CHANGES`.
+- Run it from a checkout of the repo (or pass `--repo-dir`) that holds the PR head and its base commit: the diff, the file list and every file text then come from local git, with no contents call per file. Any other directory reads through the GitHub API, in parallel and under a per-call time cap (`PACK_REVIEW_GH_TIMEOUT`).
 - Full tool-using review only for the `agentic_for` kinds, or when a packed review answers `NEEDS_CONTEXT`.
 - Mutation work belongs to the script (`--mutants`), not the reviewer.
 - `--test-cmd` and `--mutants` run PR code on this host. Use them for trusted PRs only.

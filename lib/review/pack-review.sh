@@ -2,9 +2,12 @@
 # pack-review.sh -- packed PR review: one pack (PR body, cited design docs, checks, diff, touched
 # files, test and mutant results), two parallel tool-free model calls (A: code, B: MUSTs), merged.
 # Usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_full|claude_same]
-#                       [--test-cmd '<cmd>'] [--mutants]
+#                       [--test-cmd '<cmd>'] [--mutants] [--repo-dir <checkout>]
 # Exit:  0 APPROVE, 1 REQUEST_CHANGES, 3 NEEDS_CONTEXT, 2 tool error.
-# Env:   REVIEW_POLICY_FILE, PACK_REVIEW_MAX_BYTES (409600; antigravity: at most 185000), PACK_REVIEW_CMD_TIMEOUT (1200 s).
+# Env:   REVIEW_POLICY_FILE, PACK_REVIEW_MAX_BYTES (409600; antigravity: at most 185000), PACK_REVIEW_CMD_TIMEOUT (1200 s),
+#        PACK_REVIEW_REPO_DIR (same as --repo-dir), PACK_REVIEW_GH_TIMEOUT (30 s per gh call), PACK_REVIEW_JOBS (16 parallel file reads).
+# A checkout that holds the PR head and its base (--repo-dir, else the current directory) supplies the diff, the
+# file list and every file text from local git: no contents call per file. Otherwise the reads run in parallel.
 # --test-cmd and --mutants RUN THE PR's CODE on this host: use them for trusted PRs only.
 set -uo pipefail
 set -f
@@ -15,15 +18,16 @@ MAX_BYTES="${PACK_REVIEW_MAX_BYTES:-409600}"
 CMD_TIMEOUT="${PACK_REVIEW_CMD_TIMEOUT:-1200}"
 
 die() { echo "pack-review: $*" >&2; exit 2; }
-usage() { die "usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_full|claude_same] [--test-cmd '<cmd>'] [--mutants]"; }
+usage() { die "usage: pack-review.sh <owner/repo#N> [--sha <oid>] [--role gemini|claude_light|claude_full|claude_same] [--test-cmd '<cmd>'] [--mutants] [--repo-dir <checkout>]"; }
 
-PR="" SHA="" ROLE=gemini TEST_CMD="" MUTANTS=0
+PR="" SHA="" ROLE=gemini TEST_CMD="" MUTANTS=0 REPO_DIR="${PACK_REVIEW_REPO_DIR:-}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --sha) SHA="${2:-}"; shift 2 || usage ;;
     --role) ROLE="${2:-}"; shift 2 || usage ;;
     --test-cmd) TEST_CMD="${2:-}"; shift 2 || usage ;;
     --mutants) MUTANTS=1; shift ;;
+    --repo-dir) REPO_DIR="${2:-}"; shift 2 || usage ;;
     -*) usage ;;
     *) [ -z "$PR" ] || usage; PR="$1"; shift ;;
   esac
@@ -34,25 +38,135 @@ case "$ROLE" in gemini|claude_light|claude_full|claude_same) ;; *) die "unknown 
 for t in gh jq git python3; do command -v "$t" >/dev/null || die "missing tool: $t"; done
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/pack-review.XXXXXX")" || die "mktemp failed"
-CHILD="" PASSES=""
-cleanup() { # CHILD and PASSES lead their own process groups
-  local p
+CHILD="" PASSES="" BG=""
+cleanup() { # CHILD and PASSES lead their own process groups; BG are plain background reads
+  local p suf="${T##*pack-review.}"
   for p in $CHILD $PASSES; do kill -KILL -- "-$p" 2>/dev/null; done
+  for p in $BG; do kill -KILL "$p" 2>/dev/null; done
+  # A claude -p run that persists its session files them under ~/.claude/projects/<cwd>; the cwd is
+  # this run's temp dir, so nothing will ever read them. Remove exactly this run's two dirs (the
+  # mktemp suffix is in the name), never a neighbour's.
+  if [[ "$suf" =~ ^[A-Za-z0-9]+$ ]]; then
+    find "${CLAUDE_CONFIG_DIR:-${HOME:-/nonexistent}/.claude}/projects" -maxdepth 1 -type d \
+      -name "*pack-review?${suf}-[ab]-empty" -exec rm -rf {} + 2>/dev/null
+  fi
   rm -rf "${T:?}"
 }
 trap cleanup EXIT
 trap 'exit 2' HUP INT TERM
 
 # --- exact head, merge base, diff, touched files -----------------------------------------------
-gh pr view "$NUM" -R "$REPO" --json headRefOid,baseRefName,baseRefOid,title,body >"$T/pr.json" || die "cannot read PR $PR"
-HEAD="$(gh api "repos/$REPO/commits/${SHA:-$(jq -r .headRefOid "$T/pr.json")}" -q .sha)" || die "cannot resolve head"
+# A dropped connection fails a call instead of hanging the review: every gh call runs under a
+# wall-clock cap, and git's own low-speed abort covers the clone of the test-run checkout.
+export GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1000}" GIT_HTTP_LOW_SPEED_TIME="${GIT_HTTP_LOW_SPEED_TIME:-15}"
+export GH_HTTP_TIMEOUT="${GH_HTTP_TIMEOUT:-15}" GIT_TERMINAL_PROMPT="${GIT_TERMINAL_PROMPT:-0}"
+GH_TO="${PACK_REVIEW_GH_TIMEOUT:-30}" JOBS="${PACK_REVIEW_JOBS:-16}"
+case "$GH_TO" in ''|*[!0-9]*|0) GH_TO=30 ;; esac
+case "$JOBS" in ''|*[!0-9]*|0) JOBS=16 ;; esac
+ghc() { # gh under the time cap; exit 124 on a timeout
+  if command -v timeout >/dev/null 2>&1; then timeout "$GH_TO" gh "$@"
+  else
+    perl -e '
+      my $s = shift;
+      my $p = fork();
+      exit 127 unless defined $p;
+      if ($p == 0) { setpgrp(0, 0); exec @ARGV or exit 127; }
+      my $kill_pg = sub { kill "TERM", -$p; select(undef, undef, undef, 0.2); kill "KILL", -$p; };
+      $SIG{ALRM} = sub { $kill_pg->(); exit 124; };
+      $SIG{INT} = sub { $kill_pg->(); exit 130; };
+      $SIG{TERM} = sub { $kill_pg->(); exit 143; };
+      alarm $s;
+      waitpid($p, 0);
+      my $st = $?;
+      exit(($st & 127) ? 128 + ($st & 127) : ($st >> 8));
+    ' "$GH_TO" gh "$@"
+  fi
+}
+
+ghc pr view "$NUM" -R "$REPO" --json headRefOid,baseRefName,baseRefOid,title,body >"$T/pr.json" || die "cannot read PR $PR"
+CAND="${SHA:-$(jq -r .headRefOid "$T/pr.json")}"
 BASE_REF="$(jq -r .baseRefName "$T/pr.json")"
-MB="$(gh api "repos/$REPO/compare/$BASE_REF...$HEAD" -q .merge_base_commit.sha 2>/dev/null)" ||
-  MB="$(gh api "repos/$REPO/compare/$(jq -r .baseRefOid "$T/pr.json")...$HEAD" -q .merge_base_commit.sha)" ||
-  die "cannot resolve merge base"
-gh api -H 'Accept: application/vnd.github.diff' "repos/$REPO/compare/$MB...$HEAD" >"$T/diff" || die "cannot fetch diff"
+BASE_OID="$(jq -r '.baseRefOid // ""' "$T/pr.json")"
+
+# A checkout that holds the head and the base commit answers the diff, the file list and every
+# file text without a network call. The merge base comes from the PR's base commit, so it is the
+# one GitHub names; a shallow checkout cannot prove it and is skipped, and so is a name that is not
+# a commit id. Sets LOCAL, HEAD and MB.
+LOCAL="" HEAD="" MB=""
+# lg reads the objects through an empty bare repo, so no attribute or config of the checkout (a
+# dirty .gitattributes, .git/info/attributes) can hide a part of the diff.
+lg() { git --no-replace-objects -C "$T/iso" -c core.attributesFile=/dev/null "$@"; }
+find_local() {
+  local d h m o cand_lo
+  [[ "$CAND" =~ ^[0-9a-fA-F]{7,40}$ && "$BASE_OID" =~ ^[0-9a-fA-F]{40}$ ]] || return 1
+  cand_lo="$(printf '%s' "$CAND" | env LC_ALL=C tr 'A-Z' 'a-z')"
+  for d in "$REPO_DIR" "$PWD"; do
+    [ -n "$d" ] || continue
+    [ "$(git -C "$d" rev-parse --is-shallow-repository 2>/dev/null)" = false ] || continue
+    git -C "$d" config --get-regexp '^remote\..*\.promisor$' >/dev/null 2>&1 && continue # partial clone: blobs may be missing
+    h="$(git --no-replace-objects -C "$d" rev-parse --verify --quiet "${CAND}^{commit}" 2>/dev/null)" || continue
+    case "$h" in "$cand_lo"*) ;; *) continue ;; esac
+    git --no-replace-objects -C "$d" cat-file -e "${BASE_OID}^{commit}" 2>/dev/null || continue
+    m="$(git --no-replace-objects -C "$d" merge-base "$BASE_OID" "$h" 2>/dev/null)" || continue
+    o="$(git -C "$d" rev-parse --path-format=absolute --git-path objects 2>/dev/null)" || continue
+    rm -rf "${T:?}/iso"
+    git init -q --bare --template= "$T/iso" 2>/dev/null && printf '%s\n' "$o" >"$T/iso/objects/info/alternates" || continue
+    LOCAL="$d" HEAD="$h" MB="$m"; return 0
+  done
+  return 1
+}
+
+# start_checks: the CI check runs and commit statuses (cloud-verify among them) are the suite
+# results the reviewer reads, so nothing heavy has to run on this host. Two reads in the background
+# while the diff is taken; wait_checks joins them.
+start_checks() {
+  ( ghc api "repos/$REPO/commits/$HEAD/check-runs?per_page=100" -q '.check_runs[] | "\(.conclusion // .status)\t\(.name)"' 2>/dev/null ||
+      printf 'unreadable\tcheck runs\n' ) >"$T/ck1" &
+  CK1=$!
+  ( ghc api "repos/$REPO/commits/$HEAD/status?per_page=100" -q '.statuses[] | "\(.state)\t\(.context)\t\(.description // "")"' 2>/dev/null ||
+      printf 'unreadable\tcommit statuses\n' ) >"$T/ck2" &
+  CK2=$!
+  BG="$BG $CK1 $CK2"
+}
+wait_checks() {
+  wait "$CK1" "$CK2" 2>/dev/null
+  BG="" # every read is joined: cleanup must not KILL a pid that now belongs to another process
+  { echo "=== CHECKS AT HEAD (CI and cloud-verify)"; cat "$T/ck1" "$T/ck2"; } >"$T/checks"
+}
+
+# remote_compare <base>: the merge base, the diff and the file list of <base>...HEAD, read at once.
+remote_compare() {
+  local p1 p2 p3
+  ghc api "repos/$REPO/compare/$1...$HEAD" -q .merge_base_commit.sha >"$T/mb" 2>/dev/null & p1=$!
+  ghc api -H 'Accept: application/vnd.github.diff' "repos/$REPO/compare/$1...$HEAD" >"$T/diff" & p2=$!
+  ghc api "repos/$REPO/compare/$1...$HEAD" -q '.files[] | [.status, .filename] | @tsv' >"$T/files" & p3=$!
+  BG="$CK1 $CK2 $p1 $p2 $p3"
+  wait "$p1"; R_MB=$?; wait "$p2"; R_DIFF=$?; wait "$p3"; R_FILES=$?
+  BG="$CK1 $CK2"
+}
+
+if find_local; then
+  echo "pack-review: reading diff and files from the local checkout $LOCAL" >&2
+  start_checks
+  lg -c diff.renames=true -c diff.noprefix=false -c diff.mnemonicPrefix=false -c color.ui=false \
+    diff --no-relative --ignore-submodules=none --no-color --no-ext-diff --no-textconv -M --src-prefix=a/ --dst-prefix=b/ "$MB" "$HEAD" >"$T/diff" || die "cannot fetch diff"
+  lg -c core.quotepath=false diff --no-relative --ignore-submodules=none --no-ext-diff --no-textconv --name-status -M "$MB" "$HEAD" |
+    awk -F'\t' '{ s = substr($1, 1, 1)
+      st = (s == "A") ? "added" : (s == "D") ? "removed" : (s == "M") ? "modified" : (s == "R") ? "renamed" : (s == "C") ? "copied" : "changed"
+      print st "\t" $NF }' >"$T/files" || die "cannot list files"
+else
+  LOCAL=""
+  if [[ "$CAND" =~ ^[0-9a-fA-F]{40}$ ]]; then HEAD="$CAND"
+  else HEAD="$(ghc api "repos/$REPO/commits/$CAND" -q .sha)" || die "cannot resolve head"; fi
+  start_checks
+  remote_compare "$BASE_REF"
+  if [ "$R_MB" -ne 0 ] && [[ "$BASE_OID" =~ ^[0-9a-fA-F]{40}$ ]]; then remote_compare "$BASE_OID"; fi
+  MB="$(tr -d '[:space:]' <"$T/mb")"
+  [ "$R_MB" -eq 0 ] && [ -n "$MB" ] || die "cannot resolve merge base"
+  [ "$R_DIFF" -eq 0 ] || die "cannot fetch diff"
+  [ "$R_FILES" -eq 0 ] || die "cannot list files"
+fi
 [ -s "$T/diff" ] || die "empty diff between $MB and $HEAD"
-gh api "repos/$REPO/compare/$MB...$HEAD" -q '.files[] | [.status, .filename] | @tsv' >"$T/files" || die "cannot list files"
 
 # --- optional test and mutation runs in a temp checkout ----------------------------------------
 # run_capped <log> <cmd...>: low priority, own process group, hard time cap. Sets RC.
@@ -79,15 +193,7 @@ run_capped() {
   CHILD=""
 }
 
-# CI check runs and commit statuses (cloud-verify among them) are the suite results the reviewer
-# reads, so nothing heavy has to run on this host.
-{
-  echo "=== CHECKS AT HEAD (CI and cloud-verify)"
-  gh api "repos/$REPO/commits/$HEAD/check-runs?per_page=100" -q '.check_runs[] | "\(.conclusion // .status)\t\(.name)"' 2>/dev/null ||
-    printf 'unreadable\tcheck runs\n'
-  gh api "repos/$REPO/commits/$HEAD/status?per_page=100" -q '.statuses[] | "\(.state)\t\(.context)\t\(.description // "")"' 2>/dev/null ||
-    printf 'unreadable\tcommit statuses\n'
-} >"$T/checks"
+wait_checks
 cat "$T/checks" >"$T/runs"
 if [ -n "$TEST_CMD" ] || [ "$MUTANTS" -eq 1 ]; then
   echo "pack-review: checking out $HEAD" >&2
@@ -201,20 +307,44 @@ USED=$(($(size "$T/head") + $(size "$T/focus-b") + $(size "$T/frame") + $(size "
 : >"$T/full"
 : >"$T/docs"
 : >"$T/skipped"
-# add_file <path> <out> <label>: append the file's text at head, or list why it was left out.
+# fetch_one <n>: the text of line <n> of $T/want at head, into $T/c/<n> (and $T/c/<n>.ok when it
+# was read, $T/c/<n>.meta holding "<bytes> <1 when binary, else 0>"). The local checkout answers first; a blob it cannot give (a partial clone) or no
+# checkout at all goes to the contents API, the same raw read as ever. Runs in parallel, so it
+# shares nothing but those files.
+fetch_one() {
+  local i="$1" path uri got=0 sz bin=0
+  path="$(sed -n "${i}p" "$T/want")"
+  if [ -n "$LOCAL" ] && git --no-replace-objects -C "$T/iso" cat-file blob "$HEAD:$path" >"$T/c/$i" 2>/dev/null; then
+    got=1
+  else
+    uri="$(jq -rn --arg p "$path" '$p | split("/") | map(@uri) | join("/")')"
+    ghc api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/$uri?ref=$HEAD" >"$T/c/$i" 2>/dev/null && got=1
+  fi
+  [ "$got" = 1 ] || return 0
+  sz="$(wc -c <"$T/c/$i" | tr -d ' ')"
+  tr -d '\000' <"$T/c/$i" | cmp -s - "$T/c/$i" || bin=1
+  echo "$sz $bin" >"$T/c/$i.meta"
+  : >"$T/c/$i.ok"
+}
+# add_file <path> <out> <label>: append the file's text at head, or list why it was left out. Files
+# come in the order of $T/want (loaded into WANT), so the next unread one is the one asked for.
+WANT=() WI=0
 add_file() {
-  local path="$1" uri add
-  uri="$(jq -rn --arg p "$path" '$p | split("/") | map(@uri) | join("/")')"
-  if ! gh api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/$uri?ref=$HEAD" >"$T/one" 2>/dev/null; then
+  local path="$1" n one add sz bin
+  n=$((WI + 1)); WI=$n
+  [ "${WANT[$((n - 1))]:-}" = "$path" ] || die "internal: file order drifted at $path"
+  one="$T/c/$n"
+  if [ ! -e "$one.ok" ]; then
     echo "- $path (not readable)" >>"$T/skipped"; return
   fi
-  if [ "$(size "$T/one")" != "$(tr -d '\000' <"$T/one" | wc -c | tr -d ' ')" ]; then
+  read -r sz bin <"$one.meta"
+  if [ "$bin" = 1 ]; then
     echo "- $path (binary)" >>"$T/skipped"; return
   fi
-  add=$(($(size "$T/one") + ${#path} + 40))
+  add=$((sz + ${#path} + 40))
   if [ $((USED + add)) -gt "$MAX_BYTES" ]; then echo "- $path (over the size cap)" >>"$T/skipped"; return; fi
   USED=$((USED + add))
-  { echo "===== $3 $path (at head) ====="; cat "$T/one"; echo; } >>"$2"
+  { echo "===== $3 $path (at head) ====="; cat "$one"; echo; } >>"$2"
 }
 
 jq -r '.body // ""' "$T/pr.json" >"$T/body"
@@ -224,11 +354,29 @@ fi
 USED=$((USED + $(size "$T/body")))
 # Design and spec docs the description cites, before touched files: pass B needs them.
 grep -oE 'docs/([A-Za-z0-9_.-]+/)*(DESIGN|SPEC)[A-Za-z0-9_.-]*\.md' "$T/body" | grep -vF '..' | sort -u >"$T/cited"
+NL=$'\n' CITED="$NL"
+while IFS= read -r path; do CITED="$CITED$path$NL"; done <"$T/cited"
+# Every file text is read before the size accounting below, at most JOBS at a time, so the reads
+# overlap instead of queueing; the accounting then walks the same order as before.
+{ cat "$T/cited"
+  while IFS=$'\t' read -r status path; do
+    [ -n "$path" ] || continue
+    [ "$status" = removed ] && continue
+    case "$CITED" in *"$NL$path$NL"*) ;; *) printf '%s\n' "$path" ;; esac
+  done <"$T/files"; } >"$T/want"
+mkdir "$T/c" || die "mkdir failed"
+while IFS= read -r path; do WANT[${#WANT[@]}]="$path"; done <"$T/want"
+NWANT="$(wc -l <"$T/want" | tr -d ' ')"
+if [ "$NWANT" -gt 0 ]; then
+  ( export -f ghc fetch_one; export T REPO HEAD LOCAL GH_TO
+    seq 1 "$NWANT" | xargs -n 1 -P "$JOBS" "${BASH:-bash}" -c 'fetch_one "$0"' ) &
+  BG="$!"; wait "$BG" 2>/dev/null; BG=""
+fi
 while IFS= read -r path; do add_file "$path" "$T/docs" "DESIGN DOC"; done <"$T/cited"
 while IFS=$'\t' read -r status path; do
   [ -n "$path" ] || continue
   if [ "$status" = removed ]; then echo "- $path (deleted)" >>"$T/skipped"; continue; fi
-  grep -qxF -- "$path" "$T/cited" || add_file "$path" "$T/full" FILE
+  case "$CITED" in *"$NL$path$NL"*) ;; *) add_file "$path" "$T/full" FILE ;; esac
 done <"$T/files"
 
 # The list of skipped files must fit in the 4096 spare bytes of USED, else it pushes the pack over the cap.
@@ -253,6 +401,14 @@ SCHEMA='{"type":"object","required":["verdict","blockers","missing_tests","notes
 "missing_tests":{"type":"array","items":{"type":"string"}},"notes":{"type":"array","items":{"type":"string"}}}}'
 effort=()
 [ "$EFFORT" = "-" ] || effort=(--effort "$EFFORT")
+# claude -p files every run under ~/.claude/projects, one dir per pass: over a thousand piled up
+# that nothing reads. The flag keeps the session id in the output and writes nothing; a claude
+# without it still gets the two dirs removed by cleanup.
+nopersist=()
+if [ "$AGENT" = claude ]; then
+  claude_help="$(claude --help </dev/null 2>&1)"
+  case "$claude_help" in *--no-session-persistence*) nopersist=(--no-session-persistence) ;; esac
+fi
 
 # call_pass <a|b>: one tool-free call. Writes $T/<p>/verdict and $T/<p>/tokens; exits 2 on error.
 call_pass() {
@@ -274,7 +430,7 @@ call_pass() {
     jq -e '.status == "SUCCESS"' "$d/res" >/dev/null || die "pass $1: agy status: $(jq -r '.status, .error // empty' "$d/res")"
     jq -r '.usage.total_tokens // "unknown"' "$d/res" >"$d/tokens"
   else
-    (cd "$d/empty" && perl -e 'alarm 900; exec @ARGV' claude -p --tools "" --safe-mode --strict-mcp-config --output-format json \
+    (cd "$d/empty" && perl -e 'alarm 900; exec @ARGV' claude -p ${nopersist[@]+"${nopersist[@]}"} --tools "" --safe-mode --strict-mcp-config --output-format json \
       --model "$MODEL" ${effort[@]+"${effort[@]}"} --json-schema "$SCHEMA" \
       <"$d/prompt" >"$d/out" 2>"$d/err") || die "pass $1: claude failed: $(tail -c 500 "$d/err")"
     jq -e 'if type == "array" then last else . end' "$d/out" >"$d/res" 2>/dev/null ||

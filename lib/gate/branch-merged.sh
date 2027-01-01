@@ -8,13 +8,53 @@
 
 _origin_url() { git -C "$1" remote get-url origin 2>/dev/null; }
 
+# _net_run <seconds> <cmd...> -- run one network command under a wall-clock cap, so a dropped
+# connection fails the call instead of hanging the verb. Exit 124 on a timeout. A cap of 0 or a
+# non-number runs the command bare.
+_net_run() {
+  local secs="$1" rc
+  shift
+  case "$secs" in ''|*[!0-9]*|0) "$@"; return $? ;; esac
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$secs" "$@"; rc=$?
+  else
+    perl -e '
+      my $s = shift;
+      my $p = fork();
+      exit 127 unless defined $p;
+      if ($p == 0) { setpgrp(0, 0); exec @ARGV or exit 127; }
+      my $kill_pg = sub { kill "TERM", -$p; select(undef, undef, undef, 0.2); kill "KILL", -$p; };
+      $SIG{ALRM} = sub { $kill_pg->(); exit 124; };
+      $SIG{INT} = sub { $kill_pg->(); exit 130; };
+      $SIG{TERM} = sub { $kill_pg->(); exit 143; };
+      alarm $s;
+      waitpid($p, 0);
+      my $st = $?;
+      exit(($st & 127) ? 128 + ($st & 127) : ($st >> 8));
+    ' "$secs" "$@"; rc=$?
+  fi
+  return "$rc"
+}
+
+# _gh_run <gh args...> -- gh under the WRAP_GH_TIMEOUT cap (30 s). A timeout also marks the repo
+# dead (see _net_run's deadfile note) so the rest of that repo's gh reads are skipped.
+_gh_run() {
+  local rc
+  _net_run "${WRAP_GH_TIMEOUT:-30}" gh "$@"; rc=$?
+  if [ "$rc" -eq 124 ] && [ -n "${_WRAP_GH_DEADFILE:-}" ]; then : > "$_WRAP_GH_DEADFILE" 2>/dev/null; fi
+  return "$rc"
+}
+
+# _gh_dead -- 0 when a gh call of this repo's scan already timed out.
+_gh_dead() { [ -n "${_WRAP_GH_DEADFILE:-}" ] && [ -e "$_WRAP_GH_DEADFILE" ]; }
+
 # _gh_state -- ok | unavailable | unauthenticated. Read once per verb run.
 _gh_state() {
   if [ -n "${_WRAP_GH_STATE:-}" ]; then
     printf '%s\n' "$_WRAP_GH_STATE"; return 0
   fi
   command -v gh >/dev/null 2>&1 || { printf 'unavailable\n'; return 0; }
-  gh auth status >/dev/null 2>&1 || { printf 'unauthenticated\n'; return 0; }
+  _net_run "${WRAP_GH_TIMEOUT:-30}" gh auth status >/dev/null 2>&1 || { printf 'unauthenticated\n'; return 0; }
   printf 'ok\n'
 }
 
@@ -44,7 +84,7 @@ _gh_owner_repo() {
 # Returns 0 on verified success, 1 on any failure (non-GitHub remote, gh error, GraphQL errors,
 # or truncated merged-PR pagination for a branch) so callers fall back to the per-branch path.
 branch_merged_batch_fetch() {
-  local repo="$1" ghs="$2" mfile="$3" ofile="$4" cfile="${5:-}"
+  local repo="$1" ghs="$2" mfile="$3" ofile="$4" cfile=""
   shift 4
   if [ $# -gt 0 ] && [ "${1:-}" != "--" ]; then
     cfile="$1"; shift
@@ -109,14 +149,14 @@ branch_merged_batch_fetch() {
         "m" + (.key | tostring) + ": pullRequests(headRefName: $b" + (.key | tostring) + ", states: [MERGED], first: 20, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage } nodes { number state headRefName headRefOid baseRefName mergedAt isCrossRepository } }"
         + (if $want_closed == 1 then " c" + (.key | tostring) + ": pullRequests(headRefName: $b" + (.key | tostring) + ", states: [CLOSED], first: 5, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number state headRefName headRefOid baseRefName mergedAt isCrossRepository } }" else "" end)
       ) | join(" ")) as $fields |
-      (if $include_open == 1 then "openPrs: pullRequests(states: [OPEN], first: 100) { pageInfo { hasNextPage } nodes { number state headRefName headRefOid baseRefName isCrossRepository } } " else "" end) as $openq |
+      (if $include_open == 1 then "openPrs: pullRequests(states: [OPEN], first: 100, orderBy: {field: CREATED_AT, direction: DESC}) { pageInfo { hasNextPage } nodes { number title state headRefName headRefOid baseRefName isCrossRepository author { login } } } " else "" end) as $openq |
       ($branches | to_entries | map({key: ("b" + (.key | tostring)), value: .value}) | from_entries) as $bvars |
       {
         query: ("query($owner: String!, $name: String!" + (if $vardecls != "" then ", " + $vardecls else "" end) + ") { repository(owner: $owner, name: $name) { " + $openq + $fields + " } }"),
         variables: ({owner: $owner, name: $name} + $bvars)
       }')" || { rm -f "$tmp_m" "$tmp_c"; return 1; }
 
-    resp="$(printf '%s' "$payload" | gh api graphql --input - 2>/dev/null)"; rc=$?
+    resp="$(printf '%s' "$payload" | _gh_run api graphql --input - 2>/dev/null)"; rc=$?
     if [ "$rc" -ne 0 ] || [ -z "$resp" ]; then
       rm -f "$tmp_m" "$tmp_c"; return 1
     fi
@@ -335,7 +375,8 @@ _branch_never_committed() {
 
 # _squash_json <repo-url> <branch> -- the merged-PR list gh reports for that head.
 _squash_json() {
-  gh pr list --repo "$1" --head "$2" --state merged \
+  _gh_dead && return 1
+  _gh_run pr list --repo "$1" --head "$2" --state merged \
     --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository 2>/dev/null
 }
 
@@ -393,7 +434,8 @@ _pr_snapshot_contained() {
   esac
   or="$(_gh_owner_repo "$(git -C "$repo" config --get remote.origin.url 2>/dev/null)")" || return 1
   IFS=$'\t' read -r owner name <<< "$or"
-  prj="$(gh api "repos/${owner}/${name}/pulls/${n}" 2>/dev/null)" || return 1
+  _gh_dead && return 1
+  prj="$(_gh_run api "repos/${owner}/${name}/pulls/${n}" 2>/dev/null)" || return 1
   [ "$(printf '%s' "$prj" | jq -r 'if .merged_at == null then "" else "MERGED" end' 2>/dev/null)" = "MERGED" ] || return 1
   base_ref="$(printf '%s' "$prj" | jq -r '.base.ref // ""' 2>/dev/null)"
   [ "$base_ref" = "$def" ] || return 1
@@ -402,7 +444,7 @@ _pr_snapshot_contained() {
   if [ "$tip" = "$head_sha" ]; then
     printf 'tip is the head of merged PR #%s\n' "$n"; return 0
   fi
-  cmp="$(gh api "repos/${owner}/${name}/compare/${tip}...${head_sha}" 2>/dev/null)" || return 1
+  cmp="$(_gh_run api "repos/${owner}/${name}/compare/${tip}...${head_sha}" 2>/dev/null)" || return 1
   [ "$(printf '%s' "$cmp" | jq -r '.status // ""' 2>/dev/null)" = "ahead" ] || return 1
   printf 'tip is contained in the head of merged PR #%s\n' "$n"
 }

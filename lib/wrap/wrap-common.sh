@@ -477,14 +477,16 @@ _secret_shaped() {
 # GraphQL search index (query PullRequestSearch), which is eventually consistent and omits
 # a PR opened seconds ago, so an own green PR silently vanished from `merge` three times on
 # one day. The plain list reads repository.pullRequests, which holds the PR the moment it
-# exists. Exit 1 when the login or the list does not resolve: a failed read reported as an
+# exists. `scan` resolves the login once per run into _WRAP_GH_LOGIN; every other verb asks gh.
+# Exit 1 when the login or the list does not resolve: a failed read reported as an
 # empty set is the same silent miss one hop earlier, so the caller says so instead.
 _OWN_PR_LIMIT=100
 _open_own_prs() {
-  local me list
-  me="$(gh api user --jq .login 2>/dev/null)"
+  local me="${_WRAP_GH_LOGIN:-}" list
+  [ -n "$me" ] || me="$(_gh_run api user --jq .login 2>/dev/null)"
   [ -n "$me" ] || return 1
-  list="$(gh pr list --repo "$1" --state open --limit "$_OWN_PR_LIMIT" \
+  _gh_dead && return 1
+  list="$(_gh_run pr list --repo "$1" --state open --limit "$_OWN_PR_LIMIT" \
     --json number,title,headRefName,author 2>/dev/null)" || return 1
   [ -n "$list" ] || return 1
   # A full page is the one case where an own PR can sit past the cap, so it is named.
