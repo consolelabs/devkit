@@ -94,7 +94,7 @@ EOF
   # package cache under HOME/.cache/uv on first `uv run`, which is the RUNNER caching
   # packages, NOT stats persisting a projection. Warming first means S0 already contains
   # uv's cache, so any file appearing between S0 and S2 can only be a stats write.
-  run_lens; RCW=$?
+  run_lens
   S0="$(snap)"
   run_lens; RC1=$?
   S1="$(snap)"

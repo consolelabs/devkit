@@ -403,7 +403,7 @@ cat > "$SESSIONS_DIR/proj-golden/golden-session.jsonl" <<'EOF'
 EOF
 REBUILD
 reset_staging
-DIRECT_OUT="$(R anomalies --threshold token_budget_max=100 --propose --json)"
+R anomalies --threshold token_budget_max=100 --propose --json >/dev/null
 DIRECT_STAGED="$(staged_n)"
 reset_staging
 DIGEST_OUT="$(R digest --threshold token_budget_max=100 --propose --json)"

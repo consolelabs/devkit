@@ -20,7 +20,7 @@ from stats import adapters, materialize, schemas, session_cache
 T, LANE_TELEMETRY = Path(sys.argv[1]), sys.argv[2]
 RUNS, SESSIONS, CACHE = T / "log/runs", T / "sessions", T / "cache"
 DB = CACHE / session_cache.FILE_NAME
-SECRET = "FAKE-SECRET-a1b2c3"
+PRIVATE_TEXT = "FAKE-PRIVATE_TEXT-a1b2c3"
 failed = 0
 
 
@@ -227,9 +227,9 @@ def direct(root=SESSIONS):
 
 for i in range(40):
     write(SESSIONS / f"proj-{i % 3}" / f"s{i:02d}.jsonl",
-          [assistant(i), tool_result(i + 5, SECRET * 50), {"type": "custom-title", "t": SECRET}])
+          [assistant(i), tool_result(i + 5, PRIVATE_TEXT * 50), {"type": "custom-title", "t": PRIVATE_TEXT}])
 write(SESSIONS / "proj-0/junk.jsonl", [b"{}"])
-write(SESSIONS / "proj-0/leaky.jsonl", [{"type": "user", "timestamp": f"2026-03-01T00:00:00Z {SECRET}"}])
+write(SESSIONS / "proj-0/leaky.jsonl", [{"type": "user", "timestamp": f"2026-03-01T00:00:00Z {PRIVATE_TEXT}"}])
 DB.unlink(missing_ok=True)
 materialize.query("SELECT count(*) FROM kit_gates")
 check("C-lazy a query without sessions makes no cache file", not DB.exists())
@@ -243,7 +243,7 @@ rows, files = parsed()
 eq("C-warm only the file with text in its timestamp is parsed again", files, ["leaky"])
 eq("C-warm rows equal the uncached rows", rows, truth)
 check("C-private the cache holds no transcript text",
-      all(SECRET.encode() not in p.read_bytes() for p in CACHE.iterdir()))
+      all(PRIVATE_TEXT.encode() not in p.read_bytes() for p in CACHE.iterdir()))
 stored = [d[1] for d in sqlite3.connect(DB).execute("PRAGMA table_info(session_rows)")]
 eq("C-private the cache has only the key and the SESSIONS_SCHEMA columns", stored,
    ["path", "mtime_ns", "size_bytes", "schema_version", *schemas.column_names(schemas.SESSIONS_SCHEMA)])
