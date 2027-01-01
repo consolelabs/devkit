@@ -79,6 +79,16 @@ WRAP_SCAN_JOBS=banana run_scan "$T/jb.out" --under "$UNDER"
 check "a junk WRAP_SCAN_JOBS falls back to the default" cmp -s "$T/fast.out" "$T/jb.out"
 check "the repos stay in sorted order under the pool" test "$(grep -E '^== ' "$T/j2.out" | tr '\n' ' ')" = "$(for i in 1 2 3 4 5 6; do printf '== %s/r%s ' "$UNDER" "$i"; done)"
 
+echo "=== worktrees of one repo beside its checkout ==="
+perf_build_world "$T/wt" 1 1
+for i in 1 2 3 4 5; do git -C "$T/wt/work/r1" worktree add -q -b "w$i" "$T/wt/work/w$i" main; done
+git clone -q "$T/wt/origins/r1.git" "$T/wt/up" 2>/dev/null
+for i in 1 2 3 4 5; do
+  git -C "$T/wt/up" commit -q --allow-empty -m "up $i"; git -C "$T/wt/up" push -q origin HEAD:main 2>/dev/null
+  PERF_ROOT="$T/wt" run_scan "$T/wt.$i" --under "$T/wt/work"
+done
+check "parallel fetches of one repo do not fail on ref locks" test "$(awk '/fetch failed/{n++} END{print n+0}' "$T"/wt.[1-5])" -eq 0
+
 echo "=== a repo whose network hangs ==="
 PERF_FAIL_REPOS="r3" PERF_FAIL_MODE=hang PERF_HANG_SECS=12 WRAP_GH_TIMEOUT=2 WRAP_FETCH_TIMEOUT=2 run_scan "$T/hang.out" --under "$UNDER"
 check "a hung repo does not hang the scan" lt "$SECS" 9

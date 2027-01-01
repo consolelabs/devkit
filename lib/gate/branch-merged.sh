@@ -434,7 +434,8 @@ _pr_snapshot_contained() {
   esac
   or="$(_gh_owner_repo "$(git -C "$repo" config --get remote.origin.url 2>/dev/null)")" || return 1
   IFS=$'\t' read -r owner name <<< "$or"
-  prj="$(gh api "repos/${owner}/${name}/pulls/${n}" 2>/dev/null)" || return 1
+  _gh_dead && return 1
+  prj="$(_gh_run api "repos/${owner}/${name}/pulls/${n}" 2>/dev/null)" || return 1
   [ "$(printf '%s' "$prj" | jq -r 'if .merged_at == null then "" else "MERGED" end' 2>/dev/null)" = "MERGED" ] || return 1
   base_ref="$(printf '%s' "$prj" | jq -r '.base.ref // ""' 2>/dev/null)"
   [ "$base_ref" = "$def" ] || return 1
@@ -443,7 +444,7 @@ _pr_snapshot_contained() {
   if [ "$tip" = "$head_sha" ]; then
     printf 'tip is the head of merged PR #%s\n' "$n"; return 0
   fi
-  cmp="$(gh api "repos/${owner}/${name}/compare/${tip}...${head_sha}" 2>/dev/null)" || return 1
+  cmp="$(_gh_run api "repos/${owner}/${name}/compare/${tip}...${head_sha}" 2>/dev/null)" || return 1
   [ "$(printf '%s' "$cmp" | jq -r '.status // ""' 2>/dev/null)" = "ahead" ] || return 1
   printf 'tip is contained in the head of merged PR #%s\n' "$n"
 }

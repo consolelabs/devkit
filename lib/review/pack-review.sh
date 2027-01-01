@@ -93,16 +93,24 @@ BASE_OID="$(jq -r '.baseRefOid // ""' "$T/pr.json")"
 # one GitHub names; a shallow checkout cannot prove it and is skipped, and so is a name that is not
 # a commit id. Sets LOCAL, HEAD and MB.
 LOCAL="" HEAD="" MB=""
-lg() { git --no-replace-objects -C "$LOCAL" "$@"; }
+# lg reads the objects through an empty bare repo, so no attribute or config of the checkout (a
+# dirty .gitattributes, .git/info/attributes) can hide a part of the diff.
+lg() { git --no-replace-objects -C "$T/iso" -c core.attributesFile=/dev/null "$@"; }
 find_local() {
-  local d h m
+  local d h m o cand_lo
   [[ "$CAND" =~ ^[0-9a-fA-F]{7,40}$ && "$BASE_OID" =~ ^[0-9a-fA-F]{40}$ ]] || return 1
+  cand_lo="$(printf '%s' "$CAND" | env LC_ALL=C tr 'A-Z' 'a-z')"
   for d in "$REPO_DIR" "$PWD"; do
     [ -n "$d" ] || continue
     [ "$(git -C "$d" rev-parse --is-shallow-repository 2>/dev/null)" = false ] || continue
+    git -C "$d" config --get-regexp '^remote\..*\.promisor$' >/dev/null 2>&1 && continue # partial clone: blobs may be missing
     h="$(git --no-replace-objects -C "$d" rev-parse --verify --quiet "${CAND}^{commit}" 2>/dev/null)" || continue
+    case "$h" in "$cand_lo"*) ;; *) continue ;; esac
     git --no-replace-objects -C "$d" cat-file -e "${BASE_OID}^{commit}" 2>/dev/null || continue
     m="$(git --no-replace-objects -C "$d" merge-base "$BASE_OID" "$h" 2>/dev/null)" || continue
+    o="$(git -C "$d" rev-parse --path-format=absolute --git-path objects 2>/dev/null)" || continue
+    rm -rf "${T:?}/iso"
+    git init -q --bare --template= "$T/iso" 2>/dev/null && printf '%s\n' "$o" >"$T/iso/objects/info/alternates" || continue
     LOCAL="$d" HEAD="$h" MB="$m"; return 0
   done
   return 1
@@ -122,6 +130,7 @@ start_checks() {
 }
 wait_checks() {
   wait "$CK1" "$CK2" 2>/dev/null
+  BG="" # every read is joined: cleanup must not KILL a pid that now belongs to another process
   { echo "=== CHECKS AT HEAD (CI and cloud-verify)"; cat "$T/ck1" "$T/ck2"; } >"$T/checks"
 }
 
@@ -131,16 +140,17 @@ remote_compare() {
   ghc api "repos/$REPO/compare/$1...$HEAD" -q .merge_base_commit.sha >"$T/mb" 2>/dev/null & p1=$!
   ghc api -H 'Accept: application/vnd.github.diff' "repos/$REPO/compare/$1...$HEAD" >"$T/diff" & p2=$!
   ghc api "repos/$REPO/compare/$1...$HEAD" -q '.files[] | [.status, .filename] | @tsv' >"$T/files" & p3=$!
-  BG="$BG $p1 $p2 $p3"
+  BG="$CK1 $CK2 $p1 $p2 $p3"
   wait "$p1"; R_MB=$?; wait "$p2"; R_DIFF=$?; wait "$p3"; R_FILES=$?
+  BG="$CK1 $CK2"
 }
 
 if find_local; then
   echo "pack-review: reading diff and files from the local checkout $LOCAL" >&2
   start_checks
   lg -c diff.renames=true -c diff.noprefix=false -c diff.mnemonicPrefix=false -c color.ui=false \
-    diff --no-relative --no-color --no-ext-diff --no-textconv -M --src-prefix=a/ --dst-prefix=b/ "$MB" "$HEAD" >"$T/diff" || die "cannot fetch diff"
-  lg -c core.quotepath=false diff --no-relative --no-ext-diff --no-textconv --name-status -M "$MB" "$HEAD" |
+    diff --no-relative --ignore-submodules=none --no-color --no-ext-diff --no-textconv -M --src-prefix=a/ --dst-prefix=b/ "$MB" "$HEAD" >"$T/diff" || die "cannot fetch diff"
+  lg -c core.quotepath=false diff --no-relative --ignore-submodules=none --no-ext-diff --no-textconv --name-status -M "$MB" "$HEAD" |
     awk -F'\t' '{ s = substr($1, 1, 1)
       st = (s == "A") ? "added" : (s == "D") ? "removed" : (s == "M") ? "modified" : (s == "R") ? "renamed" : (s == "C") ? "copied" : "changed"
       print st "\t" $NF }' >"$T/files" || die "cannot list files"
@@ -304,7 +314,7 @@ USED=$(($(size "$T/head") + $(size "$T/focus-b") + $(size "$T/frame") + $(size "
 fetch_one() {
   local i="$1" path uri got=0 sz bin=0
   path="$(sed -n "${i}p" "$T/want")"
-  if [ -n "$LOCAL" ] && git --no-replace-objects -C "$LOCAL" cat-file blob "$HEAD:$path" >"$T/c/$i" 2>/dev/null; then
+  if [ -n "$LOCAL" ] && git --no-replace-objects -C "$T/iso" cat-file blob "$HEAD:$path" >"$T/c/$i" 2>/dev/null; then
     got=1
   else
     uri="$(jq -rn --arg p "$path" '$p | split("/") | map(@uri) | join("/")')"
@@ -360,7 +370,7 @@ NWANT="$(wc -l <"$T/want" | tr -d ' ')"
 if [ "$NWANT" -gt 0 ]; then
   ( export -f ghc fetch_one; export T REPO HEAD LOCAL GH_TO
     seq 1 "$NWANT" | xargs -n 1 -P "$JOBS" "${BASH:-bash}" -c 'fetch_one "$0"' ) &
-  BG="$BG $!"; wait "$!" 2>/dev/null
+  BG="$!"; wait "$BG" 2>/dev/null; BG=""
 fi
 while IFS= read -r path; do add_file "$path" "$T/docs" "DESIGN DOC"; done <"$T/cited"
 while IFS=$'\t' read -r status path; do

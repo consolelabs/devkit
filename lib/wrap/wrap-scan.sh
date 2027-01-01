@@ -34,6 +34,22 @@ _scan_ahead_behind() {
   printf '%s %s\n' "$ahead" "$behind"
 }
 
+# _scan_fetch_lock <repo> -- under the pool, worktrees of one repo fetch one after the other: two
+# fetches into the same refs fail on git's ref locks. Sets _SCAN_LOCK, empty when no lock is held.
+_scan_fetch_lock() {
+  local key miss=0
+  _SCAN_LOCK=""
+  [ -n "${_SCAN_POOL_TMP:-}" ] || return 0
+  key="$(cd "$1" && cd "$(git rev-parse --git-common-dir)" && pwd -P | cksum)" 2>/dev/null || return 0
+  key="$_SCAN_POOL_TMP/fetch.${key%% *}"
+  until mkdir "$key" 2>/dev/null; do
+    [ -d "$key" ] || miss=$(( miss + 1 ))
+    [ "$miss" -lt 50 ] || return 0
+    sleep 0.1
+  done
+  _SCAN_LOCK="$key"
+}
+
 # _scan_gather <repo> <gh state> <workdir> -- `git fetch --prune` and the one batched GraphQL read
 # of the repo's merged and open PRs, run at the same time. Sets _SCAN_FETCH_RC (0 fetched, 124
 # timed out, else failed) and _SCAN_BATCH (1 when <workdir>/merged.json and open.json hold a
@@ -53,8 +69,10 @@ _scan_gather() {
       bp=$!
     fi
   fi
+  _scan_fetch_lock "$repo"
   _net_run "${WRAP_FETCH_TIMEOUT:-120}" git -C "$repo" fetch --prune -q 2>/dev/null
   _SCAN_FETCH_RC=$?
+  [ -z "$_SCAN_LOCK" ] || rmdir "$_SCAN_LOCK" 2>/dev/null
   if [ -n "$bp" ] && wait "$bp" && [ -s "$wd/merged.json" ]; then _SCAN_BATCH=1; fi
   return 0
 }

@@ -102,6 +102,7 @@ case "${1:-}" in
       *".files[]"*) git -C "$PERF_PR_ORIGIN" diff --name-status "$PERF_MB" "$PERF_HEAD" |
         awk -F'\t' '{ print (($1 == "A") ? "added" : ($1 == "D") ? "removed" : "modified") "\t" $2 }' ;;
       *"/contents/"*) p="${args##*/contents/}"; p="${p%\?ref=*}"
+        printf 'contents-end\n' >> "${PERF_LOG:-/dev/null}"
         git -C "$PERF_PR_ORIGIN" show "$PERF_HEAD:$(printf '%b' "${p//%/\\x}")" ;;
       *"/commits/"*) echo "$PERF_HEAD" ;;
     esac

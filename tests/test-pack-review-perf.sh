@@ -37,6 +37,8 @@ pack() {
   SECS="$(awk -v a="$t0" -v b="$(perf_now)" 'BEGIN { printf "%.2f", b - a }')"
 }
 contents_calls() { perf_count '/contents/'; }
+# the most contents reads in flight at once: no clock, so a busy host cannot fail it
+peak() { awk '/\/contents\//{n++} /^contents-end/{n--} n>m{m=n} END{print m+0}' "$PERF_LOG"; }
 
 perf_build_pr "$T/p10" 10
 PR10="$T/p10/pr"; H10="$PERF_HEAD"; M10="$PERF_MB"
@@ -59,7 +61,7 @@ check "PACK_REVIEW_REPO_DIR works like --repo-dir" has "$T/err" "local checkout"
 
 echo "=== remote: parallel reads, same pack ==="
 pack "$T"
-REMOTE_SECS="$SECS"; REMOTE_CONTENTS="$(contents_calls)"
+REMOTE_PEAK="$(peak)"; REMOTE_CONTENTS="$(contents_calls)"
 check "remote: APPROVE exits 0" test "$RC" -eq 0
 check "remote: no local checkout used" hasnt "$T/err" "local checkout"
 check "remote: one contents call per file and cited doc" test "$REMOTE_CONTENTS" -eq 12
@@ -69,9 +71,8 @@ check "the pack has a full file at head" has "$FX/prompt.a" "===== FILE src/n1.t
 check "the pack has the cited doc" has "$FX/prompt.a" "SPEC-DOC-CONTENT"
 check "the binary file is listed" has "$FX/prompt.a" "- src/blob.bin (binary)"
 check "the deleted file is listed" has "$FX/prompt.a" "- src/gone.txt (deleted)"
-# 17 reads at 0.15 s each would be 2.6 s serial on their own; the whole remote run is bounded by
-# about five round trips.
-check "remote: well under the serial time of its contents reads" lt "$REMOTE_SECS" 2.0
+# check overlap from the call log rather than wall-clock timing
+check "remote: the contents reads overlap" test "$REMOTE_PEAK" -ge 2
 PACK_REVIEW_JOBS=2 pack "$T"
 check "PACK_REVIEW_JOBS=2 (low concurrency) builds the same pack" cmp -s "$FX/prompt.a" "$T/pack.local"
 pack "$T" --sha "${H10:0:10}"
@@ -93,7 +94,7 @@ check "40 files local: no contents calls" test "$(contents_calls)" -eq 0
 cp "$FX/prompt.a" "$T/pack40.local"
 pack "$T"
 check "40 files remote: same pack as local" cmp -s "$FX/prompt.a" "$T/pack40.local"
-check "40 files remote: bounded" lt "$SECS" 4.0
+check "40 files remote: the reads overlap, at most 16 at once" test "$(peak)" -ge 2 -a "$(peak)" -le 16
 
 use_pr10
 echo "=== a dead connection ==="
@@ -111,6 +112,30 @@ check "HTTP 500 on compare exits 2 with no pack" test "$RC" -eq 2 -a ! -e "$FX/p
 check "the compare failure is named" has "$T/err" "cannot resolve merge base"
 PERF_PACK_FAIL_COMPARE=1 pack "$PR10"
 check "the local checkout does not need the compare API" test "$RC" -eq 0
+
+echo "=== the worktree's own attributes and config do not reach the pack ==="
+printf '*.txt -diff\n' > "$PR10/.gitattributes"
+pack "$PR10"
+rm -f "$PR10/.gitattributes"
+check "a dirty .gitattributes hides nothing: same pack" cmp -s "$FX/prompt.a" "$T/pack.local"
+mkdir -p "$PR10/.git/info"
+printf '*.txt -diff\n' > "$PR10/.git/info/attributes"
+pack "$PR10"
+rm -f "$PR10/.git/info/attributes"
+check ".git/info/attributes hides nothing: same pack" cmp -s "$FX/prompt.a" "$T/pack.local"
+git -C "$PR10" config remote.origin.promisor true
+pack "$PR10"
+git -C "$PR10" config --unset remote.origin.promisor
+check "a partial clone falls back to the remote path" hasnt "$T/err" "local checkout"
+check "the partial-clone fallback builds the same pack" cmp -s "$FX/prompt.a" "$T/pack.local"
+git -C "$PR10" branch "${H10:0:10}" "$M10"
+pack "$PR10" --sha "${H10:0:10}"
+git -C "$PR10" branch -D "${H10:0:10}" >/dev/null
+check "a branch named like a short --sha does not hijack the local path" cmp -s "$FX/prompt.a" "$T/pack.local"
+
+echo "=== cleanup leaves finished reads alone ==="
+(cd "$T" && bash -x "$SCRIPT" 'o/r#1' > "$T/out" 2> "$T/trace")
+check "no KILL goes to the pid of a finished read" hasnt "$T/trace" "+ kill -KILL"
 
 echo "=== no Claude project dirs left behind ==="
 NEIGHBOR="$CLAUDE_CONFIG_DIR/projects/-tmp-pack-review-NEIGHB-a-empty"; mkdir -p "$NEIGHBOR"
