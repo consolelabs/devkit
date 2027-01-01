@@ -182,62 +182,16 @@
 
 set -euo pipefail
 
-_usage_fast() {
-  local line started=0 dir=""
-  while IFS= read -r line; do
-    if [ "$started" -eq 0 ]; then
-      started=1
-      continue
-    fi
-    [ "$line" = "set -euo pipefail" ] && break
-    case "$line" in
-      "# "*) printf '%s\n' "${line#\# }" ;;
-      "#")   printf '\n' ;;
-      *)     printf '%s\n' "$line" ;;
-    esac
-  done < "${BASH_SOURCE[0]}"
-  if [ "${KIT_ADAPTERS_DIR+set}" = set ]; then
-    case "$KIT_ADAPTERS_DIR" in
-      /*) dir="$KIT_ADAPTERS_DIR" ;;
-    esac
-  else
-    local bdir="${BASH_SOURCE[0]%/*}"
-    [ "$bdir" = "${BASH_SOURCE[0]}" ] && bdir="."
-    dir="$(cd "$bdir/.." && pwd -P)/adapters"
-  fi
-  [ -z "$dir" ] || printf '\nadapter directory: %s (KIT_ADAPTERS_DIR replaces it; the verbs a manifest declares run from there)\n' "$dir"
-  return 0
-}
-
-case "${1:-}" in
-  -h|--help|help)
-    _usage_fast
-    exit 0
-    ;;
-  all)
-    if [ "$#" -ge 2 ]; then
-      for _arg in "${@:2}"; do
-        case "$_arg" in
-          -h|--help|help)
-            _usage_fast
-            exit 0
-            ;;
-        esac
-      done
-    fi
-    ;;
-esac
-
 BOARD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KIT_LIB="${BOARD_DIR%/*}"  # lib/, one level up from lib/board/; script-local, never read from the environment
 BACKLOG_SH="$BOARD_DIR/backlog.sh"
 PARSE_BOARD_SH="$BOARD_DIR/parse-board.sh"
 BOARD_RUN_SH="$BOARD_DIR/board-run.sh"
-BOARD_SWEEP_SH="$KIT_LIB/sync/sweep/board-sweep"                  # lib/sync/sweep/
-BOARD_SWEEP_VERIFY_SH="$KIT_LIB/sync/sweep/board-sweep-verify"
+BOARD_SWEEP_SH="$(cd "$BOARD_DIR/.." && pwd)/sync/sweep/board-sweep"                  # lib/sync/sweep/
+BOARD_SWEEP_VERIFY_SH="$(cd "$BOARD_DIR/.." && pwd)/sync/sweep/board-sweep-verify"
 BOARD_STATE_CHECK_PY="$BOARD_DIR/state_check.py"
-BOARD_HEALTH_PY="$KIT_LIB/sync/sweep/board-health"
-BOARD_BRIEF_PY="$KIT_LIB/sync/sweep/board-brief"
+BOARD_HEALTH_PY="$(cd "$BOARD_DIR/.." && pwd)/sync/sweep/board-health"
+BOARD_BRIEF_PY="$(cd "$BOARD_DIR/.." && pwd)/sync/sweep/board-brief"
+KIT_LIB="$(cd "$BOARD_DIR/.." && pwd)"  # lib/, one level up from lib/board/; script-local, never read from the environment
 export KIT_LIB
 # shellcheck source=board-lib.sh
 . "$BOARD_DIR/board-lib.sh" || exit 1
@@ -433,47 +387,31 @@ cmd_board_single() {
 # ---------------------------------------------------------------------------
 cmd_all() {
   _parse_flags "$@"
-  local registry="${OPT_REGISTRY:-${KIT_BOARDS_REGISTRY:-}}"
-  if [ -z "$registry" ]; then
-    local repo_root; repo_root="$(_resolve_repo_root)"
-    registry="$repo_root/_meta/boards.txt"
-  fi
+  local args=("${POSITIONAL[@]}")
+  local repo_root; repo_root="$(_resolve_repo_root)"
+  local registry="${OPT_REGISTRY:-${KIT_BOARDS_REGISTRY:-$repo_root/_meta/boards.txt}}"
   [ -f "$registry" ] || { echo "board all: no registry at $registry" >&2; return 1; }
 
-  local sub="${POSITIONAL[0]:-board}"
-  local mode="${POSITIONAL[1]:-overview}"
-  local class="${POSITIONAL[2]:-all}"
+  local sub="${args[0]:-board}"
+  local mode="${args[1]:-overview}"
+  local class="${args[2]:-all}"
   case "$mode" in all|work|learn) class="$mode"; mode="overview" ;; esac
-
-  if command -v python3 >/dev/null 2>&1; then
-    case "$sub" in
-      board|next|states|priority)
-        local -a py_args=(--registry "$registry" --states "$BOARD_DIR/states.tsv" --sub "$sub" --mode "$mode" --class "$class")
-        [ "$OPT_NO_STALE" -eq 1 ] && py_args+=(--no-stale)
-        python3 "$BOARD_DIR/board_all.py" "${py_args[@]}"
-        return $?
-        ;;
-    esac
-  fi
-
   local stale=()   # "<name>(<N> behind)" per lagging checkout, feeds _stale_trailer
 
   if [ "$sub" = "priority" ] && [ "$mode" = "matrix" ]; then
     _priority_matrix "$registry"
     # The matrix pivots rows from the same checkouts, so it owes the same warning. It renders one
     # table rather than per-repo headers, so the trailer is the only place the warning fits.
-    if [ "$OPT_NO_STALE" -eq 0 ]; then
-      local mname mpath mbehind
-      while read -r mname mpath _rest; do
-        [ -z "${mname:-}" ] && continue
-        case "$mname" in \#*) continue ;; esac
-        mpath="${mpath/#\~/$HOME}"
-        [ -f "$mpath" ] || continue
-        mbehind="$(_behind_count "$mpath")"
-        [ -n "$mbehind" ] && stale+=("${mname}(${mbehind} behind)")
-      done < "$registry"
-      _stale_trailer "${stale[@]:-}"
-    fi
+    local mname mpath mbehind
+    while read -r mname mpath _rest; do
+      [ -z "${mname:-}" ] && continue
+      case "$mname" in \#*) continue ;; esac
+      mpath="${mpath/#\~/$HOME}"
+      [ -f "$mpath" ] || continue
+      mbehind="$(_behind_count "$mpath")"
+      [ -n "$mbehind" ] && stale+=("${mname}(${mbehind} behind)")
+    done < "$registry"
+    _stale_trailer "${stale[@]:-}"
     return 0
   fi
 
@@ -486,8 +424,7 @@ cmd_all() {
         printf '\n=== %s ===\n(MISSING: %s)\n' "$name" "$path"
         continue
       fi
-      local behind=""
-      [ "$OPT_NO_STALE" -eq 0 ] && behind="$(_behind_count "$path")"
+      local behind; behind="$(_behind_count "$path")"
       [ -n "$behind" ] && stale+=("${name}(${behind} behind)")
       local out; out="$(_priority_render "$path" "$mode" "$class" 2>&1 || true)"
       printf '\n=== %s%s ===\n%s\n' "$name" "$(_stale_marker "$behind")" "$out"
@@ -504,8 +441,7 @@ cmd_all() {
       printf '\n=== %s ===\n(MISSING: %s)\n' "$name" "$path"
       continue
     fi
-    local behind=""
-    [ "$OPT_NO_STALE" -eq 0 ] && behind="$(_behind_count "$path")"
+    local behind; behind="$(_behind_count "$path")"
     [ -n "$behind" ] && stale+=("${name}(${behind} behind)")
     local out; out="$(BACKLOG_FILE="$path" bash "$BACKLOG_SH" "$sub" 2>&1 || true)"
     if [ "$sub" = "next" ]; then
@@ -878,7 +814,10 @@ _run_adapter_verb() {
 }
 
 usage() {
-  _usage_fast
+  sed -n '2,/^set -euo pipefail$/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'
+  local dir; dir="$(. "$BOARD_DIR/../sync/adapters.sh"; adapters_dir 2>/dev/null)" || dir=""
+  [ -z "$dir" ] || printf '\nadapter directory: %s (KIT_ADAPTERS_DIR replaces it; the verbs a manifest declares run from there)\n' "$dir"
+  return 0
 }
 
 main() {

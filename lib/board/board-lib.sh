@@ -18,12 +18,12 @@ MEGA_SH="$KIT_LIB/mega/mega.sh"  # lib/mega/mega.sh
 # ---------------------------------------------------------------------------
 OPT_BACKLOG_FILE=""; OPT_REPO_ROOT=""; OPT_REGISTRY=""; OPT_DRY_RUN=0
 OPT_SNAPSHOT=""; OPT_MEGA_BOARD=""; OPT_BOARD_PREFIX=""; OPT_REMOTE=""; OPT_REMOTE_KIT_PATH=""
-OPT_BRANCH=""; OPT_PR_BASE=""; OPT_WITH_MEGA=0; OPT_MEGA_CODE_ROOT=""; OPT_NO_STALE=0
+OPT_BRANCH=""; OPT_PR_BASE=""; OPT_WITH_MEGA=0; OPT_MEGA_CODE_ROOT=""
 POSITIONAL=()
 _parse_flags() {
   OPT_BACKLOG_FILE=""; OPT_REPO_ROOT=""; OPT_REGISTRY=""; OPT_DRY_RUN=0
   OPT_SNAPSHOT=""; OPT_MEGA_BOARD=""; OPT_BOARD_PREFIX=""; OPT_REMOTE=""; OPT_REMOTE_KIT_PATH=""
-  OPT_BRANCH=""; OPT_PR_BASE=""; OPT_WITH_MEGA=0; OPT_MEGA_CODE_ROOT=""; OPT_NO_STALE=0
+  OPT_BRANCH=""; OPT_PR_BASE=""; OPT_WITH_MEGA=0; OPT_MEGA_CODE_ROOT=""
   POSITIONAL=()
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -31,7 +31,6 @@ _parse_flags() {
       --repo-root)       OPT_REPO_ROOT="${2:-}"; shift 2 ;;
       --registry)        OPT_REGISTRY="${2:-}"; shift 2 ;;
       --dry-run)         OPT_DRY_RUN=1; shift ;;
-      --no-stale)        OPT_NO_STALE=1; shift ;;
       --snapshot)        OPT_SNAPSHOT="${2:-}"; shift 2 ;;
       --mega-board)      OPT_MEGA_BOARD="${2:-}"; shift 2 ;;
       --board-prefix)    OPT_BOARD_PREFIX="${2:-}"; shift 2 ;;
