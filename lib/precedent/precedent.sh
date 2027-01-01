@@ -48,23 +48,47 @@
 # registry (inventory).
 set -euo pipefail
 
+_usage() {
+  local line n=0
+  while IFS= read -r line; do
+    n=$((n + 1))
+    [ "$n" -lt 2 ] && continue
+    [ "$n" -gt 43 ] && break
+    case "$line" in
+      "# "*) printf '%s\n' "${line#\# }" ;;
+      "#")   printf '\n' ;;
+      *)     printf '%s\n' "$line" ;;
+    esac
+  done < "${BASH_SOURCE[0]}"
+}
+
+case "${1:-}" in
+  -h|--help|help) _usage; exit 0 ;;
+esac
+
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LIB_ROOT="$(cd "$SELF_DIR/.." && pwd)"
-KIT_ROOT="$(cd "$SELF_DIR/../.." && pwd)"
-# shellcheck source=lib/telemetry/kit-log-dir.sh
-source "$LIB_ROOT/telemetry/kit-log-dir.sh" || { echo "FATAL: lib/telemetry/kit-log-dir.sh missing or unreadable" >&2; exit 1; }
-kit_migrate_log_dir || true
-LOG_DIR="$(kit_resolve_log_dir)"
-# shellcheck source=lib/config/kit-config.sh
-source "$LIB_ROOT/config/kit-config.sh" || { echo "FATAL: lib/config/kit-config.sh missing or unreadable" >&2; exit 1; }
+LIB_ROOT="${SELF_DIR%/*}"
+KIT_ROOT="${LIB_ROOT%/*}"
+LOG_DIR=""
+_ensure_log_dir() {
+  [ -n "$LOG_DIR" ] && return 0
+  # shellcheck source=lib/telemetry/kit-log-dir.sh
+  source "$LIB_ROOT/telemetry/kit-log-dir.sh" || { echo "FATAL: lib/telemetry/kit-log-dir.sh missing or unreadable" >&2; exit 1; }
+  kit_migrate_log_dir || true
+  LOG_DIR="$(kit_resolve_log_dir)"
+}
+
+_KIT_CONFIG_LOADED=0
+_ensure_kit_config() {
+  [ "$_KIT_CONFIG_LOADED" -eq 1 ] && return 0
+  # shellcheck source=lib/config/kit-config.sh
+  source "$LIB_ROOT/config/kit-config.sh" || { echo "FATAL: lib/config/kit-config.sh missing or unreadable" >&2; exit 1; }
+  _KIT_CONFIG_LOADED=1
+}
 
 ROOT=""  # resolved per-call in cmd_find, once --repo-root is known
 F_LAYER=""; F_CLUSTER=""; F_KIND=""  # inventory item filters, set by cmd_find / cmd_index
 F_CLAUSES=0  # --clauses: score each `;` clause of the query apart (inventory surface)
-
-_usage() {
-  sed -n '2,43p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
-}
 
 # repo-root resolution precedence (lib/board/board.sh:158-168): --repo-root flag > REPO_ROOT
 # env > `git rev-parse --show-toplevel` > cwd.
@@ -87,26 +111,64 @@ _keywords() {
 # tests). Reads the global
 # ROOT + LOG_DIR set by cmd_find before calling this.
 _records_find() {
+  _ensure_log_dir
   local desc="${1:-}" max="${2:-5}"
   [ -n "$desc" ] || { echo "usage: find \"<task description>\" [max]" >&2; return 64; }
   grep -qE '^[1-9][0-9]*$' <<< "$max" || { echo "max must be a positive integer" >&2; return 64; }
   local kws; kws="$(_keywords "$desc")"
   [ -n "$kws" ] || { echo "(no searchable keywords in the description)"; return 0; }
 
+  local -a kw_list=() rg_e=() doc_dirs=()
+  local dir kw
+  while IFS= read -r kw; do
+    [ -n "$kw" ] || continue
+    kw_list+=("$kw")
+    rg_e+=(-e "$kw")
+  done <<< "$kws"
+  for dir in docs/specs docs/decisions docs/retro docs/verification; do
+    [ -d "$ROOT/$dir" ] && doc_dirs+=("$ROOT/$dir")
+  done
+
+  local cand_file=""
+  if command -v rg >/dev/null 2>&1; then
+    cand_file="$(mktemp "${TMPDIR:-/tmp}/precedent-cands.XXXXXX")"
+    {
+      if [ "${#doc_dirs[@]}" -gt 0 ]; then
+        rg -li --no-messages --no-config --no-ignore --hidden --glob '!.git' -F "${rg_e[@]}" -- "${doc_dirs[@]}" 2>/dev/null || true
+      fi
+      if [ -d "$LOG_DIR/runs" ]; then
+        rg -li --no-messages --no-config --no-ignore --max-depth 1 --glob '*.log' --glob '!.*' -F "${rg_e[@]}" -- "$LOG_DIR/runs" 2>/dev/null || true
+      fi
+    } > "$cand_file"
+    if [ ! -s "$cand_file" ]; then
+      rm -f "$cand_file"
+      return 0
+    fi
+  fi
+
   {
-    # repo surfaces: one line per file per keyword hit
-    local dir kw
-    for dir in docs/specs docs/decisions docs/retro docs/verification; do
-      [ -d "$ROOT/$dir" ] || continue
-      while IFS= read -r kw; do
-        grep -rlis -- "$kw" "$ROOT/$dir" 2>/dev/null || true
-      done <<< "$kws"
-    done
-    # run-ledger reasons (the operational memory)
-    if [ -d "$LOG_DIR/runs" ]; then
-      while IFS= read -r kw; do
-        grep -lis -- "$kw" "$LOG_DIR/runs/"*.log 2>/dev/null || true
-      done <<< "$kws"
+    if [ -n "$cand_file" ]; then
+      if [ "${#kw_list[@]}" -eq 1 ]; then
+        cat "$cand_file"
+      else
+        for kw in "${kw_list[@]}"; do
+          tr '\n' '\0' < "$cand_file" | xargs -0 rg -li --no-messages --no-config --no-ignore --hidden -F -- "$kw" 2>/dev/null || true
+        done
+      fi
+    else
+      # fallback when rg is absent: one line per file per keyword hit
+      if [ "${#doc_dirs[@]}" -gt 0 ]; then
+        for dir in "${doc_dirs[@]}"; do
+          for kw in "${kw_list[@]}"; do
+            grep -rlis -- "$kw" "$dir" 2>/dev/null || true
+          done
+        done
+      fi
+      if [ -d "$LOG_DIR/runs" ]; then
+        for kw in "${kw_list[@]}"; do
+          grep -lis -- "$kw" "$LOG_DIR/runs/"*.log 2>/dev/null || true
+        done
+      fi
     fi
   } | sort | uniq -c | sort -rn | awk -v max="$max" 'NR <= (max + 0)' | while read -r hits file; do
     # one headline line per match: the file + its first heading or START line
@@ -115,6 +177,7 @@ _records_find() {
     head1="${head1:0:100}"
     printf '%2dx  %s\n      %s\n' "$hits" "${file#"$ROOT"/}" "${head1:-"(no heading)"}"
   done
+  [ -n "$cand_file" ] && rm -f "$cand_file"
   return 0
 }
 
@@ -210,6 +273,7 @@ cmd_find() {
   # > inventory.py's own XDG default. Only the third rung is resolved here; the other two
   # already won by the time this runs empty.
   if [ -z "$registry" ] && [ -z "${PRECEDENT_REGISTRY:-}" ]; then
+    _ensure_kit_config
     local cfg_registry
     cfg_registry="$(kit_config_get_root precedent.registry "")"
     [ -n "$cfg_registry" ] && registry="$cfg_registry"
@@ -286,6 +350,7 @@ cmd_index() {
   done
   ROOT="$(_resolve_root "$repo_root_flag")"
   if [ -z "$registry" ] && [ -z "${PRECEDENT_REGISTRY:-}" ]; then
+    _ensure_kit_config
     local cfg_registry
     cfg_registry="$(kit_config_get_root precedent.registry "")"
     [ -n "$cfg_registry" ] && registry="$cfg_registry"
