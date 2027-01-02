@@ -153,7 +153,9 @@ _clean() {
 }
 
 # _git_common <repo> -- the real path of the git folder that all worktrees of one repo share.
-_git_common() { (cd "$1" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null || echo /nonexistent)" 2>/dev/null && pwd -P); }
+# git prints a relative `.git`, and `cd` looks for that in an exported CDPATH first: two repos would then
+# get the same answer, so CDPATH goes.
+_git_common() { (unset CDPATH; cd -- "$1" 2>/dev/null && cd -- "$(git rev-parse --git-common-dir 2>/dev/null || echo /nonexistent)" 2>/dev/null && pwd -P); }
 
 # _kit_at_origin_default <repo> -- 0 when <repo> is a checkout of the devkit repo this wrap runs from,
 # clean, on its default branch, at exactly origin's commit. CI proved that commit and no other. The
@@ -161,7 +163,7 @@ _git_common() { (cd "$1" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/
 # whatever it ships. wrap's own folder must be the top of a worktree, not a kit copied into some repo.
 _kit_at_origin_default() {
   local repo="$1" kit common def gd head
-  kit="$(cd -P "$LIB_ROOT/.." 2>/dev/null && pwd)" || return 1
+  kit="$(unset CDPATH; cd -P -- "$LIB_ROOT/.." 2>/dev/null && pwd)" || return 1
   [ "$(git -C "$kit" rev-parse --show-toplevel 2>/dev/null)" -ef "$kit" ] || return 1
   common="$(_git_common "$kit")" && [ "$common" = "$(_git_common "$repo")" ] || return 1
   def="$(_default_branch "$repo")" && [ "$(git -C "$repo" branch --show-current 2>/dev/null)" = "$def" ] || return 1

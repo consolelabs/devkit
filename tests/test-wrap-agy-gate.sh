@@ -163,6 +163,9 @@ push_change hooks/money-gate.sh; git -C "$K" pull -q --ff-only; c="$(calls)"
 out="$(DEVKIT_ROOT="$O" "$K/bin/wrap" apply --apply --pull-only "$O" 2>&1)"; rc=$?
 chk "other repo: the pull exits 0 and lands" "$([ "$rc" = 0 ] && [ -z "$(git -C "$O" log --oneline HEAD..origin/master)" ]; echo $?)"
 chk "other repo: its scripts never ran" "$([ ! -e "$TMPD/spoof" ]; echo $?)"
+# git names the folder of both repos `.git`; a CDPATH entry that holds a .git must not make them one.
+mkdir -p "$TMPD/cdpath/.git"; CDPATH="$TMPD/cdpath" "$K/bin/wrap" apply --apply --pull-only "$O" >/dev/null 2>&1
+chk "other repo under an exported CDPATH: its scripts never ran" "$([ ! -e "$TMPD/spoof" ]; echo $?)"; rm -f "$TMPD/spoof"
 # A kit copied into another repo is not that repo, so its wrap trusts nothing there.
 cp -R "$W/bin" "$W/lib" "$W/defaults" "$O/hooks/"
 mkdir -p "$O/.git/info"; printf 'hooks/bin/\nhooks/lib/\nhooks/defaults/\n' >> "$O/.git/info/exclude"
