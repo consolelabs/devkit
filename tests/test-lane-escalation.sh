@@ -56,6 +56,10 @@ OUT_POS="$(bash "$LC" escalate tiny "$FIX/heavy-scope-spec.md" 2>&1)"
 EXIT_POS=$?
 assert_contains "AC2: escalate tiny+heavy-scope-spec prints ESCALATE tiny -> normal" "ESCALATE tiny -> normal" "$OUT_POS"
 assert_contains "AC2: a full-lane trigger in the spec lifts small to normal too" "ESCALATE small -> normal" "$(bash "$LC" escalate small "$FIX/heavy-scope-spec.md" 2>&1)"
+PLAIN="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; printf '# Spec: build a sync client with retries, paging and a local cache\n' > "$PLAIN"
+assert_contains "AC2: any spec lifts small to normal" "ESCALATE small -> normal" "$(bash "$LC" escalate small "$PLAIN" 2>&1)"
+assert_contains "AC2: a plain spec lifts tiny to normal, not small" "ESCALATE tiny -> normal" "$(bash "$LC" escalate tiny "$PLAIN" 2>&1)"
+rm -f "$PLAIN"
 assert_contains "AC2: the heavy scope leaves a full suggestion, not a lane" "LANE-SUGGEST: full" "$OUT_POS"
 assert "AC2: escalate exits 0 on ESCALATE" $([ "$EXIT_POS" -eq 0 ] && echo 0 || echo 1)
 

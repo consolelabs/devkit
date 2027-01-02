@@ -119,6 +119,7 @@ check "amend lowering full still needs --lower (exit 65)" '[ "$RC" -eq 65 ]'
 echo "ship-gate honours the resolver"
 GT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 GTERR="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+RECERR="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 git init -q -b master "$GT"; git -C "$GT" config user.email t@t; git -C "$GT" config user.name t
 mkdir -p "$GT/docs/specs" "$GT/docs/verification" "$GT/docs/implementation-notes"; echo marker > "$GT/docs/verification/README.md"
 git -C "$GT" add -A; git -C "$GT" commit -qm init
@@ -133,8 +134,8 @@ sg_case() { # slug, header lane, ledger lines (START lanes) -> prints gate exit;
   git -C "$GT" add -A; git -C "$GT" commit -qm spec
   [ -z "$start" ] || legacy "$slug" "$(st "$start")"
   local g
-  while read -r g; do gl record "$slug" "$g" ran test >/dev/null 2>&1; done < <(gl required "$gates")
-  gl record "$slug" validate ran test >/dev/null 2>&1
+  while read -r g; do gl record "$slug" "$g" ran test >/dev/null 2>>"$RECERR"; done < <(gl required "$gates")
+  gl record "$slug" validate ran test >/dev/null 2>>"$RECERR"
   gate
 }
 sg_lower_case() { # header full, START full, then a sanctioned --lower amend to normal, normal gates
@@ -154,7 +155,7 @@ check "the lighter ledger lane is announced" 'grep -q "lighter than the spec" "$
 check "header full, first START normal, full gates -> pass" '[ "$(sg_case sgf full normal full)" = 0 ]'
 check "header full, START full + amend --lower normal, normal gates -> pass (a reasoned lowering)" '[ "$(sg_lower_case sgl)" = 0 ]'
 check "header normal, first START full, normal gates -> blocked (START raises)" '[ "$(sg_case sgb normal full normal)" = 2 ]'
-check "header full, stray START fix, full gates -> pass (stray START is absent)" '[ "$(sg_case sgc full fix full)" = 0 ]'
+check "header full, stray START fix, full gates -> pass (stray START is absent)" '[ "$(sg_case sgc full fix full)" = 0 ] || { cat "$GTERR" "$RECERR" "$RUNS/sgc.log" >&2; false; }'
 check "header full, stray START fix, normal gates -> blocked (the header answers)" '[ "$(sg_case sgd full fix normal)" = 2 ]'
 check "no header, no START -> blocked (the no-lane rule stays closed)" '[ "$(sg_case sge "" "" normal)" = 2 ]'
 

@@ -31,7 +31,7 @@ bash install.sh --uninstall   # clean removal
 DWARVES_KIT_DEBUG=1 ...       # verbose hook logging on stderr
 ```
 
-The kit ships its own slash commands (`/kit:start` ... `/kit:retro`). Working on the kit means dogfooding: write a spec for your change, dispatch the verification pipeline, ship through `/kit:ship`. Commands live in `docs/MANUAL.md`.
+The kit ships its own slash commands (`/kit:start` ... `/kit:retro`). Working on the kit means dogfooding: size the change by `AGENTS.md`. A small one takes its small path; any other gets a spec, the verification pipeline and `/kit:ship`. Commands live in `docs/MANUAL.md`.
 
 ## Repository structure
 

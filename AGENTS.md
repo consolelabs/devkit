@@ -14,13 +14,13 @@ Four-zone operate-contract. `$K` = `${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devki
 
 ## 2. Task loop
 
-**Small change (the default).** Up to 200 changed lines, no hard path (migration, auth, secret, CI, kit config, data loss), an outcome you can check. Do it in this session: no spec, no ledger rows, no `/kit:` command, no builder subagent.
+**Small change (the default).** Up to 200 changed lines, an outcome you can check, and none of these risks: auth, hooks, money, deletion, secrets, migration, CI, kit config. Do it in this session: no spec, no ledger rows, no `/kit:` command, no builder subagent.
 
 1. Write a failing test for each rule in the task, keep the output, make the change, run the affected tests.
 2. Dispatch one `kit:small-reviewer` with the task text and the base commit. Fix what it proves, rerun those tests. Docs only: skip this step, run the commands the text names.
 3. Commit on a branch; `"$K/lib/gate/battery-gate.sh" .` must print `SKIP` (its review pass comes at merge, not here). Push, open the PR with `## Proof`: `Commit:`, `Command:`, `Exit:`, `Output:`, then `Negative control:` with step 1's `Exit:` and `Output:`. The gate reads these words.
 
-Leave this path only when it prints `RUN` or `SPLIT`, or a design question is open. An optional argument, a bug fix or a docs section is small, also in a public function.
+Leave this path when it prints `RUN` or `SPLIT`, one of those risks shows up, or a design question is open. A repo whose `.kit.toml` sets `[lanes] default = "normal"` skips it. An optional argument, a bug fix or a docs section is small, also in a public function.
 
 **Everything else.** Design -> `/kit:think` -> `/kit:design`; a bug with no known cause -> `/kit:debug`.
 

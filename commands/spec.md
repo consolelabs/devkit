@@ -115,7 +115,7 @@ Generated: [date]
 Status: DRAFT | APPROVED
 Lane: [tiny | small | normal | full | bug | backfill , from lib/classify/lane-classify.sh. Write the
 plain `Lane: <lane>` form on its own line; `hooks/ship-gate.sh` reads this header to pick the
-required gate set.]
+required gate set. When the classifier prints `small`, write `normal`: a change with a spec has left the small path.]
 Depth: [standard (<why nothing deeper is needed>) | research (repo: <the unknown>) | research (outside: <the unknown>) | blind-spot (failure: <the failure mode>), joined with " + ". On its own line right under `Lane:`, in the header before the first `## `; see Step 1.]
 References: [optional , one or more pointers to source code or docs that already implement the
 wanted semantics, each with one line on what to imitate (the specific behavior, interface

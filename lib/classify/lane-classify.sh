@@ -441,8 +441,10 @@ escalate() {
   fi
 
   classify_core "$(cat "$spec_file")"
-  # A spec that names a full-lane trigger has left the small path: never lighter than normal.
-  if [ -n "$SUGGEST" ] && [ "$(lane_rank "$LANE")" -lt "$(lane_rank normal)" ]; then LANE=normal; fi
+  # A change with a spec has left the small path: small, or a full-lane trigger, is never lighter than normal.
+  if [ "$current" = small ] || [ "$LANE" = small ] || [ -n "$SUGGEST" ]; then
+    if [ "$(lane_rank "$LANE")" -lt "$(lane_rank normal)" ]; then LANE=normal; fi
+  fi
   spec_lane="$LANE"
   sr="$(lane_rank "$spec_lane")"
 
