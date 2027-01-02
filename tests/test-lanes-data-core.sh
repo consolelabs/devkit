@@ -107,7 +107,7 @@ case_small_lane() {
   local bad="" max sec out
   out="$(lcx classify "add an optional argument to parse()" 2>&1)"; [ "$out" = small ] || bad="$bad [default => $out]"
   [ "$(gl required small 2>/dev/null)" = "" ] && gl check small none >/dev/null 2>&1 || bad="$bad [small requires a row]"
-  gl plan small 2>/dev/null | grep -q grill && bad="$bad [small plans a grill]"
+  grep -q grill <<< "$(gl plan small 2>/dev/null)" && bad="$bad [small plans a grill]"
   out="$(lcx check small "fix the off-by-one in parse()" 2>&1)"; [ -z "$out" ] || bad="$bad [a bug fix warns on small: $out]"
   out="$(lcx check tiny "add an optional argument to parse()" 2>&1)"
   grep -q 'LANE-DOWNGRADE: chosen=tiny suggested=small' <<<"$out" || bad="$bad [tiny under small is silent: $out]"
