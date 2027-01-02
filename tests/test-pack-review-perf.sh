@@ -162,7 +162,7 @@ for flag in 1 0; do
     FAKE_VERDICT="$v" FAKE_CLAUDE_FLAG="$flag" pack "$PR10" --role claude_full
     printed="$(sed -n 's/^Reviewer session: //p' "$T/out")"
     check "$v, flag $flag: the printed session is saved, and only that one" test "$printed" = "$SID_A" -a "$(kept)" = "$printed"
-    check "$v, flag $flag: the resume command is named" has "$T/err" "claude -p --resume $SID_A --tools '' --safe-mode --strict-mcp-config --model opus"
+    check "$v, flag $flag: the resume command is named" has "$T/err" "round 2: FORCE_PROMPT_CACHING_5M=1 claude -p --resume $SID_A --tools '' --safe-mode --strict-mcp-config --model opus"
     kept_dirs | while IFS= read -r d; do rm -rf "$d"; done
   done
 done
