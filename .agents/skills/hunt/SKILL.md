@@ -40,7 +40,7 @@ Keep one notes file outside the target repo: target, recipe, link of the hunter 
    - `habits` and `oss-audit`: hold the build rules back. After the owner picks, give each pick its own agent and worktree, with the build rules word for word in its brief. For `habits`, also copy the end of the hunt prompt into that brief, from "For what I pick" on (script first, two week trial).
 3. **Nudge.** When the hunter stalls or says it is done, send the nudge of the same recipe, until the stop rule ends the hunt. `habits` has a condition on its nudge; read it first. When step 4 disproved claims, list them under the nudge, one plain line each.
 4. **Check each round.** Give every new claim to a fresh agent, without the hunter's reasoning, and ask it to disprove the claim. Only what survives counts.
-   - The list of test requests comes from an agent that has not seen the change, written from the old text. A hunter's own list passed 24 of 24 and missed five skills that no longer fired.
+   - When a win can change what makes a skill fire, the list of test requests comes from an agent that has not seen the change, written from the old text. A hunter's own list passed 24 of 24 and missed five skills that no longer fired.
    - Before you compare, check that the "old" side really is the old file.
    - A blind judge first lists the files of each diff. One judge mixed up two entries.
    - Runs that go at the same time each get their own temp folder.

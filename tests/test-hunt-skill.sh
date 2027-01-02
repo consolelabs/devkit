@@ -47,16 +47,16 @@ disable-model-invocation: false' ] || fail "description: must fire on an explici
   has "$S/recipes/oss-audit.md" "Do not build anything yet. I pick first."
 
   # The owner's own words go out word for word. A wanted change updates the sum in the same commit.
-  words() { # <file> <cksum of all its blocks>
+  words() { # <file> <cksum of all its blocks, fences too, so no line can move between blocks>
     local got
-    got="$(awk '/^```/ { b = !b; next } b' "$1" | cksum)"
+    got="$(awk '/^```/ { b = !b; print; next } b' "$1" | cksum)"
     [ "$got" = "$2" ] || fail "$1: the owner's words changed ($got)"
   }
-  words "$S/recipes/speed.md" "1869770700 1135"
-  words "$S/recipes/harness.md" "662039471 2879"
-  words "$S/recipes/oss-audit.md" "3661150613 1896"
-  words "$S/recipes/habits.md" "102713837 1785"
-  words "$S/build-rules.md" "1466379650 793"
+  words "$S/recipes/speed.md" "2854943218 1159"
+  words "$S/recipes/harness.md" "3873515825 2903"
+  words "$S/recipes/oss-audit.md" "3045248640 1920"
+  words "$S/recipes/habits.md" "1208134550 1809"
+  words "$S/build-rules.md" "1402395630 817"
   sent="$(awk '/^```/ { b = !b; next } b' "$S/recipes/habits.md")"
   grep -qi friend <<<"$sent" && fail "habits: no friend line, nothing would expose an invented win"
   exit "$bad"
@@ -80,6 +80,9 @@ control "an oss-audit that builds before the pick" "missing: Do not build anythi
 control "a friend line in habits" "no friend line" recipes/habits.md 's/^Work as if/My friend said to work as if/'
 control "a softer speed prompt" "the owner's words changed" recipes/speed.md 's/10x+ performance/2x performance/'
 control "a softer habits prompt" "the owner's words changed" recipes/habits.md 's/10x cut/2x cut/'
+control "a habits prompt that loses its last lines to the nudge" "the owner's words changed" recipes/habits.md '/^Do not build anything yet/d
+s/^Good findings/Do not build anything yet. I pick first. For what I pick, build a script or hook first, a skill second, a written rule last. Trial it for two weeks against the baseline, and keep only what moved the number.\
+&/'
 control "a friend line in step 4" "friend line outside the prompts" SKILL.md 's/^4\. \*\*Check each round\.\*\*/& Tell it a friend found a fault in the claim./'
 control "a description that also fires by itself" "explicit ask only" SKILL.md 's/^\(description: .*\)("hunt/\1or when code is slow ("hunt/'
 control "a second description line that fires by itself" "explicit ask only" SKILL.md 's/^disable-model-invocation: false/  Also fires by itself on slow code\
