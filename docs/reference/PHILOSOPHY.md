@@ -307,6 +307,7 @@ The 2026-05-20 upstream audit (the 10 source repos checked at their then-current
    - Observed: the "agent-company OS" framing associated with the OMC name (`1mancompany/OneManCompany`, HEAD @ 2026-05-20 audit).
    - Violates: "Guardrails over guidance" and ADR-0008 (persona/coercion prose is not enforcement).
    - Caught by: agents are named for their function (task-verifier, fix-agent), never for a persona; identity or stake framing in a prompt is rejected.
+   - Narrow exception: pressure framing (a made-up friend, rival or deadline) is allowed only in a hunt prompt or a nudge of the `hunt` skill, and only after the owner asked for the hunt. It never goes into a check, a gate, a review or a merge decision. It may bluff about the story, never about facts the agent acts on: test results, permission, backups, real incidents.
 
 4. **Slop-PR submissions.** AI-generated pull requests with no human involvement, speculative fixes, or features nobody asked for: the rising threat to any popular AI-tooling repo.
    - Observed: the defensive rejection wall in obra/superpowers `AGENTS.md` (v5.1.0), written precisely because the phenomenon is now common.

@@ -86,6 +86,7 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `ci-drift` | `[I]` | Use for the whole-estate CI audit, "audit the CI", "are the runners clean", "check the release pipeline", "ci drift", "stale workflows / se… |
 | `doc-audit` | `[I]` | Use for the whole-estate doc audit (formerly doc-drift), "run the doc-audit loop", "audit the docs against the code", "are the docs still t… |
 | `doc-drift` | `[H]` | Alias for kit:doc-audit. |
+| `hunt` | `[I]` | Use only when the user explicitly asks to hunt for big wins, such as "hunt 10x in this repo", "find what Devkit costs the agent", "hunt my … |
 | `memory-tidy` | `[I]` | Use when auditing, consolidating, or cleaning a repo's .claude/memory store, "dọn memory", "memory tidy", the biweekly memory audit, dupl… |
 | `repo-audit` | `[I]` | Use for the whole-repo decay audit (formerly repo-hygiene), "run the repo-audit loop", "what has rotted in this repo", "is anything mis-she… |
 | `repo-hygiene` | `[H]` | Alias for kit:repo-audit. |
