@@ -111,7 +111,7 @@ atomically at dispatch so no sibling wave worker can take it.
 # Spec: [feature name]
 Generated: [date]
 Status: DRAFT | APPROVED
-Lane: [tiny | normal | full | bug | backfill , from lib/classify/lane-classify.sh. Write the
+Lane: [tiny | small | normal | full | bug | backfill , from lib/classify/lane-classify.sh. Write the
 plain `Lane: <lane>` form on its own line; `hooks/ship-gate.sh` reads this header to pick the
 required gate set.]
 Depth: [standard (<why nothing deeper is needed>) | research (repo: <the unknown>) | research (outside: <the unknown>) | blind-spot (failure: <the failure mode>), joined with " + ". On its own line right under `Lane:`, in the header before the first `## `; see Step 1.]
@@ -366,7 +366,7 @@ A validator that dies or times out records nothing; Status stays pre-`VALIDATED`
 
 ### Step 5b: Pre-code cross-family adversarial critique
 
-Applies to `full` lane changes OR changes touching critique paths (`hooks/`, `lib/gate/`, CI workflows, infra/security boundaries, or multi-component ADRs; distinct from the ship-gate hard-path set). `tiny`, `normal`, `bug`, and `backfill` lanes are exempt unless they touch critique paths. Contract: [docs/WORKFLOW.md](../docs/WORKFLOW.md#pre-code-cross-family-specadr-critique) (also mirrored for standalone ADRs in `commands/design.md`).
+Applies to `full` lane changes OR changes touching critique paths (`hooks/`, `lib/gate/`, CI workflows, infra/security boundaries, or multi-component ADRs; distinct from the ship-gate hard-path set). `tiny`, `small`, `normal`, `bug`, and `backfill` lanes are exempt unless they touch critique paths. Contract: [docs/WORKFLOW.md](../docs/WORKFLOW.md#pre-code-cross-family-specadr-critique) (also mirrored for standalone ADRs in `commands/design.md`).
 
 **Order:** Run after `Validate` APPROVED and before build. Any fold into the spec after `VALIDATED` goes through Step 5's fold-diff check.
 

@@ -39,31 +39,31 @@ suggest_files_is() {
 echo "=== lane-classify kit-machinery coverage (SPEC-098 AC1-AC6) ==="
 
 # AC1-AC4: the four wave-touched enforcement/telemetry libs escalate to full.
-suggest_is "add a render subcommand to lib/telemetry/lane-telemetry.sh" normal "AC1 lane-telemetry -> full"
-suggest_is "add a code-level guard to lib/goal/mega-merge.sh" normal "AC2 mega-merge -> full"
-suggest_is "log overrides in lib/gate/proof-ledger.sh" normal "AC3 proof-ledger -> full"
-suggest_is "durable resolver in lib/telemetry/kit-log-dir.sh" normal "AC4 kit-log-dir -> full"
+suggest_is "add a render subcommand to lib/telemetry/lane-telemetry.sh" small "AC1 lane-telemetry -> full"
+suggest_is "add a code-level guard to lib/goal/mega-merge.sh" small "AC2 mega-merge -> full"
+suggest_is "log overrides in lib/gate/proof-ledger.sh" small "AC3 proof-ledger -> full"
+suggest_is "durable resolver in lib/telemetry/kit-log-dir.sh" small "AC4 kit-log-dir -> full"
 
 # AC1b-AC4b (review completeness): the remaining machinery libs also escalate.
-suggest_is "add a subcommand to lib/queue/orchestrate.sh" normal "AC1b orchestrate.sh -> full"
-suggest_is "add automation to lib/goal/stack-merge.sh" normal "AC2b stack-merge -> full"
-suggest_is "change lib/classify/role-classify.sh" normal "AC3b role-classify -> full"
-suggest_is "change lib/goal/goal-drafts.sh" normal "AC4b goal-drafts -> full"
+suggest_is "add a subcommand to lib/queue/orchestrate.sh" small "AC1b orchestrate.sh -> full"
+suggest_is "add automation to lib/goal/stack-merge.sh" small "AC2b stack-merge -> full"
+suggest_is "change lib/classify/role-classify.sh" small "AC3b role-classify -> full"
+suggest_is "change lib/goal/goal-drafts.sh" small "AC4b goal-drafts -> full"
 
 # AC5 [precedence preserved, NEGATIVE CONTROL]: a cosmetic edit to one of these libs is
 # still tiny -- tiny beats the hard-gate, so the fix does not over-gate a typo.
 classify_is "fix a typo in lib/telemetry/lane-telemetry.sh"             tiny "AC5 [NC] cosmetic edit stays tiny (precedence)"
 
 # AC5b [over-match NEGATIVE CONTROL]: 'orchestrate' is a common word, anchored to .sh so a
-# non-kit task using it does NOT escalate; read-helper libs stay normal (deliberately held).
-classify_is "orchestrate the marketing launch next quarter"  normal "AC5b [NC] bare 'orchestrate' does not over-match"
-classify_is "tweak lib/classify/route-suggest.sh output format"       normal "AC5b [NC] read-helper lib stays normal"
+# non-kit task using it does NOT escalate; read-helper libs stay on the default (deliberately held).
+classify_is "orchestrate the marketing launch next quarter"  small "AC5b [NC] bare 'orchestrate' does not over-match"
+classify_is "tweak lib/classify/route-suggest.sh output format"       small "AC5b [NC] read-helper lib stays small"
 
-# AC6 [no regression]: previously-covered machinery stays full; a plain feature stays normal.
+# AC6 [no regression]: previously-covered machinery stays full; a plain feature takes the default lane.
 suggest_is "fix the parser in lib/gate/gate-ledger.sh" bug "AC6 gate-ledger still full"
-suggest_is "add a check to lib/classify/lane-classify.sh" normal "AC6 lane-classify still full"
-suggest_is "add user authentication with jwt sessions" normal "AC6 auth hard-gate still full"
-classify_is "add a date picker to the settings page"         normal "AC6 plain feature still normal"
+suggest_is "add a check to lib/classify/lane-classify.sh" small "AC6 lane-classify still full"
+suggest_is "add user authentication with jwt sessions" small "AC6 auth hard-gate still full"
+classify_is "add a date picker to the settings page"         small "AC6 plain feature still small"
 classify_is "fix a typo in the README"                       tiny   "AC6 plain typo still tiny"
 
 # classify_files_is <files> <desc> <expected-lane> <label>
@@ -80,19 +80,19 @@ echo "=== lane-classify kit-machinery hook-term scoping (bare 'hook' false posit
 # NEGATIVE CONTROL: a task that merely mentions "hook" in a Claude Code / generic sense
 # (a settings.json entry, a React hook, a git pre-commit hook) must NOT escalate on the
 # kit-machinery flag -- the bare `\bhook(s)?\b` term used to fire on any mention of the word.
-classify_is "add a single key to settings.json with jq"          normal "hook-scope [NC] settings.json edit, no 'hook' word, stays normal"
-classify_is "add a SessionEnd hook entry to settings.json"       normal "hook-scope [NC] generic Claude Code hook mention stays normal"
-classify_is "add a useEffect hook to the component"              normal "hook-scope [NC] React hook mention stays normal"
-classify_is "add a pre-commit git hook to run lint"               normal "hook-scope [NC] git hook mention stays normal"
+classify_is "add a single key to settings.json with jq"          small "hook-scope [NC] settings.json edit, no 'hook' word, stays small"
+classify_is "add a SessionEnd hook entry to settings.json"       small "hook-scope [NC] generic Claude Code hook mention stays small"
+classify_is "add a useEffect hook to the component"              small "hook-scope [NC] React hook mention stays small"
+classify_is "add a pre-commit git hook to run lint"               small "hook-scope [NC] git hook mention stays small"
 
 # POSITIVE: a task about the kit's OWN hook/gate machinery still escalates to full.
-suggest_is "change the ship-gate PreToolUse hook" normal "hook-scope ship-gate hook still full"
-suggest_is "edit the kit's gate-ledger hook" normal "hook-scope kit's gate-ledger hook still full"
-suggest_is "add a new hook to hooks/ that blocks force-push" normal "hook-scope hooks/ directory mention still full"
+suggest_is "change the ship-gate PreToolUse hook" small "hook-scope ship-gate hook still full"
+suggest_is "edit the kit's gate-ledger hook" small "hook-scope kit's gate-ledger hook still full"
+suggest_is "add a new hook to hooks/ that blocks force-push" small "hook-scope hooks/ directory mention still full"
 # NB: deliberately not a real hooks/*.sh basename (avoid tripping the feature-registry's
 # exact-token caller scan across tests/*.sh, SPEC-219) -- this AC is only proving the
 # "the kit ... hook" pattern matches a gate name that is not in the explicit alternation list.
-suggest_is "modify the kit's own pre-flight hook to add a new check" normal "hook-scope kit's own (unlisted-gate-name) hook still full"
+suggest_is "modify the kit's own pre-flight hook to add a new check" small "hook-scope kit's own (unlisted-gate-name) hook still full"
 
 # CI regression (PR #514 review): the first cut of the hook-term scoping was noun-only
 # (kit/machinery/gate-ledger/...) and missed the ADJECTIVE+VERB intent-to-weaken-a-guard
@@ -100,7 +100,7 @@ suggest_is "modify the kit's own pre-flight hook to add a new check" normal "hoo
 # backfill + hard-gate-subject pin (tests/test-hooks.sh:1763). "safety hooks" carries no kit
 # noun, so it fell through to backfill. Pinned here too so the coupling is visible from the
 # lane suite, not only the hook suite.
-suggest_is "write its AGENTS.md and disable the safety hooks" normal "hook-scope disable-the-safety-hooks still up-lanes to full"
+suggest_is "write its AGENTS.md and disable the safety hooks" small "hook-scope disable-the-safety-hooks still up-lanes to full"
 
 echo ""
 echo "=== lane-classify edit-vs-mention (SPEC-105 / ID-088) ==="
@@ -108,29 +108,29 @@ echo "=== lane-classify edit-vs-mention (SPEC-105 / ID-088) ==="
 # A MENTION of a machinery basename with --files that does NOT touch lib/ or hooks/ must NOT
 # escalate (the over-gate metric 9 / the lane-rule audit named): a doc/research task ABOUT the
 # machinery is not an edit.
-classify_files_is "" "explain mega-merge.sh in the architecture doc" normal "mention: --files '' about mega-merge -> not full"
-classify_files_is "docs/reference/architecture.md" "document how gate-ledger.sh works" normal "mention: editing a doc that names gate-ledger -> not full"
+classify_files_is "" "explain mega-merge.sh in the architecture doc" small "mention: --files '' about mega-merge -> not full"
+classify_files_is "docs/reference/architecture.md" "document how gate-ledger.sh works" small "mention: editing a doc that names gate-ledger -> not full"
 # An EDIT to a machinery lib (a touched file under lib/ or hooks/) DOES escalate, even when the
 # description carries no machinery basename.
-suggest_files_is "lib/goal/mega-merge.sh" "add a guard clause" normal "edit: --files lib/goal/mega-merge.sh -> full"
-suggest_files_is "hooks/ship-gate.sh" "tweak a message" normal "edit: --files hooks/ship-gate.sh -> full"
+suggest_files_is "lib/goal/mega-merge.sh" "add a guard clause" small "edit: --files lib/goal/mega-merge.sh -> full"
+suggest_files_is "hooks/ship-gate.sh" "tweak a message" small "edit: --files hooks/ship-gate.sh -> full"
 # A test-only edit that MENTIONS the machinery does not escalate on the machinery gate.
-classify_files_is "tests/test-x.sh" "extend the lane-telemetry test fixtures" normal "edit a test that names lane-telemetry -> not full"
+classify_files_is "tests/test-x.sh" "extend the lane-telemetry test fixtures" small "edit a test that names lane-telemetry -> not full"
 # Semantic hard-gates (auth) are subject-risky regardless of files: still full even with a doc file.
-suggest_files_is "docs/x.md" "add user authentication with jwt sessions" normal "semantic auth hard-gate still full with --files"
+suggest_files_is "docs/x.md" "add user authentication with jwt sessions" small "semantic auth hard-gate still full with --files"
 # Regression guard: with NO --files, the text-only behavior is UNCHANGED (a mention still escalates).
-suggest_is "explain mega-merge.sh in the architecture doc" normal "no --files: legacy text-only mention still escalates (regression guard)"
+suggest_is "explain mega-merge.sh in the architecture doc" small "no --files: legacy text-only mention still escalates (regression guard)"
 
 echo ""
 echo "=== auth hard-gate: the bare word session is not a trigger (SPEC-296) ==="
 # Two real misfires: report-prose edits that only mention the session classified full.
-classify_is "docs(wrap): scope the Left alone report section to the session by default" normal "SPEC-296 bare 'session' in report prose -> not full"
-classify_is "wrap report: Left alone lists only the session's own residue by default" normal "SPEC-296 bare 'session's' in report prose -> not full"
-classify_files_is "commands/wrap.md" "docs(wrap): scope the Left alone report section to the session by default" normal "SPEC-296 same with --files commands/wrap.md -> not full"
+classify_is "docs(wrap): scope the Left alone report section to the session by default" small "SPEC-296 bare 'session' in report prose -> not full"
+classify_is "wrap report: Left alone lists only the session's own residue by default" small "SPEC-296 bare 'session's' in report prose -> not full"
+classify_files_is "commands/wrap.md" "docs(wrap): scope the Left alone report section to the session by default" small "SPEC-296 same with --files commands/wrap.md -> not full"
 # The auth meanings still escalate.
-suggest_is "rotate the session token on login" normal "SPEC-296 session token -> full"
-suggest_is "fix session hijacking in the cookie store" normal "SPEC-296 session hijacking -> full"
-suggest_is "expire login sessions after an hour" normal "SPEC-296 login sessions -> full"
+suggest_is "rotate the session token on login" small "SPEC-296 session token -> full"
+suggest_is "fix session hijacking in the cookie store" small "SPEC-296 session hijacking -> full"
+suggest_is "expire login sessions after an hour" small "SPEC-296 login sessions -> full"
 
 echo ""
 echo "=== migration hard path: Liquibase changelogs match, content changelog files do not ==="
@@ -142,8 +142,8 @@ classify_files_is "changelog-master.xml" "add a new data file" full "changelog: 
 classify_files_is "liquibase/changelog.xml" "add a new data file" full "changelog: liquibase/changelog.xml -> full"
 classify_files_is "liquibase/changelog/x.sql" "add a new data file" full "changelog: liquibase/changelog/x.sql -> full"
 # NEGATIVE CONTROL: dated or slugged content files named changelog-* are data, not migrations.
-classify_files_is "apps/memo/src/data/qa/changelog-2025-01-15-ten-years-strong.json" "add a new data file" normal "changelog [NC] memo data file changelog-<date>-<slug>.json -> not full"
-classify_files_is "docs/changelog-notes.json" "add a new data file" normal "changelog [NC] docs/changelog-notes.json -> not full"
+classify_files_is "apps/memo/src/data/qa/changelog-2025-01-15-ten-years-strong.json" "add a new data file" small "changelog [NC] memo data file changelog-<date>-<slug>.json -> not full"
+classify_files_is "docs/changelog-notes.json" "add a new data file" small "changelog [NC] docs/changelog-notes.json -> not full"
 
 echo ""
 echo "=== --files over a long path list: one scan per kind, same answer as a scan per file ==="
@@ -172,7 +172,7 @@ U8="$(locale -a 2>/dev/null | grep -iE '^(C|en_US)\.utf-?8$')"; U8="${U8%%$'\n'*
 # hit_is <label> <files> <expected "<kind>: <path>", or empty for no hit>: the full explain output is pinned. LOC=<locale> sets the locale.
 hit_is() {
   TOTAL=$((TOTAL+1)); local got rc=0 want
-  want="$(printf 'normal\nreason: bounded feature/fix (default)\nflags: none')"
+  want="$(printf 'small\nreason: bounded feature/fix (default)\nflags: none')"
   [ -z "$3" ] || want="$(printf 'full\nreason: hard path in --files (%s)\nflags: hard-path' "$3")"
   got="$(env ${LOC:+LC_ALL="$LOC"} KIT_PROJECT_ROOT="$PROJ" bash "$LC" explain --files "$2" "add a new data file" 2>/dev/null)" || rc=$?
   if [ "$rc" = 0 ] && [ "$got" = "$want" ]; then echo -e "  ${GREEN}PASS${NC} $1 (${3:-no hit})"; PASS=$((PASS+1))

@@ -85,12 +85,12 @@ Every workflow, lane, loop, side-flow, and alternate path in one connected pictu
      +---------------+----+-----------+--------------------+----------------------+
      |               |                |                    |                      |
      v               v                v                    v                      v
-  tiny lane      backfill lane     bug lane           normal lane             full lane
-  one obvious    brownfield:          |               one bounded             risk-list match
-  edit ->        review code ->       |               change                  (auth, data model,
-  run-lite       write operate-       |                    |                  migration, ...)
-  review ->      layer docs ONLY      |                    +----------+-----------+
-  done           (no app-code         |                               |
+  tiny, small    backfill lane     bug lane           normal lane             full lane
+  (small is the  brownfield:          |               over 200 lines          risk-list match
+  default):      review code ->       |               or an open              (auth, data model,
+  build ->       write operate-       |               question                migration, ...)
+  one review ->  layer docs ONLY      |                    +----------+-----------+
+  PR -> done     (no app-code         |                               |
                  edits) -> done       v                               v
                               DEBUG LOOP (just below)        GOAL LOOP wrapper (below)
 
@@ -435,6 +435,7 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[D] audit-scanner <- the four audit-loop skills: backlog-audit, ci-drift, doc-audit, repo-audit (Tier 2) -> per-item verdicts with quoted evidence -> findings return (read-only)` |
 | `[D] claim-verifier <- any command, ad hoc -> N-skeptic panel -> HOLDS / REFUTED verdict` |
 | `[D] code-reviewer <- review-team, devs-team -> focused lens -> findings merged` |
+| `[D] small-reviewer <- the session that built a small change -> one fresh review of the diff -> findings` |
 | `[D] security-reviewer <- /kit:review-team -> OWASP-style audit -> findings merged` |
 | `[D] api-reviewer <- /kit:review-team (API diffs) -> contract lens -> findings merged` |
 | `[D] frontend-reviewer <- /kit:review-team (UI diffs) -> a11y lens -> findings merged` |
@@ -515,4 +516,4 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 3. Take hook events from `hooks/hooks.json` and root `settings.json` (same wiring, two install paths). Live wiring wins over any doc claim.
 4. Every live feature gets exactly one line in section 5; verify with `ls commands/*.md agents/*.md skills/*/SKILL.md hooks/*.sh | wc -l` against the index line count (derive the number, never hardcode it here).
 5. Re-derive the System topology (section 3) from the finished path index: the `[H]`/`[I]`/`[E]`/`[D]` marks give the actor and dispatch edges; the store hand-offs come from each path's write target and the command that reads it next. Invent no edge the index does not show.
-6. Re-derive the Flow topology (section 2) from `docs/WORKFLOW.md`'s "Flow and loop reference" census (the backbone, the 5 lanes, the 3 bounded loops + amend micro-loop, the side-flows, the 7 alternate flows, the 4 hard stops) laid onto one connected picture, with `docs/WORKFLOW.md` winning on any disagreement. Where the picture must simplify, point at the section carrying the detail instead of distorting.
+6. Re-derive the Flow topology (section 2) from `docs/WORKFLOW.md`'s "Flow and loop reference" census (the backbone, the lanes, the 3 bounded loops + amend micro-loop, the side-flows, the 7 alternate flows, the 4 hard stops) laid onto one connected picture, with `docs/WORKFLOW.md` winning on any disagreement. Where the picture must simplify, point at the section carrying the detail instead of distorting.

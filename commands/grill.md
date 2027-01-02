@@ -8,7 +8,7 @@ the next session (and the second brain) can find them. You interview; you do not
 
 Altitudes: **grill = requirements** (what is this), `/kit:think` = challenge (should we build
 it), `/kit:design` = solution (how). A full-lane feature may run all three, in that order.
-Grill applies to EVERY work type; the tiny lane is exempt (one obvious edit needs no interview).
+Grill applies to EVERY work type; the tiny and small lanes are exempt (a checkable outcome needs no interview).
 
 ## Process
 

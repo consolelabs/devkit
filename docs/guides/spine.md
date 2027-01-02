@@ -9,7 +9,7 @@ _Figure: work moves from think to retro in one loop; only the verification pipel
 ## What happens
 
 - Each step leaves one artifact on disk (a board row, a goal draft, a spec, a `## Review` section) and the next step reads it. You can stop anywhere. A fresh session resumes from `/kit:start`.
-- The kit sizes the change before it starts. A classifier picks one of five lanes: tiny, normal, full, bug, backfill. The default is normal.
+- The kit sizes the change before it starts. A classifier picks one of six lanes: tiny, small, normal, full, bug, backfill. The default is small: no spec, one fresh review, a PR with proof.
 - The classifier never picks full from the words of a task. When the words look risky it prints one `LANE-SUGGEST` line, and you decide whether to assign full.
 - At push, the ship gate looks at the files you changed. A hard path (a migration, auth or secrets file, a CI workflow, kit config, or an added data-loss line) needs a recorded build and review, and its proof, whatever lane the spec says. This runs only where the repo turned `[gate] lane_gates` on.
 - Most steps advise. Only the verification pipeline, the ship gate and a few hooks block (see [gates-and-proof.md](gates-and-proof.md)).
@@ -20,7 +20,7 @@ _Figure: work moves from think to retro in one loop; only the verification pipel
 | agent plans its own route | the spec is the contract, written before build |
 | agent grades its own work | hard gates are mechanical: bash hooks, tests, read-only verifiers |
 | loops until budget dies | bounded retries (fix-agent max 2), then escalate to a human |
-| one loop size fits all | risk lanes: tiny work skips the ceremony |
+| one loop size fits all | risk lanes: a small change skips the ceremony |
 
 ## What you do
 
@@ -48,25 +48,27 @@ Some beats sit beside the spine. `/kit:think` and `/kit:design` come before the 
 
 ## How lanes size the spine
 
-![A change goes into lane-classify, which sizes it as tiny, normal, full, bug or backfill; each lane lists the phases it runs.](../figures/lanes.png)
+![A change goes into lane-classify, which sizes it as tiny, small, normal, full, bug or backfill; each lane lists the phases it runs.](../figures/lanes.png)
 
-_Figure: lane-classify sizes every change into one of five lanes, and each lane runs only the phases it needs._
+_Figure: lane-classify sizes every change into one of six lanes, and each lane runs only the phases it needs._
 
 The intake asks these questions in order:
 
 | Question | Answer | Lane |
 |---|---|---|
-| Is it a defect, a regression or a failing test? | yes | bug |
+| Is it a defect, a regression or a failing test, with a cause you do not know yet? | yes | bug |
 | Is it new work on an existing repo with no operate-layer docs? | yes | backfill |
 | Is it a trivial edit (a typo, copy, a comment)? | yes | tiny |
 | Does it touch auth, authz, hooks, the data model, data loss, an external provider, an API contract or a migration, or weaken validation? | suggested | full |
-| Anything else | default | normal |
+| Is it over 200 changed lines, or is a design question open? | yes | normal |
+| Anything else | default | small |
 
 What each lane runs:
 
 | Lane | What runs |
 |---|---|
 | tiny | Edit, verify, done. No spec. |
+| small | Build it in the session, one `small-reviewer` pass, a PR with proof. No spec, no ledger rows. |
 | normal | Spec, execute, review, ship. The seven-lens validation runs on large specs only. |
 | full | Think, spec with validation, execute, `/kit:review-team`, docs, ship, retro. |
 | bug | `/kit:debug` first (root cause before any fix), then review. See [debug.md](debug.md). |
@@ -94,8 +96,8 @@ The classifier prints the lane. A risky task also prints one suggestion line (re
 $ ~/.claude/devkit/bin/classify lane classify "fix typo in README"
 tiny
 $ ~/.claude/devkit/bin/classify lane classify "add a database migration for user auth"
-LANE-SUGGEST: full (auth,data-model); default stays normal; the operator assigns full with: gate-ledger.sh start --amend <rid> full ...
-normal
+LANE-SUGGEST: full (auth,data-model); default stays small; the operator assigns full with: gate-ledger.sh start --amend <rid> full ...
+small
 ```
 
 ## When it breaks

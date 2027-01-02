@@ -4,7 +4,7 @@ Deterministic classifiers that turn a one-line task description into a lane, a s
 
 **Entry points**
 - `bin/classify <verb> ...` forwards to `lib/classify/classify.sh`, which dispatches each verb to the script that owns it.
-- `lib/classify/lane-classify.sh classify|explain|check|risk|escalate|floor|deescalate|lanes|flags`: pick the risk lane (`tiny`, `normal`, `full`, `bug`, `backfill`). `floor <root> [<base>]` returns `full` when the diff hits a hard path.
+- `lib/classify/lane-classify.sh classify|explain|check|risk|escalate|floor|deescalate|lanes|flags`: pick the risk lane (`tiny`, `small`, `normal`, `full`, `bug`, `backfill`). `floor <root> [<base>]` returns `full` when the diff hits a hard path.
 - `lib/classify/role-classify.sh classify|explain|domains|agent-for`: map a task to a specialist domain. `agent-for <domain>` names the builder subagent.
 - `lib/classify/task-type-classify.sh classify|types`: map a task to a work type, which sets the shape of the proof of done.
 - `lib/classify/significance-classify.sh classify|explain|record|signals`: say whether a change earns the understanding tap, log or not-significant. `record <rid>` writes the debt marker through the gate ledger.

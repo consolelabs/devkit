@@ -134,7 +134,7 @@ echo "== a compat link made before defaults/ existed still resolves the defaults
 L="$WORK/stale"; mkdir -p "$L"; ln -s "$KIT_DIR/lib" "$L/lib"; ln -s "$KIT_DIR/kit.toml" "$L/kit.toml"
 got="$(env -u KIT_CONFIG_ROOT DWARVES_KIT="$L" KIT_PROJECT_ROOT="$WORK" KIT_CONFIG_OPERATOR="$WORK/none" \
   bash -c 'source "$1/lib/config/kit-config.sh"; kit_config_get lanes.default unset' _ "$L")"
-yes_if "stale link: lanes.default resolves (got '$got')" test "$got" = normal
+yes_if "stale link: lanes.default resolves (got '$got')" test "$got" = small
 yes_if "stale link: the gate ledger still knows its lanes" env DWARVES_KIT="$L" KIT_PROJECT_ROOT="$WORK" KIT_CONFIG_OPERATOR="$WORK/none" \
   KIT_LEDGER_DIR="$WORK/led" bash "$L/lib/gate/gate-ledger.sh" required full
 

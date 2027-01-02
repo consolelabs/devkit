@@ -1,0 +1,2 @@
+- added: `small`, a lane between `tiny` and `normal`: built in the session, one fresh `kit:small-reviewer` pass over the diff, a PR with proof. No spec, no ledger rows.
+- changed: `small` is the default lane. A diff past 200 changed lines or on a hard path leaves it, judged by `lib/gate/battery-gate.sh`. To keep the old default, set `[lanes] default = "normal"` in a committed `.kit.toml`.

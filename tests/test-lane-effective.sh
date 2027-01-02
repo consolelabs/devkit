@@ -34,16 +34,16 @@ echo "plain start validates the lane"
 for bad in fix light standard tiny2 mega; do
   ERR="$(gl start "v-$bad" "$bad" normal feature feature r 2>&1 >/dev/null)"; RC=$?
   check "start lane '$bad': exit 64" '[ "$RC" -eq 64 ]'
-  check "start lane '$bad': names the valid lanes" 'printf "%s" "$ERR" | grep -q "tiny normal full bug backfill"'
+  check "start lane '$bad': names the valid lanes" 'printf "%s" "$ERR" | grep -q "tiny small normal full bug backfill"'
   check "start lane '$bad': writes nothing" '[ ! -s "$RUNS/v-$bad.log" ]'
 done
-for good in tiny normal full bug backfill; do
+for good in tiny small normal full bug backfill; do
   gl start "ok-$good" "$good" "$good" feature feature r >/dev/null 2>&1; RC=$?
   check "start lane '$good': accepted" '[ "$RC" -eq 0 ] && log "ok-$good" | grep -q "| START | lane=$good "'
 done
 ERR="$(gl start --amend v-am fix normal feature feature r 2>&1 >/dev/null)"; RC=$?
-check "start --amend to an unknown lane: still exit 64" '[ "$RC" -eq 64 ] && grep -q "tiny normal full bug backfill" <<<"$ERR"'
-check "gate-ledger.sh holds no literal copy of the lane list outside lane-data.sh" '! grep -n "tiny normal full bug backfill" "$KIT_DIR/lib/gate/gate-ledger.sh" | grep -v "^[0-9]*:[[:space:]]*#"'
+check "start --amend to an unknown lane: still exit 64" '[ "$RC" -eq 64 ] && grep -q "tiny small normal full bug backfill" <<<"$ERR"'
+check "gate-ledger.sh holds no literal copy of the lane list outside lane-data.sh" '! grep -n "tiny small normal full bug backfill" "$KIT_DIR/lib/gate/gate-ledger.sh" | grep -v "^[0-9]*:[[:space:]]*#"'
 
 echo "an overlay lane in lanes.d is declared"
 LD="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; printf ' 1. study  required\n' > "$LD/study.plan"
@@ -77,7 +77,7 @@ check "no START: the spec header answers" '[ "$(rl r-none --spec "$SPECF" | cut 
 check "no ledger at all: the spec header answers" '[ "$(rl r-missing --spec "$SPECF" | cut -f1)" = full ]'
 check "the third column carries the raw spec header" '[ "$(rl r-first --spec "$SPECF" | cut -f3)" = full ]'
 check "nothing anywhere: exit 1, no output" 'OUT="$(rl r-none --spec "$SPECN")"; [ -z "$OUT" ]; ! gl lane r-none --spec "$SPECN" >/dev/null 2>&1'
-check "--default adds the classifier default last" '[ "$(rl r-none --default | cut -f1)" = normal ] && [ "$(rl r-none --default | cut -f2)" = default ]'
+check "--default adds the classifier default last" '[ "$(rl r-none --default | cut -f1)" = small ] && [ "$(rl r-none --default | cut -f2)" = default ]'
 check "--default never outranks a real source" '[ "$(rl r-first --default | cut -f2)" = start ]'
 check "an unknown spec header comes back raw so check() can fail closed" 'printf "# Spec\nLane: fullish\n" > "$SPECN"; [ "$(rl r-none --spec "$SPECN" | cut -f1)" = fullish ]'
 printf '# Spec: x\nStatus: DRAFT\n' > "$SPECN"

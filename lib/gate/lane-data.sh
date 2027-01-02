@@ -23,7 +23,7 @@ _LD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _LD_KIT_ROOT="$(cd "$_LD_DIR/../.." && pwd)"
 # shellcheck source=lib/config/kit-config.sh
 source "$_LD_DIR/../config/kit-config.sh"
-LANE_NAMES="tiny normal full bug backfill"
+LANE_NAMES="tiny small normal full bug backfill"
 
 _ld_kit_file() { kit_config_defaults_file "$_LD_KIT_ROOT"; }
 _ld_operator_file() { kit_config_operator; }
@@ -47,14 +47,15 @@ _ld_array() {
   return "$rc"
 }
 
-# lane_rank_of <lane>: strictness rank, tiny 1, normal 2, full 3. The special lanes bug and backfill
+# lane_rank_of <lane>: strictness rank, tiny 1, small 2, normal 3, full 4. The special lanes bug and backfill
 # sit at normal's rank. A lane outside the set prints nothing (and exits 1); callers choose how an
 # unknown lane reads (the ledger: empty, the classifier: -1). The one place the rank is declared.
 lane_rank_of() {
   case "$1" in
     tiny) echo 1 ;;
-    normal|bug|backfill) echo 2 ;;
-    full) echo 3 ;;
+    small) echo 2 ;;
+    normal|bug|backfill) echo 3 ;;
+    full) echo 4 ;;
     *) return 1 ;;
   esac
 }
@@ -203,7 +204,7 @@ lane_resolve() {
 _lane_resolve_layers() {
   local lane="$1" mode="${2:-}" layer f sec raw lraw ph known pd
   LANE_PHASES=""; LANE_LIGHT=""
-  # Only the five kit lanes exist here. A committed `[lane.mega]` block must not make `mega` a
+  # Only the kit lanes exist here. A committed `[lane.mega]` block must not make `mega` a
   # lane whose gate check passes; drop-in lanes answer `plan` only, through lanes.d.
   case " $LANE_NAMES " in *" $lane "*) ;; *) return 1 ;; esac
   pd="$(kit_config_project_dir)"
@@ -295,7 +296,7 @@ lane_default() {
     fi
   fi
   [ -n "$v" ] || v="$(KIT_CONFIG_ROOT="$_LD_KIT_ROOT" kit_config_get_root lanes.default normal)"
-  # tiny is not a default: it would waive the spec for every untagged task.
+  # tiny is not a default: it would waive the fresh review for every untagged task.
   if [ "$v" = tiny ]; then echo "lane-data: [lanes] default = tiny is not allowed; using normal" >&2; v=normal; fi
   case " $LANE_NAMES " in *" $v "*) printf '%s' "$v" ;; *) printf 'normal' ;; esac
 }

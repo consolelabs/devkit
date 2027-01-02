@@ -4,12 +4,12 @@
 # lane-classify.sh -- deterministic task-type -> risk-lane classifier.
 #
 # Turns a one-line task description into one of the WORKFLOW.md risk lanes
-# (tiny | normal | full | bug | backfill) so the intake path (/kit:assign) and the
+# (tiny | small | normal | full | bug | backfill) so the intake path (/kit:assign) and the
 # dispatch path (/kit:dispatch) can auto-choose the lane instead of relying on ad-hoc
 # judgment. Pure bash + grep; no binary.
 #
 # Words never pick `full`. A hard-flag hit (or 4+ soft flags) returns the default lane
-# ([lanes] default, normal) and prints one stderr `LANE-SUGGEST: full (<flags>)` line; with
+# ([lanes] default, small) and prints one stderr `LANE-SUGGEST: full (<flags>)` line; with
 # `--rid <rid>` it also writes a `lane-suggest` action to the run ledger. The operator assigns
 # full. The floor for risk is the diff: `floor <root> [<base>]` returns `full` from changed
 # file paths and added lines (migrations, auth, secrets, CI, kit config, data loss), and
@@ -20,7 +20,7 @@
 # are matched against the description:
 #   - HARD-gate flags: any one hit -> a `full` SUGGESTION (mirrors the harness auto-escalate
 #     list + the WORKFLOW full-lane triggers, PLUS a `kit-machinery` flag).
-#   - SOFT flags: counted; 4+ -> a `full` suggestion, 2-3 -> `normal` (noted as near-full).
+#   - SOFT flags: counted; 4+ -> a `full` suggestion, 2-3 -> noted in the reason. Words never raise the lane.
 # `explain` prints which flags fired so a classification (and any override) is auditable, not a
 # black box. This SUGGESTS a lane; it never blocks ("Detect, don't dictate").
 #
@@ -59,7 +59,7 @@
 #   lane-classify.sh deescalate <chosen-lane> [--rid <rid>] [--root <path>] [--base <ref>] [--floor <N>]
 #                                                        -> down-only SHIP-time size nudge:
 #                                                           advisory line + ledger action, never blocks, exit 0
-#   lane-classify.sh lanes                              -> prints the 5 lane names
+#   lane-classify.sh lanes                              -> prints the lane names
 #   classify|check|escalate|floor ... --json            -> one AX envelope instead: {schema:
 #                                                           devkit.classify.<verb>/1, ok, code, exit_code, state, warnings}
 #   lane-classify.sh flags                              -> prints the flag names
@@ -90,7 +90,7 @@ _hard_re=(
   'weaken[s]? .*validation|remove[s]? .*validation|disabl[a-z]* .*(check|guard|validation)'
   'hooks/|hooks\.json|\bhook(s)?\b.{0,30}(kit|machinery|enforcement|gate-ledger|ship-gate|lane-classify)|the kit.{0,30}\bhook(s)?\b|(disable|bypass|turn off|skip|remove)[a-z]*\b.{0,20}\bhook(s)?\b|\bhook(s)?\b.{0,20}(disable|bypass|turn off|skip|remove)|\bsafety\b.{0,15}\bhook(s)?\b|\bguard\b.{0,15}\bhook(s)?\b|gate-ledger|ship-gate|lane-classify|lane-telemetry|mega-merge|stack-merge|proof-ledger|kit-log-dir|orchestrate\.sh|role-classify|goal-drafts|proof-gate|task-type-classify|backlog\.sh|goal-registry|dispatch-gate|install\.sh|adopt\.sh|workflow\.md|adopt @|/?kit:adopt|adopt(s|ed|ing)? .{0,30}(agents?\.md|contract|kit|loader|marker|workflow|gate)|gate machinery|the kit.{0,12}(lane|gate|machinery|classifier)'
 )
-# Soft flags (counted; 4+ -> full, 2-3 -> normal-noted). name <-> regex, index-aligned.
+# Soft flags (counted; 4+ -> full suggestion, 2-3 -> noted). name <-> regex, index-aligned.
 _soft_name=(cross-platform existing-behavior weak-proof multi-domain concurrency)
 _soft_re=(
   'cross[ -]platform|desktop.*mobile|native shell|deep link'
@@ -356,7 +356,7 @@ classify_core() {
     LANE=bug; REASON="defect / regression${SUGGEST:+; hard-gate flag(s): $SUGGEST}"; FIRED="bug${SUGGEST:+ $SUGGEST}"; return 0
   fi
 
-  # 5. soft-flag count: 4+ -> full, 2-3 -> normal (near-full), else default normal.
+  # 5. soft-flag count: 4+ -> a full suggestion, 2-3 -> noted; the lane is the default either way.
   local soft="" n=0
   for i in "${!_soft_re[@]}"; do
     if grep -qE "${_soft_re[$i]}" <<< "$lc"; then soft="$soft ${_soft_name[$i]}"; n=$((n + 1)); fi
@@ -365,15 +365,14 @@ classify_core() {
   if [ "$n" -ge 4 ]; then
     LANE="$def"; SUGGEST="${SUGGEST:-$sl}"; REASON="$n soft flags (>=4):$soft"; FIRED="${soft# }"; return 0
   fi
-  if [ "$n" -ge 2 ]; then LANE=normal; REASON="$n soft flags (2-3, near full):$soft"; FIRED="${soft# }"; [ -z "$hard" ] || FIRED="$hard ${soft# }"; return 0; fi
+  if [ "$n" -ge 2 ]; then LANE="$def"; REASON="$n soft flags (2-3, near full):$soft"; FIRED="${soft# }"; [ -z "$hard" ] || FIRED="$hard ${soft# }"; return 0; fi
   if [ -n "$hard" ]; then LANE="$def"; REASON="hard-gate flag(s): $hard; default lane"; FIRED="${hard//,/ }"; return 0; fi
   LANE="$def"; REASON="bounded feature/fix (default)"; FIRED="${soft# }"; FIRED="${FIRED:-none}"; return 0
 }
 
-# Risk rank for the check verb and escalate. normal/bug/backfill share rank 2 (same ceremony
-# weight); full is rank 3 and comes only from a hard path in the diff or from the operator
-# assigning it, never from task words. An unrecognized lane returns -1 so lane_check can flag
-# it distinctly.
+# Risk rank for the check verb and escalate (the table is lane_rank_of in lane-data.sh).
+# full comes only from a hard path in the diff or from the operator assigning it, never from
+# task words. An unrecognized lane returns -1 so lane_check can flag it distinctly.
 lane_rank() {
   lane_rank_of "$1" || echo -1
 }
@@ -391,7 +390,7 @@ lane_check() {
 
   cr="$(lane_rank "$chosen")"
   if [ "$cr" -lt 0 ]; then
-    echo "LANE-UNKNOWN: '$chosen' is not a lane (tiny|normal|full|bug|backfill); not checked" >&2
+    echo "LANE-UNKNOWN: '$chosen' is not a lane (tiny|small|normal|full|bug|backfill); not checked" >&2
     return 64
   fi
 
@@ -400,7 +399,8 @@ lane_check() {
   sr="$(lane_rank "$suggested")"
   _emit_suggest
 
-  if [ "$cr" -lt "$sr" ]; then
+  # A defect whose cause is known is a small change; the bug lane is for finding the cause.
+  if [ "$chosen:$suggested" != small:bug ] && [ "$cr" -lt "$sr" ]; then
     echo "Warning: this task sounds bigger than the size of change you picked ($chosen). Pick the larger size ($suggested), or say why the smaller one is fine (LANE-DOWNGRADE: chosen=$chosen suggested=$suggested)." >&2
     desc_trunc="$(printf '%s' "$desc" | tr '\n' ' ' | cut -c1-100)"
     # NB (arch review): unlike the other 5 corpus libs (which migrate at load), lane-classify
@@ -436,11 +436,13 @@ escalate() {
 
   cr="$(lane_rank "$current")"
   if [ "$cr" -lt 0 ]; then
-    echo "LANE-UNKNOWN: '$current' is not a lane (tiny|normal|full|bug|backfill); not checked" >&2
+    echo "LANE-UNKNOWN: '$current' is not a lane (tiny|small|normal|full|bug|backfill); not checked" >&2
     return 64
   fi
 
   classify_core "$(cat "$spec_file")"
+  # A spec that names a full-lane trigger has left the small path: never lighter than normal.
+  if [ -n "$SUGGEST" ] && [ "$(lane_rank "$LANE")" -lt "$(lane_rank normal)" ]; then LANE=normal; fi
   spec_lane="$LANE"
   sr="$(lane_rank "$spec_lane")"
 
@@ -460,7 +462,7 @@ escalate() {
 # normal/full but the final diff stayed under a changed-lines floor, this is a NUDGE for next
 # time's classification habit, never a re-classification of the run that already shipped
 # (always exit 0, never block). Only an escalated lane
-# (normal/full) can ever be found "too heavy after all" -- tiny/bug/backfill never fire,
+# (normal/full) can ever be found "too heavy after all" -- tiny/small/bug/backfill never fire,
 # mirroring lane_rank's "over-sizing is always safe" stance (nothing here ever calls a bug or
 # backfill run oversized).
 #
@@ -535,7 +537,7 @@ deescalate() {
   done
 
   if [ "$(lane_rank "$chosen")" -lt 0 ]; then
-    echo "LANE-UNKNOWN: '$chosen' is not a lane (tiny|normal|full|bug|backfill); not checked" >&2
+    echo "LANE-UNKNOWN: '$chosen' is not a lane (tiny|small|normal|full|bug|backfill); not checked" >&2
     return 64
   fi
 
@@ -552,10 +554,10 @@ deescalate() {
   [[ "$lines" =~ ^[0-9]+$ ]] || return 0
 
   if [ "$lines" -lt "$floor" ]; then
-    printf 'Tip: this change was only %s changed line(s), under the %s-line cutoff, so the smallest size of change (tiny) would have done instead of %s. Try tiny next time (LANE-DEESCALATE: shipped as %s, lines=%s, floor=%s).\n' \
+    printf 'Tip: this change was only %s changed line(s), under the %s-line cutoff, so the small path (AGENTS.md, "Small change") would have done instead of %s. Take it next time (LANE-DEESCALATE: shipped as %s, lines=%s, floor=%s).\n' \
       "$lines" "$floor" "$chosen" "$chosen" "$lines" "$floor"
     if [ -n "$rid" ]; then
-      bash "$GATE_LEDGER" action "$rid" "lane-deescalate chosen=$chosen lines=$lines floor=$floor verdict=misroute-tiny" >/dev/null 2>&1 || true
+      bash "$GATE_LEDGER" action "$rid" "lane-deescalate chosen=$chosen lines=$lines floor=$floor verdict=misroute-small" >/dev/null 2>&1 || true
     fi
   fi
   return 0

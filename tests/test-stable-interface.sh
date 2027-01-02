@@ -24,7 +24,7 @@ done
 # made a legitimate classifier change look like a broken forwarder. Assert the forwarder
 # reaches lane-classify and returns one of its real verdicts.
 _cls="$(bash "$KIT/bin/classify" lane classify "add a hook" 2>/dev/null)"
-case "$_cls" in tiny|normal|full) r=0 ;; *) r=1 ;; esac
+case "$_cls" in tiny|small|normal|full) r=0 ;; *) r=1 ;; esac
 chk "bin/classify forwards to lane-classify (got '$_cls')" "$r"
 # bin/gate dispatches to the gate subsystem: `ledger rid` echoes the branch-derived rid.
 # `rid` only derives on a work branch, so pinning "a rid came back" made this pass on a PR

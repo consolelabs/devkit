@@ -132,7 +132,7 @@ does not, nothing below exists.
 
 By lane, once per verify run:
 
-- **tiny**: nothing.
+- **tiny**, **small**: nothing.
 - **normal**: one capture per changed screen, or the text output when the diff
   touched no visible surface.
 - **full**: the set the task's `visual:` line names (`bash lib/gate/proof-gate.sh

@@ -2187,10 +2187,10 @@ assert_output_contains "ID-057 negative: porting to a cli stays data-tool" "data
 OUT=$(bash "$LC72" classify "bootstrap a learning track folder with README, notes and reading list (markdown only)")
 assert_output_contains "ID-064: markdown-only bootstrap classifies tiny" "tiny" "$OUT"
 OUT=$(bash "$LC72" classify "bootstrap the server user on the mini with launchd daemons")
-assert_output_contains "ID-064 negative companion: server bootstrap lands a real lane" "normal" "$OUT"
+assert_output_contains "ID-064 negative companion: server bootstrap lands a real lane" "small" "$OUT"
 assert_output_not_contains "ID-064 negative: server bootstrap is not tiny" "tiny" "$OUT"
 OUT=$(bash "$LC72" classify "scaffold the agent skeleton in go with tests")
-assert_output_contains "ID-064 negative companion: code scaffold lands a real lane" "normal" "$OUT"
+assert_output_contains "ID-064 negative companion: code scaffold lands a real lane" "small" "$OUT"
 assert_output_not_contains "ID-064 negative: code scaffold is not tiny" "tiny" "$OUT"
 
 # review HIGH: the doc-bootstrap anchor must NOT preempt a hard-gate subject

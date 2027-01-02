@@ -8,8 +8,8 @@ The same lines run in an Orca worker (`worker-start --agent <agent>`), in a plai
 
 ```text
 Kit root: K=$(cd -P "$(dirname "$(command -v gate)")/.." 2>/dev/null && pwd) && test -f "$K/commands/execute.md" || { echo 'kit bin/ not on PATH'; exit 1; }
-Lane: <tiny|normal|full|bug>
-Spec: <repo>/docs/specs/SPEC-<NNN>-<slug>.md (Status: VALIDATED), or the task text below for tiny
+Lane: <tiny|small|normal|full|bug>
+Spec: <repo>/docs/specs/SPEC-<NNN>-<slug>.md (Status: VALIDATED), or the task text below for tiny or small
 Base: origin/<default branch>
 Done: <one observable outcome>
 Never: push to <default branch>, force-push, delete files, add AI co-author trailers, request independent-check.

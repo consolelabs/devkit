@@ -4,7 +4,7 @@ A small, self-contained example showing what devkit produces when you run it on 
 
 ## What this shows
 
-A hypothetical Python CLI called `spm` ("simple package manager") needs a `--version` flag. This directory contains the files devkit would generate or rely on to ship that change end-to-end. Each is a normal output, not a mock.
+A hypothetical Python CLI called `spm` ("simple package manager") needs a `--version` flag. The flag itself is a small change, which ships with no spec (`AGENTS.md` rule 1); it goes through the normal lane here to show the spec flow. This directory contains the files devkit would generate or rely on to ship that change end-to-end. Each is a normal output, not a mock.
 
 The point: see what `docs/specs/SPEC-001-version-flag.md` actually looks like; see how `AGENTS.md` is the tool-agnostic front door a downstream repo inherits; see how `CLAUDE.md` anchors a contractor's session; see how the kit's commands chain.
 

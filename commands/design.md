@@ -74,7 +74,7 @@ Applies when the approved design is a high-risk state machine: concurrent or dis
 
 ### Step 5e: Pre-code cross-family adversarial critique
 
-Applies to `full` lane changes OR changes touching critique paths (`hooks/`, `lib/gate/`, CI workflows, infra/security boundaries, or multi-component ADRs; distinct from the ship-gate hard-path set). `tiny`, `normal`, `bug`, and `backfill` lanes are exempt unless they touch critique paths. Contract: [docs/WORKFLOW.md](../docs/WORKFLOW.md#pre-code-cross-family-specadr-critique) (and `commands/spec.md` Step 5b).
+Applies to `full` lane changes OR changes touching critique paths (`hooks/`, `lib/gate/`, CI workflows, infra/security boundaries, or multi-component ADRs; distinct from the ship-gate hard-path set). `tiny`, `small`, `normal`, `bug`, and `backfill` lanes are exempt unless they touch critique paths. Contract: [docs/WORKFLOW.md](../docs/WORKFLOW.md#pre-code-cross-family-specadr-critique) (and `commands/spec.md` Step 5b).
 
 Before dispatching any builder to write code, run one fresh-context, different-model-family adversarial critique against the ADR or design (either here on a standalone ADR, or in `/kit:spec` Step 5b after `Validate` APPROVED when a spec follows). The critic must come from a different model family than the author and check interface contracts, failure modes, security and isolation boundaries, and negative controls.
 

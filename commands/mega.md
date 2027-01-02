@@ -25,7 +25,7 @@ invoke for the task at hand.
 
 Before drafting a goal, a scaffold, or a plan, classify the task against three rungs. This is a MUST-check routing step, not advice: a task that fits a lower rung never gets a higher rung's ceremony.
 
-1. **DIRECT kit lane, in-session.** One file, one behavior, one obvious proof. `lane-classify` calls it tiny or small: one worker drafts the change, verifies it, opens one PR. No scaffold, no conductor; the gate-ledger still records. Worked example: fixing a broken link in one README section, one file changed, verified by rendering the link.
+1. **DIRECT kit lane, in-session.** One file, one behavior, one obvious proof. `lane-classify` calls it tiny or small: take the "Small change" steps in `AGENTS.md`. No scaffold, no conductor. Worked example: fixing a broken link in one README section, one file changed, verified by rendering the link.
 2. **Single `/goal`.** One objective, multiple steps, one stopping condition. Worked example: "users can sort the trade log by realized PnL", a multi-step feature with one verification command, handed to `/goal` via `plan-for-goal`.
 3. **Mega-goal.** Multiple objectives, multiple repos, or multiple gates converging on one destination. Worked example: the runner-fastpath mega-goal itself, eight sub-goals across three repos (dotfiles, devkit, ops-toolkit) each running its own `/goal` with its own PR, converging on one overnight runner.
 
