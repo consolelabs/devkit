@@ -116,6 +116,15 @@ legacy g-full "$(st full)"
 gl start --amend g-full normal full feature feature r >/dev/null 2>&1; RC=$?
 check "amend lowering full still needs --lower (exit 65)" '[ "$RC" -eq 65 ]'
 
+echo "an optional step stays optional when grep stops reading early"
+# The list is longer than a pipe holds, so `printf | grep -q` fails here every time, not once in 200 runs under load.
+light_first() (
+  source "$KIT_DIR/lib/gate/lane-data.sh"
+  lane_resolve() { LANE_PHASES=think; LANE_LIGHT="$(echo think; seq 1 20000)"; }
+  lane_rows any
+)
+check "lane_rows: a match on the first of many light steps is run-lite" '[ "$(light_first | cut -f2)" = run-lite ]'
+
 echo "ship-gate honours the resolver"
 GT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 GTERR="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1

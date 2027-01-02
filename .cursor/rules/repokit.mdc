@@ -3,7 +3,7 @@ description: Team rules for this repo, rendered from AGENTS.md
 alwaysApply: true
 ---
 
-<!-- Rendered by Repokit from AGENTS.md (sha256 221dabf8fba7). Edit AGENTS.md, then run repokit init: it renders this file again. -->
+<!-- Rendered by Repokit from AGENTS.md (sha256 e501a331639e). Edit AGENTS.md, then run repokit init: it renders this file again. -->
 
 # AGENTS.md: the operating layer
 
@@ -25,7 +25,7 @@ Four-zone operate-contract. `$K` = `${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devki
 
 1. Write a failing test for each rule in the task, keep the output, make the change, run the affected tests.
 2. Dispatch one `kit:small-reviewer` with the task text and the base commit. Fix what it proves, rerun those tests. Docs only: skip this step, run the commands the text names.
-3. Commit on a branch; `"$K/lib/gate/battery-gate.sh" .` must print `SKIP` (its review pass comes at merge, not here). Push, open the PR with `## Proof`: `Commit:`, `Command:`, `Exit:`, `Output:`, then `Negative control:` with step 1's `Exit:` and `Output:`. The gate reads these words.
+3. Commit on a branch; `"$K/lib/gate/battery-gate.sh" .` must print `SKIP` (its review pass comes at merge, not here). Push, open the PR with `## Proof`: `Commit:`, `Command:`, `Exit:`, `Output:`, then `Negative control:` with step 1's `Exit:` and `Output:`, then `Rollback:`. The gate reads these words.
 
 Leave this path when it prints `RUN` or `SPLIT`, one of those risks shows up, or a design question is open. A repo whose `.kit.toml` sets `[lanes] default = "normal"` skips it. An optional argument, a bug fix or a docs section is small, also in a public function.
 
