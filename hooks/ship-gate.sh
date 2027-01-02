@@ -1238,6 +1238,18 @@ if [ -n "$NOTES_GAP" ]; then GAPS="${GAPS:+$GAPS$'\n'}$NOTES_GAP"; GRC=1; fi
 # _lane_rule: the message for the lane's missing steps. One command clears them all with one audited reason.
 _lane_rule() {
   [ "$GRC" -ne 0 ] || return 0
+  # A refusal that names no missing step: the ledger has no data for this lane, for example a typo in the header.
+  case "$GAPS" in *MISSING-*) ;; *)
+    [ "$DEFER" = 1 ] || _log "BLOCKED | ship-gate | $SLUG (unknown lane)"
+    {
+      echo "BLOCKED: ship-gate. The kit does not know the lane '$LANE', so the gate cannot tell which steps this change needs."
+      echo "Fix: correct the 'Lane:' line in $SPEC_SHOWN, for example 'Lane: normal'"
+      echo "To pick the lane: bash \"${CLAUDE_PLUGIN_ROOT:-\$HOME/.claude/devkit}/lib/classify/lane-classify.sh\" classify \"<task>\""
+      echo "$GAPS"
+      echo "$LANE_OFF"
+    } >&2
+    return 2 ;;
+  esac
   local steps; steps=$(printf '%s\n' "$GAPS" | sed -n 's/^MISSING-GATE: \([^ ]*\).*/\1/p')
   [ "$DEFER" = 1 ] || _log "BLOCKED | ship-gate | $SLUG ($LANE)"
   {
