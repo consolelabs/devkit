@@ -1,0 +1,1 @@
+- changed: when `wrap` pulls a checkout of the devkit repo it runs from, it compiles the `agy` gate again if the pull made it stale. It does so only on a clean default branch level with origin; a failed build prints a warning and the pull stands.

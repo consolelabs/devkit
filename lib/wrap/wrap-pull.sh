@@ -1,4 +1,5 @@
 # wrap-pull.sh -- helpers that pull origin/<default> into a repo or worktree; sourced by lib/wrap/wrap.sh.
+# shellcheck shell=bash
 
 
 # _union_carry_back <saved-local> <saved-base> <target> -- put the local lines back into the
@@ -144,6 +145,65 @@ _unstash() {
   FAILURES=1
 }
 
+# _clean <repo> -- 0 when git lists no change. An unreadable status is not a clean one, and the
+# operator's git config must not hide a file.
+_clean() {
+  local st
+  st="$(git -C "$1" status --porcelain --untracked-files=normal --ignore-submodules=none 2>/dev/null)" && [ -z "$st" ]
+}
+
+# _git_common <repo> -- the real path of the git folder that all worktrees of one repo share.
+# git prints a relative `.git`, and `cd` looks for that in an exported CDPATH first: two repos would then
+# get the same answer, so CDPATH goes.
+_git_common() { (unset CDPATH; cd -- "$1" 2>/dev/null && cd -- "$(git rev-parse --git-common-dir 2>/dev/null || echo /nonexistent)" 2>/dev/null && pwd -P); }
+
+# _kit_at_origin_default <repo> -- 0 when <repo> is a checkout of the devkit repo this wrap runs from,
+# clean, on its default branch, at exactly origin's commit. CI proved that commit and no other. The
+# first tests are the trust rule: a file name proves nothing, so the code of another repo never runs,
+# whatever it ships. wrap's own folder must be the top of a worktree, not a kit copied into some repo.
+_kit_at_origin_default() {
+  local repo="$1" kit common def gd head
+  kit="$(unset CDPATH; cd -P -- "$LIB_ROOT/.." 2>/dev/null && pwd)" || return 1
+  [ "$(git -C "$kit" rev-parse --show-toplevel 2>/dev/null)" -ef "$kit" ] || return 1
+  common="$(_git_common "$kit")" && [ "$common" = "$(_git_common "$repo")" ] || return 1
+  def="$(_default_branch "$repo")" && [ "$(git -C "$repo" branch --show-current 2>/dev/null)" = "$def" ] || return 1
+  _clean "$repo" && gd="$(git -C "$repo" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
+  # A rebase detaches HEAD, which the branch test refuses; a merge and a `git am` do not.
+  [ ! -e "$gd/MERGE_HEAD" ] && [ ! -d "$gd/rebase-apply" ] || return 1
+  head="$(git -C "$repo" rev-parse -q --verify HEAD 2>/dev/null)" || return 1
+  [ "$head" = "$(git -C "$repo" rev-parse -q --verify "refs/remotes/origin/${def}" 2>/dev/null)" ]
+}
+
+# _rebuild_agy_gate <repo> -- after a pull that landed: compile the agy gate again when the pulled
+# guards made it stale (agy then runs the slow bash guards). Only a stale gate: an absent one is the
+# operator's choice. `agent-hooks` judges the gate agy is set up to use, `build.sh --check` the one in
+# this checkout; both must be stale, since agy can point at another copy. Never fails the pull.
+_rebuild_agy_gate() {
+  local repo="$1" kit out rc=0 b head limit=()
+  head="$(git -C "$repo" rev-parse -q --verify HEAD 2>/dev/null)"
+  _kit_at_origin_default "$repo" || return 0
+  kit="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)"
+  b="$kit/hooks/agy-gate/build.sh"
+  [ -f "$b" ] && [ -f "$kit/bin/agent-hooks" ] || return 0
+  out="$(bash "$kit/bin/agent-hooks" check --runtime agy </dev/null 2>/dev/null)"
+  case $'\n'"$out" in *$'\n''agy gate: stale '*) ;; *) return 0 ;; esac
+  [ "$(bash "$b" --check </dev/null 2>/dev/null)" = stale ] || return 0
+  echo "     agy gate: stale after the pull, building it again"
+  # The per-repo lock is held here, so a build that hangs must end.
+  if command -v timeout >/dev/null 2>&1; then limit=(timeout 300); elif command -v gtimeout >/dev/null 2>&1; then limit=(gtimeout 300); fi
+  out="$(${limit[@]+"${limit[@]}"} bash "$b" </dev/null 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "     WARNING agy gate: build failed (exit ${rc}); the pull stands, agy keeps the bash guards (slower, same answers). Run: bash \"${b}\""
+    printf '%s\n' "$out" | tail -n 5 | sed 's/^/       /'
+  elif ! _clean "$repo" || [ "$head" != "$(git -C "$repo" rev-parse -q --verify HEAD 2>/dev/null)" ] \
+    || [ "$(bash "$b" --check </dev/null 2>/dev/null)" != current ]; then
+    echo "     WARNING agy gate: ${kit} changed during the build; on a clean default branch run: bash \"${b}\""
+  else
+    echo "     agy gate: current"
+  fi
+  return 0
+}
+
 # _pull_default <repo> <branch> -- the ff-only pull, with the repo's own append-only logs
 # carried across it.
 #
@@ -158,7 +218,7 @@ _pull_default() {
   local repo="$1" cur="$2"
   local verdict="pull --ff-only (checkout on ${cur})"
   local staged modified f nonunion="" saved_dir="" n=0 before carried
-  local union_tmp=""
+  local union_tmp="" pulled=0
 
   staged="$(git -C "$repo" diff --cached --name-only 2>/dev/null)"
   modified="$(git -C "$repo" diff --name-only 2>/dev/null)"
@@ -235,6 +295,7 @@ _pull_default() {
 
   before="$FAILURES"
   run "$repo" "$verdict" git -C "$repo" pull --ff-only
+  [ "$APPLY" = 1 ] && [ "$_RUN_LAST_RC" = 0 ] && pulled=1
 
   # Whatever the pull did, the operator's lines come back out of the stash. A failed pull
   # leaves the checkout exactly as it was found.
@@ -269,6 +330,7 @@ _pull_default() {
   # A pull that printed is not a pull that landed. HEAD prints in the same block so a stale
   # checkout cannot hide behind an abort line the operator scrolled past.
   echo "     HEAD: $(git -C "$repo" log --oneline -1 2>/dev/null)"
+  [ "$pulled" = 0 ] || _rebuild_agy_gate "$repo"
 }
 
 # _land_ff_pull <repo> -- `land`'s fast-forward, with a dirty merge=union file carried across
@@ -321,5 +383,6 @@ _land_ff_pull() {
     done < "${saved_dir}/list"
     rm -rf "$saved_dir"
   fi
+  [ "$rc" != 0 ] || _rebuild_agy_gate "$repo"
   return "$rc"
 }
