@@ -37,7 +37,7 @@ codex plugin marketplace add consolelabs/devkit
 codex plugin add kit@devkit
 ```
 
-2. From a devkit checkout, run `bash lib/codex/approve.sh update` to pin Codex to the newest release and approve the 9 hooks (until a release after `v2.4.0`, use `update master`). Open `/hooks` inside Codex to see them.
+2. From a devkit checkout, run `bash lib/codex/approve.sh update` to pin Codex to the newest release and approve the 8 hooks (until a release after `v2.4.0`, use `update master`). Open `/hooks` inside Codex to see them.
 3. Run it again after each release. Codex stays on the pinned commit in between, so the approvals hold. Details: [`../reference/install.md`](../reference/install.md#codex-plugin).
 
 ### 3. Antigravity (`agy`)
