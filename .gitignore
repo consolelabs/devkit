@@ -82,3 +82,7 @@ _meta/backlog-staging.md.lock
 
 # The kit's own board lives in the private dwarves-kit-internal repo; a local `_meta` symlink points at it.
 /_meta
+
+# The compiled agy gate (hooks/agy-gate/build.sh makes it for this machine)
+/hooks/agy-gate/devkit-agy-gate
+/hooks/agy-gate/.build.*

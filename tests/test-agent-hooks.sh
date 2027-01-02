@@ -15,6 +15,7 @@ has() { grep -qF -- "$2" <<<"$1"; echo $?; }
 T="$(mktemp -d "${TMPDIR:-/tmp}/agent-hooks.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" CLAUDE_CONFIG_DIR="$T/home/.claude" CODEX_HOME="$T/home/.codex"
+export AGENT_HOOKS_BUILD=0 # the build has its own test, tests/test-agy-gate.sh
 export AGY_HOOKS_CONFIG="$T/agy.json" DEVIN_CONFIG="$T/devin.json"
 unset DEVKIT_ROOT
 mkdir -p "$HOME"

@@ -132,6 +132,7 @@ test-docdrift-refcheck 1
 test-docs-wiring 0
 test-e2e 5
 test-egress-visible 2
+test-agy-gate 60
 test-entry 15
 test-entry-manifests 0
 test-every-step-review 2

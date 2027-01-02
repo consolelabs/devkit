@@ -8,7 +8,7 @@ Canonical integration specification for running devkit across **Claude Code**, *
 |---|---|---|---|---|---|
 | **Claude Code** | `AGENTS.md` + `CLAUDE.md` | `.agents/skills/` (symlinked as `skills/` and `~/.claude/skills/`) | `hooks/hooks.json` (plugin) or root `settings.json` (bash install) | Full hook set across SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, Stop, SessionEnd, Notification, PermissionRequest, StatusLine; every hook except `secrets-guard.sh` runs via `hooks/anchor-root.sh <hook>` | Install plugin (`/plugin marketplace add consolelabs/devkit`, `/plugin install kit@devkit`) or run `bash install.sh`, then start a new session |
 | **Codex** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/codex-hooks.json` (via `.codex-plugin/plugin.json`) | 8 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime codex --event <PreToolUse\|Stop> <guard>` with inline SHA-256 verification | Add plugin (`codex plugin marketplace add consolelabs/devkit`, `codex plugin add kit@devkit`), then `bash lib/codex/approve.sh update` to pin a release and approve the hooks; again after each release |
-| **Antigravity (`agy`)** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/agy-hooks.json` | 8 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime agy --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/agy-hooks.json` in your `agy` hook configuration (inert until registered) |
+| **Antigravity (`agy`)** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/agy-hooks.json` | 8 shared PreToolUse and Stop guards: PreToolUse via `hooks/agy-gate/run.sh`, Stop via `hooks/anchor-root.sh --runtime agy` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/agy-hooks.json` in your `agy` hook configuration (inert until registered) |
 | **Devin** | `AGENTS.md` | `.agents/skills/` plus 10 `kit-<name>` command adapters | `hooks/devin-hooks.json` | 8 shared PreToolUse and Stop guards via `hooks/anchor-root.sh --runtime devin --event <PreToolUse\|Stop> <guard>` | Set `DEVKIT_ROOT` to the kit checkout path and register `hooks/devin-hooks.json` in your Devin hook configuration (inert until registered) |
 | **Other runtimes** | `AGENTS.md` | `.agents/skills/` (if supported) | None | Standalone `bin/<subsystem>` CLI works from any shell; hooks are advisory only | None |
 
@@ -27,6 +27,8 @@ Canonical integration specification for running devkit across **Claude Code**, *
                                             +-> guard.sh (plus shell/patch path scan for secrets-guard)
                                             `-> runtime-specific deny / ask / continue output
 ```
+
+For agy, one `hooks/agy-gate/run.sh` row per tool stands in front of this entry on PreToolUse. Its compiled gate answers a routine call alone and starts `anchor-root.sh` only for a guard that could stop the call. Without the binary it starts all of them.
 
 ### The 8 shared guards
 

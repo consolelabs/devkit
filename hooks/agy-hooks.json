@@ -6,47 +6,37 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$DEVKIT_ROOT/hooks/anchor-root.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/safety-gate.sh\"",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "bash \"$DEVKIT_ROOT/hooks/anchor-root.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/ship-gate.sh\"",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "bash \"$DEVKIT_ROOT/hooks/anchor-root.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/commit-format.sh\"",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "bash \"$DEVKIT_ROOT/hooks/anchor-root.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/board-row-gate.sh\"",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "bash \"$DEVKIT_ROOT/hooks/anchor-root.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/batch-debt-warn.sh\"",
+            "command": "bash -c '. \"$0\"; echo \"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"devkit: the agy gate is missing or broken; run install.sh again\\\"}\"' \"$DEVKIT_ROOT/hooks/agy-gate/run.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/safety-gate.sh\" \"$DEVKIT_ROOT/hooks/ship-gate.sh\" \"$DEVKIT_ROOT/hooks/commit-format.sh\" \"$DEVKIT_ROOT/hooks/board-row-gate.sh\" \"$DEVKIT_ROOT/hooks/batch-debt-warn.sh\" \"$DEVKIT_ROOT/hooks/secrets-guard.sh\"",
             "timeout": 30
           }
         ]
       },
       {
-        "matcher": "read_file|view_file|edit_file|replace_file_content|multi_replace_file_content|run_command",
+        "matcher": "read_file|view_file",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$DEVKIT_ROOT/hooks/anchor-root.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/secrets-guard.sh\"",
+            "command": "bash -c '. \"$0\"; echo \"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"devkit: the agy gate is missing or broken; run install.sh again\\\"}\"' \"$DEVKIT_ROOT/hooks/agy-gate/run.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/secrets-guard.sh\"",
             "timeout": 30
           }
         ]
       },
       {
-        "matcher": "edit_file|replace_file_content|multi_replace_file_content|write_file",
+        "matcher": "edit_file|replace_file_content|multi_replace_file_content",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$DEVKIT_ROOT/hooks/anchor-root.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/money-gate.sh\"",
+            "command": "bash -c '. \"$0\"; echo \"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"devkit: the agy gate is missing or broken; run install.sh again\\\"}\"' \"$DEVKIT_ROOT/hooks/agy-gate/run.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/secrets-guard.sh\" \"$DEVKIT_ROOT/hooks/money-gate.sh\"",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c '. \"$0\"; echo \"{\\\"decision\\\":\\\"deny\\\",\\\"reason\\\":\\\"devkit: the agy gate is missing or broken; run install.sh again\\\"}\"' \"$DEVKIT_ROOT/hooks/agy-gate/run.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/money-gate.sh\"",
             "timeout": 30
           }
         ]

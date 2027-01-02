@@ -597,6 +597,11 @@ EOF
         LINK="$HOOKS_DEST/$(basename "$AUX_FILE")"
         { [ -L "$LINK" ] || [ -f "$LINK" ]; } && rm "$LINK"
       done
+      if [ -d "$HOOKS_DEST/agy-gate" ] && [ ! -L "$HOOKS_DEST/agy-gate" ]; then
+        for AUX_FILE in run.sh build.sh main.go go.mod devkit-agy-gate; do rm -f "$HOOKS_DEST/agy-gate/$AUX_FILE"; done
+        rm -rf "$HOOKS_DEST/agy-gate/.build."* # left by a killed build
+        rmdir "$HOOKS_DEST/agy-gate" 2>/dev/null || true
+      fi
       kit_drop_removed_hooks "$HOOKS_DEST"
       rmdir "$HOOKS_DEST" 2>/dev/null && echo "[ok] Removed hooks directory: $HOOKS_DEST" || true
     fi
@@ -1158,6 +1163,14 @@ else
     LINK="$HOOKS_DEST/$(basename "$AUX_FILE")"
     [ -L "$LINK" ] || [ -f "$LINK" ] && rm -f "$LINK"
     cp "$AUX_FILE" "$LINK"
+  done
+  # The agy gate: wrapper and source only. agent-hooks compiles it there, for exactly these guard copies.
+  mkdir -p "$HOOKS_DEST/agy-gate"
+  for AUX_FILE in run.sh build.sh main.go go.mod; do
+    [ -f "$KIT_DIR/hooks/agy-gate/$AUX_FILE" ] || continue
+    # By rename: a call can come in the middle, and half a file would be half a check.
+    cp "$KIT_DIR/hooks/agy-gate/$AUX_FILE" "$HOOKS_DEST/agy-gate/$AUX_FILE.new"
+    mv -f "$HOOKS_DEST/agy-gate/$AUX_FILE.new" "$HOOKS_DEST/agy-gate/$AUX_FILE"
   done
   echo "[ok] Copied hook scripts into $HOOKS_DEST/ (pinned; re-run install.sh to upgrade)"
   kit_drop_removed_hooks "$HOOKS_DEST"

@@ -57,8 +57,10 @@ run_claude() { # $1=guard $2=payload
 }
 run_rt() { # $1=rt $2=ev $3=guard $4=payload [extra-env via DEVIN_PROJECT_DIR etc.]
   OUT=""; ERR=""; RC=0
+  local entry="$ANCHOR"
+  [ "$1:$2" = agy:PreToolUse ] && entry="${AGY_GATE:-$ANCHOR}" # test-agy-gate.sh runs this file through the gate
   printf '%s' "$4" >"$T/in"  # a file: a guard may answer without reading, and a pipe then gives 141
-  (cd "$KIT" && bash "$ANCHOR" --runtime "$1" --event "$2" "$3") <"$T/in" >"$T/out" 2>"$T/err" || RC=$?
+  (cd "$KIT" && bash "$entry" --runtime "$1" --event "$2" "$3") <"$T/in" >"$T/out" 2>"$T/err" || RC=$?
   OUT="$(cat "$T/out")"; ERR="$(cat "$T/err")"
 }
 verdict_for() { # $1=rt $2=ev $3=rc $4=out $5=err -> allow|deny|ask|bad

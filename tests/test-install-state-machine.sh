@@ -25,7 +25,7 @@ KIT_UNDER_TEST="$KIT_DIR/install.sh"
 run() {
   local h="$1"; shift
   ( cd "$h/cwd" && env -u CLAUDE_DIR -u DWARVES_KIT -u KIT_CONFIG_ROOT -u KIT_FORCE_FULL -u XDG_STATE_HOME -u XDG_CONFIG_HOME \
-      -u KIT_LEDGER_DIR -u AGY_HOOKS_CONFIG -u DEVIN_CONFIG -u DEVKIT_ROOT HOME="$h" TMPDIR="$h/tmp" KIT_CONFIG_OPERATOR="$h/none" bash "$KIT_UNDER_TEST" "$@" ) > "$h/out" 2>&1
+      -u KIT_LEDGER_DIR -u AGY_HOOKS_CONFIG -u DEVIN_CONFIG -u DEVKIT_ROOT AGENT_HOOKS_BUILD=0 HOME="$h" TMPDIR="$h/tmp" KIT_CONFIG_OPERATOR="$h/none" bash "$KIT_UNDER_TEST" "$@" ) > "$h/out" 2>&1
 }
 said() { grep -qF -- "$2" "$1/out"; }
 plugin() { mkdir -p "$1/.claude/plugins/cache/dwarves-marketplace/kit/1.0.0/lib"; }

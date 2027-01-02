@@ -3,8 +3,8 @@
 # scans: hooks/ AGENTS.md .cursor/rules/repokit.mdc docs/reference/agent-runtimes.md docs/reference/hooks.md docs/reference/install.md docs/product/ROADMAP.md docs/product/USER-JOURNEY.md
 # test-runtime-manifest-parity.sh -- the four hook manifests wire the same guards.
 #
-# A guard is the last hooks/*.sh of a PreToolUse or Stop command, so the wrappers around it
-# (anchor-root.sh, entry-normalize.jq, the Codex hash pins) never count. hooks/hooks.json is
+# A guard is a hooks/*.sh of a PreToolUse or Stop command that is no wrapper (anchor-root.sh; the
+# Codex hash pins name a guard twice, and agy names one in several rows, so each counts once). hooks/hooks.json is
 # the reference set. Every live "N guards" claim must equal the derived count; a line naming one
 # event only is held to that event's count. Matchers,
 # timeouts and hash pins belong to test-entry-manifests.sh and test-codex-manifest.sh.
@@ -18,7 +18,7 @@ CLAIMS=(AGENTS.md .cursor/rules/repokit.mdc docs/reference/agent-runtimes.md
 guards() { # <manifest> -> "event guard" lines; agy nests under .devkit and keeps Stop flat
   jq -r '(.devkit // .hooks) | to_entries[] | select(.key == "PreToolUse" or .key == "Stop")
     | .key as $event | .value[] | (.hooks // [.])[] | .command
-    | "\($event) \([scan("hooks/([a-z-]+)\\.sh")[0]] | last)"' "$1" | env LC_ALL=C sort
+    | scan("hooks/([a-z-]+)\\.sh")[0] | select(. != "anchor-root") | "\($event) \(.)"' "$1" | env LC_ALL=C sort -u
 }
 
 lint() { # <root>

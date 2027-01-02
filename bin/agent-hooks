@@ -4,7 +4,8 @@
 #   agent-hooks install --runtime agy|devin [--config FILE] [--root KIT_ROOT] [--dry-run]
 #   agent-hooks install --runtime codex [tag|commit]   (runs lib/codex/approve.sh update; no other flag)
 # Config files (override for tests): CLAUDE_CONFIG_DIR, AGY_HOOKS_CONFIG, DEVIN_CONFIG, CODEX_HOME,
-# AGENT_HOOKS_CODEX_APPROVE (the approve script install runs for codex).
+# AGENT_HOOKS_CODEX_APPROVE (the approve script install runs for codex), AGENT_HOOKS_BUILD=0 (do not
+# compile hooks/agy-gate on an agy install).
 # install owns only the kit entries: agy key "devkit", Devin groups that run anchor-root.sh.
 # Everything else in the file (Orca status hooks included) is kept as is.
 set -euo pipefail
@@ -18,16 +19,16 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 CODEX_APPROVE="${AGENT_HOOKS_CODEX_APPROVE:-$SELF_KIT/lib/codex/approve.sh}"
 
 die() { echo "agent-hooks: $1" >&2; exit "${2:-1}"; }
-usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
 need() { [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value" 64; }
 tilde() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' "$1" ;; esac; }
 
-# A kit guard command ends with: --event <Event> "<path>/hooks/<guard>.sh"
+# A kit guard command ends with: --event <Event> "<path>/hooks/<guard>.sh", and for agy it can name more.
 GUARDS_JQ='[.. | .command? // empty | strings
-  | capture("anchor-root\\.sh\" --runtime [a-z]+ --event (?<ev>[A-Za-z]+) \"(?<g>[^\"]+)\"$")?
-  | "\(.ev):\(.g | split("/") | last)"] | unique'
+  | capture("(anchor-root|agy-gate/run)\\.sh\" --runtime [a-z]+ --event (?<ev>[A-Za-z]+) (?<g>\"[^\"]+\"( \"[^\"]+\")*)$")?
+  | .ev as $ev | .g | scan("\"([^\"]+)\"") | "\($ev):\(.[0] | split("/") | last)"] | unique'
 # Every quoted path to a kit hook file in a kit guard command.
-PATHS_JQ='[.. | .command? // empty | strings | select(test("anchor-root\\.sh\" --runtime"))
+PATHS_JQ='[.. | .command? // empty | strings | select(test("(anchor-root|agy-gate/run)\\.sh\" --runtime"))
   | scan("\"([^\"]*/hooks/[^\"]+)\"") | .[0]] | unique | .[]'
 
 expected() { jq -c "$GUARDS_JQ" "$SELF_KIT/hooks/$1-hooks.json"; }
@@ -62,7 +63,7 @@ kit_of() {
   [ ! -L "$root" ] || printf ' (link to %s)' "$(readlink "$root")"
 }
 
-ROWS=() FAILED=0
+ROWS=() FAILED=0 GATE_NOTE=''
 # A row fails unless its guard cell is a full count and no path is dead; an empty cell
 # (a read that went wrong) fails too.
 row() { ROWS+=("$(printf '%s\t%s\t%s\t%s\t%s' "$@")"); case "$2" in ""|*missing*|absent|unreadable*|0/*) FAILED=1 ;; esac; [ "$5" = none ] || FAILED=1; }
@@ -83,6 +84,16 @@ check_agy() {
   [ -f "$AGY_CFG" ] && keys="$(jq -r '[to_entries[] | select([.value | .. | .command? // empty | strings
     | test("anchor-root\\.sh\" --runtime agy")] | any) | .["key"]] | join(",")' "$AGY_CFG" 2>/dev/null || true)"
   check_json_cfg agy "$AGY_CFG" "${keys:+ [$keys]}"
+  local run; run="$(jq -r "$PATHS_JQ" "$AGY_CFG" 2>/dev/null | grep -m1 '/agy-gate/run\.sh$' || true)"
+  run="${run//\$DEVKIT_ROOT/${DEVKIT_ROOT:-}}"
+  [ ! -f "$run" ] || GATE_NOTE="agy gate: $(bash "${run%/*}/build.sh" --check 2>/dev/null || true) (current = compiled; stale or absent = the same guards from bash, slower; fix: bash $(tilde "${run%/*}")/build.sh)"
+}
+
+# build_gate <kit root>: compile the agy gate for the guards of that root. Optional, so never a failure.
+build_gate() {
+  local b="$1/hooks/agy-gate/build.sh"
+  [ "${AGENT_HOOKS_BUILD:-1}" = 1 ] && [ -f "$b" ] || return 0
+  bash "$b" --check >/dev/null 2>&1 || bash "$b" || echo "agent-hooks: agy: no compiled gate; the bash guards answer (slower, same answers)" >&2
 }
 
 check_codex() {
@@ -156,6 +167,7 @@ cmd_check() {
   { printf 'RUNTIME\tGUARDS\tCONFIG\tKIT\tDEAD PATHS\n'; printf '%s\n' "${ROWS[@]}"; } | awk -F'\t' '
     { for (i = 1; i <= NF; i++) { c[NR, i] = $i; if (length($i) > w[i]) w[i] = length($i) } n = NR; if (NF > m) m = NF }
     END { for (r = 1; r <= n; r++) { l = ""; for (i = 1; i <= m; i++) l = l sprintf(i < m ? "%-" w[i] + 2 "s" : "%s", c[r, i]); print l } }'
+  [ -z "$GATE_NOTE" ] || printf '%s\n' "$GATE_NOTE"
   return "$FAILED"
 }
 
@@ -213,6 +225,7 @@ cmd_install() {
   new="$(jq --argjson kit "$kit" "$merge" <<<"$old")"
   if [ "$new" = "$(jq . <<<"$old")" ] && [ -f "$cfg" ]; then
     echo "agent-hooks: $rt: $(tilde "$cfg") already has the kit guards from $(tilde "$root"); nothing written"
+    [ "$rt" != agy ] || [ "$dry" = 1 ] || build_gate "$root"
     return 0
   fi
   # Diff only the part install owns: the rest of the file can hold tokens and never reaches stdout.
@@ -228,6 +241,7 @@ cmd_install() {
     cp -p "$cfg" "$bak"; cp -p "$cfg" "$TMP_WRITE"
     echo "agent-hooks: $rt: backup $(tilde "$bak")"
   fi
+  [ "$rt" != agy ] || build_gate "$root"
   printf '%s\n' "$new" > "$TMP_WRITE"
   mv "$TMP_WRITE" "$cfg"
   echo "agent-hooks: $rt: wrote the kit guards from $(tilde "$root") into $(tilde "$cfg")"
