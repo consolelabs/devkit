@@ -34,7 +34,7 @@ lint() ( # <root>
   # A hunter that starts builders itself needs the rules; the other two must wait for the owner.
   has "$S/recipes/speed.md" "Put the build rules below, word for word, in that agent's brief."
   has "$S/recipes/harness.md" "Put the build rules below, word for word, in that agent's brief."
-  has "$S/SKILL.md" "git sparse-checkout set --no-cone '/*' '!/$S/' '!/tests/test-hunt-skill.sh'"
+  has "$S/SKILL.md" "git sparse-checkout set --no-cone '/*' '!/$S/' '!/tests/test-hunt-skill.sh' '!/docs/reference/PHILOSOPHY.md'"
   has "$S/recipes/habits.md" "Do not build anything yet. I pick first."
   has "$S/recipes/oss-audit.md" "Do not build anything yet. I pick first."
 

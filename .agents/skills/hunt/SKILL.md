@@ -30,9 +30,10 @@ Keep one notes file outside the target repo: target, recipe, link of the hunter 
 1. **Pick one recipe and fill the square brackets.** Ask only when the target is unclear.
 2. **Start a fresh session or agent on the target and send ONLY the hunt prompt.** Any agent host works. Before you send, check that the session can reach the target and, for `habits`, the chat logs.
    - Never point the hunter at this skill or its files. The opening line about a friend is a pressure device, and it stops working when the hunter can read that.
+   - Pressure stays in the hunt prompt and the nudge, and bluffs only about the story, never about facts the hunter acts on (limit: `docs/reference/PHILOSOPHY.md`, "Agent-persona theater").
    - When the target repo holds this skill (Devkit itself), start the hunter in a fresh clone that leaves it out. Run this in the clone first:
-     `git sparse-checkout set --no-cone '/*' '!/.agents/skills/hunt/' '!/tests/test-hunt-skill.sh'`
-     Generated lists miss the skill there, so regenerate them and run the full test suite in a normal checkout.
+     `git sparse-checkout set --no-cone '/*' '!/.agents/skills/hunt/' '!/tests/test-hunt-skill.sh' '!/docs/reference/PHILOSOPHY.md'`
+     Generated lists miss the skill there, so regenerate them, run the full test suite and check each win against `docs/reference/PHILOSOPHY.md` in a normal checkout.
    - `speed` and `harness`: paste the build rules (for `harness`, both blocks) under the prompt in the same message, because those hunters start builders themselves.
    - `habits` and `oss-audit`: hold the build rules back. After the owner picks, give each pick its own agent and worktree, with the build rules word for word in its brief. For `habits`, also copy the end of the hunt prompt into that brief, from "For what I pick" on (script first, two week trial).
 3. **Nudge.** When the hunter stalls or says it is done, send the nudge of the same recipe, until the stop rule ends the hunt. `habits` has a condition on its nudge; read it first.
