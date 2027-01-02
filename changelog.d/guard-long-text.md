@@ -1,3 +1,3 @@
-- security: `safety-gate` blocks a `DROP TABLE` at the top of a long `psql`, `mysql` or `sqlite3` heredoc. Before, a long text after it let the call through.
+- security: `safety-gate` blocks a `DROP TABLE` at the top of a long `psql`, `mysql` or `sqlite3` heredoc. Before, a long text after it let the call through. A block also holds when its log line cannot be written.
 - security: in Codex, Antigravity and Devin, a full temp disk now blocks the call. Before, the guard read an empty input and allowed it. Codex users trust the changed hooks again in `/hooks`.
 - fixed: a long text no longer hides the `board-row-ok:` line, the second-merge warning, the hard-path check of a comment edit, or the notes that the compaction hooks save and bring back.

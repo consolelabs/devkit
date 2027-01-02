@@ -249,15 +249,17 @@ run_rt codex PreToolUse "$FAKE/money-gate.sh" "$(fill codex-PreToolUse-shell.jso
 
 # A full temp disk: the input cannot be written, so the guard would judge an empty call. A file size limit of 0
 # plays the full disk on Linux and macOS. The answer comes through a pipe, which has no such limit.
-full_disk() { # $1=rt $2=command -> "rc=<n> <stdout and stderr>"
-  local p; p="$(fill "$1-PreToolUse-shell.json" "$2")"
-  printf '%s' "$p" | ( trap '' XFSZ; ulimit -f 0; cd "$KIT" || exit 1
-    bash "$ANCHOR" --runtime "$1" --event PreToolUse "$KIT/hooks/safety-gate.sh" 2>&1; echo "rc=$?" )
+full_disk() { # $1=rt $2=event $3=guard $4=payload -> stdout and stderr, then rc=<n>
+  printf '%s' "$4" | ( trap '' XFSZ; ulimit -f 0; cd "$KIT" || exit 1
+    bash "$ANCHOR" --runtime "$1" --event "$2" "$KIT/hooks/$3" 2>&1; echo "rc=$?" )
 }
-got="$(full_disk codex 'git push origin main')"
+got="$(full_disk codex PreToolUse safety-gate.sh "$(fill codex-PreToolUse-shell.json 'git push origin main')")"
 case "$got" in *'safety-gate failed closed'*rc=2) ok "a full temp disk blocks the call" ;; *) no "full temp disk: got $got" ;; esac
-got="$(full_disk agy 'git push origin main')"
+got="$(full_disk agy PreToolUse safety-gate.sh "$(fill agy-PreToolUse-shell.json 'git push origin main')")"
 case "$got" in *'"decision":"deny"'*'safety-gate failed closed'*rc=0) ok "a full temp disk blocks the call (agy)" ;; *) no "full temp disk (agy): got $got" ;; esac
+# A Stop is no call. Refusing it on a full disk would keep the agent in a loop that no command can end.
+got="$(full_disk codex Stop anti-rationalization.sh "$(fill codex-Stop.json '' '' 'All good.')")"
+[ "$got" = rc=0 ] && ok "a full temp disk does not hold a Stop" || no "full temp disk at Stop: got $got"
 run_rt codex PreToolUse "$KIT/hooks/safety-gate.sh" "$(fill codex-PreToolUse-shell.json 'ls')"
 [ "$RC" -eq 0 ] && [ -z "$OUT$ERR" ] && ok "a healthy call with room on the disk is allowed" || no "healthy call: got rc=$RC out=$OUT err=$ERR"
 

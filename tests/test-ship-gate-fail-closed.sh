@@ -119,6 +119,8 @@ unknown_lane_case() {
 unknown_lane_case sgbogus bogus merge
 [ "$RC" = 2 ] && ok "unknown lane + migration, merge -> blocked (exit 2)" || no "unknown lane at merge should exit 2, got $RC: $(cat "$ERR")"
 grep -q "lane 'bogus'" "$ERR" && grep -q 'Lane: normal' "$ERR" && ok "the message names the lane and the fix" || no "message should name the lane and the fix: $(cat "$ERR")"
+unknown_lane_case sgmissing MISSING-x merge
+{ [ "$RC" = 2 ] && grep -q "lane 'MISSING-x'" "$ERR"; } && ok "unknown lane named MISSING-x, merge -> blocked (exit 2)" || no "lane MISSING-x should exit 2, got $RC: $(cat "$ERR")"
 unknown_lane_case sgbogusp bogus push
 { [ "$RC" = 0 ] && grep -q "lane 'bogus'" "$LOGDIR/unknown.out" "$ERR"; } && ok "unknown lane, push -> goes through with the notice" || no "unknown lane at push should exit 0 with a notice, got $RC"
 

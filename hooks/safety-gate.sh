@@ -58,7 +58,7 @@ log_block() {
 }
 
 block() {  # <rule> <message>
-  log_block "$1"
+  log_block "$1" || true # a log that cannot be written must not undo the block
   echo "BLOCKED: $2" >&2
   exit 2
 }
@@ -350,8 +350,9 @@ while IFS= read -r SEG; do
       [ "$SUB" = "delete" ] && block "kubectl-delete" "'kubectl delete' mutates a live cluster. Confirm the context and run it manually."
       ;;
     psql|mysql|sqlite3)
-      # the SQL often arrives as a heredoc body, so read the whole command
-      grep -qiE '\bDROP[ \t]+TABLE\b' <<< "$CMD" && block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
+      # the SQL often arrives as a heredoc body, so read the whole command. No here-string: bash keeps a
+      # long one in a temp file, and with a full disk grep would not run
+      grep -qiE '\bDROP[ \t]+TABLE\b' < <(printf '%s\n' "$CMD") && block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
       ;;
   esac
 done <<< "$SEGMENTS"

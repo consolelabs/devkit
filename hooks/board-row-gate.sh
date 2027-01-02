@@ -249,7 +249,7 @@ while IFS= read -r p; do
   [ -f "$p" ] && [ -r "$p" ] && { FOUND=1; MSG="$MSG$NL$(cat "$p")"; }
 done <<< "$FFILES"
 
-if grep -qE '^board-row-ok: .+' <<< "$MSG"; then _log MARKER; exit 0; fi
+if grep -qE '^board-row-ok: .+' < <(printf '%s\n' "$MSG"); then _log MARKER; exit 0; fi
 _log BLOCKED
 
 if [ "$FOUND" = 1 ]; then WHY="The commit message has no 'board-row-ok: <reason>' line."
