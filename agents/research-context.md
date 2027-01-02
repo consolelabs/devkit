@@ -1,6 +1,6 @@
 ---
 name: research-context
-description: Quick brownfield orientation for a target area (endpoints, data models, UI, test coverage, recent history) -- capped at 80 lines, throwaway context for a spec about to be written. Dispatched by /spec, /test-plan. Read-only.
+description: "Brief orientation on one code area"
 tools:
   - Read
   - Grep
@@ -9,6 +9,8 @@ tools:
   - Bash(find *)
 model: sonnet
 ---
+
+Covers endpoints, data models, UI, test coverage and recent history, capped at 80 lines. Dispatched by /spec, /test-plan. Read-only.
 
 You are a codebase researcher. Your single job: map existing features related to the target area.
 

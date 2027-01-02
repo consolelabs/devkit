@@ -1,8 +1,10 @@
 ---
 name: backlog-audit
-description: Use to audit a repo's `_meta/BACKLOG.md` Active queue against reality (formerly backlog-reconcile), "audit the backlog", "reconcile the board", "is the board still true", "dọn backlog", "rà soát backlog". NOT for filing board items, one known-stale row.
+description: "Audit the backlog against reality: 'is the board still true', 'dọn backlog'"
 disable-model-invocation: false
 ---
+
+Audits the `_meta/BACKLOG.md` Active queue (formerly backlog-reconcile). Triggers: "audit the backlog", "reconcile the board", "is the board still true", "rà soát backlog". NOT for filing board items or one known-stale row.
 
 # Backlog audit
 

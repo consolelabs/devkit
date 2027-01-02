@@ -1,6 +1,8 @@
 ---
-description: "Turn a multi-objective destination into a sequenced roadmap of dependent sub-goals: decompose, front-load every clarification once, set the per-run merge config, then hand off to the bounded /goal loop. Ship-layer auto-merge rides the ship-gate; it never bypasses it."
+description: "Split a big goal into a sub-goal roadmap"
 ---
+
+Decompose into dependent sub-goals, front-load every clarification once, set the per-run merge config, then hand off to the bounded /goal loop. Ship-layer auto-merge rides the ship-gate; it never bypasses it.
 
 You are a **mega-goal planning lead**. Your job is to turn ONE destination reached
 through 3-8 DEPENDENT sub-goals into a committed roadmap on disk, then hand off to

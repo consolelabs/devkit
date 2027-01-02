@@ -1,5 +1,5 @@
 ---
-description: "Alias for /kit:final-review."
+description: "Alias for /kit:final-review"
 disable-model-invocation: true
 ---
 

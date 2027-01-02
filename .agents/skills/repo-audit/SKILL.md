@@ -1,8 +1,10 @@
 ---
 name: repo-audit
-description: Use for the whole-repo decay audit (formerly repo-hygiene), "run the repo-audit loop", "what has rotted in this repo", "is anything mis-shelved", "dọn repo". NOT for disk outside git (disk-reclaim), doc claims (doc-audit), board rows (backlog-audit), or one stale file.
+description: "Find rot across the repo: 'is anything mis-shelved', 'dọn repo'"
 disable-model-invocation: false
 ---
+
+Whole-repo decay audit (formerly repo-hygiene): "run the repo-audit loop", "what has rotted in this repo", "is anything mis-shelved". NOT for disk outside git (disk-reclaim), doc claims (doc-audit), board rows (backlog-audit), or one stale file.
 
 # Repo audit
 
