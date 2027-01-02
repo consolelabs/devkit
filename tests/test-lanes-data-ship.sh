@@ -107,9 +107,8 @@ case_ship_small_lane() {
     record_gates build; run_hook; [ "$HOOK_RC" = 2 ] || bad="$bad [migration $how, no review: rc=$HOOK_RC]"
     record_gates review; run_hook; [ "$HOOK_RC" = 0 ] || bad="$bad [migration $how, recorded: rc=$HOOK_RC $HOOK_ERR]"
   done
-  HOOK_OPERATOR="$KIT_DIR/tests/fixtures/gates-on"; ship_fixture clean none; run_hook
+  ship_fixture clean none; HOOK_OPERATOR="$KIT_DIR/tests/fixtures/gates-on" run_hook
   { [ "$HOOK_RC" = 2 ] && grep -q 'no proof' <<<"$HOOK_ERR"; } || bad="$bad [clean, no proof: rc=$HOOK_RC]"
-  HOOK_OPERATOR=""
   [ -z "$bad" ] && pass ship-small-lane || fail ship-small-lane "$bad"
 }
 
