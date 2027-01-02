@@ -17,7 +17,7 @@ export KIT_SHIP_GATE_STAGE=merge   # the ship-gate cases pin the merge-stage blo
 TEST_TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dwarves-kit-test.XXXXXX")" || exit 1
 export TMPDIR="$TEST_TMP_ROOT"
 DWARVES_KIT_LOG_DIR="$(mktemp -d "$TMPDIR/dwarves-kit-test-logs.XXXXXX")" || exit 1; export DWARVES_KIT_LOG_DIR
-trap 'rm -rf "${TEST_TMP_ROOT:?}"' EXIT
+trap 'rm -rf "${DWARVES_KIT_LOG_DIR:?}" "${TEST_TMP_ROOT:?}"' EXIT
 
 PASS=0
 FAIL=0
