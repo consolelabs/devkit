@@ -90,7 +90,7 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `repo-audit` | `[I]` | Find rot across the repo: 'dọn repo' |
 | `repo-hygiene` | `[H]` | Alias for kit:repo-audit. |
 | `skill-review` | `[I]` | Review and promote staged skill drafts |
-| `stats` | `[I]` | Kit ledger stats: gates, token cost, runs |
+| `stats` | `[I]` | Query or render ledger state and propose backlog rows off anomalies -- "show me the ledger state", "my waived gates", "telemetry", "token c… |
 | `system-design` | `[I]` | Own docs/SYSTEM-DESIGN.md and its UML drawings |
 
 ## Hooks
