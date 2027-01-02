@@ -98,7 +98,7 @@ if [ "${1:-}" = --runtime ]; then
   [ "$GBASE" != "secrets-guard.sh" ] && case "$(pwd -P)/" in "$PROJ_ROOT"/*) cd "$PROJ_ROOT" 2>/dev/null || true ;; esac
   _module_off "$GUARD" "$KIT_ROOT/lib/config/hook-module.sh" && exit 0
 
-  WD="$(mktemp -d "${TMPDIR:-/tmp}/dk-entry.XXXXXX")" || _fail_closed 1
+  WD="$(mktemp -d "${TMPDIR:-/tmp}/dk-entry.XXXXXX" 2>/dev/null)" || { [ "$EV" = Stop ] && exit 0; _fail_closed 1; } # full disk: as in _run_guard
   trap 'rm -rf "$WD"' EXIT
 
   _run_guard() {

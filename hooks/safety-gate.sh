@@ -352,7 +352,7 @@ while IFS= read -r SEG; do
     psql|mysql|sqlite3)
       # the SQL often arrives as a heredoc body, so read the whole command. No here-string: bash keeps a
       # long one in a temp file, and with a full disk grep would not run
-      grep -qiE '\bDROP[ \t]+TABLE\b' < <(printf '%s\n' "$CMD") && block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
+      [ "$(printf '%s\n' "$CMD" | grep -ciE '\bDROP[ \t]+TABLE\b')" = 0 ] || block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
       ;;
   esac
 done <<< "$SEGMENTS"

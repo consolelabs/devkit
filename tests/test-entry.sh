@@ -260,6 +260,15 @@ case "$got" in *'"decision":"deny"'*'safety-gate failed closed'*rc=0) ok "a full
 # A Stop is no call. Refusing it on a full disk would keep the agent in a loop that no command can end.
 got="$(full_disk codex Stop anti-rationalization.sh "$(fill codex-Stop.json '' '' 'All good.')")"
 [ "$got" = rc=0 ] && ok "a full temp disk does not hold a Stop" || no "full temp disk at Stop: got $got"
+# On some disks a full disk refuses the temp folder first. A missing TMPDIR plays that.
+no_folder() { # $1=event $2=guard $3=payload -> stdout and stderr, then rc=<n>
+  printf '%s' "$3" | ( cd "$KIT" || exit 1
+    TMPDIR="$T/no-such-folder" bash "$ANCHOR" --runtime codex --event "$1" "$KIT/hooks/$2" 2>&1; echo "rc=$?" )
+}
+got="$(no_folder PreToolUse safety-gate.sh "$(fill codex-PreToolUse-shell.json 'git push origin main')")"
+case "$got" in *'safety-gate failed closed'*rc=2) ok "no temp folder blocks the call" ;; *) no "no temp folder: got $got" ;; esac
+got="$(no_folder Stop anti-rationalization.sh "$(fill codex-Stop.json '' '' 'All good.')")"
+[ "$got" = rc=0 ] && ok "no temp folder does not hold a Stop" || no "no temp folder at Stop: got $got"
 run_rt codex PreToolUse "$KIT/hooks/safety-gate.sh" "$(fill codex-PreToolUse-shell.json 'ls')"
 [ "$RC" -eq 0 ] && [ -z "$OUT$ERR" ] && ok "a healthy call with room on the disk is allowed" || no "healthy call: got rc=$RC out=$OUT err=$ERR"
 
