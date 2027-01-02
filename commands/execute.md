@@ -60,7 +60,7 @@ A match means the spec passed validation; go on. No match with no `validate` GAT
 - **APPROVED:** the lead closes the round, `bash lib/gate/gate-ledger.sh validate-round close "$RID" <token> verdict=APPROVED critical=0 warnings=<K> agents=<N> r6='design-bearing=<yes|no> pass'` (`agents=` is the `### Reviewer N:` heading count, not the reply count), sends the warnings the build's tests would catch to `docs/implementation-notes/<slug>.md` for the builder (never into the spec), flips Status to `VALIDATED`, and proceeds to the build.
 - **Any critical, including a Reviewer 6 BLOCK:** execute stops before the build with nothing folded and asks the operator, because folding a critical is a scope call the loop must not make alone. On that stop it still closes the round: `bash lib/gate/gate-ledger.sh validate-round close "$RID" <token> verdict=NEEDS-REVISION critical=<C> warnings=<K> agents=<N> r6='<Reviewer 6 design-bearing= line>' summary='<criticals>'`, which records `Validate rejected "NEEDS-REVISION: <criticals>"`, Reviewer 6's `design-record ran` or `skipped` from the `r6=` value, and both end brackets (`validate` caught=true, `design-record` caught only on a Reviewer 6 critical). The single-pass fallback follows `/kit:spec` step 5's fallback records, ending with `bash lib/gate/gate-ledger.sh outcome <rid> Validate end caught=true` on the critical stop.
 
-Execute never builds a spec whose validation did not pass. The `tiny`, `small` and `bug` lanes carry no Validate step and skip the preflight.
+Execute never builds a spec whose validation did not pass. `tiny`, `small` and `bug` have no Validate step: skip the preflight.
 
 ### Context layer detection
 
