@@ -90,6 +90,8 @@ The old `[hooks.state."kit@dwarves-marketplace:..."]` entries in `~/.codex/confi
 
 The repo ships ready-to-wire manifests for both runtimes: `hooks/agy-hooks.json` (`--runtime agy`) and `hooks/devin-hooks.json` (`--runtime devin`). Neither runtime auto-registers a repo manifest on its own: **the owner must set `DEVKIT_ROOT` to the kit path and register `hooks/agy-hooks.json` in their agy hook configuration or `hooks/devin-hooks.json` in their Devin hook configuration** before hooks enforce. Without that registration, the manifests are inert.
 
+On agy, `bash bin/agent-hooks install --runtime agy` writes the rows and, when Go is installed, compiles the fast gate in `hooks/agy-gate/`. Without Go the same guards run from bash: the answers are equal, only slower. After a `git pull` in the kit folder, run it again; until then the changed guards run from bash. `agent-hooks check --runtime agy` shows which of the two runs.
+
 ### Skills and lifecycle commands for Codex, agy and Devin
 
 Portable skills live in `.agents/skills/` (symlinked from `skills/`). The commands `wrap`, `ship`, `verify`, `docs`, `review`, `retro`, `grill`, `think`, `design`, `debug`, `execute`, `spec`, `spec-critique` and `greenlight`, and the agent `slop-stripper`, also reach these runtimes as thin `kit-<name>` skills (list: `integrations/agent-skills/manifest.tsv`). The other commands and agents remain Claude Code authoring surfaces.

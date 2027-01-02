@@ -115,6 +115,7 @@ test-turn-cap 14
 test-wrap-ship 14
 test-board-health 13
 test-board-mirror 13
+test-agy-gate 45
 test-entry 13
 test-notes-sanitization 13
 lib-stats-test-memory-lens 12

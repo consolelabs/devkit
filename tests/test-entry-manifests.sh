@@ -28,29 +28,13 @@ assert_fail() {
 }
 
 JQ_LIB='
-def guard_name:
-  ([scan("hooks/[A-Za-z0-9._-]+\\.sh")] | last // "") | sub("^hooks/"; "");
-def claude_entries:
-  [(.hooks.PreToolUse // [])[] as $g | $g.hooks[]
-    | {event:"PreToolUse", matcher:($g.matcher // ""), guard:(.command | guard_name)}] +
-  [(.hooks.Stop // [])[] as $g | $g.hooks[]
-    | {event:"Stop", matcher:null, guard:(.command | guard_name)}];
-def rt_entries($rt):
-  if $rt == "agy" then
-    [(.devkit.PreToolUse // [])[] as $g | $g.hooks[]
-      | {event:"PreToolUse", matcher:$g.matcher, guard:(.command | guard_name),
-         command:.command, type:.type, timeout:.timeout}] +
-    [(.devkit.Stop // [])[]
-      | {event:"Stop", matcher:null, guard:(.command | guard_name),
-         command:.command, type:.type, timeout:.timeout}]
-  else
-    [(.hooks.PreToolUse // [])[] as $g | $g.hooks[]
-      | {event:"PreToolUse", matcher:$g.matcher, guard:(.command | guard_name),
-         command:.command, type:.type, timeout:.timeout}] +
-    [(.hooks.Stop // [])[] as $g | $g.hooks[]
-      | {event:"Stop", matcher:$g.matcher, guard:(.command | guard_name),
-         command:.command, type:.type, timeout:.timeout}]
-  end;
+# Every guard a command runs, without the wrappers (anchor-root.sh, agy-gate/run.sh).
+def guards: [scan("hooks/([a-z-]+)\\.sh")[0] | select(. != "anchor-root")];
+def entries($h):
+  [($h.PreToolUse // [])[] as $g | $g.hooks[] | {event:"PreToolUse", matcher:($g.matcher // "")} + .] +
+  [($h.Stop // [])[] as $g | ($g.hooks // [$g])[] | {event:"Stop", matcher:""} + .];
+def claude_entries: entries(.hooks);
+def rt_entries($rt): entries(if $rt == "agy" then .devkit else .hooks end);
 def map_tool($rt):
   if $rt == "agy" then
     if . == "Bash" then ["run_command"]
@@ -70,30 +54,17 @@ def map_tool($rt):
   end;
 '
 
-check_pair_set() {
+# One [event, tool, guard] row for each tool a guard judges: both manifests must give the same rows.
+check_rows() {
   local claude_file="$1" manifest="$2" rt="$3"
   jq -e -n --slurpfile c "$claude_file" --slurpfile m "$manifest" --arg rt "$rt" "$JQ_LIB"'
-    ($c[0] | claude_entries | map([.event, .guard]) | sort) as $cp |
-    ($m[0] | rt_entries($rt) | map([.event, .guard]) | sort) as $rp |
-    ($cp | length) > 0 and ($cp == $rp) and ($rp | length) == ($rp | unique | length)
-  '
-}
-
-check_matchers() {
-  local claude_file="$1" manifest="$2" rt="$3"
-  jq -e -n --slurpfile c "$claude_file" --slurpfile m "$manifest" --arg rt "$rt" "$JQ_LIB"'
-    ($c[0] | claude_entries | sort_by([.event, .guard])) as $ce |
-    ($m[0] | rt_entries($rt) | sort_by([.event, .guard])) as $re |
-    ($ce | length) == ($re | length) and
-    ([range(0; $ce | length) |
-      ($ce[.] as $a | $re[.] as $b |
-        $a.event == $b.event and $a.guard == $b.guard and
-        if $a.event == "PreToolUse" then
-          ($a.matcher | split("|") | map(map_tool($rt)) | add | unique) ==
-          ($b.matcher | if . == "" then [""] else split("|") | sort end)
-        elif $rt == "agy" then $b.matcher == null
-        else $b.matcher == "" end)
-    ] | all)
+    ([$c[0] | claude_entries[] | .event as $ev
+      | (if $ev == "Stop" then [""] else [.matcher | split("|")[] | map_tool($rt)[]] end)[] as $t
+      | (.command | guards | last) as $g | [$ev, $t, $g]] | unique) as $want |
+    ([$m[0] | rt_entries($rt)[] | .event as $ev
+      | (if .matcher == "" then [""] else .matcher | split("|") end)[] as $t
+      | (.command | guards)[] as $g | [$ev, $t, $g]]) as $got |
+    ($want | length) > 0 and $want == ($got | unique) and ($got | length) == ($got | unique | length)
   '
 }
 
@@ -105,8 +76,10 @@ check_commands() {
     ($es | length) > 0 and
     ([$es[] | .event as $ev |
       .type == "command" and .timeout == 30 and
-      (.command | test("^bash \"\\$DEVKIT_ROOT/hooks/anchor-root\\.sh\" --runtime " + $rt +
-        " --event " + $ev + " \"\\$DEVKIT_ROOT/hooks/[a-z-]+\\.sh\"$")) and
+      (.command | test(if $rt + $ev == "agyPreToolUse"
+        then "^bash -c \u0027\\. \"\\$0\"; echo \"[^\u0027]*deny[^\u0027]*\"\u0027 \"\\$DEVKIT_ROOT/hooks/agy-gate/run\\.sh\" --runtime agy --event PreToolUse( \"\\$DEVKIT_ROOT/hooks/[a-z-]+\\.sh\")+$"
+        else "^bash \"\\$DEVKIT_ROOT/hooks/anchor-root\\.sh\" --runtime " + $rt +
+          " --event " + $ev + " \"\\$DEVKIT_ROOT/hooks/[a-z-]+\\.sh\"$" end)) and
       (.command | test($ban) | not)
     ] | all)
   ' "$manifest"
@@ -130,18 +103,25 @@ assert_ok "devin-hooks.json matches Devin schema (hooks, grouped PreToolUse and 
 
 for pair in "agy:$AGY_HOOKS" "devin:$DEVIN_HOOKS"; do
   rt="${pair%%:*}"; mf="${pair#*:}"
-  assert_ok "$rt: (event, guard) set equals hooks.json" check_pair_set "$CLAUDE_HOOKS" "$mf" "$rt"
-  assert_ok "$rt: matchers cover Claude tools exactly" check_matchers "$CLAUDE_HOOKS" "$mf" "$rt"
+  assert_ok "$rt: (event, tool, guard) rows equal hooks.json" check_rows "$CLAUDE_HOOKS" "$mf" "$rt"
   assert_ok "$rt: commands match contract, timeout 30, no legacy names" check_commands "$mf" "$rt"
 done
+
+assert_ok "agy: each tool starts exactly one PreToolUse hook" jq -e '
+  [.devkit.PreToolUse[] | (.hooks | length) as $n | .matcher | split("|")[] | [., $n]]
+  | all(.[1] == 1) and (map(.[0]) | length == (unique | length))' "$AGY_HOOKS"
 
 MUTATED="$TMP_DIR/hooks-missing-board-row-gate.json"
 jq '.hooks.PreToolUse |= map(.hooks |= map(select(.command | contains("board-row-gate") | not)))' \
   "$CLAUDE_HOOKS" > "$MUTATED"
 assert_fail "negative control (agy): removing board-row-gate fails set check" \
-  check_pair_set "$MUTATED" "$AGY_HOOKS" agy
+  check_rows "$MUTATED" "$AGY_HOOKS" agy
 assert_fail "negative control (devin): removing board-row-gate fails set check" \
-  check_pair_set "$MUTATED" "$DEVIN_HOOKS" devin
+  check_rows "$MUTATED" "$DEVIN_HOOKS" devin
+
+jq '.devkit.PreToolUse |= map(if .matcher == "write_file" then .matcher = "other" else . end)' "$AGY_HOOKS" > "$TMP_DIR/agy-write.json"
+assert_fail "negative control (agy): a guard that loses one tool fails the row check" \
+  check_rows "$CLAUDE_HOOKS" "$TMP_DIR/agy-write.json" agy
 
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
