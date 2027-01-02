@@ -64,11 +64,11 @@ echo "=== gate-ledger check cache ==="
 # is the unchanged full computation, so warm == cold means the cache changed nothing.
 # ---------------------------------------------------------------------------
 PARITY_BAD=0; HIT_BAD=0; CASES=0
-for lane in tiny normal full bug backfill; do
+for lane in tiny small normal full bug backfill; do
   for kind in all-ran all-override missing-last none all-skipped; do mk "p-$lane-$kind" "$lane" "$kind"; done
 done
 settle
-for lane in tiny normal full bug backfill; do
+for lane in tiny small normal full bug backfill; do
   for kind in all-ran all-override missing-last none all-skipped; do
     rid="p-$lane-$kind"
     command rm -f "$CACHE"

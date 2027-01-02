@@ -354,7 +354,7 @@ Variant shapes for sections with alternatives:
 - **Needs you** when operator action is required: `🔴 **Needs you:**` followed by `a. DECIDE | RUN | REVIEW | UNBLOCK <what>. <why it sits with the operator>. <the one command or the decision>.`
 - **Shipped**, **Left alone**, or **FYI** when empty: replace the whole table with `- NOTHING`.
 - **Built:** whole-outcome inline forms are `NOTHING: no candidates`, `SKIPPED: distill off`, or `SKIPPED: <why>`. Multiple candidates use a bare `**Built:**` header followed by `- ` bullets:
-  - `BUILT <label> ENHANCE <home>: <file, insertion point> (lane=tiny|normal, verified: <check>, <commit or PR>)`
+  - `BUILT <label> ENHANCE <home>: <file, insertion point> (lane=tiny|small|normal, verified: <check>, <commit or PR>)`
   - `REPORTED <label> NEW (precedent: nothing matched): <path> (lane=<lane>, reported: <one-line why>)`
   - `NOTE <label> ENHANCE <home>: PROSE-ONLY: <why no mechanism was missing>, <memory note or doc written>`
   - `NOTE <label> ENHANCE <home>: covered, pointer added at <file> (lane=tiny, verified: <check>, <commit>)`

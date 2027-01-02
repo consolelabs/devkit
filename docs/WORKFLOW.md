@@ -77,14 +77,15 @@ Pick a lane before you start. Smaller work skips ceremony.
 | Lane   | When | Path |
 |--------|------|------|
 | tiny   | typo, copy, comment, one obvious edit | edit, verify, done. No spec. |
-| normal | one bounded feature or fix | /spec (+ fresh-context /spec-validate on large specs only), /execute, /review, /ship |
+| small  | the default: up to 200 changed lines, no hard path, a checkable outcome | `AGENTS.md` zone 2 "Small change": build in the session, one `kit:small-reviewer`, PR with proof. No spec, no ledger rows. |
+| normal | over 200 lines, or an open design question | /spec (+ fresh-context /spec-validate on large specs only), /execute, /review, /ship |
 | full   | touches auth, authz, hooks, data model, data loss, audit/security, an external provider, an API contract, a migration, or weakens validation | /think, /spec (+ fresh-context /spec-validate), /execute, /review-team, /ship, /retro |
-| bug    | a defect, regression, or failing test (not a new feature) | /debug (root cause before any fix), then /review |
+| bug    | a defect, regression, or failing test whose cause is not known yet | /debug (root cause before any fix), then /review |
 | backfill | brownfield: review an existing codebase and write the operating-layer docs (AGENTS.md / CLAUDE.md / specs) | review the code, write the docs. Doc-output only; no app-behavior change, no app-code edits. /spec optional. |
 
 **Depth.** Every spec carries a `Depth:` line under `Lane:`, with a named reason, and planning goes only as deep as the reason earns: `standard` (nothing extra; zero research agents), `research (repo: <unknown>)` (the 4 brownfield agents), `research (outside: <unknown>)` (one web pass), `blind-spot (failure: <mode>)` (no step of its own; like any depth above `standard`, it makes a normal-lane spec count as large). A reason that only says the work matters earns nothing deeper. `lib/spec/spec-depth.sh` reads and checks the line (`/kit:spec-validate` Reviewer 4 runs it); a spec with no line counts as `standard`, and a new spec without one is a critical. The fresh-context validator runs on every full-lane spec and on large normal-lane specs (the size rule below).
 
-Default to `normal`. The classifier prints a one-line suggestion when the task text matches a
+Default to `small`. The size is read from the diff, by `lib/gate/battery-gate.sh` (`SKIP` = still small; the number is `light_max_lines` in `policy/review-policy.toml`). The classifier prints a one-line suggestion when the task text matches a
 full-lane trigger and records it in the run ledger when given the run id. The agent may propose
 the full lane in one sentence and continues on the lighter lane until the operator assigns it.
 The normal lane requires a review, and a fresh-context validation on large specs only: a spec
@@ -97,7 +98,7 @@ CI workflows, kit config, data loss), whatever the spec's `Lane:` says; its proo
 `[gate] lane_gates = false` on the base branch none of this runs; a PR cannot switch it off for
 its own push. The `auth` hard path skips test paths by default (a directory `tests`, `__tests__`, `fixtures` or `cases`, or a name with `.test.` or `.spec.`); every other kind still matches them, and each skip prints an `[advisory]` line on the push. A repo may exempt more paths it has reviewed as not risky (a script named `*login*`) with a `[[gate.hard_path_exempt]]` table in its `.kit.toml`: `paths` (globs), `kinds` and a `reason`. Only `auth` and `migration` can be exempted; `secret`, `ci`, `infra` and kit config never can. The one narrowing of `ci` is by the diff, never by config: a new workflow file whose whole text matches the closed line grammar in `lib/gate/README.md` (a small plain check workflow: no secrets, no `if:`, no `env:`, no job-level `uses:`, `permissions: contents: read` only) and nothing else under `.github/` is sized down. What that costs, in plain words: for a sized diff the phase ledger, the battery (`battery-gate.sh` prints SKIP for a small diff with no floor hit) and the mega-merge floor all drop; only the proof of done still binds. A workflow on a self-hosted runner can run a script added in the same diff, as a test file can today, and that script can do what the runner's own login can do. A sized workflow on a hosted runner also spends minutes. The grammar limits what the workflow file says, not what the code it names does. A repo whose existing workflows hold a tab, a bare CR or a non-ASCII byte never sizes a workflow add. Existing workflows are read with the same rule in reverse: any shape the reader cannot classify, and any `workflow_run`, keeps the full lane. The operator accepted this residual for the row's Done line: a PR adding one CI workflow file passes with a proof and no phase ledger. The table is read only from the `.kit.toml` at the merge base, so the PR that adds it still meets the floor through the kit-config path, and mega-goal auto-merge refuses that PR. Every exempted path prints its entry and reason on each push. One invalid entry refuses all of them. To keep strict `auth` on a test directory, add it to `[lanes] extra_hard_paths`. Adding an entry narrows a hard path, so it is a Pause-if decision. Moving an assigned lane lighter stays a Pause-if decision.
 
-A kit spec copies its `Lane:` from `lib/classify/lane-classify.sh`. It takes `full` only when the
+A kit spec copies its `Lane:` from `lib/classify/lane-classify.sh`, and writes `normal` where that prints `small`. It takes `full` only when the
 floor hits a hard path or a full-lane trigger in the table above applies. Choosing `full` by habit
 is a misroute: it buys the 3-round ceiling and the heaviest review for a change the normal lane
 already guards. A large normal-lane spec gets 1 validation round (`/kit:spec` step 5), a fold-diff check
@@ -120,7 +121,7 @@ artifact and rigor live there too.
 
 **Phase 0 is universal (PHILOSOPHY §6 N3): every loop starts with the grill, then the done
 scenario.** First `/kit:grill`, the type-shaped intake interview (one question at a time,
-recommended answers, write-as-you-go; tiny exempt). Then define the done scenario,
+recommended answers, write-as-you-go; tiny and small exempt). Then define the done scenario,
 the proof contract (`bash lib/gate/proof-gate.sh contract "<task>"`) plus the test design in the
 type's dialect (test-design-standard §5b), BEFORE any phase below runs. What follows is what
 gets compared against that definition when the work claims done (the V-model right arm,
@@ -166,7 +167,7 @@ Three precedence facts, already true in code, pinned in the suites:
    root-cause-before-fix IS the bug lane's debug discipline; incident supplies the
    loop content + INC-NNN artifact, bug supplies the bug-lane plan (6 phases, 3 required gates: build, review, debug).
 3. **Degenerate lanes**: tiny (2 phases: build + review since SPEC-076) and backfill (4 phases) bound the ceremony
-   for ANY type; a heavy type on a tiny diff stays tiny (see fact 1).
+   for ANY type; a heavy type on a tiny diff stays tiny (see fact 1). `small` runs the same 2 phases, and keeps its proof.
 
 A loop is right-sized or it is wrong: a research loop that feels like ceremony for a research
 task is a defect, not rigor. Tool comparisons are evals; test-design passes ride the owning
@@ -181,7 +182,7 @@ migration (same dry-run + rollback shape); agent-org config rides spec-feature l
 | Design critique (default full lane, opt-in normal) | /kit:devs-team | critique appended to the active spec (else the brief) | advisory (default-run on full: SPEC-231) |
 | Spec     | /kit:spec | spec exists, Status: DRAFT | - |
 | Validate | /kit:spec-validate (a fresh-context validator /kit:spec and /kit:execute dispatch; runs on large specs only, a small normal-lane spec records an override) | Status: VALIDATED | ship gate (full lane); /kit:execute preflight (normal, full, backfill) |
-| Test plan (default for normal/full) | /kit:test-plan | `## Test plan` written into the spec, in the type's dialect (test-design-standard §5b) | advisory default (normal/full); tiny exempt |
+| Test plan (default for normal/full) | /kit:test-plan | `## Test plan` written into the spec, in the type's dialect (test-design-standard §5b) | advisory default (normal/full); tiny and small exempt |
 | Build    | /kit:execute or /kit:next | tasks checked, end verifiers PASS | verification pipeline (one builder, one end verification pass, fix; max 2) |
 | Review   | /kit:review or /kit:review-team | review verdict recorded; full lane loops per SPEC-231 | advisory (default-run + bounded loop on full: SPEC-231, docs/patterns/review-fix-loop.md) |
 | Docs     | /kit:docs | README/CHANGELOG match code | not a lane gate (cut: zero catches); `repokit doc-check` and `pr-checks` enforce freshness |
@@ -234,7 +235,7 @@ entry point (a bug-lane loop), not a linear phase between Reflect and the next c
 
 ## Order before the PR
 
-Strip before independent-check. Every step that edits code runs before the cross-family check, because a new commit voids an earlier pass on an older SHA.
+Normal and full lanes. Strip before independent-check. Every step that edits code runs before the cross-family check, because a new commit voids an earlier pass on an older SHA.
 
 ```
 build commits (/kit:execute) -> kit:slop-stripper -> battery (size gate) -> push + PR
@@ -425,7 +426,7 @@ builder to write code.
   `bash lib/gate/gate-ledger.sh outcome <rid> spec-critique start`,
   `bash lib/gate/gate-ledger.sh record <rid> spec-critique ran "<verdict> family=<model-family> findings=<N>"`,
   `bash lib/gate/gate-ledger.sh outcome <rid> spec-critique end caught=<true|false>`.
-- **Exemptions:** `tiny`, `normal`, `bug` (routine bugfixes), and `backfill` lanes are
+- **Exemptions:** `tiny`, `small`, `normal`, `bug` (routine bugfixes), and `backfill` lanes are
   exempt unless the change touches critique paths, so small changes stay fast.
 - **Command wiring:** `commands/spec.md` (Step 5b) and `commands/design.md` (Step 5e).
 
@@ -476,8 +477,8 @@ The lookup is the single router; no second one.
 
 Every left-arm step passes its review lens BEFORE the work descends, on EVERY lane:
 the lane's plan order (derived from the matrix below) IS the descent order, and the
-review obligation now exists on all five lanes (tiny carries a run-lite Review: a
-recorded self-review line; weight scales, the obligation never waives). Descent is
+review obligation now exists on every lane (tiny carries a self-review
+line, small one `kit:small-reviewer`; weight scales, the obligation never waives). Descent is
 DETECTED, never blocked mid-flight: `bash lib/gate/gate-ledger.sh descent
 <rid> <lane>` replays the ledger timeline and names every phase recorded while an
 earlier plan phase was still undisposed; ship-gate surfaces the count as an
@@ -489,7 +490,7 @@ shows violations correlate with escaped defects.
 How much ceremony each lane applies at each phase of the V-model. This table is the human
 view of the `[lane.<name>]` data in `kit.toml`, which `lib/gate/lane-data.sh` reads;
 `tests/test-lanes-data.sh workflow-view` pins the two equal, so edit `kit.toml` first. Rows are the
-five risk-tier lanes (definitions and task-type mapping in the lane table above
+risk-tier lanes (definitions and task-type mapping in the lane table above
 under "Size the work first"). Columns are the phases from the cycle table and
 the V-model lens above. Every cell is one of:
 
@@ -497,21 +498,21 @@ the V-model lens above. Every cell is one of:
 - **run-lite** -- lighter pass; advisory, opt-in, or quick-verify is enough.
 - **skip** -- this phase does not apply to this lane.
 
-| Phase | tiny | normal | full | bug | backfill |
-|---|---|---|---|---|---|
-| Think | skip | run-lite | run-lite | skip | run-lite |
-| Design (opt-in) | skip | skip | run-lite | skip | skip |
-| Design critique (default full lane, opt-in normal) | skip | skip | run-lite | skip | skip |
-| UI design (opt-in) | skip | skip | run-lite | skip | skip |
-| Spec | skip | measure-twice | measure-twice | skip | run-lite |
-| Validate | skip | run-lite | measure-twice | skip | run-lite |
-| Design record (design-bearing, ADR-0031 §1) | skip | run-lite | run-lite | skip | skip |
-| Test plan (default) | skip | run-lite | measure-twice | run-lite | skip |
-| Build | run-lite | measure-twice | measure-twice | measure-twice | skip |
-| Review | run-lite | measure-twice | measure-twice | measure-twice | run-lite |
-| Ship | skip | measure-twice | measure-twice | run-lite | skip |
-| Reflect | skip | skip | run-lite | skip | skip |
-| Debug (off-cycle) | skip | skip | skip | measure-twice | skip |
+| Phase | tiny | small | normal | full | bug | backfill |
+|---|---|---|---|---|---|---|
+| Think | skip | skip | run-lite | run-lite | skip | run-lite |
+| Design (opt-in) | skip | skip | skip | run-lite | skip | skip |
+| Design critique (default full lane, opt-in normal) | skip | skip | skip | run-lite | skip | skip |
+| UI design (opt-in) | skip | skip | skip | run-lite | skip | skip |
+| Spec | skip | skip | measure-twice | measure-twice | skip | run-lite |
+| Validate | skip | skip | run-lite | measure-twice | skip | run-lite |
+| Design record (design-bearing, ADR-0031 §1) | skip | skip | run-lite | run-lite | skip | skip |
+| Test plan (default) | skip | skip | run-lite | measure-twice | run-lite | skip |
+| Build | run-lite | run-lite | measure-twice | measure-twice | measure-twice | skip |
+| Review | run-lite | run-lite | measure-twice | measure-twice | measure-twice | run-lite |
+| Ship | skip | skip | measure-twice | measure-twice | run-lite | skip |
+| Reflect | skip | skip | skip | run-lite | skip | skip |
+| Debug (off-cycle) | skip | skip | skip | skip | measure-twice | skip |
 
 **Non-obvious depth calls** (logged for traceability):
 
@@ -566,22 +567,11 @@ add a column here and assign a depth per lane before shipping the change.
 
 ### Ship-time de-escalation
 
-Escalation is not one-way. `/kit:assign`'s floor check (`lane-classify.sh check`, above) and
-`/kit:execute`'s spec->build re-classify (`lane-classify.sh escalate`, "## The V-model descent
-contract" below) both only ever push a lane UP -- correct, since under-sizing is the dangerous
-direction. At **ship**, `lane-classify.sh deescalate` closes the loop the other way: when the
-lane actually SHIPPED was `normal`/`full` but the final diff (`base..HEAD` + any working-tree
-delta) stayed under **`LANE_DEESCALATE_FLOOR`** changed (added+deleted) lines -- an env var,
-default **20**, overridable per-run -- it prints one advisory nudge ("shipped as `<lane>` but
-the diff stayed tiny-sized ... consider `tiny` next time") and appends a `| ACTION |
-lane-deescalate chosen=<lane> lines=<N> floor=<F> verdict=misroute-tiny` ledger line, the data
-source for `lib/telemetry/lane-telemetry.sh`'s future misroute aggregation. 20 is loose enough that a
-real one-file bug tweak does not spuriously nudge, tight enough to catch a `normal`/`full`
-lane chosen for what turned out to be a copy-edit-sized diff; raise it to nudge less often,
-lower it to nudge more. `tiny`/`bug`/`backfill` never fire (nothing here ever calls a bug or
-backfill run "too heavy"). **ADVISORY ONLY**: it never re-classifies the run that already shipped, never blocks the
-push, and never cuts a gate. Wired at `commands/ship.md` Step 8, after the SPEC-136
-significance record.
+At ship, `lane-classify.sh deescalate` prints one advisory line when a `normal` or `full` run ends under
+**`LANE_DEESCALATE_FLOOR`** changed lines (an env var, default **20**): the small path would have done. With
+a rid it also writes `| ACTION | lane-deescalate chosen=<lane> lines=<N> floor=<F> verdict=misroute-small`.
+It never blocks, never changes the shipped run's lane, and never fires on another lane. Wired at
+`commands/ship.md` Step 8.
 
 ## Gate ledger and ship enforcement
 
@@ -765,7 +755,7 @@ session start
                           for whatever goal-loop activator is present, hand off to the
                           lane's first command. Mutator; does NOT execute, never writes
                           last-goal.md.
-  -> the lane runs        tiny | normal | full | bug | backfill (see the lane table above)
+  -> the lane runs        tiny | small | normal | full | bug | backfill (see the lane table above)
        normal/full -> /kit:spec -> /kit:spec-validate -> /kit:execute (verify pipeline)
                       (opt-in: /kit:devs-team before spec; /kit:test-plan before execute)
                       -> /kit:review -> /kit:docs -> /kit:ship -> /kit:retro
@@ -841,11 +831,8 @@ store: the pipe-delimited ledgers under `${XDG_STATE_HOME:-~/.local/state}/devki
 
 #### Review escalation
 
-A run that touches `lib/` or `hooks/` (the enforcement layer itself) owes the multi-lens
-review (`/kit:review-team`, 3 parallel lenses), not a single lens: the 2026-06-10 quality
-wave shipped two drafts with 2 HIGH findings each, both in those surfaces, both caught
-only because the single reviewer happened to look in the right place. Lens diversity is
-the cheap insurance.
+A `normal` or `full` run that touches `lib/` or `hooks/` (the enforcement layer itself) owes the
+multi-lens review (`/kit:review-team`, 3 parallel lenses), not a single lens.
 
 #### What the operator sees, and when
 
@@ -889,7 +876,7 @@ good"; gate `skip`/`ovr` per lane flags ceremony misfit.
 Two self-check clauses run during Build/Reflect. Both WARN and LOG to `~/.local/state/devkit/logs/completeness.log` (one line per event); neither hard-blocks. `/kit:ship` and `/kit:retro` review that log at the gate. Hard blocks stay reserved for the safety subset (PHILOSOPHY rejects hard-gating process completeness).
 
 - **Decision-translation.** Each decision in a spec's optional **Build decisions** sub-list (the decisions that imply implementation, tagged under a `### Build decisions` heading or a `Build:` prefix in the Decision Log) must be referenced by ID or `Implements:` target in a task or acceptance criterion; an orphan is warned + logged. Scope: ONLY the Build-decisions list. Rationale, rejected-alternative, and `(validation)`/`(reconciliation)` decisions are exempt. If a spec has no Build-decisions list, the clause is a no-op.
-- **Doc-update.** The diff against the integration branch's merge-base (pinned, not a floating base) is checked against the doc-impact map below; a change that touches X without its companion docs is warned + logged. Normal/full lanes only (tiny-lane ship suppresses it).
+- **Doc-update.** The diff against the integration branch's merge-base (pinned, not a floating base) is checked against the doc-impact map below; a change that touches X without its companion docs is warned + logged. Normal/full lanes only.
 
 #### Doc-impact map
 Per change-type, the companion docs that must move with it. This covers the enumerated change-types; an unenumerated type is a logged gap (a warning), not a guarantee.
@@ -1291,7 +1278,7 @@ ID + BACKLOG row (approve-before-allocate, sanitized) before routing as usual.
 ### Pick a lane (the decision tree)
 
 ```text
-                       is it a defect / regression / failing test ?
+             is it a defect with no known cause / a failing test you cannot explain ?
                                    │ yes            │ no
                                    ▼                ▼
                                  bug          new work on an existing repo
@@ -1300,7 +1287,8 @@ ID + BACKLOG row (approve-before-allocate, sanitized) before routing as usual.
                                                    ▼            ▼
                                                 backfill    how big / how risky ?
                                                             ├─ trivial edit ....... tiny
-                                                            ├─ one bounded change. normal
+                                                            ├─ up to 200 lines ... small (default)
+                                                            ├─ larger, open design  normal
                                                             └─ risk-list match .... full
 ```
 

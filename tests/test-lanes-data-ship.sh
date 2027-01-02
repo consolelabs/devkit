@@ -91,6 +91,27 @@ CASES
   [ -z "$bad" ] && pass ship-floor-owes-build-review || fail ship-floor-owes-build-review "$bad"
 }
 
+# The small lane owes no ledger row on a clean diff, and sheds nothing on a hard path: whether the lane comes
+# from a spec header, a START line or nowhere, the push is refused until build and review are on record.
+case_ship_small_lane() {
+  local bad="" how
+  for how in header start none; do
+    ship_fixture clean "$([ "$how" = header ] && echo small || echo none)"
+    [ "$how" != start ] || gl start x small small spec-feature spec-feature fx >/dev/null 2>&1
+    run_hook; [ "$HOOK_RC" = 0 ] || bad="$bad [clean $how: rc=$HOOK_RC $HOOK_ERR]"
+    ship_fixture migration "$([ "$how" = header ] && echo small || echo none)"
+    [ "$how" != start ] || gl start x small small spec-feature spec-feature fx >/dev/null 2>&1
+    run_hook
+    { [ "$HOOK_RC" = 2 ] && grep -qF 'hard path (migration' <<<"$HOOK_ERR" && grep -qx '  - review' <<<"$HOOK_ERR"; } \
+      || bad="$bad [migration $how: rc=$HOOK_RC $HOOK_ERR]"
+    record_gates build; run_hook; [ "$HOOK_RC" = 2 ] || bad="$bad [migration $how, no review: rc=$HOOK_RC]"
+    record_gates review; run_hook; [ "$HOOK_RC" = 0 ] || bad="$bad [migration $how, recorded: rc=$HOOK_RC $HOOK_ERR]"
+  done
+  ship_fixture clean none; HOOK_OPERATOR="$KIT_DIR/tests/fixtures/gates-on" run_hook
+  { [ "$HOOK_RC" = 2 ] && grep -q 'no proof' <<<"$HOOK_ERR"; } || bad="$bad [clean, no proof: rc=$HOOK_RC]"
+  [ -z "$bad" ] && pass ship-small-lane || fail ship-small-lane "$bad"
+}
+
 # With proof_of_done on, a hard path also owes its proof, and a recorded build and review do not stand in for it.
 case_ship_hard_path_no_proof_no_review() {
   local op bad=""; op="$KIT_DIR/tests/fixtures/gates-on"
@@ -641,7 +662,7 @@ TOML
 }
 
 
-ALL="ship-migration-blocks ship-floor-owes-build-review ship-hard-path-no-proof-no-review ship-migration-absent-quiet ship-switch-off-on-base ship-flip-gate-in-pr ship-hollow-full-override ship-data-loss ship-no-spec-blocks ship-suggest-advisory hook-timeout ship-operator-hollow-full ship-push-forms ship-base-is-origin-head ship-checks-pushed-ref ship-slug-quoted ship-merge-base-once ship-fail-closed-refs floor-diff-hardening floor-plus-line floor-where-boundary floor-timing-30k safety-push-forms ship-marker-collisions ship-continuation-and-heredoc ship-marker-at-base door-paths-kit-toml door-paths-repokit-fallback-and-precedence protected-paths-kit-toml unified-kit-toml-exempt-and-lane"
+ALL="ship-migration-blocks ship-floor-owes-build-review ship-small-lane ship-hard-path-no-proof-no-review ship-migration-absent-quiet ship-switch-off-on-base ship-flip-gate-in-pr ship-hollow-full-override ship-data-loss ship-no-spec-blocks ship-suggest-advisory hook-timeout ship-operator-hollow-full ship-push-forms ship-base-is-origin-head ship-checks-pushed-ref ship-slug-quoted ship-merge-base-once ship-fail-closed-refs floor-diff-hardening floor-plus-line floor-where-boundary floor-timing-30k safety-push-forms ship-marker-collisions ship-continuation-and-heredoc ship-marker-at-base door-paths-kit-toml door-paths-repokit-fallback-and-precedence protected-paths-kit-toml unified-kit-toml-exempt-and-lane"
 if [ "$#" -eq 0 ]; then set -- $ALL; fi
 for c in "$@"; do run_case "$c"; done
 [ "$FAILS" -eq 0 ]

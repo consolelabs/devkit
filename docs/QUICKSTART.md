@@ -1,6 +1,6 @@
 # Quickstart
 
-Use this when you have never run the kit and want one full lap on your own repo: install, turn the gates on, a tiny change, a specced change, and landing the session. Plan on about an hour.
+Use this when you have never run the kit and want one full lap on your own repo: install, turn the gates on, a small change, a specced change, and landing the session. Plan on about an hour.
 
 ## 1. Install
 
@@ -33,7 +33,7 @@ Run `/kit:start` at the top of every session. It reads the repo and names the ne
 [devkit] | next: no spec found; state the task (the kit routes it), or /kit:think then /kit:spec
 ```
 
-## 4. Make a tiny change
+## 4. Make a small change
 
 Say what you want in plain words: "fix a typo in the README". The kit sizes the work first. The classifier answers:
 
@@ -44,11 +44,11 @@ reason: pure cosmetic
 flags: tiny
 ```
 
-The tiny lane runs two phases, build and review, so a small change stays light. Make the edit on a branch, then run `/kit:review` and `/kit:ship`. Ship checks the review verdict, bumps the version, writes the commit and opens the PR. You never push to the default branch; the `safety-gate` and `ship-gate` hooks refuse it.
+A change that adds behavior, such as "add a --version flag to the CLI", answers `small`, the default: up to 200 changed lines and no hard path. Both skip the spec. The agent makes the edit on a branch with a test, one fresh `small-reviewer` checks it, and the PR opens with a `## Proof` section. You never push to the default branch; the `safety-gate` and `ship-gate` hooks refuse it.
 
 ## 5. Make a specced change
 
-A change that adds behavior takes the normal lane. The classifier answers `normal` for "add a --version flag to the CLI". Walk the phases:
+A change over 200 lines, or one with an open design question, takes the normal lane. Walk the phases:
 
 1. `/kit:think` asks six forcing questions about the idea. Answer them.
 2. `/kit:spec` writes the contract to `docs/specs/SPEC-NNN-<slug>.md`, with a `Lane:` line.

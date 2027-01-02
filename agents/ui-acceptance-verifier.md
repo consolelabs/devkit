@@ -1,6 +1,6 @@
 ---
 name: ui-acceptance-verifier
-description: "Check a PR preview against acceptance criteria"
+description: "Check a PR preview's criteria"
 tools:
   - Read
   - Grep

@@ -204,7 +204,7 @@ every output feeds a gate, a lens, or a worker slot.
               lane-classify                    role-classify   task-type-classify   significance-classify
               (risk)                           (domain)        (work type)          (understanding debt)
                      │                                │          │                         │
-       tiny|normal|full|bug|backfill      security|db-migration| incident|learning|       tap|wave|
+  tiny|small|normal|full|bug|backfill     security|db-migration| incident|learning|       tap|wave|
                      │                    frontend|performance| planning|operate|eval|    not-significant
                      │                    data-etl|infra|api|   research|doc|migration|            │
                      │                    generic              reconcile|data-tool|                │

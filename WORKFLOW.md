@@ -13,7 +13,7 @@ Read `AGENTS.md` zone 1 ("Read in this order") for the full ordered list, then
 return here.
 
 **Full content:** [`docs/WORKFLOW.md`](docs/WORKFLOW.md) -- the phase cycle, the
-V-model lens, the lane×phase depth matrix (lanes: `tiny` / `normal` / `full` /
+V-model lens, the lane×phase depth matrix (lanes: `tiny` / `small` / `normal` / `full` /
 `bug` / `backfill`; phases: grill, think, spec, spec-critique, test-plan,
 execute, review, docs, ship, retro), gate ledger + ship enforcement, the
 understanding axis, mega-goal delegate execution, and the flow/loop ASCII
@@ -24,7 +24,7 @@ the bulk at `docs/WORKFLOW.md` directly (SPEC-185).
 
 ## Order before the PR
 
-Strip before independent-check. Every step that edits code runs before the cross-family check, because a new commit voids an earlier pass on an older SHA.
+Normal and full lanes. Strip before independent-check. Every step that edits code runs before the cross-family check, because a new commit voids an earlier pass on an older SHA.
 
 ```
 build commits (/kit:execute) -> kit:slop-stripper -> battery (size gate) -> push + PR

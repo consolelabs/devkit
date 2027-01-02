@@ -11,7 +11,7 @@
 #   required <lane>                     print the lane's required gate keys
 #   start    <rid> <chosen-lane> <classified-lane> <chosen-type> [classified-type] [repo]   record routing facts
 #   start --amend <same args>           sanctioned correction; readers take the last AMEND. May raise the lane
-#                                       (tiny < normal = bug = backfill < full); lowering is refused
+#                                       (tiny < small < normal = bug = backfill < full); lowering is refused
 #                                       unless `start --amend --lower --reason "<text>" <rid> ...`, which
 #                                       also logs a `GATE | lane-lower | override` line
 #   review-verdict <rid>                print the last verdict recorded by a review (SHIP | FIX THEN SHIP | DO NOT SHIP)
@@ -217,8 +217,8 @@ lane_of_run() {
   lane_effective ${opt:+"$opt"} "$(ledger_file "$rid")" "$spec"
 }
 
-# Strictness rank of a lane, for the amend guard (the table is lane_rank_of in lane-data.sh): tiny 1, normal 2,
-# full 3. The special lanes bug and backfill sit at normal's rank, so moving between them stays free (their old rule) while a drop from
+# Strictness rank of a lane, for the amend guard (the table is lane_rank_of in lane-data.sh): tiny 1, small 2, normal 3,
+# full 4. The special lanes bug and backfill sit at normal's rank, so moving between them stays free (their old rule) while a drop from
 # full to either still needs --lower. A lane outside this set has no rank; an amend to one is refused,
 # and an amend FROM one (a hand-written first START) is not compared.
 _lane_rank() {
@@ -262,7 +262,7 @@ start() {
   classified="$(printf '%s' "$classified" | tr ' ' '-')"
   # An unknown lane is refused on a plain START too: readers resolve the lane against the declared lanes
   # (lane_effective), so a stray name (fix, light, standard) would only read as absent. A lanes.d overlay lane
-  # (a vertical kit's `study`) is declared, so a plain START may use it. The amend arm takes the five kit lanes
+  # (a vertical kit's `study`) is declared, so a plain START may use it. The amend arm takes the kit lanes
   # only: ship-gate reads the lane back with [a-z-]+, so a look-alike name (tiny2, tiny_x) would read as
   # tiny and dodge the lowering guard below. Old ledgers stay readable, none is rewritten.
   if [ "$marker" = START-AMEND ]; then
@@ -281,7 +281,7 @@ start() {
     prank="$(_lane_rank "$prev")"; nrank="$(_lane_rank "$lane")"
     if [ -n "$prank" ] && [ -n "$nrank" ] && [ "$nrank" -lt "$prank" ]; then
       if [ "$lower" != 1 ]; then
-        echo "start --amend: refused. '$rid' is lane $prev; $lane is lighter (order: tiny < normal = bug = backfill < full)." >&2
+        echo "start --amend: refused. '$rid' is lane $prev; $lane is lighter (order: tiny < small < normal = bug = backfill < full)." >&2
         echo "To lower the lane on purpose: start --amend --lower --reason \"<why>\" $rid $lane ... (flags before the rid; record-batch has none, so run start --amend --lower first). Recorded as a lane-lower override for audit." >&2
         return 65
       fi
@@ -853,11 +853,11 @@ check() {
   # lane with no valid lane data (a typo, or "mega"). Reading its EMPTY stream in
   # the loop below would leave missing=0 and vacuously PASS -- so an unknown lane would let
   # mega-merge auto-merge (and ship-gate pass) with zero gates enforced. Distinguish it from a
-  # VALID lane that legitimately has zero measure-twice gates (e.g. `tiny`): `required` exits 0
+  # VALID lane that legitimately has zero measure-twice gates (`tiny`, `small`): `required` exits 0
   # there with empty output, which correctly passes.
   local req
   if ! req="$(LANES_KIT_ONLY="$kl" required "$lane" 2>/dev/null)"; then
-    echo "check: unknown lane '$lane' (no valid [lane.$lane] data in kit.toml: tiny|normal|full|bug|backfill); refusing, fail-closed" >&2
+    echo "check: unknown lane '$lane' (no valid [lane.$lane] data in kit.toml: tiny|small|normal|full|bug|backfill); refusing, fail-closed" >&2
     return 1
   fi
   local f; f="$(ledger_file "$rid")"
@@ -879,7 +879,7 @@ check() {
 
 # plan: the lane's ordered phase checklist, derived from the lane data (absent phases
 # omitted; required = required, light = lite). grill is prepended as the universal
-# intake phase (tiny lane exempt). This is what /kit:assign prints right after a
+# intake phase (tiny and small exempt). This is what /kit:assign prints right after a
 # lane is committed, so the operator sees the road before the run starts.
 plan() {
   local lane="${1:-}"; [ -n "$lane" ] || { echo "usage: plan <lane>" >&2; return 64; }
@@ -898,7 +898,7 @@ plan() {
   fi
   [ "$known" = 1 ] || { echo "unknown lane '$lane' (no valid [lane.$lane] data in kit.toml; no lanes.d drop-in)" >&2; return 1; }
   local i=0 ph cell mark
-  if [ "$lane" != "tiny" ]; then
+  if [ "$lane" != tiny ] && [ "$lane" != small ]; then
     i=1; printf '%2d. %-18s %s\n' 1 "grill" "intake (universal)"
   fi
   while IFS=$'\t' read -r ph cell; do

@@ -130,6 +130,7 @@ Every command and agent mapped to its V-model arm, grouped so the left side (BUI
 | `/kit:review-team` | command | Code review | gate | Parallel variant; dispatches `security-reviewer` (security) plus the `code-reviewer` agent x2 (architecture / test-coverage lenses), a domain lens (`api-reviewer`, `frontend-reviewer`, `infra-reviewer`, `performance-reviewer`) when the diff touches that area, and the `advisor` extra lens |
 | `/kit:docs` | command | Doc sync | gate | Diffs code vs docs and patches drift; dispatches doc-verifier before committing |
 | `/kit:gauntlet` | command | Contributor-surface convergence | gate | Maintainer-only bounded-revise loop (Evaluator-Optimizer lineage) proving a median-skill dev can onboard from the docs alone, build one seed card, and submit unaided; each round persists a full run record (`docs/verification/gauntlet/<date>-<slug>/`), the orchestrator revises the surface, tears down, respins |
+| `small-reviewer` | agent | Code review | gate | The one fresh review of a small change, over the diff alone; read-only; dispatched by the session that built it (`AGENTS.md` zone 2) |
 | `code-reviewer` | agent | Code review | gate | Focused single-lens reviewer; dispatched by /review-team with a lens (architecture / test-coverage; security now uses security-reviewer) |
 | `security-reviewer` | agent | Security review | gate | Deep security analysis; dispatched by `/kit:review-team` as the security reviewer (replacing the generic code-reviewer security lens); also invocable directly for an ad-hoc deep pass |
 | `doc-verifier` | agent | Docs verification | gate | Verifies doc claims against live codebase after /docs updates; read-only; the doc-sync twin of task-verifier |
@@ -651,7 +652,7 @@ guard), and how do I trigger it.
       ▲                      │ lane=normal           └───────────┘                   │ DRAFT          │
       │ shipped              │ (skip design)                                          ▼                │
       │                      ├──────────────────────────────────────────────▶  VALIDATING            │
-      │                      │ lane=tiny: edit->verify->done (no spec)               │ VALIDATED       │
+      │                      │ lane=tiny|small: build->review->PR (no spec)          │ VALIDATED       │
       │                      │ lane=bug ─────────────▶ DEBUGGING                      │  ▲ NEEDS        │
       │                      │ lane=backfill: docs only, no app code                  │  │ REVISION     │
       │                      ▼                                                        ▼  │              │
@@ -677,7 +678,7 @@ guard), and how do I trigger it.
 | IDLE | "what's next" then pick; `/assign ID`; "apply SDD X"; vague brief | none | TRIAGING |
 | TRIAGING | lane = full | scope confirmed | DESIGNING |
 | TRIAGING | lane = normal | scope confirmed | SPECIFYING |
-| TRIAGING | lane = tiny | trivial edit | BUILDING (no spec) |
+| TRIAGING | lane = tiny, small | trivial edit; up to 200 lines, no hard path | BUILDING (no spec) |
 | TRIAGING | lane = bug | a defect | DEBUGGING |
 | DESIGNING | "iterate", redirect | per-section approval pending | DESIGNING |
 | DESIGNING | "design is good, write the spec" | solution approved | SPECIFYING |

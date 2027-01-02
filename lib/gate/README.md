@@ -214,13 +214,13 @@ A run owes one lane, resolved in one place (`lane_effective` in `lane-data.sh`, 
 `START`, else the spec's `Lane:` header, else (only with `--default`) the classifier default.
 ship-gate reads the lane through that verb. The lane the push is checked against is the STRICTER of
 that ledger lane and the spec header (by lane rank), so a plain `START` cannot shed the header's
-gates; only an amend written with `--lower --reason` may go below it. A `START` whose lane is not one of the five lane names
+gates; only an amend written with `--lower --reason` may go below it. A `START` whose lane is not one of the lane names
 (old ledgers carry `fix`, `light`, `standard`) reads as absent, so the next source answers; no
 ledger is rewritten. A plain `start` with an unknown lane exits 64 and lists the valid names.
 
 `gate ledger start --amend <rid> <lane> ...` appends a `START-AMEND` line; every reader, ship-gate
 included, takes the LAST one as the run's lane. An amend may raise the lane. It refuses (exit 65,
-nothing written) to lower it, because a lighter lane sheds required gates. Order: `tiny` <
+nothing written) to lower it, because a lighter lane sheds required gates. Order: `tiny` < `small` <
 `normal` = `bug` = `backfill` < `full`. The special lanes sit at `normal`'s rank, so moving
 between them stays free and a drop from `full` to either needs the flags. An amend to any other
 name (`tiny2`, `Tiny`) exits 64, because ship-gate reads the lane back as `[a-z-]+` and a look-alike

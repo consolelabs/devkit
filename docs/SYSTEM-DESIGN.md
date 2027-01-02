@@ -131,6 +131,7 @@ Which lanes run which levels, from the lane x phase depth matrix in `docs/WORKFL
 | Lane | Brief | Design | Spec | Test plan | Build | Review | Ship |
 |---|---|---|---|---|---|---|---|
 | tiny | skip | skip | skip | skip | run-lite | run-lite | skip |
+| small | skip | skip | skip | skip | run-lite | run-lite | skip |
 | normal | run-lite | skip | measure-twice | run-lite | measure-twice | measure-twice | measure-twice |
 | full | measure-twice | measure-twice | measure-twice | measure-twice | measure-twice | measure-twice | measure-twice |
 | bug | skip | skip | skip | run-lite | measure-twice | measure-twice | run-lite |
@@ -1486,10 +1487,7 @@ One `classify` call, from input to lane, plus the three post-intake moves (`chec
      (7) soft flags >= 4 ---------(yes)--> [LANE: default + SUGGEST: full]
                | (no)
                v
-     (8) soft flags 2..3 ---------(yes)--> [LANE: normal]
-               | (no)
-               v
-         [LANE: default]
+         [LANE: default] (small)
 
   Post-intake transitions (monotonic):
     [STARTED(L)] --(escalate <L> <spec>, rank(spec) > rank(L))--> [ESCALATE L -> L']
@@ -1509,7 +1507,7 @@ states:
   - {name: unclassified, initial: true, at: [0, 1]}
   - {name: evaluating, at: [1, 1]}
   - {name: lane_tiny, at: [2, 0]}
-  - {name: lane_normal, at: [2, 1]}
+  - {name: lane_default, at: [2, 1]}
   - {name: lane_full, tone: rose, at: [2, 2]}
   - {name: lane_bug, at: [3, 0]}
   - {name: lane_backfill, at: [3, 2]}
@@ -1522,15 +1520,15 @@ transitions:
   - {from: evaluating, to: lane_backfill, event: "backfill phrase, no hard keyword"}
   - {from: evaluating, to: lane_tiny, event: "tiny cosmetic, or doc-bootstrap without SUGGEST"}
   - {from: evaluating, to: lane_bug, event: bug keywords}
-  - {from: evaluating, to: lane_normal, event: "soft flags 2..3 (>=4 adds SUGGEST full)"}
-  - {from: lane_normal, to: downgrade_warn, event: "check: chosen < suggested", tone: gray}
-  - {from: lane_normal, to: escalate, event: "escalate: rank(spec) > rank(L)"}
-  - {from: lane_normal, to: floor_full, event: "floor at ship: hard-path hit (fail closed)", tone: rose, via: [[1, 3.6], [0, 3.6]]}
+  - {from: evaluating, to: lane_default, event: "no word rule; 4+ soft flags add SUGGEST full"}
+  - {from: lane_default, to: downgrade_warn, event: "check: chosen < suggested", tone: gray}
+  - {from: lane_default, to: escalate, event: "escalate: rank(spec) > rank(L)"}
+  - {from: lane_default, to: floor_full, event: "floor at ship: hard-path hit (fail closed)", tone: rose, via: [[1, 3.6], [0, 3.6]]}
 ```
 
 | State | Event / verb | Guard | Next | Exit |
 |---|---|---|---|---|
-| `UNCLASSIFIED` | `classify lane classify [--files F] "<desc>"` | `--files` hard-path evaluated before `tiny` | `LANE` (`tiny|normal|full|bug|backfill`) | `0` (`64` bad args) |
+| `UNCLASSIFIED` | `classify lane classify [--files F] "<desc>"` | `--files` hard-path evaluated before `tiny` | `LANE` (`tiny|small|normal|full|bug|backfill`) | `0` (`64` bad args) |
 | `CHOSEN(L)` | `check <L> "<desc>"` | `L` in `LANE_NAMES` | `OK` / `DOWNGRADE_WARN` | `0` (`64` unknown lane) |
 | `SPEC_READY(L)` | `escalate <L> <spec>` | `L` in `LANE_NAMES`, spec exists, up-only | `ESCALATE` / `HOLD` | `0` (`64` unknown) |
 | `PUSHING` | `floor <root> [<base>]` | `git diff` exits `0` (fail closed on error) | `FLOOR_FULL` / `CLEAR` | `0` (`1` on git error) |

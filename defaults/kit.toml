@@ -182,6 +182,10 @@ asset_bucket   = "kit-proof-assets"  # [impl] the R2 bucket name; the account id
 phases = ["build", "review"]
 light  = ["build", "review"]
 
+[lane.small]                    # [impl] lib/gate/lane-data.sh
+phases = ["build", "review"]
+light  = ["build", "review"]
+
 [lane.normal]                   # [impl] lib/gate/lane-data.sh
 phases = ["think", "spec", "validate", "design-record", "test-plan", "build", "review", "ship"]
 light  = ["think", "validate", "design-record", "test-plan"]
@@ -199,7 +203,7 @@ phases = ["think", "spec", "validate", "review"]
 light  = ["think", "spec", "validate", "review"]
 
 [lanes]                         # [impl] lib/classify/lane-classify.sh, lib/gate/lane-data.sh
-default          = "normal"     #        the lane classify returns when no rule picks another
+default          = "small"      #        the lane classify returns when no rule picks another
 extra_hard_paths = ""           #        ERE over changed paths; ADDS to the built-in hard paths, never removes
 
 [output]                        # [impl] install.sh step 6b (SPEC-252); read at install time, never by a hook

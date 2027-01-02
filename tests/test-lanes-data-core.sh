@@ -9,7 +9,7 @@ KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$KIT_DIR/tests/lib/lanes-data-stub.sh"
 
 # ---------------------------------------------------------------------------
-# capture: plan + required for all five lanes, plus progress + descent against a canned
+# capture: plan + required for every lane, plus progress + descent against a canned
 # fixture ledger (fixed rid; ran, skipped, bare skip, override, one out-of-order record).
 # ---------------------------------------------------------------------------
 capture() {
@@ -63,22 +63,22 @@ case_parity() {
 # lane-rank-one-source: the strictness rank is declared once (lane-data.sh) and both callers
 # wrap it: the classifier maps an unknown lane to -1, the ledger leaves it empty.
 case_lane_rank_one_source() {
-  local out want="tiny=1 normal=2 bug=2 backfill=2 full=3 nope=<empty>"
+  local out want="tiny=1 small=2 normal=3 bug=3 backfill=3 full=4 nope=<empty>"
   out="$(bash -c '
     source "$1/lib/gate/lane-data.sh"
-    for l in tiny normal bug backfill full nope; do printf "%s=%s " "$l" "$(lane_rank_of "$l" || true)"; done' _ "$KIT_DIR" | sed -e 's/nope= /nope=<empty> /')"
+    for l in tiny small normal bug backfill full nope; do printf "%s=%s " "$l" "$(lane_rank_of "$l" || true)"; done' _ "$KIT_DIR" | sed -e 's/nope= /nope=<empty> /')"
   [ "${out% }" = "$want" ] && pass "lane-rank-one-source: lane-data ranks" || fail "lane-rank-one-source" "lane-data got [$out]"
   out="$(bash -c '
     source "$1/lib/classify/lane-classify.sh"
-    for l in tiny normal bug backfill full nope; do printf "%s=%s " "$l" "$(lane_rank "$l")"; done' _ "$KIT_DIR")"
-  [ "${out% }" = "tiny=1 normal=2 bug=2 backfill=2 full=3 nope=-1" ] \
+    for l in tiny small normal bug backfill full nope; do printf "%s=%s " "$l" "$(lane_rank "$l")"; done' _ "$KIT_DIR")"
+  [ "${out% }" = "tiny=1 small=2 normal=3 bug=3 backfill=3 full=4 nope=-1" ] \
     && pass "lane-rank-one-source: classifier keeps -1 for an unknown lane" || fail "lane-rank-one-source" "classifier got [$out]"
   out="$(bash -c '
     source "$1/lib/gate/lane-data.sh"
-    eval "$(sed -n "/^_lane_rank() {/,/^}/p" "$1/lib/gate/gate-ledger.sh")"
-    for l in tiny normal bug backfill full nope; do printf "%s=%s " "$l" "$(_lane_rank "$l")"; done' _ "$KIT_DIR" | sed -e 's/nope= /nope=<empty> /')"
+    eval "$(sed -n "/^_lane_rank()/,/^}/p" "$1/lib/gate/gate-ledger.sh")"
+    for l in tiny small normal bug backfill full nope; do printf "%s=%s " "$l" "$(_lane_rank "$l")"; done' _ "$KIT_DIR" | sed -e 's/nope= /nope=<empty> /')"
   [ "${out% }" = "$want" ] && pass "lane-rank-one-source: ledger keeps empty for an unknown lane" || fail "lane-rank-one-source" "ledger got [$out]"
-  if grep -qE '^[[:space:]]*(tiny\)|normal\|bug\|backfill\))' "$LC" "$GL"; then
+  if grep -qE '^[[:space:]]*(tiny\)|small\)|normal\|bug\|backfill\))' "$LC" "$GL"; then
     fail "lane-rank-one-source" "a second rank table survives in lane-classify.sh or gate-ledger.sh"
   else
     pass "lane-rank-one-source: no second rank table"
@@ -90,12 +90,35 @@ case_parity_after_flip() {
   d="$(diff <(_annotate < "$BASELINE") <(capture | _annotate) | grep -E '^[<>]' || true)"
   [ -n "$d" ] || { fail parity-after-flip "no difference: the flip did not land"; return; }
   # The docs cut also drops docs from normal, full and backfill, which renumbers ship/reflect and shortens step N/M.
+  # The small lane has no baseline; workflow-view and small-lane pin it.
   # The full lane lists think, design, design-critique, design-record and reflect as light.
-  bad="$(printf '%s\n' "$d" | grep -vE '^[<>] (plan|required|progress|descent) normal: .*(validate|review)' \
+  bad="$(printf '%s\n' "$d" | grep -vE '^> (plan|required|progress|descent) small: ' \
+    | grep -vE '^[<>] (plan|required|progress|descent) normal: .*(validate|review)' \
     | grep -vE '^[<>] (plan|required|progress|descent) full: .*(think|design|reflect)' \
     | grep -vE '^[<>] (plan|required|progress|descent) (normal|full|backfill): .*(docs|ship|reflect|step [0-9]+/[0-9]+|review +\(|▶review)' || true)"
   if [ -z "$bad" ]; then pass parity-after-flip
   else fail parity-after-flip "unexpected changed lines: $(printf '%s' "$bad" | head -4 | tr '\n' '~')"; fi
+}
+
+# The small lane is the default, requires no ledger row, and its front-door text holds: the size in AGENTS.md
+# is the one in policy/review-policy.toml, and the reviewer and the size check it names exist.
+case_small_lane() {
+  new_log
+  local bad="" max sec out
+  out="$(lcx classify "add an optional argument to parse()" 2>&1)"; [ "$out" = small ] || bad="$bad [default => $out]"
+  [ "$(gl required small 2>/dev/null)" = "" ] && gl check small none >/dev/null 2>&1 || bad="$bad [small requires a row]"
+  grep -q grill <<< "$(gl plan small 2>/dev/null)" && bad="$bad [small plans a grill]"
+  out="$(lcx check small "fix the off-by-one in parse()" 2>&1)"; [ -z "$out" ] || bad="$bad [a bug fix warns on small: $out]"
+  out="$(lcx check tiny "add an optional argument to parse()" 2>&1)"
+  grep -q 'LANE-DOWNGRADE: chosen=tiny suggested=small' <<<"$out" || bad="$bad [tiny under small is silent: $out]"
+  out="$(gl start --amend s1 small small doc 2>&1; gl start --amend s1 tiny small doc 2>&1)"
+  grep -q 'refused' <<<"$out" || bad="$bad [small -> tiny needs no reason: $out]"
+  max="$(sed -n 's/^light_max_lines = \([0-9]*\).*/\1/p' "$KIT_DIR/policy/review-policy.toml")"
+  sec="$(sed -n '/^\*\*Small change/,/^\*\*Everything else/p' "$KIT_DIR/AGENTS.md")"
+  grep -qF "Up to $max changed lines" <<<"$sec" || bad="$bad [AGENTS.md does not say $max]"
+  grep -qF 'kit:small-reviewer' <<<"$sec" && [ -f "$KIT_DIR/agents/small-reviewer.md" ] || bad="$bad [no small-reviewer]"
+  grep -qF 'lib/gate/battery-gate.sh' <<<"$sec" || bad="$bad [the size check is not named]"
+  [ -z "$bad" ] && pass small-lane || fail small-lane "$bad"
 }
 
 case_plan_flip() {
@@ -107,7 +130,7 @@ case_plan_flip() {
 case_four_false_hits() {
   local t out bad=""
   for t in "add token count column" "add queue timeout" "add webhook retry log line" "add user role label"; do
-    out="$(lcx classify "$t" 2>&1)"; [ "$out" = normal ] || bad="$bad [$t => $out]"
+    out="$(lcx classify "$t" 2>&1)"; [ "$out" = small ] || bad="$bad [$t => $out]"
   done
   [ -z "$bad" ] && pass four-false-hits || fail four-false-hits "$bad"
 }
@@ -125,7 +148,7 @@ case_suggest_records() {
   led="$(cat "$LOGD/runs/sr-1.log" 2>/dev/null)"
   lcx classify "add a users table migration" >/dev/null 2>&1
   extra="$(find "$LOGD/runs" -mindepth 1 -maxdepth 1 ! -name '.*' ! -name sr-1.log 2>/dev/null | wc -l | tr -d ' ')"
-  if [ "$out" = normal ] && grep -qF 'LANE-SUGGEST: full (data-model)' <<<"$err" \
+  if [ "$out" = small ] && grep -qF 'LANE-SUGGEST: full (data-model)' <<<"$err" \
      && grep -qF '| ACTION | lane-suggest full flags=data-model' <<<"$led" && [ "$extra" = 0 ]; then pass suggest-records
   else fail suggest-records "out=$out err=$err ledger=$led extra-ledgers=$extra"; fi
 }
@@ -248,7 +271,7 @@ case_override_uncommitted() {
   plan="$(plan_phases normal)"; err="$(KIT_PROJECT_ROOT="$ROOT" gl plan normal 2>&1 >/dev/null)"
   cls="$(KIT_PROJECT_ROOT="$ROOT" lcx classify "add a users page" 2>/dev/null)"
   cerr="$(KIT_PROJECT_ROOT="$ROOT" lcx classify "add a users page" 2>&1 >/dev/null)"
-  if grep -qw review <<<"$plan" && [ "$cls" = normal ] \
+  if grep -qw review <<<"$plan" && [ "$cls" = small ] \
      && grep -q 'not committed and clean' <<<"$err" && grep -qF '[lanes] default' <<<"$cerr"; then pass override-uncommitted
   else fail override-uncommitted "plan='$plan' classify='$cls' err='$err' cerr='$cerr'"; fi
 }
@@ -373,8 +396,8 @@ case_risk_verb() {
   done <<'CASES'
 full|add jwt authentication
 full|add webhook signature check
-normal|add a date picker to the settings page
-normal|add token count column
+small|add a date picker to the settings page
+small|add token count column
 tiny|fix a typo in the auth README
 bug|the parser crashes on empty input, fix the regression
 CASES
@@ -396,7 +419,7 @@ case_floor_no_leaks() {
   if [ -z "$out" ]; then pass floor-no-leaks; else fail floor-no-leaks "RETURN trap left set: $out"; fi
 }
 
-# Only the five kit lanes exist: a committed [lane.mega] block must not turn `mega` into a lane
+# Only the kit lanes exist: a committed [lane.mega] block must not turn `mega` into a lane
 # whose gate check passes (check fails closed on an unknown lane).
 case_override_unknown_lane_name() {
   mkrepo; new_log
@@ -471,7 +494,7 @@ phases = ["think", "spec", "validate", "design-record", "test-plan", "build", "s
   [ "$n" = 1 ] && pass start-no-duplicate-skips || fail start-no-duplicate-skips "review skipped line appears $n times (want 1)"
 }
 
-# tiny is not a valid default lane: it would waive the spec for every untagged task.
+# tiny is not a valid default lane: it would waive the fresh review for every untagged task.
 case_default_rejects_tiny() {
   mkrepo
   commit_kit_toml '[lanes]
@@ -502,7 +525,7 @@ case_kit_own_session_not_auth() {
 }
 
 
-ALL="lane-rank-one-source parity-after-flip plan-flip four-false-hits webhook-signature-suggests suggest-records explain-suggest-line classify-files-full escalate-suggest floor-paths floor-rename-counts-both-sides floor-data-loss floor-extra-paths-union floor-invalid-extra-ere override-drop-review override-uncommitted override-typo override-no-light pinned-root malformed-array-fails-closed policy-at-base workflow-view floor-timing floor-non-ascii floor-submodule override-empty-phases risk-verb significance-uses-risk floor-no-leaks override-unknown-lane-name toml-valid override-operator-precedence default-lane-layers start-no-duplicate-skips default-rejects-tiny kit-own-session-not-auth"
+ALL="lane-rank-one-source parity-after-flip small-lane plan-flip four-false-hits webhook-signature-suggests suggest-records explain-suggest-line classify-files-full escalate-suggest floor-paths floor-rename-counts-both-sides floor-data-loss floor-extra-paths-union floor-invalid-extra-ere override-drop-review override-uncommitted override-typo override-no-light pinned-root malformed-array-fails-closed policy-at-base workflow-view floor-timing floor-non-ascii floor-submodule override-empty-phases risk-verb significance-uses-risk floor-no-leaks override-unknown-lane-name toml-valid override-operator-precedence default-lane-layers start-no-duplicate-skips default-rejects-tiny kit-own-session-not-auth"
 if [ "$#" -eq 0 ]; then set -- $ALL; fi
 for c in "$@"; do run_case "$c"; done
 [ "$FAILS" -eq 0 ]
