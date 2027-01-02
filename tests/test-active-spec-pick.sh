@@ -11,6 +11,7 @@
 #
 # Run: bash tests/test-active-spec-pick.sh     Exit 0 = all pass.
 set -uo pipefail
+# shellcheck disable=SC2046 # one name per word is what unset needs
 unset $(git rev-parse --local-env-vars)
 APS_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; HOME="$APS_HOME"; export HOME
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -75,6 +76,7 @@ echo "== ship-gate call site: its own block, extracted and run =="
 # The block from the anchor comment to the next section. ROOT, SLUG and the kit path are the only inputs.
 block="$(awk '/^# Resolve the spec for this slug; fail open/ {on=1} /^# Build-ran advisory/ {on=0} on' "$KIT_DIR/hooks/ship-gate.sh")"
 if [ -n "$block" ]; then ok "ship-gate spec block found"; else bad "ship-gate spec block found"; fi
+# shellcheck disable=SC2034 # the evaluated block reads these
 gate_pick() { ( set -uo pipefail; ROOT="$1"; SLUG="$2"; CLAUDE_PLUGIN_ROOT="$KIT_DIR"; eval "$block"; printf '%s' "$SPEC" ); }
 for s in alpha beta gamma delta nope gam ""; do
   eq "ship-gate block == spec_for_slug for slug '$s'" "$(gate_pick "$F" "$s")" "$(spec_for_slug "$F" "$s")"

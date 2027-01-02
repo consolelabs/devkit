@@ -7,7 +7,7 @@ Use this when you run devkit from Claude Code, Antigravity (`agy`), Codex, or De
 - Every runtime reads the same root operating contract (`AGENTS.md`) and discovers portable skills from `.agents/skills/`.
 - **Codex**, **Antigravity (`agy`)**, and **Devin** also get the main lifecycle commands as `kit-<name>` skills (`kit-wrap`, `kit-ship`, `kit-review` and so on) once you run `bash install.sh` from a kit checkout.
 - **Claude Code** runs the full hook roster across all lifecycle events via `hooks/hooks.json` (plugin) or root `settings.json` (bash installer).
-- **Codex**, **Antigravity (`agy`)**, and **Devin** run the 9 shared `PreToolUse` and `Stop` guards through one entry point: `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` with `hooks/entry-normalize.jq`.
+- **Codex**, **Antigravity (`agy`)**, and **Devin** run the 8 shared `PreToolUse` and `Stop` guards through one entry point: `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>` with `hooks/entry-normalize.jq`.
 - Shipping a manifest file inside the repo does not arm hooks by itself: Codex requires trusting definitions in `/hooks`, and `agy` and Devin require the owner to export `DEVKIT_ROOT` and register the manifest in that runtime's hook config.
 
 ## What you do

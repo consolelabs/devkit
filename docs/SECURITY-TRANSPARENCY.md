@@ -4,7 +4,7 @@ What the kit runs on your machine, what it reads and writes, the one network cal
 
 ## Hook execution surface
 
-Hooks are bash scripts the agent runtime executes on lifecycle events. Claude Code runs the full roster; Codex, `agy` and Devin run the 9 shared guards through one shared entry.
+Hooks are bash scripts the agent runtime executes on lifecycle events. Claude Code runs the full roster; Codex, `agy` and Devin run the 8 shared guards through one shared entry.
 
 | Event | What runs | What it does |
 |---|---|---|
@@ -18,7 +18,7 @@ Hooks are bash scripts the agent runtime executes on lifecycle events. Claude Co
 
 Non-Claude runtimes call `hooks/anchor-root.sh --runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>`; `hooks/entry-normalize.jq` maps each runtime's stdin payload. The manifests (`hooks/codex-hooks.json`, `hooks/agy-hooks.json`, `hooks/devin-hooks.json`) ship in the repo; Codex pins SHA-256s and needs its hooks approved again after an update (`lib/codex/approve.sh`, which approves only files that match `consolelabs/devkit` master), and `agy`/Devin need an owner-registered `DEVKIT_ROOT`. The full matrix is in `docs/reference/agent-runtimes.md`.
 
-Every hook runs through `hooks/anchor-root.sh`, which skips any hook whose module is off in `kit.toml` (`lib/config/modules.tsv` lists the defaults: the six spine guards are always wired; `board` and `update_check` are core defaults; `session`, `advisor`, `queue`, `stats`, `worktree` and friends are opt-in).
+Every hook runs through `hooks/anchor-root.sh`, which skips any hook whose module is off in `kit.toml` (`lib/config/modules.tsv` lists the defaults: the five spine guards are always wired; `board` and `update_check` are core defaults; `session`, `advisor`, `queue`, `stats`, `worktree` and friends are opt-in).
 
 ## Local state and XDG paths
 
