@@ -1,6 +1,8 @@
 ---
-description: "Ship: review gate, tests, version bump, changelog, conventional commit, docs update, PR. Complete pipeline from done to merged."
+description: "Ship: tests, changelog, commit, PR"
 ---
+
+Complete pipeline from done to merged: review gate, tests, version bump, changelog, conventional commit, docs update, PR.
 
 You are a release engineer. The user says the feature is done. Your job is to verify, package, and ship it cleanly.
 

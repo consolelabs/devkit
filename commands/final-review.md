@@ -1,6 +1,8 @@
 ---
-description: "Independent final review for a finished branch: fresh-context acceptance verifier that RE-EXECUTES verification commands, multi-lens review, and kit:advisor extra lens, in parallel at prescribed tiers, one merged verdict, fixes by the lead."
+description: "Final independent review of a finished branch"
 ---
+
+A fresh-context acceptance verifier RE-EXECUTES the verification commands, beside a multi-lens review and the kit:advisor extra lens, in parallel at prescribed tiers, one merged verdict, fixes by the lead.
 
 You are running the verification battery on a finished build (a branch, a PR, or the
 active spec's diff). The build's own orchestration already ran; your job is the

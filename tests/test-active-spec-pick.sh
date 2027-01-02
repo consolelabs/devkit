@@ -11,6 +11,7 @@
 #
 # Run: bash tests/test-active-spec-pick.sh     Exit 0 = all pass.
 set -uo pipefail
+# shellcheck disable=SC2046 # one name per word is what unset needs
 unset $(git rev-parse --local-env-vars)
 APS_HOME="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; HOME="$APS_HOME"; export HOME
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -60,7 +61,6 @@ mkheaderless() {
 compact_pre()  { ( cd "$1" && rm -rf .claude/backups && echo '{}' | bash "$KIT_DIR/hooks/pre-compact-backup.sh" >/dev/null 2>&1; sed -n '/^### Active spec/,/^### Recent/p' .claude/backups/*.md | sed -n '2p' ); }
 compact_post() { ( cd "$1" && bash "$KIT_DIR/hooks/post-compact-reinject.sh" </dev/null 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext' | grep '^SPEC: ' ); }
 readiness()    { ( cd "$1" && bash "$KIT_DIR/hooks/context-readiness.sh" </dev/null 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext' | tr ' ' '\n' | grep '^spec:' ); }
-drift()        { ( cd "$1" && printf '{"tool_input":{"file_path":"%s"}}' "$2" | bash "$KIT_DIR/hooks/spec-drift-guard.sh" 2>/dev/null | grep -c 'is not in any active spec' ); }
 index_ns()     { ( cd "$1" && bash "$KIT_DIR/lib/spec/spec-index.sh" list 2>/dev/null | grep -v '^ ' | grep -v '^$' ); }
 
 echo "== the pick the ship gate binds to =="
@@ -76,6 +76,7 @@ echo "== ship-gate call site: its own block, extracted and run =="
 # The block from the anchor comment to the next section. ROOT, SLUG and the kit path are the only inputs.
 block="$(awk '/^# Resolve the spec for this slug; fail open/ {on=1} /^# Build-ran advisory/ {on=0} on' "$KIT_DIR/hooks/ship-gate.sh")"
 if [ -n "$block" ]; then ok "ship-gate spec block found"; else bad "ship-gate spec block found"; fi
+# shellcheck disable=SC2034 # the evaluated block reads these
 gate_pick() { ( set -uo pipefail; ROOT="$1"; SLUG="$2"; CLAUDE_PLUGIN_ROOT="$KIT_DIR"; eval "$block"; printf '%s' "$SPEC" ); }
 for s in alpha beta gamma delta nope gam ""; do
   eq "ship-gate block == spec_for_slug for slug '$s'" "$(gate_pick "$F" "$s")" "$(spec_for_slug "$F" "$s")"
@@ -109,16 +110,6 @@ eq "readiness: an open spec named by the branch beats a token match on a sibling
 # a kit whose lib lacks spec-active.sh: no spec resolved, the hook still answers
 STALE_RD="$( cd "$F" && bash "$STALE/hooks/context-readiness.sh" </dev/null 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext' | tr ' ' '\n' | grep -c '^spec:' || true)"
 eq "readiness on a partial install: no spec token, no crash" "$STALE_RD" "0"
-
-echo "== drift guard: the union of open specs =="
-eq "a file named by an open spec (beta) is known" "$(drift "$F" "$F/src/beta_only.ts")" "0"
-eq "a file named by another open spec (gamma) is known" "$(drift "$F" "$F/src/gamma_only.ts")" "0"
-eq "a file named only by the SHIPPED spec is drift" "$(drift "$F" "$F/src/alpha_only.ts")" "1"
-eq "a file named by no spec is drift" "$(drift "$F" "$F/src/unknown.ts")" "1"
-eq "a header-less spec counts as open for the guard" "$(drift "$H" "$H/src/gamma_only.ts")" "0"
-eq "drift guard from a subdirectory reads the repo root's specs" "$(drift "$F/src/deep" "$F/src/deep/unknown.ts")" "1"
-eq "drift guard from a subdirectory: a file an open spec names is known" "$(drift "$F/src/deep" "$F/src/beta_only.ts")" "0"
-eq "drift guard on a partial install resolves no spec and stays silent" "$( cd "$F" && printf '{"tool_input":{"file_path":"%s"}}' "$F/src/unknown.ts" | bash "$STALE/hooks/spec-drift-guard.sh" 2>/dev/null | grep -c 'is not in any active spec' || true)" "0"
 
 echo "== spec-index =="
 eq "spec-index does not list a dot-dir worktree copy" "$(index_ns "$F" | grep -c '^\.claude' || true)" "0"

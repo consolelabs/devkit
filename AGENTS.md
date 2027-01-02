@@ -4,7 +4,7 @@ Four-zone operate-contract. `$K` = `${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devki
 
 ## Enforcement boundary
 
-**Claude Code** enforces everything. **Codex, Antigravity (`agy`), and Devin** enforce 9 PreToolUse/Stop guards via `hooks/anchor-root.sh --runtime`; other runtimes are **advisory only**.
+**Claude Code** enforces everything. **Codex, Antigravity (`agy`), and Devin** enforce 8 PreToolUse/Stop guards via `hooks/anchor-root.sh --runtime`; other runtimes are **advisory only**.
 
 ## 1. Read in this order
 
@@ -16,7 +16,7 @@ Four-zone operate-contract. `$K` = `${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devki
 
 **Small change (the default).** Up to 200 changed lines, no hard path (migration, auth, secret, CI, kit config, data loss), an outcome you can check. Do it in this session: no spec, no ledger rows, no `/kit:` command, no builder subagent.
 
-1. Write a test, keep its failing output, make the change, run the affected tests.
+1. Write a failing test for each rule in the task, keep the output, make the change, run the affected tests.
 2. Dispatch one `kit:small-reviewer` with the task text and the base commit. Fix what it proves, rerun those tests. Docs only: skip this step, run the commands the text names.
 3. Commit on a branch; `"$K/lib/gate/battery-gate.sh" .` must print `SKIP` (its review pass comes at merge, not here). Push, open the PR with `## Proof`: `Commit:`, `Command:`, `Exit:`, `Output:`, then `Negative control:` with step 1's `Exit:` and `Output:`. The gate reads these words.
 

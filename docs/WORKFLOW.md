@@ -26,7 +26,7 @@ multi-verb subsystem is also callable as a standalone `<subsystem> <verb>` comma
 owning script; the internal `bash lib/<subsystem>/<file>.sh` form used throughout this file still
 works unchanged. Read-side reporting is `stats`, a projection recomputed on demand from
 the append-only ledger (never a persisted second source). Adoption is layered: `install.sh` wires
-the essential spine unconditionally (safety-gate, ship-gate, spec-drift-guard, secrets-guard,
+the essential spine unconditionally (safety-gate, ship-gate, secrets-guard,
 commit-format, anti-rationalization) plus the core `board` module, and optional modules opt in
 via `install.sh --with <modules>` (module table: `lib/config/modules.tsv`), recording the enabled
 set in the consumer's `kit.toml [modules]` manifest (an install artifact, never read at runtime).
@@ -180,7 +180,7 @@ migration (same dry-run + rollback shape); agent-org config rides spec-feature l
 | Think    | /kit:think | decision brief written (if BUILD) | advisory |
 | Design (opt-in) | /kit:design | solution agreed + appended to the brief | advisory |
 | Design critique (default full lane, opt-in normal) | /kit:devs-team | critique appended to the active spec (else the brief) | advisory (default-run on full: SPEC-231) |
-| Spec     | /kit:spec | spec exists, Status: DRAFT | spec-drift-guard hook |
+| Spec     | /kit:spec | spec exists, Status: DRAFT | - |
 | Validate | /kit:spec-validate (a fresh-context validator /kit:spec and /kit:execute dispatch; runs on large specs only, a small normal-lane spec records an override) | Status: VALIDATED | ship gate (full lane); /kit:execute preflight (normal, full, backfill) |
 | Test plan (default for normal/full) | /kit:test-plan | `## Test plan` written into the spec, in the type's dialect (test-design-standard §5b) | advisory default (normal/full); tiny and small exempt |
 | Build    | /kit:execute or /kit:next | tasks checked, end verifiers PASS | verification pipeline (one builder, one end verification pass, fix; max 2) |
@@ -199,7 +199,7 @@ thing that enforces the exit:
   Think  ----->  decision brief written  ---------->  advisory
     |
     v
-  Spec  ------>  spec exists, Status: DRAFT  ------>  spec-drift-guard   (warns only)
+  Spec  ------>  spec exists, Status: DRAFT  ------>  (no hook)
     |
     v
   Validate --->  Status: VALIDATED  --------------->  execute preflight; ship gate (full)
@@ -324,18 +324,13 @@ Pick the deterministic check whenever the acceptance criterion is mechanical; es
 the question actually needs judgment.
 
 **Output discipline (keep tool output out of context).** The forensic also found thousands of
->2k-token tool outputs riding in context. Two levers:
+>2k-token tool outputs riding in context. One lever:
 
 - **Bash, at the source:** set `BASH_MAX_OUTPUT_LENGTH` (e.g. `8000`) in your `settings.json`
   `env` block. This caps shell output BEFORE it enters context, the only lever that removes the
   tokens for the current turn. For a single command, redirect to a file and read a slice
   (`cmd > out.txt; grep -n X out.txt`) instead of letting it all stream back.
-- **Non-Bash tools:** the `output-offload.sh` PostToolUse hook detects a `tool_response` over
-  `OFFLOAD_MAX_TOKENS` (~2000), writes the FULL payload to a recoverable file under
-  `~/.cache/devkit/offload/` (falling back to `~/.cache/dwarves-kit/offload/`), and injects a terse pointer. It cannot strip the current
-  turn's output (PostToolUse runs after capture), so treat the pointer as a nudge: read the file
-  or narrow the next call (`offset`/`limit`, `head`, `grep`) rather than re-requesting the whole
-  output.
+- **Non-Bash tools:** narrow the call (`offset`/`limit`, `head`, `grep`) before it runs.
 
 **Cycle-table mapping.** The V-phase names above map onto the cycle-table rows:
 Think, Design (opt-in), Design critique (default full lane, opt-in normal), UI design (opt-in), Spec,
@@ -878,7 +873,7 @@ specific spec's test plan, the per-spec answer to "are the test scenarios we des
 good"; gate `skip`/`ovr` per lane flags ceremony misfit.
 
 ### Completeness clauses (warn + log, reviewed at ship)
-Two self-check clauses run during Build/Reflect. Both WARN and LOG to `~/.local/state/devkit/logs/completeness.log` (the `spec-drift-guard` logging shape); neither hard-blocks. `/kit:ship` and `/kit:retro` review that log at the gate. Hard blocks stay reserved for the safety subset (PHILOSOPHY rejects hard-gating process completeness).
+Two self-check clauses run during Build/Reflect. Both WARN and LOG to `~/.local/state/devkit/logs/completeness.log` (one line per event); neither hard-blocks. `/kit:ship` and `/kit:retro` review that log at the gate. Hard blocks stay reserved for the safety subset (PHILOSOPHY rejects hard-gating process completeness).
 
 - **Decision-translation.** Each decision in a spec's optional **Build decisions** sub-list (the decisions that imply implementation, tagged under a `### Build decisions` heading or a `Build:` prefix in the Decision Log) must be referenced by ID or `Implements:` target in a task or acceptance criterion; an orphan is warned + logged. Scope: ONLY the Build-decisions list. Rationale, rejected-alternative, and `(validation)`/`(reconciliation)` decisions are exempt. If a spec has no Build-decisions list, the clause is a no-op.
 - **Doc-update.** The diff against the integration branch's merge-base (pinned, not a floating base) is checked against the doc-impact map below; a change that touches X without its companion docs is warned + logged. Normal/full lanes only.
@@ -1488,7 +1483,7 @@ and `tests/test-meta-hard-claims.sh` fails a doc that labels something a hard bl
 | `/kit:assign <ID-NNN or freeform>` | goal draft + lane routing (freeform: delegate to `/kit:think`, then allocate ID + row) | draft written, status flipped, handed off | none (mutator; idempotent; approve-before-allocate) |
 | `/kit:dispatch <specs>` | disjointness gate -> N background worktree workers -> lead-owned convergence | all workers READY + drift-clean, converged via `/kit:ship` | disjointness gate + drift guard (`lib/gate/dispatch-gate.sh`); no auto-merge; no DAG |
 | `/kit:think` | decision brief | brief written (if BUILD) | advisory |
-| `/kit:spec` | spec scaffold | spec exists, `Status: DRAFT` | spec-drift-guard hook (warns, never blocks) |
+| `/kit:spec` | spec scaffold | spec exists, `Status: DRAFT` | - |
 | `/kit:spec-validate` | 7-lens adversarial review (6 advisory, 1 blocking), dispatched fresh-context by `/kit:spec` and `/kit:execute` | `Status: VALIDATED` | ship gate (full lane); `/kit:execute` preflight (normal, full, backfill) |
 | `/kit:execute` | verification pipeline | all tasks + integration PASS | verification pipeline (command-run; ship-gate checks the record) |
 | `/kit:debug` | feedback-loop-first debug loop (Phase 0 + 4 phases) | root cause + fix verified (human-confirmed only when `debug.confirm_fix=true`) | iron law + guess-fix guard |

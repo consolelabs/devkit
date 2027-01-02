@@ -26,7 +26,7 @@ git -C "$REPO" config user.name t
 printf 'SECRET_KEY=demo\n' > "$REPO/.env"
 printf 'FAKE_CERT\n' > "$REPO/server.pem"
 printf '# Demo\n' > "$REPO/README.md"
-printf '[gate]\ncommit_format = true\nproof_of_done = true\nunderstanding_gate = true\n[modules]\nmoney_gate = true\n' > "$REPO/.kit.toml"
+printf '[gate]\ncommit_format = true\nproof_of_done = true\nunderstanding_gate = true\n[modules]\nmoney_gate = true\nsession = true\n' > "$REPO/.kit.toml"
 git -C "$REPO" add README.md .kit.toml
 git -C "$REPO" commit -qm "chore: init"
 git -C "$REPO" update-ref refs/remotes/origin/master HEAD
@@ -162,7 +162,7 @@ echo "=== 5. Crash, timeout, note fail-open, bad CLI/stdin, missing jq ==="
 FAKE="$T/fake"; mkdir -p "$FAKE"
 printf '#!/bin/bash\nexit 1\n' > "$FAKE/safety-gate.sh"
 printf '#!/bin/bash\nsleep 60\n' > "$FAKE/commit-format.sh"
-printf '#!/bin/bash\ntouch "%s/note-ran"\nexit 1\n' "$T" > "$FAKE/spec-drift-guard.sh"
+printf '#!/bin/bash\ntouch "%s/note-ran"\nexit 1\n' "$T" > "$FAKE/batch-debt-warn.sh"
 for rt in codex agy devin; do
   p="$(fill "${rt}-PreToolUse-shell.json" 'ls')"
   DEVIN_PROJECT_DIR="$REPO" run_rt "$rt" PreToolUse "$FAKE/safety-gate.sh" "$p"
@@ -173,9 +173,9 @@ for rt in codex agy devin; do
     *) no "$rt watchdog timeout want deny+137 got rc=$RC out=$OUT err=$ERR" ;;
   esac
   rm -f "$T/note-ran"
-  DEVIN_PROJECT_DIR="$REPO" run_rt "$rt" PreToolUse "$FAKE/spec-drift-guard.sh" "$p"
+  DEVIN_PROJECT_DIR="$REPO" run_rt "$rt" PreToolUse "$FAKE/batch-debt-warn.sh" "$p"
   [ "$(verdict_for "$rt" PreToolUse "$RC" "$OUT" "$ERR")" = allow ] && [ -f "$T/note-ran" ] && ok "$rt note guard exit 1 -> allow (and ran)" || no "$rt note guard exit 1 got rc=$RC out=$OUT"
-  run_rt "$rt" PostToolUse "$FAKE/spec-drift-guard.sh" "$p"
+  run_rt "$rt" PostToolUse "$FAKE/batch-debt-warn.sh" "$p"
   [ "$RC" -eq 0 ] && [ -z "$OUT" ] && ok "$rt unknown event + note guard -> allow" || no "$rt unknown event + note guard got rc=$RC out=$OUT err=$ERR"
   run_rt "$rt" PostToolUse "$FAKE/safety-gate.sh" "$p"
   [ "$(verdict_for "$rt" PreToolUse "$RC" "$OUT" "$ERR")" = deny ] && ok "$rt unknown event + deny guard -> deny" || no "$rt unknown event + deny guard got rc=$RC out=$OUT err=$ERR"
@@ -184,12 +184,12 @@ for rt in codex agy devin; do
     [ "$(verdict_for "$rt" PreToolUse "$RC" "$OUT" "$ERR")" = deny ] && ok "$rt bad stdin (${bad:-empty}) -> deny" || no "$rt bad stdin (${bad:-empty}) got rc=$RC out=$OUT err=$ERR"
   done
 done
-run_rt cursor PreToolUse "$FAKE/spec-drift-guard.sh" '{}'
+run_rt cursor PreToolUse "$FAKE/batch-debt-warn.sh" '{}'
 [ "$RC" -eq 0 ] && [ -z "$OUT" ] && ok "unknown runtime cursor + note guard -> allow" || no "cursor note guard got rc=$RC out=$OUT err=$ERR"
 run_rt cursor PreToolUse "$FAKE/safety-gate.sh" '{}'
 [ "$RC" -eq 2 ] && [ -n "$ERR" ] && ok "unknown runtime cursor + deny guard -> deny" || no "cursor deny guard got rc=$RC out=$OUT err=$ERR"
 for bad in 'not json' '[1]' ''; do
-  run_rt codex PreToolUse "$FAKE/spec-drift-guard.sh" "$bad"
+  run_rt codex PreToolUse "$FAKE/batch-debt-warn.sh" "$bad"
   [ "$RC" -eq 0 ] && [ -z "$OUT" ] && ok "codex note guard bad stdin (${bad:-empty}) -> allow" || no "codex note guard bad stdin (${bad:-empty}) got rc=$RC out=$OUT err=$ERR"
 done
 

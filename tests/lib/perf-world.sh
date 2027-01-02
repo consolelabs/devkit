@@ -270,7 +270,8 @@ if [ "$persist" = 1 ]; then
 fi
 cat > "$FX/in.$$"; mv "$FX/in.$$" "$FX/prompt.$$"
 [ "$p" = b ] && [ "${FAKE_CLAUDE_RC:-0}" != 0 ] && { sleep 1; exit "$FAKE_CLAUDE_RC"; }
-echo '{"is_error":false,"session_id":"'"$id"'","modelUsage":{"m":{}},"structured_output":{"verdict":"'"${FAKE_VERDICT:-APPROVE}"'","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
+echo '{"type":"stream_event","event":{"type":"message_start"}}'
+echo '{"type":"result","is_error":false,"session_id":"'"$id"'","modelUsage":{"m":{}},"structured_output":{"verdict":"'"${FAKE_VERDICT:-APPROVE}"'","blockers":[],"missing_tests":[],"notes":[]},"usage":{"input_tokens":1,"output_tokens":2}}'
 CL
   chmod +x "$bin/agy" "$bin/claude"
 }

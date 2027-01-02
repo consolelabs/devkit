@@ -1,6 +1,8 @@
 ---
-description: "Whole-spec execution with verification. Dispatches one builder for the whole spec, verifies every task's criteria once at the end, retries fixable failures (max 2), names what did not ship."
+description: "Build the whole spec and verify it"
 ---
+
+One builder for the whole spec; every task's criteria verified once at the end; fixable failures retried (max 2); names what did not ship.
 
 Self-intro (AGENTS.md "Self-intro" convention): open your first reply with exactly one banner line, `[kit:execute] Execute the approved spec: one builder for the whole spec, verify every task at the end.`, then proceed.
 

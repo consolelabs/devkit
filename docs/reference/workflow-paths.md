@@ -290,7 +290,6 @@ Commands never hand off in memory; the baton passes through stores on disk.
                           (each runs the spec..ship chain) ──> ship-gate merge per tag
  [H/I] /kit:debug ────> off-cycle: Phase 0..4, iron law (no fix without recorded root cause),
                           3-fix architecture wall ──> verified fix ──> records `debug` gate (root cause only) ──> resume prior state
- Build-time hooks: spec-drift-guard [E, adv] on Write.
 ```
 
 ### 4.3 · CHECK: review, verification, gates
@@ -340,7 +339,6 @@ Commands never hand off in memory; the baton passes through stores on disk.
  [E] PreCompact ──────> pre-compact-backup + harvest (stage learnings) [conv]
                         (a host with the harvest sweep active skips the hook; the sweep
                          reads transcripts on a schedule instead)
- [E] PostToolUse * ───> output-offload (oversized output to file)   [adv]
  [E] SessionStart compact ─> post-compact-reinject (restore rules)   [conv]
  [E] SessionEnd ──────> backlog-stage (stage work-items)
                         + harvest --lab-log (stage LAB_LOG draft)   [conv]
@@ -478,9 +476,7 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[E] PreToolUse Bash -> board-row-gate -> HARD block a commit that adds a new board row without a board-row-ok line` |
 | `[E] PreToolUse Bash -> batch-debt-warn -> warn on a second PR merge with no lane START in the ledger (adv, terminal)` |
 | `[E] PreToolUse Read/Edit/Bash -> secrets-guard -> HARD block secret-file reads` |
-| `[E] PreToolUse Write -> spec-drift-guard -> warn on files the active spec never mentions (adv)` |
 | `[E] PreToolUse Edit/Write/MultiEdit -> money-gate -> log money-file edits; ask to confirm only with MONEY_GATE_STRICT (inert by default)` |
-| `[E] PostToolUse * -> output-offload -> oversized output to file + nudge (adv, terminal)` |
 | `[E] SessionStart compact -> post-compact-reinject -> restore stripped rules (conv, terminal)` |
 | `[E] PreCompact -> pre-compact-backup -> session snapshot (conv, terminal)` |
 | `[E] PreCompact + SessionEnd --lab-log -> harvest -> staged learnings / LAB_LOG draft (conv)` |

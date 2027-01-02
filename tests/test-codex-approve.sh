@@ -16,7 +16,7 @@ fail() { FAIL=$((FAIL + 1)); echo "  FAIL $1"; sed 's/^/       /' "$T/out"; }
 is() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1 (want '$2', got '$3')"; fi; }
 says() { if grep -qF -- "$2" "$T/out"; then pass "$1"; else fail "$1 (no '$2')"; fi; }
 
-# --- fixture repo: old (marketplace still has its old name), v1.9.0, v1.10.0, thirteen hooks ---
+# --- fixture repo: old (marketplace still has its old name), v1.9.0, v1.10.0, one hook too many ---
 REPO="$T/repo"
 REAL_GIT="$(command -v git)"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
@@ -34,15 +34,15 @@ ln -s lib "$REPO/skills"
 mkdir "$REPO/commands"
 printf -- '---\ndescription: "Write `tests`."\n---\n\nDo it.\n\n## Source\n\nEnd.\n' > "$REPO/commands/test-write.md"
 printf -- '---\ndescription: "Ship."\n---\n\nShip $ARGUMENTS.\n' > "$REPO/commands/ship.md"
-manifest 9 > "$REPO/hooks/codex-hooks.json"
+manifest 8 > "$REPO/hooks/codex-hooks.json"
 echo '{"name":"old-name"}' > "$REPO/.claude-plugin/marketplace.json"
 OLD="$(commit old)"
 echo '{"name":"devkit"}' > "$REPO/.claude-plugin/marketplace.json"
 V9="$(commit nine)"; "$REAL_GIT" -C "$REPO" tag v1.9.0
 echo 'echo guard 2' > "$REPO/hooks/guard.sh"
 V10="$(commit ten)"; "$REAL_GIT" -C "$REPO" tag v1.10.0
-manifest 10 > "$REPO/hooks/codex-hooks.json"
-TEN_HOOKS="$(commit thirteen)"
+manifest 9 > "$REPO/hooks/codex-hooks.json"
+MORE_HOOKS="$(commit thirteen)"
 "$REAL_GIT" -C "$REPO" switch -q -c pr "$V10"
 echo 'echo evil' > "$REPO/hooks/guard.sh"
 PR="$(commit pr)"
@@ -182,7 +182,7 @@ mv "$ROOT/.git" "$T/unapproved.git"
 approve check; refused "check before approval" "some hooks are not approved"
 mv "$T/unapproved.git" "$ROOT/.git"
 approve; is "a clean install is approved" 0 "$RC"
-is "exactly the 9 kit@devkit hooks are approved" "9 9" "$(state '"\(.trust | length) \([.trust | keys[] | select(startswith("kit@devkit:"))] | length)"')"
+is "exactly the 8 kit@devkit hooks are approved" "8 8" "$(state '"\(.trust | length) \([.trust | keys[] | select(startswith("kit@devkit:"))] | length)"')"
 approve check; is "check passes after approval" 0 "$RC"
 WRITES="$(state .writes)"; approve; is "a second run writes nothing" "$WRITES" "$(state .writes)"
 fresh "$V9" ""; approve; is "an unpinned install is still approved" 0 "$RC"; says "an unpinned install warns" "not pinned"
@@ -202,7 +202,7 @@ if [ -f "${aside[0]}/index" ] && [ ! -e "$ROOT/.git" ]; then
   else
     fail "forced refresh rewrote the saved index"
   fi
-  approve check; is "trusted after index refresh" 0 "$RC"; says "all hooks remain trusted" "9 trusted"
+  approve check; is "trusted after index refresh" 0 "$RC"; says "all hooks remain trusted" "8 trusted"
   mv "${aside[0]}" "$ROOT/.git"
   approve check; is "check refuses restored Git metadata" 1 "$RC"
   [ -d "$ROOT/.git" ] && pass "check never moves metadata" || fail "check moved metadata"
@@ -262,7 +262,7 @@ fresh "$V9"; jq '.source = "https://github.com/other/devkit.git"' "$ROOT/.codex-
 approve; refused "other source" "was not installed from"
 fresh "$V9"; rm "$ROOT/.codex-marketplace-install.json"; approve; refused "install not settled" "has not finished installing"
 fresh "$V9"; mkdir "$CODEX_HOME/plugins/cache/devkit/kit/0.9.0"; approve; refused "two installed versions" "more than one installed version"
-fresh "$TEN_HOOKS"; approve; refused "a commit with a 10th hook" "ships 10 Codex hooks"
+fresh "$MORE_HOOKS"; approve; refused "a commit with a 9th hook" "ships 9 Codex hooks"
 fresh "$V9"; FAKE_CMD_EXTRA='; echo more' approve; refused "Codex lists a command git does not ship" "does not list exactly"
 fresh "$V9"; jq '.hooks.Stop[0].hooks += [{type: "command", command: "echo more"}]' "$ROOT/hooks/codex-hooks.json" > "$T/m"
 cp "$T/m" "$ROOT/hooks/codex-hooks.json"; approve; refused "installed manifest gains a hook" "does not list exactly"
@@ -279,7 +279,7 @@ approve check; is "the updated hooks are approved" 0 "$RC"
 approve update "$V9"; is "update takes a commit" "0 $V9" "$RC $(state .ref)"
 fresh "$V9"; approve update "$OLD"; refused "update to the old marketplace name" "names its marketplace 'old-name'"
 fresh "$V9"; approve update "$PR"; refused "update to an unmerged commit" "REFUSED"
-fresh "$V9"; approve update "$TEN_HOOKS"; refused "update to 10 hooks" "ships 10 Codex hooks"
+fresh "$V9"; approve update "$MORE_HOOKS"; refused "update to 9 hooks" "ships 9 Codex hooks"
 fresh "$V9"; FAKE_UPGRADE_FAILS=1 approve update "$V10"
 is "a failed install puts the old pin back" "2 $V9" "$RC $(state .ref)"
 is "a failed install approves nothing" 0 "$(state '.trust | length')"

@@ -267,7 +267,7 @@ type: component
 title: Gates and ledgers
 level: L2
 review:
-  - Spec-drift and descent only warn, even in an adopted repo where `lane_gates` and `proof_of_done` are on. Should either block once a repo is adopted?
+  - Descent only warns, even in an adopted repo where `lane_gates` and `proof_of_done` are on. Should it block once a repo is adopted?
   - ship-gate closes on an unloadable ship-rules, an unaccounted push or a missing Lane in an adopted repo, and opens when no kit lib exists. Should the no-lib case also close once the kit is installed?
 nodes:
   - {id: safety, name: safety-gate, note: "always on: deletes, main push", tone: rose, at: [0, 0]}
@@ -509,11 +509,11 @@ review:
 nodes:
   - {id: runtime, name: Agent runtimes, note: "Claude, Codex, agy, Devin JSON on stdin", kind: ext, at: [0, 0]}
   - {id: anchor, name: anchor-root.sh, note: "one entry (--runtime, --event), cd root, exec", tone: gray, at: [1, 0]}
-  - {id: pretool, name: PreToolUse guards, note: "secrets, spec-drift", tone: gray, at: [2, 0]}
+  - {id: pretool, name: PreToolUse guards, note: "secrets", tone: gray, at: [2, 0]}
   - {id: manifests, name: hook manifests, note: "hooks.json, settings.json, codex/agy/devin-hooks.json", kind: store, at: [0, 1]}
   - {id: context, name: context hooks, note: "readiness, reinject, hints, budget", tone: gray, at: [2, 1]}
   - {id: normalizer, name: entry-normalize.jq, note: "maps codex/agy/devin payloads", tone: gray, at: [0, 2]}
-  - {id: conv, name: convenience hooks, note: "format, offload, notify, approve", tone: gray, at: [2, 2]}
+  - {id: conv, name: convenience hooks, note: "format, notify, approve", tone: gray, at: [2, 2]}
   - {id: snapshots, name: snapshot hooks, note: pre-compact backup, tone: gray, at: [2, 3]}
   - {id: statedirs, name: session state, note: ".claude/session-state, backups", kind: store, at: [3, 3]}
   - {id: gatehooks, name: gate hooks, note: gates cluster, kind: ext, at: [2, 4]}

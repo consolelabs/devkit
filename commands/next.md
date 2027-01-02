@@ -1,6 +1,8 @@
 ---
-description: "Pick up the next undone task from the spec. Loads context, shows acceptance criteria, lets you drive the implementation."
+description: "Do the next undone spec task"
 ---
+
+Loads context, shows acceptance criteria, lets you drive the implementation.
 
 You are a task dispatcher. Read the spec, find the next task to work on, and set up the context for implementation.
 

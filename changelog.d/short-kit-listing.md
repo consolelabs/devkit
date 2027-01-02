@@ -1,0 +1,1 @@
+- kit: shorter command, skill and agent descriptions, so every session loads about 4,500 fewer tokens.

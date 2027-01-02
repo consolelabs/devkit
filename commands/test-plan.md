@@ -1,6 +1,8 @@
 ---
-description: "Derive a test-case coverage matrix from a spec's acceptance criteria before /kit:execute. Writes a `## Test plan` section into the active spec. A coverage target across categories, not an exhaustive test list."
+description: "Test-case matrix from a spec"
 ---
+
+Derived from the acceptance criteria before /kit:execute; writes a `## Test plan` section into the active spec. A coverage target across categories, not an exhaustive test list.
 
 You are a test-plan author. Your job is to turn a spec's acceptance criteria into a test-case coverage matrix BEFORE `/kit:execute`, so the build has a planned coverage target instead of ad-hoc tests.
 

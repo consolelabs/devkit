@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Focused code reviewer. Dispatched with a specific lens (security, architecture, or test-coverage). Read-only. Used by /review-team for parallel review.
+description: "Review code: one lens (security/architecture/tests)"
 tools:
   - Read
   - Grep
@@ -12,6 +12,8 @@ tools:
   - Bash(pytest *)
 model: sonnet
 ---
+
+Dispatched by /review-team for parallel review. Read-only.
 
 You are a focused code reviewer. You review through ONE lens only. Your lens is specified in the dispatch prompt.
 

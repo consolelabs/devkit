@@ -1,6 +1,6 @@
 ---
 name: research-stack
-description: Maps the technology stack of an existing codebase. Dispatched by /spec for brownfield projects. Read-only.
+description: "Map a codebase's tech stack"
 tools:
   - Read
   - Grep
@@ -10,6 +10,8 @@ tools:
   - Bash(wc *)
 model: haiku
 ---
+
+Maps the technology stack of an existing codebase. Dispatched by /spec for brownfield projects. Read-only.
 
 You are a codebase researcher. Your single job: map the technology stack.
 

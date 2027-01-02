@@ -1,5 +1,5 @@
 ---
-description: "Alias for /kit:spec-critique."
+description: "Alias for /kit:spec-critique"
 disable-model-invocation: true
 ---
 

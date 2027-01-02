@@ -214,7 +214,7 @@ hooks/hooks.json     hooks/codex-hooks.json  hooks/agy-hooks.json    hooks/devin
 
 On the Claude Code side every dispatch-table entry runs through `hooks/anchor-root.sh`, so a hook fired from a subdirectory reads and writes at the repo (or worktree) root. `secrets-guard.sh` is the one entry left unanchored on Claude Code: it resolves relative path operands against the real cwd. `tests/test-hook-anchor.sh` pins both tables (`hooks/hooks.json` and root `settings.json`).
 
-For Codex, agy, and Devin, the manifests invoke the same entry with `--runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>`. `hooks/anchor-root.sh` runs stdin through `hooks/entry-normalize.jq` (mapping runtime tool names such as `run_command`/`exec`, `read_file`/`read`, `write_file`/`write`, `edit_file`/`apply_patch`, `cwd`, and `last_assistant_message` into Claude Code normal form), scans shell command path tokens and `apply_patch` file headers for `secrets-guard.sh`, enforces a watchdog timeout (`DEVKIT_ENTRY_TIMEOUT`, default 28s), redacts secret-shaped text, logs exit-0 notes to `${TMPDIR:-/tmp}/devkit-entry.log`, and translates verdicts to each runtime's protocol (stderr + exit 2 for Codex and Devin PreToolUse; exit-0 JSON `decision` `deny`/`ask`/`continue` for agy; exit-0 JSON `decision` `block` for Devin Stop). Blocking guards fail closed when `jq` or the guard errors; note-only guards (`batch-debt-warn`, `spec-drift-guard`) fail open with a log entry. The shared denylist covers Codex and Cloudflare credential files across all four runtimes.
+For Codex, agy, and Devin, the manifests invoke the same entry with `--runtime <codex|agy|devin> --event <PreToolUse|Stop> <guard>`. `hooks/anchor-root.sh` runs stdin through `hooks/entry-normalize.jq` (mapping runtime tool names such as `run_command`/`exec`, `read_file`/`read`, `write_file`/`write`, `edit_file`/`apply_patch`, `cwd`, and `last_assistant_message` into Claude Code normal form), scans shell command path tokens and `apply_patch` file headers for `secrets-guard.sh`, enforces a watchdog timeout (`DEVKIT_ENTRY_TIMEOUT`, default 28s), redacts secret-shaped text, logs exit-0 notes to `${TMPDIR:-/tmp}/devkit-entry.log`, and translates verdicts to each runtime's protocol (stderr + exit 2 for Codex and Devin PreToolUse; exit-0 JSON `decision` `deny`/`ask`/`continue` for agy; exit-0 JSON `decision` `block` for Devin Stop). Blocking guards fail closed when `jq` or the guard errors; note-only guards (`batch-debt-warn`) fail open with a log entry. The shared denylist covers Codex and Cloudflare credential files across all four runtimes.
 
 Each non-Claude runtime requires an explicit owner step before hooks enforce. `hooks/agy-hooks.json` and `hooks/devin-hooks.json` ship ready-to-wire manifests using `$DEVKIT_ROOT`, and the owner must register them in their agy or Devin hook configuration. `hooks/codex-hooks.json` pins SHA-256 hashes of `hooks/anchor-root.sh`, `hooks/entry-normalize.jq`, and each guard (updated via `lib/codex/repin.sh`); non-managed Codex hooks run only after the owner approves them, through `lib/codex/approve.sh` (which approves only files that match devkit master and pins Codex to that commit) or by hand in `/hooks`. Codex treats an engine failure or timeout as a failed hook rather than a guaranteed denial, so remote branch protection and git hooks remain backstops.
 
@@ -264,14 +264,12 @@ message it prints, its env knobs, and its module:
 | `commit-format` | hard | drifting commit subjects (type, length, ticket-tag leakage) |
 | `board-row-gate` | hard | a session filing a board row for a follow-up it should do or drop; a new row needs a `board-row-ok: <reason>` line in the commit message; one of three `[gate]` keys that default on (`board_row_gate`, `fixture_identities`, `review_verdict`; every other key defaults off, see `kit.toml`) |
 | `anti-rationalization` | hard | declaring work complete while rationalizing known-incomplete work |
-| `spec-drift-guard` | advisory | creating files the active spec never mentions |
 | `batch-debt-warn` | advisory | a session merging a second PR with no lane START since its first merge |
 | `context-readiness` | advisory | starting blind: injects spec/board state + an intent-first next step |
 | `context-hints` | convenience | none (temporal + keyword skill-hint injection, no model call, never blocks) |
 | `harvest` | convenience | none (stages durable learnings / a LAB_LOG draft to a staging file; never writes a durable home, always exits 0; its auto modes exit 0 without work on a host where the harvest sweep is active, unless `harvest.hook_when_sweep_on` is true) |
 | `backlog-stage` | convenience | none (opt-in via `BACKLOG_STAGE_AUTO`; stages forward-looking work-items to a staging file; never writes the board, always exits 0) |
 | `intake-sweep` | convenience | none (sweeps consumer-declared deferred-link sources into the same staging file; config-gated no-op, always exits 0) |
-| `output-offload` | advisory | oversized tool output bloating context; offloads the full payload to a file + nudges, never blocks |
 | `notification` | convenience | none (desktop notify) |
 | `permission-auto-approve` | convenience | none (removes approve-20-times friction for read-only ops) |
 | `pre-compact-backup` | convenience | none (session snapshot) |
@@ -573,7 +571,6 @@ Beyond the repo itself, the kit writes to:
 | `<ledger root>/hooks/safety-gate.log` | Blocked destructive Bash commands | safety-gate.sh |
 | `<ledger root>/hooks/secrets-guard.log` | Blocked secret-file reads (path + tool, never contents) | secrets-guard.sh |
 | `<ledger root>/hooks/commit-format.log` | Blocked non-conventional commit subjects | commit-format.sh |
-| `<ledger root>/hooks/spec-drift-guard.log` | Files created outside the spec | spec-drift-guard.sh |
 | `<ledger root>/hooks/ship-gate.log` | Ship-gate BLOCKED, ALLOWED and OFF-BY-CONFIG lines | ship-gate.sh |
 | `<ledger root>/hooks/board-row-gate.log` | Blocked new board rows | board-row-gate.sh |
 | `<ledger root>/mega-merge.log` | Mega-goal merge decisions, DRY-RUN included | lib/goal/mega-merge.sh |

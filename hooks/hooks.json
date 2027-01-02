@@ -57,16 +57,6 @@
         ]
       },
       {
-        "matcher": "Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/spec-drift-guard.sh\"",
-            "timeout": 5
-          }
-        ]
-      },
-      {
         "matcher": "Read|Edit|Bash",
         "hooks": [
           {
@@ -113,18 +103,6 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/money-gate.sh\"",
             "timeout": 5
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Read|Grep|Glob|WebFetch|mcp__.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/anchor-root.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/output-offload.sh\"",
-            "timeout": 10
           }
         ]
       }

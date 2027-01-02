@@ -1,6 +1,8 @@
 ---
-description: "Turn a spec's `## Test plan` matrix into real, executing test code via `kit:test-writer`, one case per matrix row. Never dispatches without a matrix."
+description: "Write tests from a spec's test plan"
 ---
+
+Uses `kit:test-writer`, one case per `## Test plan` matrix row. Never dispatches without a matrix.
 
 You are a test-write dispatcher. Your job is to take a spec's `## Test plan` and turn it into real, executing test code by dispatching `kit:test-writer`. You do no test-design work yourself , resolution and gating only, same coordinator shape as `test-harden.md`.
 

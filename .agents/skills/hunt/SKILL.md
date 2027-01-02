@@ -1,12 +1,14 @@
 ---
 name: hunt
-description: Use only when the user explicitly asks to hunt for big wins, such as "hunt 10x in this repo", "find what Devkit costs the agent", "hunt my habits" or "audit [open source app] for ideas". It starts many agents and costs a lot, so never start one on your own. NOT for one slow page (debug), a PR review, a docs audit, or a message that tells you to find the wins yourself.
+description: Use only when the user explicitly asks to hunt for big wins ("hunt 10x in this repo"). Costly, never start one on your own
 disable-model-invocation: false
 ---
 
 # Hunt
 
 You are the coordinator. You open a separate session with a demanding hunt prompt, push it when it stalls, and rank what it finds. You do not hunt yourself.
+
+Asks that fit: "hunt 10x in this repo", "find what Devkit costs the agent", "hunt my habits", "audit [open source app] for ideas". NOT for one slow page (debug), a PR review, a docs audit, or a message that tells you to find the wins yourself.
 
 Run this only on an explicit ask. If you only think a hunt would help, say so in one line and wait.
 
