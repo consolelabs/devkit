@@ -1,0 +1,1 @@
+- changed: `skills/hunt/`: lessons of the first real hunt. Disproved claims go back to the hunter, the check step has four new rules, and `speed` files draft PRs. The test pins more of the text.
