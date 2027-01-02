@@ -160,6 +160,22 @@ DROPPED="$(comm -23 <(printf '%s\n' "$BEFORE5") <(printf '%s\n' "$AFTER5"))"
 assert_true "additive re-install drops nothing from an old all-hooks install (before=$BEFORE5_N, dropped:${DROPPED:-none})" "$([ -z "$DROPPED" ]; echo $?)"
 
 # ============================================================
+echo "== a wired module survives a re-run over a long settings.json =="
+# ============================================================
+# The wired check must read the whole command list. A pipe into `grep -q` closes at the first
+# match, and under pipefail the writer's broken pipe then reads as "not wired". A list longer
+# than a pipe buffer makes that happen every time.
+H5C="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+mkdir -p "$H5C/.claude"
+head -c 300000 /dev/zero | tr '\0' 'x' > "$H5C/long"
+jq --rawfile long "$H5C/long" '.hooks.PreToolUse += [{matcher: "Bash", hooks: [{type: "command", command: ("true # " + $long)}]}]' \
+  "$KIT_DIR/settings.json" > "$H5C/.claude/settings.json"
+BEFORE5C="$(wired_hooks "$H5C/.claude/settings.json")"
+HOME="$H5C" bash "$KIT_DIR/install.sh" >${TMPDIR:-/tmp}/kitmod-h5c.log 2>&1
+DROPPED5C="$(comm -23 <(printf '%s\n' "$BEFORE5C") <(wired_hooks "$H5C/.claude/settings.json"))"
+assert_true "a re-run over a long settings.json drops no wired hook (dropped: $(tr '\n' ' ' <<<"${DROPPED5C:-none}"))" "$([ -n "$BEFORE5C" ] && [ -z "$DROPPED5C" ]; echo $?)"
+
+# ============================================================
 echo "== a re-run over settings that still wire a removed hook drops its rows =="
 # ============================================================
 H5B="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1

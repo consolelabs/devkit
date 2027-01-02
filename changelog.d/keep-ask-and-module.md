@@ -1,0 +1,2 @@
+- fixed: on Codex, Antigravity and Devin a guard's question could get lost, and the call went through unasked. The time-limit process of `hooks/anchor-root.sh --runtime`, when killed at birth, ran the clean-up of its parent and deleted the guard's answer. It needs a guard that answers within a few milliseconds; a hard block was never lost.
+- fixed: an update could turn off a module that was on. `install.sh` checked the wired hooks with `printf | grep -q` under `pipefail`, and a long hook list could read as "not wired".
