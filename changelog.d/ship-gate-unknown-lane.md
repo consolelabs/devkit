@@ -1,1 +1,1 @@
-- fixed: The push gate (`hooks/ship-gate.sh`) refuses a merge when the spec names a lane the kit does not know, such as a typo, and names the lane and the fix. Before, the hook stopped with exit 1 and no message, and the merge went through.
+- fixed: when a spec names a lane the kit does not know, such as a typo, the push gate (`hooks/ship-gate.sh`) now names the lane and the fix. A merge was already refused before, but without a reason. A forced push of a feature branch (`git push origin +branch`) is now blocked too; before, it went through.

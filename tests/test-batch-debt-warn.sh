@@ -24,8 +24,8 @@ FAIL=0
 # step <label> <expect: warn|silent> <session> [command]
 step() {
     local label="$1" expect="$2" session="$3" cmd="${4:-gh pr merge 12 --squash}" out actual rc
-    out=$(jq -cn --arg s "$session" --arg c "$cmd" \
-        '{session_id:$s, tool_name:"Bash", tool_input:{command:$c}}' | bash "$HOOK" 2>/dev/null)
+    out=$(printf '%s' "$cmd" | jq -Rcs --arg s "$session" \
+        '{session_id:$s, tool_name:"Bash", tool_input:{command:.}}' | bash "$HOOK" 2>/dev/null)
     rc=$?
     if [ "$rc" -ne 0 ]; then
         actual="exit=$rc"
@@ -72,6 +72,11 @@ chk_text "1b.2 says what happened in plain words" has "never said how big the wo
 chk_text "1b.3 names the size of change before the lane" has "(size of change, gate ledger)"
 chk_text "1b.4 old wording is gone" lacks "no lane START in the gate ledger"
 chk_text "1b.5 old wording is gone (debt)" lacks "understanding debt unrecorded"
+
+echo "== Case 1c: a long text after the merge line =="
+long="gh pr merge 12 --squash"$'\n'"$(seq -f 'note %g' 1 30000)"
+step "1c.1 first merge"                        silent s-long "$long"
+step "1c.2 second merge still warns"           warn   s-long "$long"
 
 echo "== Case 2: a lane START inside the window keeps it silent =="
 step "2.1 first merge"                         silent s-start

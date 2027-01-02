@@ -58,7 +58,7 @@ log_block() {
 }
 
 block() {  # <rule> <message>
-  log_block "$1"
+  log_block "$1" || true # a log that cannot be written must not undo the block
   echo "BLOCKED: $2" >&2
   exit 2
 }
@@ -215,7 +215,9 @@ targets_all_safe() {
   [ "$have" = 1 ]
 }
 
+JUDGED=""
 while IFS= read -r SEG; do
+  JUDGED=1
   [ -n "${SEG// /}" ] || continue
   # DELETE quote marks and backslashes (keep content) so a quoted or escaped ref ("main",
   # ma\in) still reaches the token scan while rule scoping (per-segment binary) keeps prose
@@ -350,10 +352,14 @@ while IFS= read -r SEG; do
       [ "$SUB" = "delete" ] && block "kubectl-delete" "'kubectl delete' mutates a live cluster. Confirm the context and run it manually."
       ;;
     psql|mysql|sqlite3)
-      # the SQL often arrives as a heredoc body, so read the whole command
-      printf '%s' "$CMD" | grep -qiE '\bDROP[ \t]+TABLE\b' && block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
+      # the SQL often arrives as a heredoc body, so read the whole command. No here-string: bash keeps a
+      # long one in a temp file, and with a full disk grep would not run
+      [ "$(printf '%s\n' "$CMD" | grep -ciE '\bDROP[ \t]+TABLE\b')" = 0 ] || block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
       ;;
   esac
-done <<< "$SEGMENTS"
+# No here-string: old bash keeps every one in a temp file, and with a full disk the loop would not run.
+# The "|| :" lets the next line judge a pipe that cannot be opened. Without it set -e ends the hook with 1, an allow.
+done < <(printf '%s\n' "$SEGMENTS") || :
+[ -n "$JUDGED" ] || block "unread" "The safety gate could not read this command, so no rule was checked. Run it manually."
 
 exit 0

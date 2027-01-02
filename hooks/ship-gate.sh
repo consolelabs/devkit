@@ -1239,7 +1239,7 @@ if [ -n "$NOTES_GAP" ]; then GAPS="${GAPS:+$GAPS$'\n'}$NOTES_GAP"; GRC=1; fi
 _lane_rule() {
   [ "$GRC" -ne 0 ] || return 0
   # A refusal that names no missing step: the ledger has no data for this lane, for example a typo in the header.
-  case "$GAPS" in *MISSING-*) ;; *)
+  case $'\n'"$GAPS" in *$'\n'MISSING-*) ;; *)   # at the start of a line: the lane name stands in the text too
     [ "$DEFER" = 1 ] || _log "BLOCKED | ship-gate | $SLUG (unknown lane)"
     {
       echo "BLOCKED: ship-gate. The kit does not know the lane '$LANE', so the gate cannot tell which steps this change needs."

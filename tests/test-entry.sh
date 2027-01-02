@@ -57,7 +57,8 @@ run_claude() { # $1=guard $2=payload
 }
 run_rt() { # $1=rt $2=ev $3=guard $4=payload [extra-env via DEVIN_PROJECT_DIR etc.]
   OUT=""; ERR=""; RC=0
-  (cd "$KIT" && printf '%s' "$4" | bash "$ANCHOR" --runtime "$1" --event "$2" "$3") >"$T/out" 2>"$T/err" || RC=$?
+  printf '%s' "$4" >"$T/in"  # a file: a guard may answer without reading, and a pipe then gives 141
+  (cd "$KIT" && bash "$ANCHOR" --runtime "$1" --event "$2" "$3") <"$T/in" >"$T/out" 2>"$T/err" || RC=$?
   OUT="$(cat "$T/out")"; ERR="$(cat "$T/err")"
 }
 verdict_for() { # $1=rt $2=ev $3=rc $4=out $5=err -> allow|deny|ask|bad
@@ -246,6 +247,31 @@ run_rt agy PreToolUse "$FAKE/money-gate.sh" "$(fill agy-PreToolUse-write.json ''
 [ "$(verdict_for agy PreToolUse "$RC" "$OUT" "$ERR")" = ask ] && grep -q 'ghp_\[redacted\]' <<<"$OUT" && ok "agy ask + redaction" || no "agy ask got rc=$RC out=$OUT"
 run_rt codex PreToolUse "$FAKE/money-gate.sh" "$(fill codex-PreToolUse-shell.json 'ls')"
 [ "$RC" -eq 2 ] && [ "$ERR" = "confirm by hand: token ghp_[redacted]" ] && ok "codex ask -> deny with confirm by hand + redaction" || no "codex ask got rc=$RC err=$ERR"
+
+# A full temp disk: the input cannot be written, so the guard would judge an empty call. A file size limit of 0
+# plays the full disk on Linux and macOS. The answer comes through a pipe, which has no such limit.
+full_disk() { # $1=rt $2=event $3=guard $4=payload -> stdout and stderr, then rc=<n>
+  printf '%s' "$4" | ( trap '' XFSZ; ulimit -f 0; cd "$KIT" || exit 1
+    bash "$ANCHOR" --runtime "$1" --event "$2" "$KIT/hooks/$3" 2>&1; echo "rc=$?" )
+}
+got="$(full_disk codex PreToolUse safety-gate.sh "$(fill codex-PreToolUse-shell.json 'git push origin main')")"
+case "$got" in *'safety-gate failed closed'*rc=2) ok "a full temp disk blocks the call" ;; *) no "full temp disk: got $got" ;; esac
+got="$(full_disk agy PreToolUse safety-gate.sh "$(fill agy-PreToolUse-shell.json 'git push origin main')")"
+case "$got" in *'"decision":"deny"'*'safety-gate failed closed'*rc=0) ok "a full temp disk blocks the call (agy)" ;; *) no "full temp disk (agy): got $got" ;; esac
+# A Stop is no call. Refusing it on a full disk would keep the agent in a loop that no command can end.
+got="$(full_disk codex Stop anti-rationalization.sh "$(fill codex-Stop.json '' '' 'All good.')")"
+[ "$got" = rc=0 ] && ok "a full temp disk does not hold a Stop" || no "full temp disk at Stop: got $got"
+# On some disks a full disk refuses the temp folder first. A missing TMPDIR plays that.
+no_folder() { # $1=event $2=guard $3=payload -> stdout and stderr, then rc=<n>
+  printf '%s' "$3" | ( cd "$KIT" || exit 1
+    TMPDIR="$T/no-such-folder" bash "$ANCHOR" --runtime codex --event "$1" "$KIT/hooks/$2" 2>&1; echo "rc=$?" )
+}
+got="$(no_folder PreToolUse safety-gate.sh "$(fill codex-PreToolUse-shell.json 'git push origin main')")"
+case "$got" in *'safety-gate failed closed'*rc=2) ok "no temp folder blocks the call" ;; *) no "no temp folder: got $got" ;; esac
+got="$(no_folder Stop anti-rationalization.sh "$(fill codex-Stop.json '' '' 'All good.')")"
+[ "$got" = rc=0 ] && ok "no temp folder does not hold a Stop" || no "no temp folder at Stop: got $got"
+run_rt codex PreToolUse "$KIT/hooks/safety-gate.sh" "$(fill codex-PreToolUse-shell.json 'ls')"
+[ "$RC" -eq 0 ] && [ -z "$OUT$ERR" ] && ok "a healthy call with room on the disk is allowed" || no "healthy call: got rc=$RC out=$OUT err=$ERR"
 
 # The watchdog must not hold the trap that deletes the guard's answer. Killed at birth, it runs
 # the EXIT trap of its parent. BASH_ENV plays that moment every time: its first command runs the

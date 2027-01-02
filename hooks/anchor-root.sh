@@ -98,12 +98,16 @@ if [ "${1:-}" = --runtime ]; then
   [ "$GBASE" != "secrets-guard.sh" ] && case "$(pwd -P)/" in "$PROJ_ROOT"/*) cd "$PROJ_ROOT" 2>/dev/null || true ;; esac
   _module_off "$GUARD" "$KIT_ROOT/lib/config/hook-module.sh" && exit 0
 
-  WD="$(mktemp -d "${TMPDIR:-/tmp}/dk-entry.XXXXXX")" || _fail_closed 1
+  WD="$(mktemp -d "${TMPDIR:-/tmp}/dk-entry.XXXXXX" 2>/dev/null)" || { [ "$EV" = Stop ] && exit 0; _fail_closed 1; } # full disk: as in _run_guard
   trap 'rm -rf "$WD"' EXIT
 
   _run_guard() {
     local payload="$1" rc=0 gpid wpid reason dec note
-    printf '%s' "$payload" > "$WD/in"
+    # In a subshell: after a failed write, old bash prints what is left of the input into the answer.
+    (printf '%s' "$payload") > "$WD/in" 2>/dev/null || { # a full disk: the guard would judge an empty call
+      [ "$EV" = Stop ] && exit 0 # a refused Stop would loop until a person clears the disk
+      _fail_closed 1
+    }
     bash "$GUARD" "${@:2}" <"$WD/in" >"$WD/out" 2>"$WD/err" &
     gpid=$!
     trap - EXIT # a watchdog killed before it resets its traps would run this one and delete $WD

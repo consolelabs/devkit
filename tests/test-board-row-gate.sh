@@ -99,6 +99,8 @@ case "$LAST_ERR" in *"could not be read"*) PASS=$((PASS+1)); echo "  PASS 4.1b b
 printf 'docs: x\n\nboard-row-ok: Han asked\n' > "$T/msg-ok.txt"
 printf 'docs: x\n' > "$R/msg-no.txt"
 check "4.2 -F file with the marker"                       allow "$R" "git commit -F $T/msg-ok.txt"
+{ printf 'docs: x\n\nboard-row-ok: asked\n'; seq -f 'note %g' 1 30000; } > "$T/msg-long.txt"
+check "4.2b -F file, the marker stands above a long text"   allow "$R" "git commit -F $T/msg-long.txt"
 check "4.3 -F relative file without the marker BLOCKS"    block "$R" "git commit -F msg-no.txt"
 check "4.4 -F file that does not exist yet BLOCKS"        block "$R" "printf x > m.txt && git commit -F $T/missing.txt"
 rm -f "$R/msg-no.txt"

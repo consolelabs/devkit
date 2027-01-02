@@ -1,9 +1,7 @@
 # Pre-existing `printf`/`echo` | grep -q sites under pipefail (file<TAB>count). Under lib/ these
 # count like any other site (cap 0). Elsewhere the counts may only go down:
 # convert a site to a here-string (`grep -q pat <<< "$x"`) and lower the number.
-hooks/board-row-gate.sh	1
 hooks/commit-format.sh	3
-hooks/safety-gate.sh	1
 scripts/check-no-tenant-leak.sh	1
 scripts/check.sh	1
 scripts/pr-shape.sh	5

@@ -304,6 +304,18 @@ case_floor_readme_exec_is_code() {
   [ -z "$bad" ] && pass floor-readme-exec-is-code || fail floor-readme-exec-is-code "$bad"
 }
 
+# The opener or the directive stands at the top of a long file, where the reader stops before git has written it all.
+case_floor_long_file_keeps_the_floor() {
+  local bad="" out long; long="$(seq -f 'note %g' 1 30000)"
+  mkrepo; base scripts/login.sh $'cat <<EOF\n'"$long"$'\n# end'; branch
+  printf '# a new comment\n' >> "$ROOT/scripts/login.sh"; _commit "docs: comment"
+  out="$(floor_out)"; [ "$out" = "full auth: scripts/login.sh" ] || bad="$bad [heredoc => '$out']"
+  mkrepo; base src/auth/Dockerfile $'# Syntax=docker/dockerfile:1\n# note\n'"$long"; branch
+  put src/auth/Dockerfile $'# Syntax=docker/dockerfile:1\n# other\n'"$long"; _commit "docs: comment"
+  out="$(floor_out)"; [ "$out" = "full auth: src/auth/Dockerfile" ] || bad="$bad [directive => '$out']"
+  [ -z "$bad" ] && pass floor-long-file-keeps-the-floor || fail floor-long-file-keeps-the-floor "$bad"
+}
+
 # Line numbers stay aligned across every blanking: a doc, a test-path exemption, a dropped comment-only file,
 # a symlink, then the real hit. A gitlink after the dropped file still reports as a submodule.
 case_floor_blanking_keeps_line_numbers_aligned() {
@@ -437,7 +449,7 @@ case_floor_tools_missing_prints_a_hit() {
   done_case floor-tools-missing-prints-a-hit
 }
 
-ALL="class-docs-tree-any-extension-is-inert class-code-under-docs-keeps-its-class class-docs-subject-words-ignored class-markdown-anywhere-is-inert class-other-files-keep-class class-docs-plus-code-follows-code check-docs-tree-owes-no-proof floor-docs-never-hit floor-code-under-docs-or-doc-named-still-hits floor-docs-beside-real-hard-path-still-hit floor-comment-only-edit-is-not-a-hit floor-comment-removal-is-not-a-hit floor-code-change-is-a-hit floor-cannot-decide-keeps-the-floor floor-new-comment-only-file-is-not-a-hit floor-skips-comment-only-then-names-the-real-hit floor-cap-keeps-the-floor-on-a-flood floor-hash-that-is-not-a-comment-keeps-the-floor floor-secret-pattern-beats-first-kind floor-nul-byte-keeps-the-floor floor-readme-exec-is-code floor-blanking-keeps-line-numbers-aligned floor-exempt-notice-survives-drops floor-data-loss-still-hits-in-comments ship-rule-floor-follows-the-diff floor-hook-behavior-change-keeps-full floor-code-to-comment-keeps-full floor-comment-edit-is-sized-and-logged floor-config-key-flip-keeps-full sized-notices-relay-and-cap floor-sized-flood-keeps-floor floor-tools-missing-prints-a-hit"
+ALL="class-docs-tree-any-extension-is-inert class-code-under-docs-keeps-its-class class-docs-subject-words-ignored class-markdown-anywhere-is-inert class-other-files-keep-class class-docs-plus-code-follows-code check-docs-tree-owes-no-proof floor-docs-never-hit floor-code-under-docs-or-doc-named-still-hits floor-docs-beside-real-hard-path-still-hit floor-comment-only-edit-is-not-a-hit floor-comment-removal-is-not-a-hit floor-code-change-is-a-hit floor-cannot-decide-keeps-the-floor floor-new-comment-only-file-is-not-a-hit floor-skips-comment-only-then-names-the-real-hit floor-cap-keeps-the-floor-on-a-flood floor-hash-that-is-not-a-comment-keeps-the-floor floor-long-file-keeps-the-floor floor-secret-pattern-beats-first-kind floor-nul-byte-keeps-the-floor floor-readme-exec-is-code floor-blanking-keeps-line-numbers-aligned floor-exempt-notice-survives-drops floor-data-loss-still-hits-in-comments ship-rule-floor-follows-the-diff floor-hook-behavior-change-keeps-full floor-code-to-comment-keeps-full floor-comment-edit-is-sized-and-logged floor-config-key-flip-keeps-full sized-notices-relay-and-cap floor-sized-flood-keeps-floor floor-tools-missing-prints-a-hit"
 if [ "$#" -eq 0 ]; then set -- $ALL; fi
 for c in "$@"; do run_case "$c"; done
 [ "$FAILS" -eq 0 ]
