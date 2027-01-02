@@ -1321,7 +1321,7 @@ if [ -f "$SETTINGS_FILE" ] && command -v jq >/dev/null 2>&1; then
   KIT_EXISTING_CMDS="$(jq -r '(.hooks // {}) | to_entries[]? | .value[]? | .hooks[]? | .command // empty' "$SETTINGS_FILE" 2>/dev/null || true)"
   for _mod in $KIT_KNOWN_MODULES; do
     for _h in $(kit_module_hooks "$_mod"); do
-      if printf '%s\n' "$KIT_EXISTING_CMDS" | grep -qE "(dwarves-kit|\.claude/devkit)/hooks/${_h}"; then
+      if grep -qE "(dwarves-kit|\.claude/devkit)/hooks/${_h}" <<<"$KIT_EXISTING_CMDS"; then
         KIT_EXISTING_WIRED_MODULES="$KIT_EXISTING_WIRED_MODULES $_mod"
         break
       fi

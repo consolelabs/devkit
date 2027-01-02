@@ -106,6 +106,7 @@ if [ "${1:-}" = --runtime ]; then
     printf '%s' "$payload" > "$WD/in"
     bash "$GUARD" "${@:2}" <"$WD/in" >"$WD/out" 2>"$WD/err" &
     gpid=$!
+    trap - EXIT # a watchdog killed before it resets its traps would run this one and delete $WD
     (
       t="${DEVKIT_ENTRY_TIMEOUT:-28}"; spid=""
       trap '[ -n "$spid" ] && kill "$spid" 2>/dev/null; exit 0' TERM
@@ -117,6 +118,7 @@ if [ "${1:-}" = --runtime ]; then
       pkill -KILL -P "$gpid" 2>/dev/null || true; kill -KILL "$gpid" 2>/dev/null || true
     ) </dev/null >/dev/null 2>&1 &
     wpid=$!
+    trap 'rm -rf "$WD"' EXIT
     wait "$gpid" 2>/dev/null || rc=$?
     kill "$wpid" 2>/dev/null || true; wait "$wpid" 2>/dev/null || true
     if [ "$rc" -eq 2 ]; then
