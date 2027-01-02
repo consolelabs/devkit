@@ -16,7 +16,7 @@ Skills have no slash command. Claude loads one when your intent matches its desc
 | skill-review | Reviews + promotes skill drafts staged by skill-curator |
 | stats | Queries/renders the ledger read plane (kept out of the stats library dir so it actually installs) |
 | system-design | Owns a repo's `docs/SYSTEM-DESIGN.md` and renders it as a UML drawing set with the delta against a base ref marked new, changed or removed (engine: `lib/system-design/`) |
-| win-hunt | On an explicit ask only: a coordinator opens a separate session with a demanding hunt prompt, nudges it when it stalls and ranks what survives a fresh check. Recipes: `speed`, `harness`, `habits`, `oss-audit` |
+| hunt | On an explicit ask only: a coordinator opens a separate session with a demanding hunt prompt, nudges it when it stalls and ranks what survives a fresh check. Recipes: `speed`, `harness`, `habits`, `oss-audit` |
 
 ## Command adapters for other runtimes
 

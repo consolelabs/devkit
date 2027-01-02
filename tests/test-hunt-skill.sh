@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# scans: .agents/skills/win-hunt/
-# test-win-hunt-skill.sh -- the win-hunt skill is usable as it stands: it asks for an explicit ask,
+# scans: .agents/skills/hunt/
+# test-hunt-skill.sh -- the hunt skill is usable as it stands: it asks for an explicit ask,
 # keeps the friend line out of the listing a hunter can read, links every recipe, and each recipe
 # holds exactly two blocks to send (hunt prompt, nudge).
 set -uo pipefail
 # shellcheck source=lib/gardener.sh
 source "$(dirname "$0")/lib/gardener.sh"
 
-S=.agents/skills/win-hunt
+S=.agents/skills/hunt
 
 lint() ( # <root>
   cd "$1" || exit 2
@@ -34,7 +34,7 @@ lint() ( # <root>
   # A hunter that starts builders itself needs the rules; the other two must wait for the owner.
   has "$S/recipes/speed.md" "Put the build rules below, word for word, in that agent's brief."
   has "$S/recipes/harness.md" "Put the build rules below, word for word, in that agent's brief."
-  has "$S/SKILL.md" "git sparse-checkout set --no-cone '/*' '!/$S/' '!/tests/test-win-hunt-skill.sh'"
+  has "$S/SKILL.md" "git sparse-checkout set --no-cone '/*' '!/$S/' '!/tests/test-hunt-skill.sh'"
   has "$S/recipes/habits.md" "Do not build anything yet. I pick first."
   has "$S/recipes/oss-audit.md" "Do not build anything yet. I pick first."
 
