@@ -25,8 +25,6 @@ An autonomous run stops at these four at every autonomy position ([autonomy.md](
 | anti-rationalization | A premature "done" or a guess-fix, only while `[gate] understanding_gate` is on | Record the root cause first ([debug.md](debug.md)) |
 | verification pipeline | A task that failed its verifier | The fix agent retries (two at most), then you escalate: the task or the spec is wrong |
 
-The spec-drift guard is different. It only warns when the build drifts from the contract. Amend the spec (add-only) or re-scope, then continue.
-
 ## What you do
 
 1. **Blocked at ship with no proof?** Run `/kit:verify`. It records the run for you. If the work works, this takes two minutes.

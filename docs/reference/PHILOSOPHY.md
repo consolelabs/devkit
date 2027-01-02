@@ -12,7 +12,7 @@ Each principle resolves a real tradeoff. If it can't be violated, it's not a rea
 
 ### "Toolbox, not appliance"
 
-We believe the kit is a set of independently useful modules a consumer installs a-la-carte, not a single feature-flagged product they switch on wholesale. "Bash over binaries" and "shallow and wide beats deep and narrow" are not just craft preferences here, they are STATED CHOICES in service of this composability: a small, legible surface that installs piece by piece is only possible if each piece stays simple (bash, readable in 30 seconds) and no piece tries to do everything (breadth over depth per phase). The essential SPINE, safety-gate, ship-gate, spec-drift-guard, secrets-guard, commit-format, anti-rationalization, is always wired, because it guards irreversible boundaries (push, merge, secrets, commit hygiene) no consumer should be able to accidentally skip. Everything else is opt-in: board/session/advisor/cosmetic (hook-bearing modules) and queue/stats/weekend_batch/bridge (hookless modules, commands/skills/lib entries with no hook to gate) install only when named via `install.sh --with <a,b,c>`, recorded in the consumer's own `kit.toml [modules]`, a per-consumer install RECORD, never a runtime feature-registry a hook reads back (a standing CI lint keeps it that way). Git is the only shared medium: a module writes to the append-only ledger, the spec store, or the backlog file on disk, never to private in-memory or database state another module depends on.
+We believe the kit is a set of independently useful modules a consumer installs a-la-carte, not a single feature-flagged product they switch on wholesale. "Bash over binaries" and "shallow and wide beats deep and narrow" are not just craft preferences here, they are STATED CHOICES in service of this composability: a small, legible surface that installs piece by piece is only possible if each piece stays simple (bash, readable in 30 seconds) and no piece tries to do everything (breadth over depth per phase). The essential SPINE, safety-gate, ship-gate, secrets-guard, commit-format, anti-rationalization, is always wired, because it guards irreversible boundaries (push, merge, secrets, commit hygiene) no consumer should be able to accidentally skip. Everything else is opt-in: board/session/advisor/cosmetic (hook-bearing modules) and queue/stats/weekend_batch/bridge (hookless modules, commands/skills/lib entries with no hook to gate) install only when named via `install.sh --with <a,b,c>`, recorded in the consumer's own `kit.toml [modules]`, a per-consumer install RECORD, never a runtime feature-registry a hook reads back (a standing CI lint keeps it that way). Git is the only shared medium: a module writes to the append-only ledger, the spec store, or the backlog file on disk, never to private in-memory or database state another module depends on.
 
 **Decision this already made:** the spine/optional split (Decision B, kit-modularity SG-04); the `kit.toml`-is-not-a-registry CI lint; the standalone `<subsystem> <verb>` entries (`board`, `stats`, `gate`, `classify`, `spec`, `goal`, `session`, kit-modularity SG-03) each self-documenting via their own `--help`, with the `kit` uber-dispatcher evaluated and SKIPPED for the same reason, a central binary or registry is exactly the coupling seam the toolbox model exists to avoid.
 
@@ -75,7 +75,6 @@ We believe cherry-picking battle-tested patterns from mature tools is better tha
 
 **Components with indirect lineage (originated in-kit but grounded in existing patterns):**
 - context-readiness.sh: analogous to CI pre-flight checks (GitHub Actions `if:` conditions, Buildkite pre-command hooks). Novel integration, proven pattern.
-- spec-drift-guard.sh: analogous to linting rules that flag undeclared variables. The "check against a manifest" pattern exists in package managers (lockfile drift checks), dependency auditing, and Terraform plan drift detection.
 - the SPEC format (`docs/specs/SPEC-NNN-<slug>.md`): derived from architecture decision records (ADR), user story templates, and GSD's task breakdown convention. The format is a composition, not an invention.
 
 **v1.2 additions with direct lineage:**
@@ -90,7 +89,7 @@ We believe cherry-picking battle-tested patterns from mature tools is better tha
 
 We believe a unified kit covering Think-through-Retro is more valuable than 4 best-of-breed tools that don't talk to each other. The spec format that /spec produces is the same format that /execute reads, that /review checks against, and that /docs updates. Data flows through the cycle; nothing is re-entered.
 
-**Decision this already made:** the spec (`docs/specs/SPEC-NNN-<slug>.md`) is the shared contract between /spec, /spec-critique, /execute, /next, /review, and /docs. The spec-drift-guard hook references the same directory.
+**Decision this already made:** the spec (`docs/specs/SPEC-NNN-<slug>.md`) is the shared contract between /spec, /spec-critique, /execute, /next, /review, and /docs.
 
 **Decision this would reject:** "Let's use GSD for planning and a separate tool for execution with its own format." Format translation between tools is where context gets lost. One format, one directory, one kit.
 
@@ -221,7 +220,7 @@ Kit touches: /retro (if not done Friday), /think for new features.
 Kit touches: /spec, /spec-critique. Contractor gets spec + CLAUDE.md + kit installed on their machine.
 
 **Wednesday-Thursday**: Contractor builds. Han does ops work (payments, hiring, client calls). Gets desktop notifications when Claude Code needs input on the contractor's machine.
-Kit touches: /execute or /next (contractor runs these), hooks enforce during build (safety-gate, spec-drift, anti-rationalization). Pre-compact backup protects long sessions.
+Kit touches: /execute or /next (contractor runs these), hooks enforce during build (safety-gate, anti-rationalization). Pre-compact backup protects long sessions.
 
 **Friday**: Review, ship, reflect. Han reviews the contractor's work, updates docs, ships, captures learnings.
 Kit touches: /review, /docs, /ship, /retro.
@@ -322,7 +321,7 @@ Why pick devkit over installing GSD + gstack + Trail of Bits separately?
 
 The honest answer: devkit is less powerful than any of those tools in their area of specialty. GSD's spec generation is deeper. gstack's review is more thorough. Trail of Bits' security config is more comprehensive.
 
-What devkit offers is **lifecycle continuity**. The spec format that /spec produces flows unchanged into /execute, /review, /docs, and /ship. The hooks reinforce the commands: context-readiness checks for a spec before the build starts, spec-drift-guard warns during the build, anti-rationalization catches premature completion, post-compaction re-injection restores rules after long sessions.
+What devkit offers is **lifecycle continuity**. The spec format that /spec produces flows unchanged into /execute, /review, /docs, and /ship. The hooks reinforce the commands: context-readiness checks for a spec before the build starts, anti-rationalization catches premature completion, post-compaction re-injection restores rules after long sessions.
 
 With separate tools, you get: GSD's planning-dir format, gstack's todo-file format, Trail of Bits' settings.json. Three tools, three conventions, three directories. The contractor has to learn all three. When something breaks between phases, nobody owns the gap.
 

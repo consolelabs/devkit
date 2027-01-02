@@ -366,7 +366,6 @@ test-settings-parity 1
 test-shared-lookups 1
 test-ship-gate-spec-pick 1
 test-spec-active 1
-test-spec-drift-guard 1
 test-spec-index 1
 test-spec-next-pr-scan 1
 test-spec-task-done 1

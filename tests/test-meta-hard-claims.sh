@@ -175,18 +175,15 @@ assert_eq "every HARD mark names a registry rule (a HARD with no code behind it 
 # NEGATIVE CONTROL 2: a planted HARD claim naming no rule is flagged; one naming a rule passes.
 PLANT="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
 printf '%s\n' \
-  'Spec ------> spec exists  ------>  spec-drift-guard   [HARD]' \
+  'Spec ------> spec exists  ------>  context-readiness  [HARD]' \
   'push ------> ship-gate + push-to-main blocker  [HARD]' \
   'see docs/reference/hard-rules.tsv: [HARD] = enforced blocker' \
-  'spec-drift-guard [HARD] (docs/reference/hard-rules.tsv)' \
+  'context-readiness [HARD] (docs/reference/hard-rules.tsv)' \
   'a plain sentence about a hard problem' > "$PLANT"
 PLANTOUT="$(scan_file "$PLANT" "$REG")"
-assert_true "NC: a HARD mark naming no rule (spec-drift-guard) is flagged" "$(printf '%s\n' "$PLANTOUT" | grep -q 'spec-drift-guard'; echo $?)"
+assert_true "NC: a HARD mark naming no rule (context-readiness) is flagged" "$(printf '%s\n' "$PLANTOUT" | grep -q 'context-readiness'; echo $?)"
 assert_eq "NC: only the two unnamed marks are flagged; ship-gate and the legend pass" "2" "$(printf '%s\n' "$PLANTOUT" | grep -c .)"
 rm -f "$PLANT"
-
-# The spec-drift guard really only warns, which is why no doc may call it HARD.
-assert_true "spec-drift-guard never exits 2 (it warns)" "$(grep -q 'exit 2' "$KIT_DIR/hooks/spec-drift-guard.sh"; [ $? -ne 0 ]; echo $?)"
 
 # ============================================================
 echo ""

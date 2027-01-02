@@ -42,16 +42,6 @@
         ]
       },
       {
-        "matcher": "write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$DEVKIT_ROOT/hooks/anchor-root.sh\" --runtime devin --event PreToolUse \"$DEVKIT_ROOT/hooks/spec-drift-guard.sh\"",
-            "timeout": 30
-          }
-        ]
-      },
-      {
         "matcher": "edit|apply_patch|write",
         "hooks": [
           {

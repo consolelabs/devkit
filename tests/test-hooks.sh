@@ -1186,22 +1186,6 @@ assert_exit "empty docs/specs exits 0" 0 $RC
 echo "$OUT" | jq '.' >/dev/null 2>&1 || true
 assert_exit "empty docs/specs valid JSON" 0 $?
 
-# --- SPEC-005 spec-drift-guard: union grep + the regex-safety fixes from review
-# --- (grep -F so basenames/dirnames are literal; skip dirname "." at repo root). ---
-dg() {  # dg <file_path> : run spec-drift-guard from $FX, echo stdout
-  echo "{\"tool_input\":{\"file_path\":\"$1\"}}" | ( cd "$FX" && bash "$KIT_DIR/hooks/spec-drift-guard.sh" 2>/dev/null )
-}
-mkfx main
-printf 'Status: VALIDATED\nuses src/widget.go\n' > "$FX/docs/specs/SPEC-001-foo.md"
-printf 'Status: VALIDATED\nneeds pkg/alpha.rs\n'  > "$FX/docs/specs/SPEC-002-bar.md"
-assert_output_not_contains "drift-guard: file in SPEC-001 is known (union)" "not in any active spec" "$(dg src/widget.go)"
-assert_output_not_contains "drift-guard: file in SPEC-002 is known (union)" "not in any active spec" "$(dg pkg/alpha.rs)"
-assert_output_contains "drift-guard: root-level unrelated file drifts (review HIGH)" "not in any active spec" "$(dg orphan.ts)"
-mkfx main
-printf 'Status: VALIDATED\nthe configXts thing\n' > "$FX/docs/specs/SPEC-001-foo.md"
-assert_output_contains "drift-guard: basename dot is literal, config.ts drifts (review MED)" "not in any active spec" "$(dg src/config.ts)"
-[ -n "${FX:-}" ] && rm -rf "$FX"
-
 # --- SPEC-083: session-start board wire (ID-033). The hook is the entry
 # --- surface; it must see the board and speak intent-first. ---
 mkfx main
@@ -2482,36 +2466,6 @@ assert_exit "append-shape retry: old INCONCLUSIVE + new PASS satisfies the gate"
 RC=0; ( cd "$PR80" && bash "$PL80" check "$PR80" "$BASE80" incl >/dev/null 2>&1 ) || RC=$?
 assert_exit "latest INCONCLUSIVE blocks even after an older PASS" 1 $RC
 rm -rf "$PR80"
-
-# ============================================================
-# output-offload.sh -- threshold + reversible offload (SG-06)
-# ============================================================
-OFFLOAD_CACHE="$(mktemp -d "${TMPDIR:-/tmp}/dwarves-kit-offload-test.XXXXXX")" || exit 1
-trap 'rm -rf "${DWARVES_KIT_LOG_DIR:?}" "${OFFLOAD_CACHE:?}" "${TEST_TMP_ROOT:?}"' EXIT
-run_offload() {  # $1=input json ; sets OFFLOAD_OUT ; budget = 25 tokens (~100 chars)
-  OFFLOAD_OUT=$(printf '%s' "$1" | XDG_CACHE_HOME="$OFFLOAD_CACHE" OFFLOAD_MAX_TOKENS=25 \
-    bash "$KIT_DIR/hooks/output-offload.sh" 2>/dev/null)
-}
-
-# small response (80 chars, under the ~100-char budget) -> pass through, no offload
-SMALL=$(printf 'x%.0s' $(seq 1 80))
-IN_SMALL=$(jq -cn --arg r "$SMALL" '{tool_name:"Read",tool_response:$r}')
-run_offload "$IN_SMALL"
-assert_output_not_contains "small output is not offloaded" "offload threshold" "$OFFLOAD_OUT"
-
-# large response (400 chars, over budget) -> offloaded: pointer emitted + full payload on disk
-BIG=$(printf 'y%.0s' $(seq 1 400))
-IN_BIG=$(jq -cn --arg r "$BIG" '{tool_name:"Read",tool_response:$r}')
-run_offload "$IN_BIG"
-assert_output_contains "large output emits an offload pointer" "offload threshold" "$OFFLOAD_OUT"
-assert_output_contains "pointer names the saved file" "Full payload saved to" "$OFFLOAD_OUT"
-# reversibility: the offload file exists and holds the FULL 400-char payload (nothing dropped)
-OFFLOAD_FILE=$(find "$OFFLOAD_CACHE/devkit/offload" -type f 2>/dev/null | head -1)
-assert_true "offload file was written" "$([ -s "$OFFLOAD_FILE" ] && echo 0 || echo 1)"
-SAVED_LEN=$(wc -c < "$OFFLOAD_FILE" 2>/dev/null | tr -d ' ')
-assert_true "offload file holds the full payload (400 chars + newline)" "$([ "$SAVED_LEN" = 401 ] && echo 0 || echo 1)"
-# the pointer is terse: it must NOT echo the payload back into context (no re-bloat)
-assert_output_not_contains "pointer does not re-paste the payload" "yyyyyyyyyy" "$OFFLOAD_OUT"
 
 # ============================================================
 echo ""

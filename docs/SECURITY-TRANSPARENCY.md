@@ -9,8 +9,8 @@ Hooks are bash scripts the agent runtime executes on lifecycle events. Claude Co
 | Event | What runs | What it does |
 |---|---|---|
 | `SessionStart` | Context + readiness hooks (Claude Code) | Prints board state, lane hints, drift warnings; reads, never writes, repo files |
-| `PreToolUse` | `safety-gate`, `ship-gate`, `secret-guard`, `spec-drift`, policy hooks | Inspect the command the agent is about to run; exit 2 blocks it |
-| `PostToolUse` | Format, offload, notify hooks | Formatting and convenience only; never block |
+| `PreToolUse` | `safety-gate`, `ship-gate`, `secret-guard`, policy hooks | Inspect the command the agent is about to run; exit 2 blocks it |
+| `PostToolUse` | Format, notify hooks | Formatting and convenience only; never block |
 | `UserPromptSubmit` | Anti-rationalization, commit-format hints | Advisory nudges on your prompts |
 | `PreCompact` | Snapshot hooks | Back up session state before context compaction |
 | `Stop` | Session-end bookkeeping, ship-gate's Stop check | Records outcomes to the ledger |

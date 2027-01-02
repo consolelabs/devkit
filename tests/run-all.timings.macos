@@ -336,7 +336,6 @@ test-skills-root 16
 test-spec-active 1
 test-spec-critique-contract 1
 test-spec-depth 4
-test-spec-drift-guard 2
 test-spec-find 22
 test-spec-index 0
 test-spec-next-pr-scan 1

@@ -42,16 +42,6 @@
         ]
       },
       {
-        "matcher": "write_file",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$DEVKIT_ROOT/hooks/anchor-root.sh\" --runtime agy --event PreToolUse \"$DEVKIT_ROOT/hooks/spec-drift-guard.sh\"",
-            "timeout": 30
-          }
-        ]
-      },
-      {
         "matcher": "edit_file|replace_file_content|multi_replace_file_content|write_file",
         "hooks": [
           {

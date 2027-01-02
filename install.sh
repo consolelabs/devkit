@@ -7,8 +7,7 @@
 # Added --uninstall flag. Backs up settings.json before modifying.
 #
 # v1.2 (ID-277 SG-04): layered install. The spine (safety-gate, ship-gate,
-# spec-drift-guard, secrets-guard, commit-format, anti-rationalization) is always
-# wired; everything else is an opt-in module via `--with <a,b,c>`, recorded in a
+# secrets-guard, commit-format, anti-rationalization) is always wired; everything else is an opt-in module via `--with <a,b,c>`, recorded in a
 # `kit.toml [modules]` manifest. A re-run is additive (never un-wires a previously
 # wired hook); `--prune --with <modules>` is the explicit trim path.
 #
@@ -142,7 +141,7 @@ KIT_JQ_STRIP_STATUSLINE='def strip_kit_statusline:
 
 # Hooks the kit no longer ships. An upgrade would leave their old copies in the installed hooks
 # folder, where a stale manifest still runs them. Named one by one: never a glob, never the folder.
-KIT_REMOVED_HOOKS="auto-format.sh citation-guard.sh codebase-index.sh prose-rag.sh slop-cleaner.sh statusline.sh tool-policy-guard.sh"
+KIT_REMOVED_HOOKS="auto-format.sh citation-guard.sh codebase-index.sh output-offload.sh prose-rag.sh slop-cleaner.sh spec-drift-guard.sh statusline.sh tool-policy-guard.sh"
 kit_drop_removed_hooks() { # kit_drop_removed_hooks <installed hooks folder>
   local name file
   [ -d "$1" ] && [ ! -L "$1" ] || return 0
@@ -733,7 +732,7 @@ echo "Kit location: $KIT_DIR"
 echo ""
 
 # --- Layered install: spine + core modules + opt-in modules (ID-277 SG-04) --
-# The spine (safety-gate, ship-gate, spec-drift-guard, secrets-guard, commit-format,
+# The spine (safety-gate, ship-gate, secrets-guard, commit-format,
 # anti-rationalization) is ALWAYS wired. A FRESH install (no kit.toml record yet) also wires
 # the table's `core` modules. Every other module is wired only when named via `--with <a,b,c>`.
 # A `kit.toml [modules]` manifest RECORDS the enabled set (for `--with`-less re-installs
