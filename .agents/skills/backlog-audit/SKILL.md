@@ -1,6 +1,6 @@
 ---
 name: backlog-audit
-description: "Audit the backlog against reality: 'dọn backlog'"
+description: "Audit the backlog against reality: 'is the board still true', 'dọn backlog'"
 disable-model-invocation: false
 ---
 

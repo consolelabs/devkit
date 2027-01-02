@@ -1,6 +1,6 @@
 ---
 name: ci-drift
-description: "Audit all CI: workflows, runners, secrets"
+description: "Audit all CI: workflows, runners, secrets: 'are the runners clean', 'check the release pipeline'"
 disable-model-invocation: false
 ---
 

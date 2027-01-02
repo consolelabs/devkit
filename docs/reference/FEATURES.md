@@ -80,19 +80,19 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 
 | Skill | Trigger | Description |
 |---|---|---|
-| `backlog-audit` | `[I]` | Audit the backlog against reality: 'dọn backlog' |
+| `backlog-audit` | `[I]` | Audit the backlog against reality: 'is the board still true', 'dọn backlog' |
 | `backlog-reconcile` | `[H]` | Alias for kit:backlog-audit. |
 | `blast-radius` | `[I]` | Before changing shared code or wide renames |
-| `ci-drift` | `[I]` | Audit all CI: workflows, runners, secrets |
-| `doc-audit` | `[I]` | Audit all docs against the code |
+| `ci-drift` | `[I]` | Audit all CI: workflows, runners, secrets: 'are the runners clean', 'check the release pipeline' |
+| `doc-audit` | `[I]` | Audit all docs against the code: 'are the docs still true' |
 | `doc-drift` | `[H]` | Alias for kit:doc-audit. |
 | `hunt` | `[I]` | Use only when the user explicitly asks to hunt for big wins ("hunt 10x in this repo"). Costly, never start one on your own |
 | `memory-tidy` | `[I]` | Clean up .claude/memory: 'dọn memory' |
-| `repo-audit` | `[I]` | Find rot across the repo: 'dọn repo' |
+| `repo-audit` | `[I]` | Find rot across the repo: 'is anything mis-shelved', 'dọn repo' |
 | `repo-hygiene` | `[H]` | Alias for kit:repo-audit. |
 | `skill-review` | `[I]` | Review and promote staged skill drafts |
 | `stats` | `[I]` | Query or render ledger state and propose backlog rows off anomalies -- "show me the ledger state", "my waived gates", "telemetry", "token c… |
-| `system-design` | `[I]` | Own docs/SYSTEM-DESIGN.md and its UML drawings |
+| `system-design` | `[I]` | Own docs/SYSTEM-DESIGN.md and its UML drawings: 'render the UML', 'update the architecture doc', 'HLD' |
 
 ## Hooks
 

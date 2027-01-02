@@ -1,6 +1,6 @@
 ---
 name: doc-audit
-description: "Audit all docs against the code"
+description: "Audit all docs against the code: 'are the docs still true'"
 disable-model-invocation: false
 ---
 

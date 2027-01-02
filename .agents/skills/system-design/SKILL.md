@@ -1,6 +1,6 @@
 ---
 name: system-design
-description: "Own docs/SYSTEM-DESIGN.md and its UML drawings"
+description: "Own docs/SYSTEM-DESIGN.md and its UML drawings: 'render the UML', 'update the architecture doc', 'HLD'"
 disable-model-invocation: false
 ---
 

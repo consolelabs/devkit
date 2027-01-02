@@ -1,6 +1,6 @@
 ---
 name: repo-audit
-description: "Find rot across the repo: 'dọn repo'"
+description: "Find rot across the repo: 'is anything mis-shelved', 'dọn repo'"
 disable-model-invocation: false
 ---
 

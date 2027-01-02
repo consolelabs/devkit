@@ -29,6 +29,18 @@ check_desc think.md "thiết kế X" "superpowers:brainstorming"
 check_desc design.md "thiết kế giải pháp" "superpowers:brainstorming"
 check_desc debug.md "bị lỗi" "superpowers:systematic-debugging"
 
+check_skill() {  # skill phrase
+  grep '^description:' "$KIT_DIR/.agents/skills/$1/SKILL.md" | grep -qF -- "$2"
+  assert "$1: description carries '$2'" $?
+}
+
+check_skill ci-drift "are the runners clean"
+check_skill ci-drift "check the release pipeline"
+check_skill repo-audit "is anything mis-shelved"
+check_skill backlog-audit "is the board still true"
+check_skill doc-audit "are the docs still true"
+check_skill system-design "render the UML"
+
 echo ""
 echo "=== $PASS/$TOTAL passed ==="
 [ "$FAIL" -eq 0 ]
