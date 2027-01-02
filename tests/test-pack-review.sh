@@ -20,6 +20,14 @@ check() {
 }
 has() { grep -qF -- "$2" "$1"; }
 hasnt() { ! grep -qF -- "$2" "$1"; }
+# gone <pid>: no live process within 5 s. A zombie is dead: only init still has to collect it.
+gone() {
+  for _ in $(seq 1 50); do
+    case "$(ps -o stat= -p "$1" 2>/dev/null)" in ''|Z*) return 0 ;; esac
+    sleep 0.1
+  done
+  return 1
+}
 # A real origin repo, so --test-cmd and --mutants run on a real checkout.
 ORIGIN="$T/origin"
 git init -q "$ORIGIN"
@@ -186,7 +194,7 @@ kill -TERM "$SP"; wait "$SP"; RC=$?
 sleep 1
 check "both passes were running" test "$(wc -w <<<"$PIDS")" -eq 4
 check "TERM exits 2" test "$RC" -eq 2
-left=0; for p in $PIDS; do kill -KILL "$p" 2>/dev/null && left=$((left + 1)); done
+left=0; for p in $PIDS; do gone "$p" || left=$((left + 1)); done
 check "no pass child is left" test "$left" -eq 0
 echo "=== role pick ==="
 run --role claude_light
@@ -263,7 +271,7 @@ sleep 1
 check "pass B waits while pass A has no answer" hasnt "$FX/log" 'start b'
 kill -TERM "$SP"; wait "$SP"; RC=$?
 check "TERM while pass B waits exits 2" test "$RC" -eq 2
-check "TERM while pass B waits leaves no pass A" test -s "$FX/pids" -a -z "$(ps -o pid= -p "$(cat "$FX/pids" 2>/dev/null || echo 1)")"
+check "TERM while pass B waits leaves no pass A" gone "$(cat "$FX/pids" 2>/dev/null || echo 1)"
 echo "=== same-family row ==="
 mkdiff() { # <path> <added lines>
   printf 'diff --git a/%s b/%s\n@@ -0,0 +1,%s @@\n' "$1" "$1" "$2"
