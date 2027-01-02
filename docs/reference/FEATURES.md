@@ -92,6 +92,7 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `skill-review` | `[I]` | Review and promote skill drafts staged by skill-curator. Use for /skill-review, "review my skill drafts", "promote a staged skill". Lists s… |
 | `stats` | `[I]` | Query or render ledger state and propose backlog rows off anomalies -- "show me the ledger state", "my waived gates", "telemetry", "token c… |
 | `system-design` | `[I]` | Own docs/SYSTEM-DESIGN.md, its format, per-feature updates, and rendering as a UML drawing set with base-ref deltas marked new / changed / … |
+| `win-hunt` | `[I]` | Use only when the user explicitly asks for a win hunt, such as "hunt 10x in this repo", "hunt my habits" or "audit [open source app] for id… |
 
 ## Hooks
 

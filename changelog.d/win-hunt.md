@@ -1,0 +1,1 @@
+- added: `skills/win-hunt/`: on an explicit ask, a coordinator opens a separate hunt session, pushes it when it stalls and ranks what survives a check. Recipes: `speed`, `habits`, `oss-audit`.
