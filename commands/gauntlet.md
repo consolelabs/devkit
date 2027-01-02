@@ -1,6 +1,8 @@
 ---
-description: "Probe-convergence engine: a bounded-revise loop that converges an ARTIFACT (docs, a runbook, a spec, an API surface) toward a FIXED OUTCOME -- each round a fresh clean-room probe attempts the outcome contract unaided; on failure the artifact is revised, the env torn down, the loop respun."
+description: "Probe and revise docs until a cold agent succeeds"
 ---
+
+Converges an ARTIFACT (docs, a runbook, a spec, an API surface) toward a FIXED OUTCOME in a bounded loop: each round a fresh clean-room probe attempts the outcome contract unaided; on failure the artifact is revised, the env torn down, the loop respun. Also 'test our onboarding'.
 
 You are the gauntlet orchestrator. Your job is to prove, or make true, this claim: **a
 median-skill probe agent given ONLY the artifact under convergence can achieve the outcome

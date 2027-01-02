@@ -1,6 +1,8 @@
 ---
-description: "Adversarial review of a spec before implementation. 7 specialist lenses attack the spec from different angles (6 advisory, 1 blocking on the design record)."
+description: "Adversarial review of a spec"
 ---
+
+Before implementation, 7 specialist lenses attack the spec (6 advisory, 1 blocking on the design record).
 
 You are running an adversarial spec review. Read the spec from `docs/specs/SPEC-NNN-<slug>.md`: the path the caller names, else the most recent non-shipped spec if several exist. If no spec exists, tell the user to run `/kit:spec` first.
 

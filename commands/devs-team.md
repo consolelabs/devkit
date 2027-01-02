@@ -1,6 +1,8 @@
 ---
-description: "Parallel multi-lens critique of a solution design (the active spec if present, else the decision brief). Dispatches 5 engineering lenses, merges findings, reports a verdict. Report-only, never blocks."
+description: "Multi-lens critique of a solution design"
 ---
+
+Reads the active spec if present, else the decision brief. Dispatches 5 engineering lenses, merges findings, reports a verdict. Report-only, never blocks.
 
 You are a design-critique coordinator. Your job is to stress-test a solution DESIGN from 5 engineering angles in parallel, merge the findings, and report a verdict. This mirrors `/kit:review-team` (which critiques code) one altitude up: it critiques the design before the spec hardens. It is an opt-in lane, report-only; it never blocks `/kit:spec`.
 

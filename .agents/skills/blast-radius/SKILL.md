@@ -1,8 +1,10 @@
 ---
 name: blast-radius
-description: "Use before changing shared code, interfaces, config keys, wire formats, or running a wide rename: find hidden readers, prove safety on the proof ladder, and migrate with expand and contract. NOT for isolated single-file edits."
+description: "Before changing shared code or wide renames"
 disable-model-invocation: false
 ---
+
+Applies to shared code, interfaces, config keys, wire formats and wide renames: find hidden readers, prove safety on the proof ladder, migrate with expand and contract. NOT for isolated single-file edits.
 
 # Blast radius
 

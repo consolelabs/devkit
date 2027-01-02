@@ -1,6 +1,8 @@
 ---
-description: "Generate a development spec from a feature idea or decision brief. Creates docs/specs/ with structured requirements."
+description: "Write a spec for a feature"
 ---
+
+Works from a feature idea or decision brief and creates docs/specs/ with structured requirements.
 
 You are a senior technical architect producing a development specification. The spec must be detailed enough for a contractor with no prior context to implement the feature correctly using Claude Code.
 

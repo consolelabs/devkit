@@ -12,86 +12,86 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 
 | Command | Trigger | Description |
 |---|---|---|
-| `/kit:absorb` | `[H/I]` | Maintainer-only: audit the kit's upstream sources (Credits drift + seed-rescan) and draft a dated, proposal-only absorption report. Does no… |
-| `/kit:assign` | `[H/I]` | Turn a backlog item (ID-NNN) into a scoped goal draft and route it into the right WORKFLOW lane. Writes .claude/goals/, never executes. |
-| `/kit:battery` | `[H]` | Alias for /kit:final-review. |
-| `/kit:debug` | `[H/I]` | Systematic debug loop: root cause before any fix. Four phases, an evidence ledger, the 3-fix architecture wall. Use for any bug, defect, re… |
-| `/kit:design` | `[H/I]` | Opt-in interactive solution-design beat between /think and /spec. Use when the operator wants to shape HOW to build after the idea passed /… |
-| `/kit:devs-team` | `[H/I]` | Parallel multi-lens critique of a solution design (the active spec if present, else the decision brief). Dispatches 5 engineering lenses, m… |
-| `/kit:dispatch` | `[H/I]` | Fire several disjoint VALIDATED specs concurrently, each in its own worktree, then converge. Cross-goal fan-out behind a disjointness gate … |
-| `/kit:docs` | `[H/I]` | Update all project documentation to match the current codebase. Cross-references the diff against every doc file and fixes drift. |
-| `/kit:execute` | `[H/I]` | Whole-spec execution with verification. Dispatches one builder for the whole spec, verifies every task's criteria once at the end, retries … |
-| `/kit:final-review` | `[H/I]` | Independent final review for a finished branch: fresh-context acceptance verifier that RE-EXECUTES verification commands, multi-lens review… |
-| `/kit:gauntlet` | `[H/I]` | Probe-convergence engine: a bounded-revise loop that converges an ARTIFACT (docs, a runbook, a spec, an API surface) toward a FIXED OUTCOME… |
-| `/kit:greenlight` | `[H/I]` | Post-push CI-green lane: snapshots an open PR's checks via gh, classifies each failure real vs flaky, fixes real ones via the kit:fix-agent… |
-| `/kit:grill` | `[H/I]` | Universal intake interview: one type-shaped question at a time, each with a recommended answer, until the task is understood. Answers are w… |
-| `/kit:mega` | `[H/I]` | Turn a multi-objective destination into a sequenced roadmap of dependent sub-goals: decompose, front-load every clarification once, set the… |
-| `/kit:next` | `[H/I]` | Pick up the next undone task from the spec. Loads context, shows acceptance criteria, lets you drive the implementation. |
-| `/kit:retro` | `[H/I]` | Run a retrospective after shipping. Captures what worked, what didn't, and action items for the next cycle. Outputs to docs/retro/RETRO.md. |
-| `/kit:review-team` | `[H/I]` | Parallel code review with 3 specialist lenses plus the kit-default kit:advisor extra lens: security, architecture, and test-coverage lenses… |
-| `/kit:review` | `[H/I]` | Paranoid code review. Security, architecture, regressions, missing tests, edge cases. Produces actionable TODOS. |
-| `/kit:ship` | `[H/I]` | Ship: review gate, tests, version bump, changelog, conventional commit, docs update, PR. Complete pipeline from done to merged. |
-| `/kit:spec-critique` | `[H/I]` | Adversarial review of a spec before implementation. 7 specialist lenses attack the spec from different angles (6 advisory, 1 blocking on th… |
-| `/kit:spec-validate` | `[H]` | Alias for /kit:spec-critique. |
-| `/kit:spec` | `[H/I]` | Generate a development spec from a feature idea or decision brief. Creates docs/specs/ with structured requirements. |
-| `/kit:start` | `[H/I]` | Detect project state and suggest the right next command. The entry point for any session. |
-| `/kit:test-plan` | `[H/I]` | Derive a test-case coverage matrix from a spec's acceptance criteria before /kit:execute. Writes a `## Test plan` section into the active s… |
-| `/kit:test-write` | `[H/I]` | Turn a spec's `## Test plan` matrix into real, executing test code via `kit:test-writer`, one case per matrix row. Never dispatches without… |
-| `/kit:think` | `[H/I]` | Challenge an idea before writing any spec. 6 forcing questions that reframe the product. Use when the operator brings a new idea, feature, … |
-| `/kit:verify` | `[H/I]` | Re-run the test levels (kit:task-verifier + kit:integration-verifier + kit:acceptance-verifier, + kit:system-verifier with --full) on the c… |
-| `/kit:wayfind` | `[H]` | Plan work too big for one session as a shared decision map: map.md + typed decision tickets in the mega-goal folder, resolved one per sessi… |
-| `/kit:wrap` | `[H/I]` | The session-scoped landing step after ship: flips board rows, merges green PRs, checks deploys, tidies worktrees, prints the skim-first rep… |
+| `/kit:absorb` | `[H/I]` | Maintainer-only: audit the kit's upstream sources |
+| `/kit:assign` | `[H/I]` | Turn backlog item ID-NNN into a goal draft |
+| `/kit:battery` | `[H]` | Alias for /kit:final-review |
+| `/kit:debug` | `[H/I]` | Root-cause debugging, before any fix. Use for any bug, regression, test failure: 'fix this bug', 'why does X fail', 'it broke', 'debug X', … |
+| `/kit:design` | `[H/I]` | Shape HOW to build, after /kit:think and before /kit:spec: 'design the solution', 'how should we build X', 'compare approaches', 'architect… |
+| `/kit:devs-team` | `[H/I]` | Multi-lens critique of a solution design |
+| `/kit:dispatch` | `[H/I]` | Run several disjoint specs in parallel |
+| `/kit:docs` | `[H/I]` | Update project docs to match the code |
+| `/kit:execute` | `[H/I]` | Build the whole spec and verify it |
+| `/kit:final-review` | `[H/I]` | Final independent review of a finished branch |
+| `/kit:gauntlet` | `[H/I]` | Probe and revise docs until a cold agent succeeds |
+| `/kit:greenlight` | `[H/I]` | Get an open PR's CI green |
+| `/kit:grill` | `[H/I]` | Interview me until the task is clear |
+| `/kit:mega` | `[H/I]` | Split a big goal into a sub-goal roadmap |
+| `/kit:next` | `[H/I]` | Do the next undone spec task |
+| `/kit:retro` | `[H/I]` | Retrospective after shipping |
+| `/kit:review-team` | `[H/I]` | Parallel multi-reviewer code review |
+| `/kit:review` | `[H/I]` | Paranoid code review of changes |
+| `/kit:ship` | `[H/I]` | Ship: tests, changelog, commit, PR |
+| `/kit:spec-critique` | `[H/I]` | Adversarial review of a spec |
+| `/kit:spec-validate` | `[H]` | Alias for /kit:spec-critique |
+| `/kit:spec` | `[H/I]` | Write a spec for a feature |
+| `/kit:start` | `[H/I]` | What's next: detect state, suggest a command |
+| `/kit:test-plan` | `[H/I]` | Test-case matrix from a spec |
+| `/kit:test-write` | `[H/I]` | Write tests from a spec's test plan |
+| `/kit:think` | `[H/I]` | Challenge a new idea before any spec: 'should we build X', 'is X worth it', 'think about X', 'brainstorm X', 'design X' (/kit:design follow… |
+| `/kit:verify` | `[H/I]` | Re-run verification, no rebuild |
+| `/kit:wayfind` | `[H]` | Map work too big for one session |
+| `/kit:wrap` | `[H/I]` | Close out a session: 'wrap up', 'land it', 'tổng kết session', 'wrap lại đi', 'distill this session' |
 
 ## Agents
 
 | Agent | Trigger | Dispatched by | Description |
 |---|---|---|---|
-| `acceptance-verifier` | `[D]` | execute, final-review, verify | Dynamically executes the active spec's acceptance criteria via its `## Verification` section and reports whether the build actually satisfi… |
-| `advisor` | `[D]` | final-review, mega, review-team +more | The single cross-cutting generic review lens. Two modes at the final integration/UAT boundary -- critique (uniform lens on top of the per-p… |
-| `api-reviewer` | `[D]` | final-review, review-team | Reviews a diff through the API-CONTRACT lens only (breaking changes, versioning, request/response schema, error codes, backward compat, ide… |
-| `audit-scanner` | `[D]` | backlog-audit (skill), ci-drift (skill), doc-audit (skill) +more | Shared read-only Tier-2 evidence scanner for audit loops (doc-audit, ci-drift, backlog-audit, repo-audit). Dispatched by an audit skill wit… |
-| `break-it` | `[D]` | final-review | The adversarial prober lens -- hunts a concrete INPUT or CALL SEQUENCE the green suite does not constrain that changes behavior without fai… |
-| `brief-reviewer` | `[D]` | think | Statically reviews a design brief or requirement (DECISION-BRIEF.md, a spec's Problem/Context section, or an equivalent requirement doc) fo… |
-| `claim-verifier` | `[D]` | - | Adversarially verifies an ARBITRARY free-text claim before it is trusted -- N independent skeptics REFUTE it (default-refute, fail-closed) … |
-| `code-reviewer` | `[D]` | devs-team, final-review, review-team | Focused code reviewer. Dispatched with a specific lens (security, architecture, or test-coverage). Read-only. Used by /review-team for para… |
-| `data-etl-worker` | `[D]` | - | Implements a data pipeline/transform task, extract/transform/load, parsing, dedup, normalization. Write-capable; prefers DuckDB SQL for the… |
-| `db-migration-worker` | `[D]` | execute | Implements a schema migration task, the up migration plus its reverse/rollback, backfill, and index changes. Write-capable. Dispatched by /… |
-| `devops-triage` | `[D]` | - | Triages a production error alert (service, error sample, optional deploy sha) into a bounded root-cause verdict from Cloudflare Workers Log… |
-| `doc-verifier` | `[D]` | docs, execute, test-plan | Verifies that documentation matches the code. Dispatched by /docs after it updates docs, before the commit. Read-only -- cannot edit docs o… |
-| `fix-agent` | `[D]` | debug, dispatch, execute +more | Applies targeted fixes based on feedback from kit:task-verifier or the other end verifiers (integration, acceptance). Scoped to specific fi… |
-| `frontend-reviewer` | `[D]` | final-review, review-team | Reviews a diff through the FRONTEND lens only (a11y/ARIA, semantic HTML, focus/keyboard, state handling, responsive/viewport, color-only si… |
-| `infra-reviewer` | `[D]` | final-review, review-team | Reviews a diff through the INFRA lens only (deploy/rollback safety, CI/CD config, container/IaC least-privilege, secret handling, idempoten… |
-| `integration-verifier` | `[D]` | execute, verify | Verifies that the tasks of a completed build actually wire together. Dispatched once at /execute Step 4 for multi-task specs. Read-only -- … |
-| `performance-reviewer` | `[D]` | final-review, review-team | Reviews a diff through the PERFORMANCE lens only (hot paths, N+1, allocations, caching, latency, complexity). Read-only. Dispatched by /kit… |
-| `recheck-verifier` | `[D]` | execute | Fresh-context re-audit of a right-arm verifier's PASS (kit:task-verifier / kit:integration-verifier / kit:acceptance-verifier / kit:system-… |
-| `research-architecture` | `[D]` | spec | Maps architecture patterns and conventions in an existing codebase. Dispatched by /spec for brownfield projects. Read-only. |
-| `research-context` | `[D]` | spec, test-plan | Quick brownfield orientation for a target area (endpoints, data models, UI, test coverage, recent history) -- capped at 80 lines, throwaway… |
-| `research-pitfalls` | `[D]` | spec | Finds landmines and risks in a codebase area before new work begins. Dispatched by /spec for brownfield projects. Read-only. |
-| `research-stack` | `[D]` | spec | Maps the technology stack of an existing codebase. Dispatched by /spec for brownfield projects. Read-only. |
-| `responding-to-review` | `[D]` | greenlight, review-team | Responds to code review feedback with technical rigor, not performative agreement. Verifies before implementing. Pushes back when reviewer … |
-| `security-reviewer` | `[D]` | final-review, review-team | Deep security review of code changes. Read-only. Dispatched by /review-team for focused security analysis. More thorough than /review's bui… |
-| `slop-stripper` | `[D]` | execute, review-team, ship | Behavior-preserving AI-slop strip pass. Given a base ref, strips branch-introduced slop (redundant comments or docstrings, unused code, ove… |
-| `system-verifier` | `[D]` | verify | Runs the whole assembled project's test suite end to end as the dynamic right-arm mirror of the design phase. Fills the agent-less System-t… |
-| `task-verifier` | `[D]` | debug, dispatch, docs +more | Verifies a completed task against its spec acceptance criteria. Callers invoke it per task or, under /kit:execute, once over every task of … |
-| `test-writer` | `[D]` | test-write | Turns a test-plan coverage matrix into runnable test code, one case per row, in the repo's test framework. Write-capable. Dispatched by /ki… |
-| `ui-acceptance-verifier` | `[D]` | final-review | Drives a PR preview through its acceptance criteria via `lib/ui-verify/run.mjs`, returning per-criterion PASS / FAIL / NO-CHECK in the `kit… |
+| `acceptance-verifier` | `[D]` | execute, final-review, verify | Run the spec's acceptance criteria |
+| `advisor` | `[D]` | final-review, mega, review-team +more | Extra generic review lens: critique, extra ideas |
+| `api-reviewer` | `[D]` | final-review, review-team | Review a diff: API contract |
+| `audit-scanner` | `[D]` | backlog-audit (skill), ci-drift (skill), doc-audit (skill) +more | Evidence scanner for audit loops |
+| `break-it` | `[D]` | final-review | Find behavior changes tests miss |
+| `brief-reviewer` | `[D]` | think | Review a design brief or requirement |
+| `claim-verifier` | `[D]` | - | Try to refute a claim before trusting it |
+| `code-reviewer` | `[D]` | devs-team, final-review, review-team | Review code: one lens (security/architecture/tests) |
+| `data-etl-worker` | `[D]` | - | Build a data pipeline or transform task |
+| `db-migration-worker` | `[D]` | execute | Build a schema migration task |
+| `devops-triage` | `[D]` | - | Root-cause a production error alert |
+| `doc-verifier` | `[D]` | docs, execute, test-plan | Check docs match the code |
+| `fix-agent` | `[D]` | debug, dispatch, execute +more | Fix verifier findings, nothing more |
+| `frontend-reviewer` | `[D]` | final-review, review-team | Review a diff: frontend and a11y |
+| `infra-reviewer` | `[D]` | final-review, review-team | Review a diff: deploy and infra |
+| `integration-verifier` | `[D]` | execute, verify | Check built tasks wire together |
+| `performance-reviewer` | `[D]` | final-review, review-team | Review a diff: performance |
+| `recheck-verifier` | `[D]` | execute | Re-run a verifier's PASS |
+| `research-architecture` | `[D]` | spec | Map a codebase's architecture and conventions |
+| `research-context` | `[D]` | spec, test-plan | Brief orientation on one code area |
+| `research-pitfalls` | `[D]` | spec | Find risks in a code area before work |
+| `research-stack` | `[D]` | spec | Map a codebase's tech stack |
+| `responding-to-review` | `[D]` | greenlight, review-team | Assess received review feedback |
+| `security-reviewer` | `[D]` | final-review, review-team | Deep security review of a change |
+| `slop-stripper` | `[D]` | execute, review-team, ship | Strip AI slop from a branch, same behavior |
+| `system-verifier` | `[D]` | verify | Run the whole project test suite |
+| `task-verifier` | `[D]` | debug, dispatch, docs +more | Verify a task against its spec criteria |
+| `test-writer` | `[D]` | test-write | Write tests from a test-plan matrix |
+| `ui-acceptance-verifier` | `[D]` | final-review | Check a PR preview against acceptance criteria |
 
 ## Skills
 
 | Skill | Trigger | Description |
 |---|---|---|
-| `backlog-audit` | `[I]` | Use to audit a repo's `_meta/BACKLOG.md` Active queue against reality (formerly backlog-reconcile), "audit the backlog", "reconcile the boa… |
+| `backlog-audit` | `[I]` | Audit the backlog against reality: 'dọn backlog' |
 | `backlog-reconcile` | `[H]` | Alias for kit:backlog-audit. |
-| `blast-radius` | `[I]` | Use before changing shared code, interfaces, config keys, wire formats, or running a wide rename: find hidden readers, prove safety on the … |
-| `ci-drift` | `[I]` | Use for the whole-estate CI audit, "audit the CI", "are the runners clean", "check the release pipeline", "ci drift", "stale workflows / se… |
-| `doc-audit` | `[I]` | Use for the whole-estate doc audit (formerly doc-drift), "run the doc-audit loop", "audit the docs against the code", "are the docs still t… |
+| `blast-radius` | `[I]` | Before changing shared code or wide renames |
+| `ci-drift` | `[I]` | Audit all CI: workflows, runners, secrets |
+| `doc-audit` | `[I]` | Audit all docs against the code |
 | `doc-drift` | `[H]` | Alias for kit:doc-audit. |
-| `memory-tidy` | `[I]` | Use when auditing, consolidating, or cleaning a repo's .claude/memory store, "dọn memory", "memory tidy", the biweekly memory audit, dupl… |
-| `repo-audit` | `[I]` | Use for the whole-repo decay audit (formerly repo-hygiene), "run the repo-audit loop", "what has rotted in this repo", "is anything mis-she… |
+| `memory-tidy` | `[I]` | Clean up .claude/memory: 'dọn memory' |
+| `repo-audit` | `[I]` | Find rot across the repo: 'dọn repo' |
 | `repo-hygiene` | `[H]` | Alias for kit:repo-audit. |
-| `skill-review` | `[I]` | Review and promote skill drafts staged by skill-curator. Use for /skill-review, "review my skill drafts", "promote a staged skill". Lists s… |
-| `stats` | `[I]` | Query or render ledger state and propose backlog rows off anomalies -- "show me the ledger state", "my waived gates", "telemetry", "token c… |
-| `system-design` | `[I]` | Own docs/SYSTEM-DESIGN.md, its format, per-feature updates, and rendering as a UML drawing set with base-ref deltas marked new / changed / … |
+| `skill-review` | `[I]` | Review and promote staged skill drafts |
+| `stats` | `[I]` | Kit ledger stats: gates, token cost, runs |
+| `system-design` | `[I]` | Own docs/SYSTEM-DESIGN.md and its UML drawings |
 
 ## Hooks
 

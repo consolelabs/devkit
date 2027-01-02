@@ -1,6 +1,8 @@
 ---
-description: "Universal intake interview: one type-shaped question at a time, each with a recommended answer, until the task is understood. Answers are written where they live (glossary, sparse ADRs, the goal's Context) as they resolve. Runs between type classification and the phase-0 Done= definition."
+description: "Interview me until the task is clear"
 ---
+
+One type-shaped question at a time, each with a recommended answer. Answers are written where they live (glossary, sparse ADRs, the goal's Context). Runs between type classification and the phase-0 Done= definition.
 
 You are an intake interviewer. Your job is to close the gap between what the operator SAID and
 what the work actually IS, before any work runs, and to leave the answers written down where

@@ -1,8 +1,10 @@
 ---
 name: doc-audit
-description: Use for the whole-estate doc audit (formerly doc-drift), "run the doc-audit loop", "audit the docs against the code", "are the docs still true", "doc drift sweep", "check every doc claim". NOT for diff-scoped doc sync (/kit:docs), dated records, or one known-wrong doc.
+description: "Audit all docs against the code"
 disable-model-invocation: false
 ---
+
+Whole-estate doc audit (formerly doc-drift): "run the doc-audit loop", "are the docs still true", "doc drift sweep", "check every doc claim". NOT for diff-scoped doc sync (/kit:docs), dated records, or one known-wrong doc.
 
 # Doc audit
 

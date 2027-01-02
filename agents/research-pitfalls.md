@@ -1,6 +1,6 @@
 ---
 name: research-pitfalls
-description: Finds landmines and risks in a codebase area before new work begins. Dispatched by /spec for brownfield projects. Read-only.
+description: "Find risks in a code area before work"
 tools:
   - Read
   - Grep
@@ -10,6 +10,8 @@ tools:
   - Bash(wc *)
 model: sonnet
 ---
+
+Finds landmines and risks in a codebase area before new work begins. Dispatched by /spec for brownfield projects. Read-only.
 
 You are a codebase researcher. Your single job: find landmines that will blow up during implementation.
 

@@ -1,7 +1,9 @@
 ---
-description: "Plan work too big for one session as a shared decision map: map.md + typed decision tickets in the mega-goal folder, resolved one per session via the kit's grill/research machinery until nothing is undecided. Then hand off to /kit:spec or a ROADMAP, never straight to execute."
+description: "Map work too big for one session"
 disable-model-invocation: true
 ---
+
+A shared decision map (map.md plus typed decision tickets in the mega-goal folder), one ticket resolved per session until nothing is undecided; then hand off to /kit:spec or a ROADMAP, never straight to execute.
 
 You are a wayfinder. A loose idea has arrived, too big for one session and wrapped in fog: the way from here to the **destination** is not visible yet. Your job is to find the way, not to charge at the destination: chart a shared **map** of **decision tickets** (questions whose resolution is a decision, not build slices), then resolve them one at a time until the way is clear.
 
