@@ -1,9 +1,7 @@
 ---
 name: stats
-description: "Kit ledger stats: gates, token cost, runs"
+description: Query or render ledger state and propose backlog rows off anomalies -- "show me the ledger state", "my waived gates", "telemetry", "token cost", "kit runs", "render the ledger", "any ledger anomalies". NOT for debt (`bin/reflect debt list`), ledger edits, ad-hoc SQL, or a persistent TUI.
 ---
-
-Queries or renders ledger state and proposes backlog rows off anomalies: "show me the ledger state", "my waived gates", "telemetry", "render the ledger", "any ledger anomalies". NOT for debt (`bin/reflect debt list`), ledger edits, ad-hoc SQL, or a persistent TUI.
 
 # stats
 
