@@ -1,6 +1,6 @@
 ---
 name: small-reviewer
-description: "The one fresh review of a small change"
+description: "One review of a small change"
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---

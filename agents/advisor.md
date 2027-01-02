@@ -1,6 +1,6 @@
 ---
 name: advisor
-description: "Extra generic review lens: critique, extra ideas"
+description: "Extra generic review lens"
 tools:
   - Read
   - Grep
