@@ -75,7 +75,7 @@ case_lane_rank_one_source() {
     && pass "lane-rank-one-source: classifier keeps -1 for an unknown lane" || fail "lane-rank-one-source" "classifier got [$out]"
   out="$(bash -c '
     source "$1/lib/gate/lane-data.sh"
-    eval "$(sed -n "/^_lane_rank() {/,/^}/p" "$1/lib/gate/gate-ledger.sh")"
+    eval "$(sed -n "/^_lane_rank()/,/^}/p" "$1/lib/gate/gate-ledger.sh")"
     for l in tiny small normal bug backfill full nope; do printf "%s=%s " "$l" "$(_lane_rank "$l")"; done' _ "$KIT_DIR" | sed -e 's/nope= /nope=<empty> /')"
   [ "${out% }" = "$want" ] && pass "lane-rank-one-source: ledger keeps empty for an unknown lane" || fail "lane-rank-one-source" "ledger got [$out]"
   if grep -qE '^[[:space:]]*(tiny\)|small\)|normal\|bug\|backfill\))' "$LC" "$GL"; then
