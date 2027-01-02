@@ -233,6 +233,11 @@ assert_exit "Q50c: a long psql heredoc with no DROP TABLE is allowed" 0 "$(print
 # A file size limit of 0 plays a full temp disk: bash keeps a long here-string in a temp file, and then grep never runs.
 assert_exit "Q50d: the same heredoc with a full temp disk" 2 "$(printf 'psql <<EOF\nDROP TABLE users;\n%s\nEOF\n' "$LONG" \
   | jq -Rs '{tool_input:{command:.}}' | ( trap '' XFSZ; ulimit -f 0; bash "$KIT_DIR/hooks/safety-gate.sh" 2>&1 | grep -c 'DROP TABLE is destructive' >&2; echo "${PIPESTATUS[0]}" ) 2>/dev/null)"
+# Old bash keeps every here-string in a temp file, a short one too, so no rule ran there. /bin/bash on a Mac shows it.
+for q in "2:$PUSH origin main" "2:rm -Rf ~/x" '2:psql -c "DROP TABLE x"' 0:ls; do
+  assert_exit "Q50e: a short command with a full temp disk: ${q#*:}" "${q%%:*}" "$(jq -n --arg c "${q#*:}" '{tool_input:{command:$c}}' \
+    | ( trap '' XFSZ; ulimit -f 0; /bin/bash "$KIT_DIR/hooks/safety-gate.sh" >/dev/null 2>&1; echo $? ))"
+done
 assert_exit "Q51: comment apostrophe before a heredoc commit is allowed" 0 "$(q_hook "# don't forget
 git commit -m \"\$(cat <<'EOF'
 rm -rf ~ was the bug

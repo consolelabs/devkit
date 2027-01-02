@@ -103,7 +103,8 @@ if [ "${1:-}" = --runtime ]; then
 
   _run_guard() {
     local payload="$1" rc=0 gpid wpid reason dec note
-    printf '%s' "$payload" > "$WD/in" 2>/dev/null || { # a full disk: the guard would judge an empty call
+    # In a subshell: after a failed write, old bash prints what is left of the input into the answer.
+    (printf '%s' "$payload") > "$WD/in" 2>/dev/null || { # a full disk: the guard would judge an empty call
       [ "$EV" = Stop ] && exit 0 # a refused Stop would loop until a person clears the disk
       _fail_closed 1
     }
