@@ -1,0 +1,1 @@
+- hooks: removed `output-offload` and `spec-drift-guard`. Claude Code never read their messages. The next `install.sh` run drops their settings rows. Copies already written stay in `~/.cache/devkit/offload/` (older installs: `~/.cache/dwarves-kit/offload/`); remove them with `trash`.

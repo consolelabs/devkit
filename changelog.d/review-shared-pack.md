@@ -1,0 +1,1 @@
+- changed: the two Claude passes of `pack-review.sh` read one cached pack instead of paying for it twice, for less than half the cost; the task of each pass now stands after the pack, behind a random end mark.

@@ -2,7 +2,7 @@
 # The spec `Status:` header is declared once, in lib/spec/states.tsv, and read once, by
 # lib/spec/spec-status.sh (de38da2f:docs/briefs/DECISION-BRIEF-declared-state-machines.md).
 #
-# Why this suite exists: six readers (context-readiness, spec-drift-guard, pre-compact-backup,
+# Why this suite exists: six readers (context-readiness, pre-compact-backup,
 # post-compact-reinject, spec-index, goal-drafts) each parsed the header with their own regex and
 # disagreed: `**Status:**` (bold) and decorated values such as `VALIDATED (round 4 ...)` or
 # `Draft · 2026-07-31 · Owner: Han` counted as live in some and as no header in others. This
@@ -176,16 +176,6 @@ got="$(pick "$R" pre-compact-backup.sh 'Spec: ambiguous \([^)]*\)')"
 got="$(pick "$R" post-compact-reinject.sh 'SPEC: ambiguous \([^)]*\)')"
 [ "$got" = "SPEC: ambiguous (SPEC-001, SPEC-002, SPEC-003, SPEC-004)" ] && pass "post-compact-reinject: live = 001 002 003 004, branch matches none, so ambiguous" || fail "post-compact-reinject picked: $got"
 
-dg() {  # dg <repo> <file>: prints the drift warning, if any
-  echo "{\"tool_input\":{\"file_path\":\"$2\"}}" | ( cd "$1" && bash "$KIT_DIR/hooks/spec-drift-guard.sh" 2>/dev/null )
-}
-for n in f001 f002 f003 f004; do
-  case "$(dg "$R" "d${n#f}/$n.go")" in *"not in any active spec"*) fail "spec-drift-guard: d${n#f}/$n.go sits in a live spec but drifted" ;; *) pass "spec-drift-guard: d${n#f}/$n.go is known (live spec)" ;; esac
-done
-for n in f005 f006 f007; do
-  case "$(dg "$R" "d${n#f}/$n.go")" in *"not in any active spec"*) pass "spec-drift-guard: d${n#f}/$n.go drifts (closed spec)" ;; *) fail "spec-drift-guard: d${n#f}/$n.go sits in a closed spec but counted as known" ;; esac
-done
-
 # goal-drafts and spec-index
 shipped_ids=""
 for id in 001 002 003 004 005 006 007; do
@@ -213,7 +203,6 @@ got="$(pick "$RN" pre-compact-backup.sh 'Spec: docs/specs/SPEC-[0-9]+')"
 [ "$got" = "Spec: docs/specs/SPEC-002" ] && pass "pre-compact-backup: NONE is live" || fail "pre-compact-backup NONE: $got"
 got="$(pick "$RN" post-compact-reinject.sh 'SPEC: docs/specs/SPEC-[0-9]+')"
 [ "$got" = "SPEC: docs/specs/SPEC-002" ] && pass "post-compact-reinject: NONE is live" || fail "post-compact-reinject NONE: $got"
-case "$(dg "$RN" dfa02/fa02.go)" in *"not in any active spec"*) fail "spec-drift-guard: NONE treated as closed" ;; *) pass "spec-drift-guard: NONE is live" ;; esac
 
 # ---- 8. no code file hardcodes the spec vocabulary again ----
 # A copy is a line naming two or more distinct spec states in capitals, in a script

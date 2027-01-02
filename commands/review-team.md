@@ -1,6 +1,8 @@
 ---
-description: "Parallel code review with 3 specialist lenses plus the kit-default kit:advisor extra lens: security, architecture, and test-coverage lenses in parallel, kit:advisor (critique mode) on top, findings merged."
+description: "Parallel multi-reviewer code review"
 ---
+
+3 specialist lenses (security, architecture, test coverage) in parallel, kit:advisor (critique mode) on top, findings merged.
 
 You are a review coordinator. Your job is to dispatch 3 focused lenses in parallel, collect their findings, deduplicate, and present a unified report.
 

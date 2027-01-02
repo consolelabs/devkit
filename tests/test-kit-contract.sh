@@ -330,7 +330,7 @@ chk "no unquoted workflow scalar carries a colon-space (breaks the whole file)" 
 
 # ---------------------------------------------------------------- C9 dispatch claims are true
 echo "== C9 lens wiring: every 'dispatched by /X' claim is real =="
-# The MANUAL agent roster and each agent's own frontmatter both name the command that dispatches
+# The MANUAL agent roster and each agent's own file both name the command that dispatches
 # them. Three README cells and one frontmatter were WRONG on 2026-07-14 (acceptance-verifier
 # claimed /execute, brief-reviewer claimed /spec, security-reviewer claimed /review; none of
 # those commands mentions the agent). A prose claim about wiring is a claim a grep can check.
@@ -348,7 +348,7 @@ for agent_md in agents/*.md; do
   # ONLY the explicit "Dispatched by ..." clause is a wiring claim. A command named elsewhere in
   # the prose ("more thorough than /review's built-in checks") is a comparison, not a claim; the
   # first cut flagged it and would have taught people to delete accurate sentences.
-  claim="$(grep -m1 '^description:' "$agent_md" | grep -oiE 'dispatched by [^.]*' || true)"
+  claim="$(grep -ohiE 'dispatched by [^.]*' "$agent_md" || true)"
   for cmd in $(printf '%s' "$claim" | grep -oE '/(kit:)?[a-z-]+' | sed 's|^/||; s|^kit:||' | sort -u); do
     [ -f "commands/$cmd.md" ] || continue                       # not a command name, skip
     dispatches "commands/$cmd.md" "$a" || badclaim="$badclaim $a:frontmatter-claims-/$cmd"
@@ -447,10 +447,10 @@ nc8="$(grep -rnE '^[[:space:]]*-?[[:space:]]*(name|run|if):[[:space:]]+[^"'"'"'|
        "$TMP/nc/.github/workflows/" 2>/dev/null || true)"
 [ -n "$nc8" ] && ok "C8 catches the unquoted colon-space step name (the real incident)" || bad "C8 vacuous"
 
-# C9: an agent whose frontmatter claims a command that does not mention it
-printf -- '---\nname: nc-phantom-agent\ndescription: A fixture. Dispatched by /kit:ship for nothing.\n---\n' \
+# C9: an agent whose body claims a command that does not mention it
+printf -- '---\nname: nc-phantom-agent\ndescription: A fixture.\n---\n\nDispatched by /kit:ship for nothing.\n' \
   > "$TMP/nc/phantom.md"
-claim="$(grep -m1 '^description:' "$TMP/nc/phantom.md" | grep -oiE 'dispatched by [^.]*')"
+claim="$(grep -ohiE 'dispatched by [^.]*' "$TMP/nc/phantom.md")"
 cmd="$(printf '%s' "$claim" | grep -oE '/(kit:)?[a-z-]+' | sed 's|^/||; s|^kit:||' | head -1)"
 if [ -f "commands/$cmd.md" ] && ! grep -qF "nc-phantom-agent" "commands/$cmd.md"; then
   ok "C9 catches an agent claiming a dispatcher that ignores it"

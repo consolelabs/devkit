@@ -1,6 +1,8 @@
 ---
-description: "Turn a backlog item (ID-NNN) into a scoped goal draft and route it into the right WORKFLOW lane. Writes .claude/goals/, never executes."
+description: "Turn backlog item ID-NNN into a goal draft"
 ---
+
+Routes the draft into the right WORKFLOW lane. Writes .claude/goals/, never executes.
 
 Self-intro (AGENTS.md "Self-intro" convention): open your first reply with exactly one banner line, `[kit:assign] Turn a backlog item into a scoped goal draft and route it into the right lane.`, then proceed.
 

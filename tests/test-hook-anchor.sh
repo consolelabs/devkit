@@ -126,7 +126,7 @@ done
 
 echo "=== a manifest that still names a removed guard ==="
 RETIRED_OK=1
-for g in tool-policy-guard slop-cleaner citation-guard; do
+for g in tool-policy-guard slop-cleaner citation-guard output-offload spec-drift-guard; do
   out="$(bash "$KIT_DIR/hooks/anchor-root.sh" --runtime agy --event PreToolUse "$KIT_DIR/hooks/$g.sh" </dev/null 2>&1)"; rc=$?
   [ "$rc" = 0 ] && [ -z "$out" ] || RETIRED_OK=0
   bash "$KIT_DIR/hooks/anchor-root.sh" "$KIT_DIR/hooks/$g.sh" </dev/null >/dev/null 2>&1 || RETIRED_OK=0

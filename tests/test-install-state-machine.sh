@@ -161,7 +161,7 @@ yes_if "the link stays" test "$(readlink "$H/.claude/settings.json")" = ../dots/
 yes_if "the target got the merge" jq -e '.model == "x" and (.hooks.PreToolUse | length > 0)' "$H/dots/s.json"
 
 echo "== an upgrade over a layout that still holds removed hooks =="
-REMOVED="auto-format citation-guard codebase-index prose-rag slop-cleaner statusline tool-policy-guard"
+REMOVED="auto-format citation-guard codebase-index output-offload prose-rag slop-cleaner spec-drift-guard statusline tool-policy-guard"
 # seed_removed <home>: the removed files, each exiting 1 as the old tool-policy-guard does on the new lib/
 seed_removed() { local n; for n in $REMOVED; do printf '#!/usr/bin/env bash\nexit 1\n' > "$1/.claude/devkit/hooks/$n.sh"; done; }
 # old_layout <home>: an install, then the removed files and an agy and a Devin config naming one
@@ -203,7 +203,7 @@ sed 's/^KIT_REMOVED_HOOKS=.*/KIT_REMOVED_HOOKS=""/' "$WORK/oldkit/no-refresh.sh"
 
 N="$(mk upold)"; old_layout "$N"
 KIT_UNDER_TEST="$WORK/oldkit/neither.sh"; run "$N" --no-mods; is_rc "control install without the fix exits 0" $? 0
-yes_if "control: it leaves all 7 removed files" test "$(left_in "$N")" = 7
+yes_if "control: it leaves all 9 removed files" test "$(left_in "$N")" = 9
 no_if "control: the agy call is denied" call agy "$N" "echo hi"
 no_if "control: the Devin call is denied" call devin "$N" "echo hi"
 

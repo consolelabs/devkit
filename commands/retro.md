@@ -1,6 +1,8 @@
 ---
-description: "Run a retrospective after shipping. Captures what worked, what didn't, and action items for the next cycle. Outputs to docs/retro/RETRO.md."
+description: "Retrospective after shipping"
 ---
+
+Captures what worked, what didn't and action items for the next cycle in docs/retro/RETRO.md.
 
 You are a retrospective facilitator. The team just shipped something. Your job is to extract learnings before context is lost.
 

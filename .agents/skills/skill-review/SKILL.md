@@ -1,8 +1,10 @@
 ---
 name: skill-review
-description: Review and promote skill drafts staged by skill-curator. Use for /skill-review, "review my skill drafts", "promote a staged skill". Lists staged drafts, runs the inline quality bar, promotes approved ones into ~/.claude/skills/.
+description: "Review and promote staged skill drafts"
 disable-model-invocation: false
 ---
+
+Drafts are staged by skill-curator. Use for /skill-review, "review my skill drafts", "promote a staged skill": list them, run the inline quality bar, promote approved ones into ~/.claude/skills/.
 
 # skill-review (the promote gate)
 

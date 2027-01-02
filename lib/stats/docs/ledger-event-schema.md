@@ -107,7 +107,7 @@ wait for them to exist" (ROADMAP) means concretely.
 ## Tier B: kit context/hook logs (loose envelope only, informational)
 
 8 standalone files, each written by one script. The hook logs (`commit-format`,
-`safety-gate`, `ship-gate`, `spec-drift-guard`, plus the retired `slop-cleaner`) live under
+`safety-gate`, `ship-gate`, plus the retired `slop-cleaner` and `spec-drift-guard`) live under
 `~/.local/state/dwarves-kit/logs/hooks/`; the other files (`completeness`, `mega-merge`,
 `proof-overrides`) sit in `~/.local/state/dwarves-kit/logs/*.log`, siblings of the
 `runs/` directory. `KIT_LEDGER_DIR` and `DWARVES_KIT_LOG_DIR` move both, since the

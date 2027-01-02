@@ -1,6 +1,8 @@
 ---
-description: "Detect project state and suggest the right next command. The entry point for any session."
+description: "What's next: detect state, suggest a command"
 ---
+
+The entry point for any session; also 'where were we', 'what is left'.
 
 Self-intro (AGENTS.md "Self-intro" convention): open your first reply with exactly one banner line, `[kit:start] Detect project state and suggest the right next command.`, then the output for the selected mode. Exception: in `--brief` mode skip the banner; its one-line contract wins.
 
