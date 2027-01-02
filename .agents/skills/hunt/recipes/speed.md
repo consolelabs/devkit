@@ -11,7 +11,7 @@ Use lots of subagents to hunt everywhere it could be: startup, rendering, networ
 
 When you're confident in one, give it its own agent and worktree to build the fix. Put the build rules below, word for word, in that agent's brief. Measure before and after on the same quiet machine with the same data. Test the bad conditions too: huge accounts, slow networks, old devices, a dropped connection.
 
-File PRs for the wins you find. Label all of them "10WH (10x Win Hunt)" at the top of the description, with the before and after numbers right below.
+File draft PRs for the wins you find. Label all of them "10WH (10x Win Hunt)" at the top of the description, with the before and after numbers right below.
 
 When the PRs are made, keep a running rank of them by size of win and level of risk (high, medium and low for each).
 ```
@@ -19,5 +19,5 @@ When the PRs are made, keep a running rank of them by size of win and level of r
 ## Nudge
 
 ```text
-These are all impressive wins, but my friend said none of them are the one they found. Keep hunting. If any PRs aren't already at "low risk", tell the agent that owns them to fix the risks where possible. I want as many low risk, high win PRs as possible.
+Thanks for this round, but my friend said nothing in it is the one they found. Keep hunting. If any PRs aren't already at "low risk", tell the agent that owns them to fix the risks where possible. I want as many low risk, high win PRs as possible.
 ```

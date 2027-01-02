@@ -1,0 +1,1 @@
+- changed: `skills/hunt/`: lessons of the first real hunt. The nudges of `speed` and `harness` stay true after a disproved claim, disproved claims go under the nudge, the check step has four new rules, and `speed` files draft PRs. The test now pins the whole `habits` prompt and the description, and keeps the friend line out of the steps.

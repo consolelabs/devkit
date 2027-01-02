@@ -32,5 +32,5 @@ Keep a running rank of them by size of win and level of risk (high, medium and l
 ## Nudge
 
 ```text
-These are all impressive wins, but my friend said none of them is the one they found. Keep hunting. Look at what runs on every single task, and at what everybody assumes is needed. If any PR isn't already at "low risk", tell the agent that owns it to fix the risk where possible. I want as many low risk, high win PRs as possible.
+Thanks for this round, but my friend said nothing in it is the one they found. Keep hunting. Look at what runs on every single task, and at what everybody assumes is needed. If any PR isn't already at "low risk", tell the agent that owns it to fix the risk where possible. I want as many low risk, high win PRs as possible.
 ```
