@@ -7,7 +7,7 @@
 # file the lookup reads, so an edit flips it at once. A valid hit costs no fork.
 _spine() {
   case "${1##*/}" in
-  safety-gate.sh|secrets-guard.sh|ship-gate.sh|spec-drift-guard.sh|commit-format.sh|anti-rationalization.sh) ;;
+  safety-gate.sh|secrets-guard.sh|ship-gate.sh|commit-format.sh|anti-rationalization.sh) ;;
   *) return 1 ;;
   esac
 }
@@ -16,7 +16,7 @@ _spine() {
 # closed, which would deny every tool call until the manifest is installed again.
 _retired() {
   case "${1##*/}" in
-  auto-format.sh|citation-guard.sh|codebase-index.sh|prose-rag.sh|slop-cleaner.sh|tool-policy-guard.sh) [ ! -e "$1" ] ;;
+  auto-format.sh|citation-guard.sh|codebase-index.sh|output-offload.sh|prose-rag.sh|slop-cleaner.sh|spec-drift-guard.sh|tool-policy-guard.sh) [ ! -e "$1" ] ;;
   *) return 1 ;;
   esac
 }
@@ -41,7 +41,7 @@ _module_off() {
 if [ "${1:-}" = --runtime ]; then
   RT="${2:-}"; EV_FLAG="${3:-}"; EV="${4:-}"; GUARD="${5:-}"; ARGC=$#
   GBASE="${GUARD##*/}"; GNAME="${GBASE%.sh}"; LOG_FILE="${TMPDIR:-/tmp}/devkit-entry.log"
-  case "$GNAME" in batch-debt-warn|spec-drift-guard) IS_NOTE=1 ;; *) IS_NOTE=0 ;; esac
+  case "$GNAME" in batch-debt-warn) IS_NOTE=1 ;; *) IS_NOTE=0 ;; esac
 
   _redact() { printf '%s' "$1" | sed -E 's/(ghp_|sk-|xox[a-z]-)[A-Za-z0-9_-]{8,}/\1[redacted]/g; s/AKIA[A-Z0-9]{16}/AKIA[redacted]/g; s/[A-Fa-f0-9]{32,}/[redacted]/g'; }
   _emit_deny() {

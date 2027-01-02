@@ -26,7 +26,7 @@ You do not memorize commands. Say what you want; the kit reads your intent, runs
 |---|---|---|---|
 | "what's next / what's left" | `/kit:start` (detector) | context-readiness suggestion | nothing (read-only) |
 | "assign ID-007" / "start ID-007" | `/kit:assign ID-007` | (none) | hands off to the lane |
-| "apply SDD to X" (no ID) | `/kit:assign "<freeform>"` -> `/kit:spec` lane | spec-drift-guard once a spec exists | approve-before-allocate, lane/scope confirm, then per-phase |
+| "apply SDD to X" (no ID) | `/kit:assign "<freeform>"` -> `/kit:spec` lane | - | approve-before-allocate, lane/scope confirm, then per-phase |
 | "discuss / iterate the design" | `/kit:design` (+ `/kit:devs-team`) | (none) | every section (human-in-loop) |
 | "vague idea about X" | `/kit:think` / brainstorming | (none) | your approval of the objective |
 | "run the full lane, your call" | the lane, autonomously | anti-rationalization (in a /goal loop) | hard stops + push/PR |
@@ -60,7 +60,7 @@ Index by loop stage (formerly "leg"; [`reference/workflow-paths.md`](reference/w
 **Writes:** nothing; advises in chat which command to run next
 **When to invoke:** opening a fresh session and you do not remember where you left off
 **Common gotcha:** the router suggests a next step but does not run it. You decide.
-**Spec resolution (dual-mode, SPEC-005):** the active spec is the lone non-SHIPPED/PARKED `docs/specs/SPEC-*.md`; with several live, the one whose slug matches the git branch; if zero or several match, it reports `spec:ambiguous(...)` and asks rather than guessing. Active-spec lookup is root only: `docs/specs/` is the sole location. Spec-number allocation (`spec-next.sh`), `validate-round` and the ship-gate also find co-located `<dir>/docs/specs/` specs via `lib/spec/spec-find.sh`. The same rule drives the `context-readiness` hook, `spec-drift-guard` (which greps the union of active specs), and `/kit:next`.
+**Spec resolution (dual-mode, SPEC-005):** the active spec is the lone non-SHIPPED/PARKED `docs/specs/SPEC-*.md`; with several live, the one whose slug matches the git branch; if zero or several match, it reports `spec:ambiguous(...)` and asks rather than guessing. Active-spec lookup is root only: `docs/specs/` is the sole location. Spec-number allocation (`spec-next.sh`), `validate-round` and the ship-gate also find co-located `<dir>/docs/specs/` specs via `lib/spec/spec-find.sh`. The same rule drives the `context-readiness` hook and `/kit:next`.
 
 **Modes (`$ARGUMENTS`):**
 - `/kit:start --brief` -- one line, max 120 chars: state + suggested command + `[branch | N dirty | spec]`. For returning users who want a cue, not a report. Example: `Spec VALIDATED, 3/8 tasks -> /kit:execute. [master | 2 dirty | VALIDATED]`
@@ -409,7 +409,7 @@ sentence does not mechanically trigger a flow. Only hooks fire on their own:
 
 | Layer | Fires how | Examples |
 |---|---|---|
-| **Hooks** | **Automatic**, on Claude Code events | `context-readiness`, `safety-gate`, `anti-rationalization`, `spec-drift-guard`, `push-to-main` |
+| **Hooks** | **Automatic**, on Claude Code events | `context-readiness`, `safety-gate`, `anti-rationalization`, `push-to-main` |
 | **`/kit:*` commands** | **Invoked** -- you type `/kit:x`, OR Claude reads your intent and runs it | `/kit:start`, `/kit:assign`, `/kit:spec`, `/kit:execute`, `/kit:ship` |
 | **Skills** | **Invoked** -- Claude recognizes the situation and loads the skill | `goal-craft`, `superpowers:brainstorming`, `content-spec` |
 
@@ -550,7 +550,6 @@ Every hook logs to stderr what it matched and what it decided. Run the failing s
 |---|---|
 | Bash command blocked unexpectedly | `<ledger root>/hooks/safety-gate.log` |
 | Stop event keeps firing complaints | `<ledger root>/hooks/anti-rationalization.log` |
-| New file warned about unfairly | `<ledger root>/hooks/spec-drift-guard.log` |
 | Hook silently does nothing | `DWARVES_KIT_DEBUG=1` and re-trigger; check stderr |
 
 Log paths (line format `timestamp | EVENT | detail | project_dir`). The **run corpus**
@@ -558,7 +557,7 @@ that feeds `/kit:retro` and the effectiveness eval (`runs/<rid>.log`, `completen
 `proof-overrides.log`) defaults to `${XDG_STATE_HOME:-~/.local/state}/devkit/logs/`
 (falling back to `dwarves-kit/logs/` if present; outside the plugin-reinstall blast zone so it survives a reinstall; an existing
 `~/.claude/devkit/logs` or legacy `~/.claude/dwarves-kit/logs` corpus is migrated in additively at install time by `lib/telemetry/kit-migrate.sh`). The **hook
-diagnostic logs** above (`safety-gate.log`, `spec-drift-guard.log`, etc.) live in a `hooks/`
+diagnostic logs** above (`safety-gate.log`, `ship-gate.log`, etc.) live in a `hooks/`
 subdirectory of that same ledger root (`lib/telemetry/hook-log-dir.sh`), so a plugin reinstall
 no longer erases the BLOCKED trail; the same install-time step copies any old
 `~/.claude/devkit/logs/*.log` hook logs in. Set `DWARVES_KIT_LOG_DIR` (or `KIT_LEDGER_DIR`)
@@ -594,12 +593,6 @@ The hook's exit code 2 is final. Override paths in order:
 Check `<ledger root>/hooks/anti-rationalization.log` for the pattern. The v1.1 trim narrowed to 5 phrases ("left as an exercise", "follow-up PR", "too many issues to address", "that's a separate concern", "follow-up task"). If a legitimate phrase is hitting, it is in this list. Options:
 - Rephrase the completion note (this is the intended behavior; the hook is doing its job).
 - If the pattern is genuinely too broad, propose removing it via a PR with sample false-positive logs from your `.log` file as evidence.
-
-#### `spec-drift-guard` warns on a file you intentionally added outside the spec
-
-The warning is a nudge, not a block. The file still gets written. The intent is to surface unplanned scope creep so it appears in the chat record. Two responses:
-- The new file is genuinely needed. Update the active spec (`docs/specs/SPEC-NNN-<slug>.md`) to list it; the warning stops on subsequent edits.
-- The file is genuinely off-spec. Delete it; tighten the spec or cycle through `/think` again.
 
 #### A rule was lost across compaction
 

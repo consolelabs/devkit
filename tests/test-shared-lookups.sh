@@ -137,7 +137,7 @@ eq "the marked hits are exactly the pinned list" "$GOT" "$PINNED"
 
 echo "=== each migrated caller names the shared function ==="
 named() { grep -qE "$2" "$KIT_DIR/$1" 2>/dev/null; echo $?; }
-for f in hooks/ship-gate.sh hooks/pre-compact-backup.sh hooks/post-compact-reinject.sh hooks/context-readiness.sh hooks/spec-drift-guard.sh; do
+for f in hooks/ship-gate.sh hooks/pre-compact-backup.sh hooks/post-compact-reinject.sh hooks/context-readiness.sh; do
   chk "$f calls spec_active" "$(named "$f" 'spec_active|spec-active\.sh')"
 done
 chk "lib/spec/spec-index.sh lists through spec_files" "$(named lib/spec/spec-index.sh 'spec_files')"

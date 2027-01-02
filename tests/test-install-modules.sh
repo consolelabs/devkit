@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2319  # chk captures the exit status of [ ] tests via $?
 # test-install-modules.sh -- ID-277 SG-04 (kit-modularity, install/wire): install.sh is
-# LAYERED. The spine (safety-gate, ship-gate, spec-drift-guard, secrets-guard,
+# LAYERED. The spine (safety-gate, ship-gate, secrets-guard,
 # commit-format, anti-rationalization) is always wired. A FRESH install also wires the
 # `core` modules of lib/config/modules.tsv (today: board). Every other hook belongs to an
 # opt-in module (`--with <a,b,c>`), recorded in a `kit.toml [modules]` manifest that
@@ -72,15 +72,14 @@ EXPECT_SPINE="anti-rationalization.sh
 commit-format.sh
 safety-gate.sh
 secrets-guard.sh
-ship-gate.sh
-spec-drift-guard.sh"
+ship-gate.sh"
 EXPECT_DEFAULT="$(table_hooks_wired board update_check)"
 assert_true "default install wires exactly spine + the core modules' hooks (board, update_check) (expected from the table: $(printf '%s' "$EXPECT_DEFAULT" | tr '\n' ' '))" "$([ "$WIRED1" = "$EXPECT_DEFAULT" ]; echo $?)"
-assert_true "default install wires all 6 spine hooks" "$([ -z "$(comm -23 <(printf '%s\n' "$EXPECT_SPINE") <(printf '%s\n' "$WIRED1"))" ]; echo $?)"
+assert_true "default install wires all 5 spine hooks" "$([ -z "$(comm -23 <(printf '%s\n' "$EXPECT_SPINE") <(printf '%s\n' "$WIRED1"))" ]; echo $?)"
 assert_true "default install wires board-row-gate.sh (board is core)" "$({ trap '' PIPE; printf '%s\n' "$WIRED1" 2>/dev/null || :; } | grep -qx board-row-gate.sh; echo $?)"
 NON_DEFAULT="$(printf '%s\n' "$WIRED1" | grep -vFxf <(printf '%s\n' "$EXPECT_DEFAULT") || true)"
 assert_true "default install: no opt-in module hook present (extra: ${NON_DEFAULT:-none})" "$([ -z "$NON_DEFAULT" ]; echo $?)"
-for _h in context-readiness.sh output-offload.sh harvest.sh context-budget.sh batch-debt-warn.sh context-hints.sh notification.sh money-gate.sh; do
+for _h in context-readiness.sh harvest.sh context-budget.sh batch-debt-warn.sh context-hints.sh notification.sh money-gate.sh; do
   { trap '' PIPE; printf '%s\n' "$WIRED1" 2>/dev/null || :; } | grep -qx "$_h" && NON_DEFAULT_LEAK="${NON_DEFAULT_LEAK:-} $_h"
 done
 assert_true "default install: session, advisor, cosmetic and money_gate hooks stay off (leaked:${NON_DEFAULT_LEAK:-none})" "$([ -z "${NON_DEFAULT_LEAK:-}" ]; echo $?)"
@@ -120,7 +119,7 @@ assert_true "re-run (no --with) reproduces the same wired set from the manifest"
 # ============================================================
 echo "== NC un-opted-hook-absent: a cosmetic/session/advisor hook never reaches settings.json =="
 # ============================================================
-UNWANTED="notification.sh permission-auto-approve.sh context-hints.sh harvest.sh context-readiness.sh output-offload.sh pre-compact-backup.sh post-compact-reinject.sh money-gate.sh context-budget.sh batch-debt-warn.sh"
+UNWANTED="notification.sh permission-auto-approve.sh context-hints.sh harvest.sh context-readiness.sh pre-compact-backup.sh post-compact-reinject.sh money-gate.sh context-budget.sh batch-debt-warn.sh"
 LEAKED=""
 for h in $UNWANTED; do
   { trap '' PIPE; printf '%s\n' "$WIRED2" 2>/dev/null || :; } | grep -qx "$h" && LEAKED="$LEAKED $h"
@@ -159,6 +158,17 @@ HOME="$H5" bash "$KIT_DIR/install.sh" >${TMPDIR:-/tmp}/kitmod-h5.log 2>&1
 AFTER5="$(wired_hooks "$H5/.claude/settings.json")"
 DROPPED="$(comm -23 <(printf '%s\n' "$BEFORE5") <(printf '%s\n' "$AFTER5"))"
 assert_true "additive re-install drops nothing from an old all-hooks install (before=$BEFORE5_N, dropped:${DROPPED:-none})" "$([ -z "$DROPPED" ]; echo $?)"
+
+# ============================================================
+echo "== a re-run over settings that still wire a removed hook drops its rows =="
+# ============================================================
+H5B="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1
+mkdir -p "$H5B/.claude"
+jq '.hooks.PreToolUse += [{matcher: "Write", hooks: [{type: "command", command: "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/spec-drift-guard.sh"}]}]
+  | .hooks.PostToolUse += [{matcher: "Read", hooks: [{type: "command", command: "bash $HOME/.claude/devkit/hooks/anchor-root.sh $HOME/.claude/devkit/hooks/output-offload.sh"}]}]' \
+  "$KIT_DIR/settings.json" > "$H5B/.claude/settings.json"
+HOME="$H5B" bash "$KIT_DIR/install.sh" >${TMPDIR:-/tmp}/kitmod-h5b.log 2>&1
+assert_true "the re-run leaves no row for either removed hook" "$(! grep -qE 'spec-drift-guard|output-offload' "$H5B/.claude/settings.json"; echo $?)"
 
 # ============================================================
 echo "== NC --prune: the explicit, only way to trim a previously-wired hook =="

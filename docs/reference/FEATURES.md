@@ -112,14 +112,12 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `kit-update-notice.sh` | `[E]` | SessionStart | SessionStart (startup only) hook: tell the user when a newer kit release exists. |
 | `money-gate.sh` | `[E]` | PreToolUse | PreToolUse hook that logs edits touching money or auth terms in MONEY_GATE_REPOS and asks for confirmation only when MONEY_GATE_STRICT is s… |
 | `notification.sh` | `[E]` | Notification | Notification hook that sends an async desktop notification when Claude finishes or needs input. |
-| `output-offload.sh` | `[E]` | PostToolUse | PostToolUse hook that writes oversized tool output to a file and injects a terse pointer into context. |
 | `permission-auto-approve.sh` | `[E]` | PermissionRequest | PermissionRequest hook that auto-approves a Bash command only when it is confirmed single, simple and read-only. |
 | `post-compact-reinject.sh` | `[E]` | SessionStart | SessionStart hook (matcher compact) that re-injects the critical project rules compaction strips from context. |
 | `pre-compact-backup.sh` | `[E]` | PreCompact | PreCompact hook that saves a structured snapshot of the session before auto-compaction. |
 | `safety-gate.sh` | `[E]` | PreToolUse | PreToolUse hook that blocks destructive deletes, direct pushes to main or master, and force-pushes. |
 | `secrets-guard.sh` | `[E]` | PreToolUse | PreToolUse hook that blocks the agent from reading secret files, with the path canonicalized first. |
 | `ship-gate.sh` | `[E]` | PreToolUse | PreToolUse hook that refuses a push onto a default branch or one it cannot read, and a PR merge with no proof of done or with a required ga… |
-| `spec-drift-guard.sh` | `[E]` | PreToolUse | PreToolUse hook that warns, never blocks, when a newly written file is not referenced by the active spec. |
 
 ## Verbs
 

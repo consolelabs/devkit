@@ -24,7 +24,7 @@ The shared contract. Written by `/kit:spec` (with optional adversarial review vi
 Status field cycles: `DRAFT` → `VALIDATED` → tasks marked `[x]` as they complete with verification. The `Lane:` header is required: in an adopted repo the ship-gate refuses a push for a spec without one.
 
 ### `docs/specs/` (the directory)
-Convention from GSD (per ADR-002). All planning artifacts live under one directory so hooks (`spec-drift-guard`, `context-readiness`) can find them at predictable paths. The kit's `/kit:spec` creates this directory; nothing should write outside it during planning.
+Convention from GSD (per ADR-002). All planning artifacts live under one directory so hooks (`context-readiness`) can find them at predictable paths. The kit's `/kit:spec` creates this directory; nothing should write outside it during planning.
 
 ## How the kit picks it up
 
