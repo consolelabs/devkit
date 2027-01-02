@@ -30,7 +30,9 @@ check_desc design.md "thiết kế giải pháp" "superpowers:brainstorming"
 check_desc debug.md "bị lỗi" "superpowers:systematic-debugging"
 
 check_skill() {  # skill phrase
-  grep '^description:' "$KIT_DIR/.agents/skills/$1/SKILL.md" | grep -qF -- "$2"
+  local line
+  line="$(grep '^description:' "$KIT_DIR/.agents/skills/$1/SKILL.md")"
+  grep -qF -- "$2" <<<"$line"
   assert "$1: description carries '$2'" $?
 }
 
