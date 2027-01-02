@@ -273,6 +273,11 @@ else
   echo "  SKIP  watchdog killed at birth (bash ${BASH_VERSION})"
 fi
 
+# A guard whose answer file is gone when it ends has given no answer, and that is not an allow.
+printf '#!/bin/bash\nrm -rf "$TMPDIR"/dk-entry.*\nexit 0\n' > "$FAKE/lost.sh"
+run_rt codex PreToolUse "$FAKE/lost.sh" "$(fill codex-PreToolUse-shell.json 'ls')"
+[ "$RC" -eq 2 ] && grep -q 'failed closed' <<<"$ERR" && ok "a lost answer file blocks the call" || no "lost answer file: got rc=$RC err=$ERR"
+
 # Note logged and not printed
 rm -f "$TMPDIR/devkit-entry.log"
 printf '#!/bin/bash\necho '\''{"additionalContext":"soft note"}'\''\nexit 0\n' > "$FAKE/note-ok.sh"

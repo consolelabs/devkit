@@ -128,6 +128,7 @@ if [ "${1:-}" = --runtime ]; then
     elif [ "$rc" -ne 0 ]; then
       _fail_closed "$rc"
     fi
+    [ -e "$WD/out" ] || _fail_closed 1 # the answer is gone: that is not an allow
     if [ -s "$WD/out" ]; then
       dec="$(jq -r 'if type == "object" then (.hookSpecificOutput.permissionDecision // empty) else empty end' "$WD/out" 2>/dev/null || true)"
       if [ "$dec" = "ask" ]; then
