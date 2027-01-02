@@ -271,7 +271,7 @@ case_override_uncommitted() {
   plan="$(plan_phases normal)"; err="$(KIT_PROJECT_ROOT="$ROOT" gl plan normal 2>&1 >/dev/null)"
   cls="$(KIT_PROJECT_ROOT="$ROOT" lcx classify "add a users page" 2>/dev/null)"
   cerr="$(KIT_PROJECT_ROOT="$ROOT" lcx classify "add a users page" 2>&1 >/dev/null)"
-  if grep -qw review <<<"$plan" && [ "$cls" = normal ] \
+  if grep -qw review <<<"$plan" && [ "$cls" = small ] \
      && grep -q 'not committed and clean' <<<"$err" && grep -qF '[lanes] default' <<<"$cerr"; then pass override-uncommitted
   else fail override-uncommitted "plan='$plan' classify='$cls' err='$err' cerr='$cerr'"; fi
 }

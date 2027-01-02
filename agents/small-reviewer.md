@@ -1,6 +1,6 @@
 ---
 name: small-reviewer
-description: The one fresh review of a small change (up to 200 changed lines). Input: the task text and the base commit. Proves each fault by running it; read-only.
+description: "The one fresh review of a small change (up to 200 changed lines). Input: the task text and the base commit. Proves each fault by running it; read-only."
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
