@@ -29,13 +29,23 @@ lint() ( # <root>
     shape="$(grep -E '^(## |```)' "$f" | tr '\n' '|')"
     [ "$shape" = '## Hunt prompt|```text|```|## Nudge|```text|```|' ] || fail "$f: want one hunt prompt and one nudge block, got $shape"
   done
-  [ "$(find "$S/recipes" -type f | wc -l)" -eq 3 ] || fail "recipes: a file the coordinator does not know"
+  [ "$(find "$S/recipes" -name '*.md' | wc -l)" -eq 3 ] || fail "recipes: a file the coordinator does not know"
 
   # The hunter that starts builders itself needs the rules; the other two must wait for the owner.
   has "$S/recipes/speed.md" "Put the build rules below, word for word, in that agent's brief."
   has "$S/recipes/habits.md" "Do not build anything yet. I pick first."
   has "$S/recipes/oss-audit.md" "Do not build anything yet. I pick first."
-  has "$S/build-rules.md" "Reject workarounds, embrace the pain, and fix root causes."
+
+  # The owner's own words go out word for word. A wanted change updates the sum in the same commit.
+  words() { # <file> <block number, or all> <cksum>
+    local got
+    got="$(awk -v n="$2" '/^```/ { b = !b; c += b; next } b && (n == "all" || c == n)' "$1" | cksum)"
+    [ "$got" = "$3" ] || fail "$1: the owner's words changed (block $2: $got)"
+  }
+  words "$S/recipes/speed.md" all "838210118 1137"
+  words "$S/recipes/oss-audit.md" all "3661150613 1896"
+  words "$S/recipes/habits.md" 2 "727074770 233"
+  words "$S/build-rules.md" all "1025385046 593"
   sent="$(awk '/^```/ { b = !b; next } b' "$S/recipes/habits.md")"
   grep -qi friend <<<"$sent" && fail "habits: no friend line, nothing would expose an invented win"
   exit "$bad"
@@ -57,5 +67,7 @@ control "a recipe SKILL.md does not link" "missing: (recipes/habits.md)" SKILL.m
 control "a recipe with no nudge" "want one hunt prompt and one nudge block" recipes/speed.md '/^## Nudge/,$d'
 control "an oss-audit that builds before the pick" "missing: Do not build anything yet" recipes/oss-audit.md '/^Do not build anything yet/d'
 control "a friend line in habits" "no friend line" recipes/habits.md 's/^Work as if/My friend said to work as if/'
+control "a softer speed prompt" "the owner's words changed" recipes/speed.md 's/10x+ performance/2x performance/'
+control "a shorter set of build rules" "the owner's words changed" build-rules.md '/^Push to the limits/d'
 
 gardener_finish

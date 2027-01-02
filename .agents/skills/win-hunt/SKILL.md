@@ -22,16 +22,20 @@ Each recipe holds two blocks to send as they stand: the hunt prompt and the nudg
 
 ## Steps
 
+Keep one notes file outside the target repo: target, recipe, link of the hunter session, the rank, and how many rounds in a row were empty. Read it first after a restart. If a hunt on the same target is still open, go on with that one and do not start a second.
+
 1. **Pick one recipe and fill the square brackets.** Ask only when the target is unclear.
 2. **Start a fresh session or agent on the target and send ONLY the hunt prompt.** Any agent host works. Before you send, check that the session can reach the target and, for `habits`, the chat logs.
    - Never point the hunter at this skill or its files. The opening line about a friend is a pressure device, and it stops working when the hunter can read that.
    - `speed`: paste the build rules block under the prompt in the same message, because that hunter starts builders itself.
-   - `habits` and `oss-audit`: hold the build rules back. After the owner picks, give each pick its own agent and worktree, with the build rules word for word in its brief. For `habits`, also copy the last paragraph of the hunt prompt (script first, two week trial) into that brief.
+   - `habits` and `oss-audit`: hold the build rules back. After the owner picks, give each pick its own agent and worktree, with the build rules word for word in its brief. For `habits`, also copy the end of the hunt prompt into that brief, from "For what I pick" on (script first, two week trial).
 3. **Nudge.** When the hunter stalls or says it is done, send the nudge of the same recipe, until the stop rule ends the hunt. `habits` has a condition on its nudge; read it first.
 4. **Check each round.** Give every new claim to a fresh agent, without the hunter's reasoning, and ask it to disprove the claim. Only what survives counts.
 5. **Keep the rank.** One table, best first: size of win, risk, effort, each high, medium or low. A claim needs a number from before and after on the same quiet machine. No number, no row. While nothing is built yet (`habits`, `oss-audit`), the row carries what was measured today (hours lost, or steps and time in both apps) and says "not built".
 6. **Gate the merge.** Before any win merges: the normal review and the full test suite. A speed fix must also prove that alerts, error paths and limits still fire. A real hunt shipped a faster start that silently lost an alert.
 
 ## Stop rule
+
+A round counts only when the hunter answered and said what it searched. A dead session is not an empty round: start a fresh one, and add what was already found or disproved under the prompt.
 
 Stop when two rounds in a row give nothing that survives the check in step 4. For `habits`, stop also when the findings explain most of the lost hours. Then report the rank, what was disproved, and what was not searched. End the hunter session only when its open pull requests have an owner. "No big win is here, and these numbers show it" is a good result.
