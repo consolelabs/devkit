@@ -50,11 +50,16 @@ grep -qF 'escalate <current-lane> <spec-file>' "$LC"; assert "AC1: usage string 
 
 # ============================================================
 echo ""
-echo "=== POSITIVE: tiny + emergent-scope spec escalates to the default lane and suggests full ==="
+echo "=== POSITIVE: tiny or small + emergent-scope spec escalates to normal and suggests full ==="
 # ============================================================
 OUT_POS="$(bash "$LC" escalate tiny "$FIX/heavy-scope-spec.md" 2>&1)"
 EXIT_POS=$?
 assert_contains "AC2: escalate tiny+heavy-scope-spec prints ESCALATE tiny -> normal" "ESCALATE tiny -> normal" "$OUT_POS"
+assert_contains "AC2: a full-lane trigger in the spec lifts small to normal too" "ESCALATE small -> normal" "$(bash "$LC" escalate small "$FIX/heavy-scope-spec.md" 2>&1)"
+PLAIN="$(mktemp "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; printf '# Spec: build a sync client with retries, paging and a local cache\n' > "$PLAIN"
+assert_contains "AC2: any spec lifts small to normal" "ESCALATE small -> normal" "$(bash "$LC" escalate small "$PLAIN" 2>&1)"
+assert_contains "AC2: a plain spec lifts tiny to normal, not small" "ESCALATE tiny -> normal" "$(bash "$LC" escalate tiny "$PLAIN" 2>&1)"
+rm -f "$PLAIN"
 assert_contains "AC2: the heavy scope leaves a full suggestion, not a lane" "LANE-SUGGEST: full" "$OUT_POS"
 assert "AC2: escalate exits 0 on ESCALATE" $([ "$EXIT_POS" -eq 0 ] && echo 0 || echo 1)
 
@@ -140,7 +145,7 @@ echo "=== SCOPE EDGES: classify-time triggers untouched ==="
 # ============================================================
 CLASSIFY_OUT="$(bash "$LC" classify "add jwt authentication and a data-model migration" 2>&1)"
 assert_contains "AC6: classify-time trigger (task text) is now a full suggestion on the default lane" "LANE-SUGGEST: full" "$CLASSIFY_OUT"
-assert_contains "AC6: classify-time trigger keeps the default lane on stdout" "normal" "$(bash "$LC" classify "add jwt authentication and a data-model migration" 2>/dev/null)"
+assert_contains "AC6: classify-time trigger keeps the default lane on stdout" "small" "$(bash "$LC" classify "add jwt authentication and a data-model migration" 2>/dev/null)"
 
 echo ""
 echo "=== $PASS/$TOTAL passed, $FAIL failed ==="

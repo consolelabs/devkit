@@ -61,7 +61,7 @@ TASK="add a --version flag to the demo tool"
 # per the telemetry disposition contract; the golden run uses a clean phrase.
 LANE=$(bash "$KIT_DIR/lib/classify/lane-classify.sh" classify "$TASK")
 TYPE=$(bash "$KIT_DIR/lib/classify/task-type-classify.sh" classify "$TASK")
-expect "classify: lane" "^tiny$\|^normal$" "$LANE"
+expect "classify: lane" "^small$" "$LANE"
 expect "classify: type is spec-feature" "^spec-feature$" "$TYPE"
 LANE="normal"   # chosen (a flag still wants a spec + tests in this demo)
 

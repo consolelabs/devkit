@@ -57,16 +57,16 @@ f2="$(bash "$KIT_DIR/lib/classify/lane-classify.sh" floor "$R2" main 2>/dev/null
 c2="$(KIT_PROJECT_ROOT="$R2" bash "$KIT_DIR/lib/classify/lane-classify.sh" classify --files "internal/ghauth/token.go" "update helper" 2>/dev/null)"
 [ "$c2" = "full" ] && ok "classify --files matches [repo].door_paths directory prefix" || no "classify dir prefix: [$c2]"
 c2_dot="$(KIT_PROJECT_ROOT="$R2" bash "$KIT_DIR/lib/classify/lane-classify.sh" classify --files "deploy/macos/firewallXsh" "update helper" 2>/dev/null)"
-[ "$c2_dot" = "normal" ] && ok "ERE metacharacter escaping: literal dot does not match X" || no "dot escape failed: [$c2_dot]"
+[ "$c2_dot" = "small" ] && ok "ERE metacharacter escaping: literal dot does not match X" || no "dot escape failed: [$c2_dot]"
 c2_nc="$(KIT_PROJECT_ROOT="$R2" bash "$KIT_DIR/lib/classify/lane-classify.sh" classify --files "src/app.go" "update helper" 2>/dev/null)"
-[ "$c2_nc" = "normal" ] && ok "negative control: unrelated path stays normal" || no "unrelated path: [$c2_nc]"
+[ "$c2_nc" = "small" ] && ok "negative control: unrelated path stays on the default" || no "unrelated path: [$c2_nc]"
 
 # Removing door_paths drops the floor (negative control)
 git -C "$R2" checkout -q main
 printf '[repo]\ndoor_paths = []\n' > "$R2/kit.toml"
 git -C "$R2" add kit.toml && git -C "$R2" commit -qm "chore: clear door_paths"
 c2_drop="$(KIT_PROJECT_ROOT="$R2" bash "$KIT_DIR/lib/classify/lane-classify.sh" classify --files "deploy/macos/firewall.sh" "update helper" 2>/dev/null)"
-[ "$c2_drop" = "normal" ] && ok "negative control: removing door_paths drops floor to normal" || no "removing door_paths: [$c2_drop]"
+[ "$c2_drop" = "small" ] && ok "negative control: removing door_paths drops floor to the default" || no "removing door_paths: [$c2_drop]"
 
 # 3. Fallback: legacy repokit.toml door_paths raises lane floor to full; kit.toml [repo].door_paths wins when both exist.
 R3="$(newrepo)"
@@ -79,7 +79,7 @@ git -C "$R3" add -A && git -C "$R3" commit -qm "chore: kit.toml overrides repoki
 c3_new="$(KIT_PROJECT_ROOT="$R3" bash "$KIT_DIR/lib/classify/lane-classify.sh" classify --files "sec/key.sh" "tweak script" 2>/dev/null)"
 c3_ext="$(KIT_PROJECT_ROOT="$R3" bash "$KIT_DIR/lib/classify/lane-classify.sh" classify --files "pay/x.go" "tweak script" 2>/dev/null)"
 c3_old="$(KIT_PROJECT_ROOT="$R3" bash "$KIT_DIR/lib/classify/lane-classify.sh" classify --files "ops/net.sh" "tweak script" 2>/dev/null)"
-if [ "$c3_new" = "full" ] && [ "$c3_ext" = "full" ] && [ "$c3_old" = "normal" ]; then
+if [ "$c3_new" = "full" ] && [ "$c3_ext" = "full" ] && [ "$c3_old" = "small" ]; then
   ok "precedence: kit.toml [repo].door_paths wins over repokit.toml and unions with extra_hard_paths"
 else
   no "precedence mismatch (new=$c3_new ext=$c3_ext old=$c3_old)"

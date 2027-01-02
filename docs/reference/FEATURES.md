@@ -47,7 +47,7 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | Agent | Trigger | Dispatched by | Description |
 |---|---|---|---|
 | `acceptance-verifier` | `[D]` | execute, final-review, verify | Run the spec's acceptance criteria |
-| `advisor` | `[D]` | final-review, mega, review-team +more | Extra generic review lens: critique, extra ideas |
+| `advisor` | `[D]` | final-review, mega, review-team +more | Extra generic review lens |
 | `api-reviewer` | `[D]` | final-review, review-team | Review a diff: API contract |
 | `audit-scanner` | `[D]` | backlog-audit (skill), ci-drift (skill), doc-audit (skill) +more | Evidence scanner for audit loops |
 | `break-it` | `[D]` | final-review | Find behavior changes tests miss |
@@ -71,10 +71,11 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `responding-to-review` | `[D]` | greenlight, review-team | Assess received review feedback |
 | `security-reviewer` | `[D]` | final-review, review-team | Deep security review of a change |
 | `slop-stripper` | `[D]` | execute, review-team, ship | Strip AI slop from a branch, same behavior |
+| `small-reviewer` | `[D]` | - | One review of a small change |
 | `system-verifier` | `[D]` | verify | Run the whole project test suite |
 | `task-verifier` | `[D]` | debug, dispatch, docs +more | Verify a task against its spec criteria |
 | `test-writer` | `[D]` | test-write | Write tests from a test-plan matrix |
-| `ui-acceptance-verifier` | `[D]` | final-review | Check a PR preview against acceptance criteria |
+| `ui-acceptance-verifier` | `[D]` | final-review | Check a PR preview's criteria |
 
 ## Skills
 

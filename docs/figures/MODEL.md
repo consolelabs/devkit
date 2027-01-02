@@ -42,24 +42,26 @@ The classifier sizes a change before any code. You rarely pick a lane by hand.
 ```uml
 id: lanes
 type: component
-title: Five lanes
+title: Six lanes
 level: L1
-caption: "lane-classify sizes each change. Every lane runs a different set of phases. The default is normal. The classifier only suggests full; you assign it. A defect goes to bug, and a repo with no operate docs goes to backfill."
+caption: "lane-classify sizes each change. Every lane runs a different set of phases. The default is small: no spec, one fresh review, a PR with proof. The classifier only suggests full; you assign it. A defect goes to bug, and a repo with no operate docs goes to backfill."
 nodes:
   - {id: task, name: your task, note: "described in plain words", kind: ext, at: [0, 2]}
   - {id: classify, name: lane-classify, note: "reads the words, picks a lane", tone: blue, at: [1, 2]}
   - {id: tiny, name: tiny, note: "trivial edit: build, review", tone: blue, at: [2, 0]}
-  - {id: normal, name: normal, note: "the default: spec, validate, test-plan, build, review, docs, ship", tone: blue, at: [2, 1]}
-  - {id: full, name: full, note: "risk match, you assign: normal plus design, design critique, reflect", tone: rose, at: [2, 2]}
-  - {id: bug, name: bug, note: "defect: debug first, then test-plan, build, review, ship", tone: blue, at: [2, 3]}
-  - {id: backfill, name: backfill, note: "no operate docs: spec, validate, review, docs; no build", tone: blue, at: [2, 4]}
+  - {id: small, name: small, note: "the default, up to 200 lines: build, one fresh review, PR", tone: blue, at: [2, 1]}
+  - {id: normal, name: normal, note: "larger: spec, validate, test-plan, build, review, ship", tone: blue, at: [2, 2]}
+  - {id: full, name: full, note: "risk match, you assign: normal plus design, design critique, reflect", tone: rose, at: [2, 3]}
+  - {id: bug, name: bug, note: "unknown cause: debug first, then test-plan, build, review, ship", tone: blue, at: [2, 4]}
+  - {id: backfill, name: backfill, note: "no operate docs: spec, validate, review; no build", tone: blue, at: [2, 5]}
 edges:
   - {from: task, to: classify}
   - {from: classify, to: tiny, via: [[1.5, 2], [1.5, 0]]}
-  - {from: classify, to: normal, via: [[1.5, 2], [1.5, 1]]}
-  - {from: classify, to: full}
-  - {from: classify, to: bug, via: [[1.5, 2], [1.5, 3]]}
-  - {from: classify, to: backfill, via: [[1.5, 2], [1.5, 4]]}
+  - {from: classify, to: small, via: [[1.5, 2], [1.5, 1]]}
+  - {from: classify, to: normal}
+  - {from: classify, to: full, via: [[1.5, 2], [1.5, 3]]}
+  - {from: classify, to: bug, via: [[1.5, 2], [1.5, 4]]}
+  - {from: classify, to: backfill, via: [[1.5, 2], [1.5, 5]]}
 ```
 
 ## The push gate
@@ -376,7 +378,7 @@ states:
   - {name: unclassified, initial: true, at: [0, 1]}
   - {name: evaluating, at: [1, 1]}
   - {name: lane_tiny, at: [2, 0]}
-  - {name: lane_normal, at: [2, 1]}
+  - {name: lane_default, at: [2, 1]}
   - {name: lane_full, tone: rose, at: [2, 2]}
   - {name: lane_bug, at: [3, 0]}
   - {name: lane_backfill, at: [3, 2]}
@@ -389,10 +391,10 @@ transitions:
   - {from: evaluating, to: lane_backfill, event: "backfill phrase, no hard keyword"}
   - {from: evaluating, to: lane_tiny, event: "tiny cosmetic, or doc-bootstrap without SUGGEST"}
   - {from: evaluating, to: lane_bug, event: bug keywords}
-  - {from: evaluating, to: lane_normal, event: "soft flags 2..3 (>=4 adds SUGGEST full)"}
-  - {from: lane_normal, to: downgrade_warn, event: "check: chosen < suggested", tone: gray}
-  - {from: lane_normal, to: escalate, event: "escalate: rank(spec) > rank(L)"}
-  - {from: lane_normal, to: floor_full, event: "floor at ship: hard-path hit (fail closed)", tone: rose, via: [[1, 3.6], [0, 3.6]]}
+  - {from: evaluating, to: lane_default, event: "no word rule; 4+ soft flags add SUGGEST full"}
+  - {from: lane_default, to: downgrade_warn, event: "check: chosen < suggested", tone: gray}
+  - {from: lane_default, to: escalate, event: "escalate: rank(spec) > rank(L)"}
+  - {from: lane_default, to: floor_full, event: "floor at ship: hard-path hit (fail closed)", tone: rose, via: [[1, 3.6], [0, 3.6]]}
 ```
 
 ```uml

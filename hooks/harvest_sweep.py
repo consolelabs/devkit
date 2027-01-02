@@ -1249,7 +1249,7 @@ def pick_homes(cands):
 def _classify_lane(query):
     """The last stdout line of `lane-classify.sh risk` (`full` when a full-lane trigger
     fired, which classify alone only suggests), or 'normal' when the call gave nothing
-    (the classifier's own default lane)."""
+    (heavier than the default, so a failed call never reads as a small change)."""
     _rc, out = _run_argv([_lane_classify_bin(), "risk", query])
     lines = [l.strip() for l in out.splitlines() if l.strip()]
     return lines[-1] if lines else "normal"

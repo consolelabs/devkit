@@ -1,0 +1,5 @@
+- added: `small`, a lane between `tiny` and `normal`: built in the session, one fresh `kit:small-reviewer` pass over the diff, a PR with proof. No spec, no ledger rows.
+- changed: `small` is the default lane. A diff past 200 changed lines or on a hard path leaves it, judged by `lib/gate/battery-gate.sh`. To keep the old default, set `[lanes] default = "normal"` in a committed `.kit.toml`.
+- changed: a change with a spec is never lighter than `normal`, also when the classifier prints `small`.
+- changed: `/kit:wrap` no longer builds ordinary items under `wrap.build_lanes = "tiny normal"`. They are `small` now, so it only reports them. Add `small` to the list to build them again.
+- fixed: on a busy Linux host the merge gate could ask for an optional step such as `think`. A `printf | grep -q` under `pipefail` lost a race; the lane data now reads from a here-string.

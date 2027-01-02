@@ -24,6 +24,14 @@ Layering: `docs/reference/architecture.md` ("Hook fallback layer"), `docs/refere
 
 **Understanding axis (ADR-0031):** advisory only; never blocks builds.
 
+## New board rows
+
+A new row needs an operator ask or a blocker, and its commit carries `board-row-ok: <reason>`.
+
+## Long background work
+
+One script, explicit shell, start and end lines per step, a time limit; a tool at 0% cpu for minutes means stop and report.
+
 ## Fast tests
 
 `tests/test-<name>.sh` runs one suite; regressions go through `tests/run-all.sh --changed --time`.

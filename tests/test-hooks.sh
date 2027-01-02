@@ -1348,7 +1348,7 @@ LANE_SUGGEST() { bash "$KIT_DIR/lib/classify/lane-classify.sh" explain "$1" 2>/d
 assert_output_contains "lane: a doc fix -> tiny" "^tiny$" "$(LANE 'fix a typo in the README heading')"
 assert_output_contains "lane: a bug -> bug" "^bug$" "$(LANE 'the CSV parser crashes on empty input, fix the regression')"
 assert_output_contains "lane: a full feature -> full suggests full" "suggest: full" "$(LANE_SUGGEST 'add user authentication with a JWT token flow and a users table migration')"
-assert_output_contains "lane: a bounded feature -> normal" "^normal$" "$(LANE 'add a --version flag to the CLI')"
+assert_output_contains "lane: a bounded feature -> small" "^small$" "$(LANE 'add a --version flag to the CLI')"
 assert_output_contains "lane: brownfield docs -> backfill" "^backfill$" "$(LANE 'review the legacy service and write its AGENTS.md operating-layer docs')"
 
 # SPEC-050: flag-scoring -- the kit-machinery hard-gate catches the 2026-06-10 misses (a change
@@ -1369,13 +1369,13 @@ assert_output_contains "explain prints a reason line" "^reason:" "$(EXPLAIN 'add
 # SPEC-050 precedence: tiny BEATS the hard-gate -- a typo about auth is still a typo (catches a
 # precedence flip that the keyword-free typo test cannot).
 assert_output_contains "lane: tiny beats the auth hard-gate" "^tiny$" "$(LANE 'fix a typo in the auth comment')"
-# SPEC-050 soft-count band: exactly 2 and exactly 3 soft flags stay normal (pins the -ge 2 / -ge 4
-# thresholds; without these an off-by-one is invisible because the default is also normal).
-assert_output_contains "lane: 2 soft flags -> normal" "^normal$" "$(LANE 'a cross-platform change to existing behavior')"
-assert_output_contains "lane: 3 soft flags -> normal" "^normal$" "$(LANE 'a cross-platform change to existing behavior that is untested')"
+# SPEC-050 soft-count band: exactly 2 and exactly 3 soft flags stay on the default (pins the -ge 2 / -ge 4
+# thresholds; without these an off-by-one is invisible because the default is also small).
+assert_output_contains "lane: 2 soft flags -> small" "^small$" "$(LANE 'a cross-platform change to existing behavior')"
+assert_output_contains "lane: 3 soft flags -> small" "^small$" "$(LANE 'a cross-platform change to existing behavior that is untested')"
 assert_output_contains "explain: 3 soft flags reason says soft" "soft flags" "$(EXPLAIN 'a cross-platform change to existing behavior that is untested')"
-# SPEC-050 contract edges: empty description -> normal; the `flags` subcommand lists the new flag.
-assert_output_contains "lane: empty description -> normal" "^normal$" "$(LANE '')"
+# SPEC-050 contract edges: empty description -> small; the `flags` subcommand lists the new flag.
+assert_output_contains "lane: empty description -> small" "^small$" "$(LANE '')"
 assert_output_contains "flags subcommand lists kit-machinery" "kit-machinery" "$(bash "$KIT_DIR/lib/classify/lane-classify.sh" flags 2>/dev/null)"
 # SPEC-050 DEC-003: security stays a hard-gate (was bare 'security' in the old full branch); the
 # narrowing was validation-only, so security-relevant work does not silently downgrade.
@@ -2185,10 +2185,10 @@ assert_output_contains "ID-057 negative: porting to a cli stays data-tool" "data
 OUT=$(bash "$LC72" classify "bootstrap a learning track folder with README, notes and reading list (markdown only)")
 assert_output_contains "ID-064: markdown-only bootstrap classifies tiny" "tiny" "$OUT"
 OUT=$(bash "$LC72" classify "bootstrap the server user on the mini with launchd daemons")
-assert_output_contains "ID-064 negative companion: server bootstrap lands a real lane" "normal" "$OUT"
+assert_output_contains "ID-064 negative companion: server bootstrap lands a real lane" "small" "$OUT"
 assert_output_not_contains "ID-064 negative: server bootstrap is not tiny" "tiny" "$OUT"
 OUT=$(bash "$LC72" classify "scaffold the agent skeleton in go with tests")
-assert_output_contains "ID-064 negative companion: code scaffold lands a real lane" "normal" "$OUT"
+assert_output_contains "ID-064 negative companion: code scaffold lands a real lane" "small" "$OUT"
 assert_output_not_contains "ID-064 negative: code scaffold is not tiny" "tiny" "$OUT"
 
 # review HIGH: the doc-bootstrap anchor must NOT preempt a hard-gate subject

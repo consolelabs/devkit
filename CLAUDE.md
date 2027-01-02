@@ -22,7 +22,8 @@ Every script must be readable in 30 seconds.
 ## Commands (for dev on the kit)
 
 ```bash
-bash tests/run-all.sh         # the dev loop: diff-scoped suites + the always-on lints (about 1-2 min)
+bin/test-affected             # after each edit: only the suites the diff touches
+bash tests/run-all.sh         # once, right before the PR: diff-scoped suites + the always-on lints (never --all locally)
 bash tests/test-hooks.sh      # hook behavior tests
 bash tests/test-meta.sh       # structural integrity tests
 bash install.sh               # install into ~/.claude/ (idempotent)
@@ -30,7 +31,7 @@ bash install.sh --uninstall   # clean removal
 DWARVES_KIT_DEBUG=1 ...       # verbose hook logging on stderr
 ```
 
-The kit ships its own slash commands (`/kit:start` ... `/kit:retro`). Working on the kit means dogfooding: write a spec for your change, dispatch the verification pipeline, ship through `/kit:ship`. Commands live in `docs/MANUAL.md`.
+The kit ships its own slash commands (`/kit:start` ... `/kit:retro`). Working on the kit means dogfooding: size the change by `AGENTS.md`. A small one takes its small path; any other gets a spec, the verification pipeline and `/kit:ship`. Commands live in `docs/MANUAL.md`.
 
 ## Repository structure
 

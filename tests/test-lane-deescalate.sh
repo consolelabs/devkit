@@ -3,7 +3,7 @@
 # test-lane-deescalate.sh -- SPEC-141, kit-run-integrity sub-goal 07 (ID-257 kit half).
 # Proves: a normal/full ship whose diff stayed under the floor FIRES the advisory nudge +
 # appends the ledger action line; a diff at/over the floor stays silent (the FALSE-POSITIVE
-# negative control, load-bearing); tiny/bug/backfill never fire regardless of size; the
+# negative control, load-bearing); tiny/small/bug/backfill never fire regardless of size; the
 # NO-BLOCK negative control (load-bearing, absolute) -- the fire path's exit code is 0, even
 # when the ledger write itself fails. Uses throwaway git fixtures (the test-coverage-delta.sh
 # idiom) so no real repo state is touched.
@@ -82,7 +82,7 @@ EXIT=$?
 assert_contains "T1: fire prints LANE-DEESCALATE naming the lane" "LANE-DEESCALATE: shipped as normal" "$OUT"
 assert_contains "T1: fire names the changed-line count" "changed line(s)" "$OUT"
 assert_contains "T1: fire opens with a plain sentence" "Tip: this change was only" "$OUT"
-assert_contains "T1: fire tells the reader what to do in plain words" "Try tiny next time" "$OUT"
+assert_contains "T1: fire tells the reader what to do in plain words" "Take it next time" "$OUT"
 TOTAL=$((TOTAL+1)); if grep -qF 'consider `tiny` lane next time' <<<"$OUT"; then echo -e "  ${RED}FAIL${NC} T1: old wording is gone"; FAIL=$((FAIL+1)); else echo -e "  ${GREEN}PASS${NC} T1: old wording is gone"; PASS=$((PASS+1)); fi
 assert "T1: fire still exits 0" $([ "$EXIT" -eq 0 ] && echo 0 || echo 1)
 
@@ -91,7 +91,7 @@ bash "$LC" deescalate normal --root "$D" --base "$BASE" --rid "$RID" >/dev/null 
 LEDGER_LINE="$(bash "$GL" show "$RID" 2>/dev/null | grep 'lane-deescalate' | tail -1)"
 assert_contains "T2: fire appends one ledger ACTION line" "| ACTION | lane-deescalate" "$LEDGER_LINE"
 assert_contains "T2: ledger line carries chosen=normal" "chosen=normal" "$LEDGER_LINE"
-assert_contains "T2: ledger line carries verdict=misroute-tiny" "verdict=misroute-tiny" "$LEDGER_LINE"
+assert_contains "T2: ledger line carries verdict=misroute-small" "verdict=misroute-small" "$LEDGER_LINE"
 
 # ============================================================
 echo ""
@@ -110,13 +110,13 @@ assert "T3 (NC): a >=floor diff writes NO ledger line" $([ "${LEDGER3:-0}" -eq 0
 
 # ============================================================
 echo ""
-echo "=== T4: LANE GUARD -- tiny/bug/backfill never fire, even for a 1-line diff ==="
+echo "=== T4: LANE GUARD -- tiny/small/bug/backfill never fire, even for a 1-line diff ==="
 # ============================================================
 D="$WORK/t4"; make_repo "$D"
 echo "one more line" >> "$D/a.txt"
 git -C "$D" add -A; git -C "$D" commit -qm small
 BASE="$(git -C "$D" rev-parse HEAD~1)"
-for LANE in tiny bug backfill; do
+for LANE in tiny small bug backfill; do
   OUT="$(bash "$LC" deescalate "$LANE" --root "$D" --base "$BASE" 2>&1)"
   assert_empty "T4: lane=$LANE never fires regardless of size" "$OUT"
 done

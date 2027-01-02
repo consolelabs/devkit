@@ -96,7 +96,7 @@ created: <YYYY-MM-DD>
   **Grill before you define done.** Run `/kit:grill` (or drive its bank inline): type-shaped
   questions, one at a time with recommended answers, until the task is understood; the Q&A
   digest lands in the draft's Context and resolved terms/decisions land in the glossary/ADRs
-  as they resolve. Tiny lane exempt.
+  as they resolve. Tiny and small lanes exempt.
 
   **Every goal draft carries a `Done =` line (PHILOSOPHY §6 N3), whatever the type.** Derive it
   from the proof contract (`bash lib/gate/proof-gate.sh contract "<title>"`) plus the type's
@@ -104,13 +104,13 @@ created: <YYYY-MM-DD>
   evidence against. A draft without a `Done =` line is not assignable; defining done is phase 0
   of every loop, before any work runs (the V-model right arm, type-agnostic).
 
-- **Lane**: read the item's Lane column (`tiny` / `normal` / `full` / `bug` / `backfill`); it selects the `docs/WORKFLOW.md` path. If the column is blank, or you want a check, auto-classify from the title:
+- **Lane**: read the item's Lane column (`tiny` / `small` / `normal` / `full` / `bug` / `backfill`); it selects the `docs/WORKFLOW.md` path. If the column is blank, or you want a check, auto-classify from the title:
 
   ```bash
   bash lib/classify/lane-classify.sh classify "<the item title / crystallized objective>"
   ```
 
-  It applies the docs/WORKFLOW.md "Size the work first" triggers deterministically (precedence: backfill, tiny, bug, default lane `normal`). Words never pick `full`: a trigger match prints one `LANE-SUGGEST: full (<flags>)` line, and once the branch exists pass `--rid <rid>` so the suggestion is recorded in the run ledger. Use its output as the suggested lane and write it into the BACKLOG row. This SUGGESTS, it does not dictate: propose the full lane in one sentence and continue on the lighter lane until the operator assigns it. The ship-gate applies the full lane's gates to any diff that touches a hard path either way. The same classifier seeds the lane for each spec `/kit:dispatch` fans out.
+  It applies the docs/WORKFLOW.md "Size the work first" triggers deterministically (precedence: backfill, tiny, bug, default lane `small`). Words never pick `full`: a trigger match prints one `LANE-SUGGEST: full (<flags>)` line, and once the branch exists pass `--rid <rid>` so the suggestion is recorded in the run ledger. Use its output as the suggested lane and write it into the BACKLOG row. This SUGGESTS, it does not dictate: propose the full lane in one sentence and continue on the lighter lane until the operator assigns it. The ship-gate applies the full lane's gates to any diff that touches a hard path either way. The same classifier seeds the lane for each spec `/kit:dispatch` fans out.
 
 - **Precedent lookup.** Before sizing, run
   `bash bin/precedent find "<the item title>"`: it covers both the written record (specs,
@@ -125,7 +125,7 @@ created: <YYYY-MM-DD>
   bash lib/classify/lane-classify.sh check "<the chosen lane>" "<the item title / crystallized objective>"
   ```
 
-  If it prints `LANE-DOWNGRADE`, the task text matches a heavier lane than you chose: size up, or state the explicit narrowing reason (per docs/WORKFLOW.md "default to normal; the diff floor covers the hard paths"). It is advisory (exit 0, logged to `completeness.log`, reviewed at `/kit:ship`), never a block ("Detect, don't dictate"). Silence means the choice is at or above the floor. This is the guard for the classify-then-route gap: the classifier suggested, but nothing caught an under-sized choice until now.
+  If it prints `LANE-DOWNGRADE`, the task text matches a heavier lane than you chose: size up, or state the explicit narrowing reason (per docs/WORKFLOW.md: default to `small`; the diff floor covers the hard paths). It is advisory (exit 0, logged to `completeness.log`, reviewed at `/kit:ship`), never a block ("Detect, don't dictate"). Silence means the choice is at or above the floor. This is the guard for the classify-then-route gap: the classifier suggested, but nothing caught an under-sized choice until now.
 
 - **Record the routing facts.** One line, right after the lane is committed, so lane telemetry has the chosen-vs-classified pair to aggregate:
 
@@ -177,14 +177,14 @@ the registry then sees not just who is running but what each goal has attempted.
 
 - Set the item's `Status` in `_meta/BACKLOG.md`: `queued -> speccing` (a spec comes next when `gate-ledger.sh plan <lane>` lists `spec`) or `-> executing` (it does not).
 - Hand off to the lane's first command:
-  - a lane whose plan has no `spec` (tiny): "edit, verify, done" (no spec).
+  - `tiny`: "edit, verify, done" (no spec). `small`, and a `bug` whose cause is known: the "Small change" steps in `AGENTS.md` zone 2.
   - a lane whose plan lists `spec` (normal, full): `/kit:spec` (or `/kit:think` first if the item is still fuzzy).
 - State what you wrote and what to run next. Do NOT run it.
 
 ## Edge cases
 
 - **Unknown id**: list the open queue ids, stop.
-- **tiny lane**: craft the draft but route to "edit, verify, done"; no `/spec`.
+- **tiny or small lane**: no `/spec`. Handed straight to you with no board row, a small change skips this command too: `AGENTS.md` zone 2.
 - **Re-run for the same id**: re-surface the existing draft; do not duplicate or double-advance status (idempotent).
 - **No activator installed**: the draft still works as a plain file; only one-step activation is lost.
 - **Queued item with no spec, on a lane whose plan lists `spec`**: hand off to `/kit:spec` first.

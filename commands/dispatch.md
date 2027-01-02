@@ -90,7 +90,7 @@ where <slug> = the spec filename minus the SPEC-NNN- prefix and .md
 ## Run the kit lifecycle for this spec
 Work the spec through its risk lane. The lane is in the spec / goal draft; if absent,
 classify it from the spec title with `bash lib/classify/lane-classify.sh classify "<title>"`
-(tiny | normal | full | bug | backfill). For normal/full:
+(tiny | small | normal | full | bug | backfill). Small: the "Small change" steps in `AGENTS.md`. For normal/full:
 /kit:execute the tasks (worker -> kit:task-verifier -> kit:fix-agent, max 2), then
 /kit:review. Commit each task with a Conventional Commits subject (type(scope): summary
 -- the commit-format hook blocks workers too). Do NOT bump VERSION, write CHANGELOG, or

@@ -187,7 +187,7 @@ case_floor_test_paths_not_auth() {
     mkrepo; addfile "$p" "x"
     out="$(floor_out)"; [ -z "$out" ] || bad="$bad [floor $p => '$out']"
     out="$(cd "$ROOT" && KIT_PROJECT_ROOT="$ROOT" lcx classify --files "$p" "add a test" 2>/dev/null)"
-    [ "$out" = normal ] || bad="$bad [classify $p => '$out']"
+    [ "$out" = small ] || bad="$bad [classify $p => '$out']"
   done
   [ -z "$bad" ] && pass floor-test-paths-not-auth || fail floor-test-paths-not-auth "$bad"
 }
@@ -399,8 +399,8 @@ case_classify_files_exempt() {
   mig="$(cd "$ROOT" && KIT_PROJECT_ROOT="$ROOT" lcx classify --files "sql/migrations/0002.sql src/auth/login.ts" "add a script" 2>/dev/null)"
   local mig_auth; mig_auth="$(cd "$ROOT" && KIT_PROJECT_ROOT="$ROOT" lcx classify --files "sql/auth/login.ts" "add a script" 2>/dev/null)"
   local mig_only; mig_only="$(cd "$ROOT" && KIT_PROJECT_ROOT="$ROOT" lcx classify --files "sql/migrations/0002.sql" "add a script" 2>/dev/null)"
-  if [ "$on" = normal ] && [ "$off" = full ] && [ "$nobase" = full ] && [ "$mig" = full ] && [ "$mig_auth" = full ] && [ "$mig_only" = normal ]; then pass classify-files-exempt
-  else fail classify-files-exempt "base exemption => '$on' (want normal); branch-only => '$off' (want full); no merge base => '$nobase' (want full); migration+auth => '$mig' (want full); migration entry on an auth path => '$mig_auth' (want full); migration only => '$mig_only' (want normal)"; fi
+  if [ "$on" = small ] && [ "$off" = full ] && [ "$nobase" = full ] && [ "$mig" = full ] && [ "$mig_auth" = full ] && [ "$mig_only" = small ]; then pass classify-files-exempt
+  else fail classify-files-exempt "base exemption => '$on' (want small); branch-only => '$off' (want full); no merge base => '$nobase' (want full); migration+auth => '$mig' (want full); migration entry on an auth path => '$mig_auth' (want full); migration only => '$mig_only' (want small)"; fi
 }
 
 case_ship_exempt_in_pr_blocks() {

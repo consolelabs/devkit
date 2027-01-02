@@ -23,7 +23,7 @@ _LD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _LD_KIT_ROOT="$(cd "$_LD_DIR/../.." && pwd)"
 # shellcheck source=lib/config/kit-config.sh
 source "$_LD_DIR/../config/kit-config.sh"
-LANE_NAMES="tiny normal full bug backfill"
+LANE_NAMES="tiny small normal full bug backfill"
 
 _ld_kit_file() { kit_config_defaults_file "$_LD_KIT_ROOT"; }
 _ld_operator_file() { kit_config_operator; }
@@ -47,14 +47,15 @@ _ld_array() {
   return "$rc"
 }
 
-# lane_rank_of <lane>: strictness rank, tiny 1, normal 2, full 3. The special lanes bug and backfill
+# lane_rank_of <lane>: strictness rank, tiny 1, small 2, normal 3, full 4. The special lanes bug and backfill
 # sit at normal's rank. A lane outside the set prints nothing (and exits 1); callers choose how an
 # unknown lane reads (the ledger: empty, the classifier: -1). The one place the rank is declared.
 lane_rank_of() {
   case "$1" in
     tiny) echo 1 ;;
-    normal|bug|backfill) echo 2 ;;
-    full) echo 3 ;;
+    small) echo 2 ;;
+    normal|bug|backfill) echo 3 ;;
+    full) echo 4 ;;
     *) return 1 ;;
   esac
 }
@@ -176,7 +177,7 @@ _ld_kit_has_required() {
   light="$(_ld_array "$(_kit_toml_get "$(_ld_kit_file)" "lane.$lane" light)" 2>/dev/null)" || light=""
   while IFS= read -r ph; do
     [ -n "$ph" ] || continue
-    printf '%s\n' "$light" | grep -qxF -- "$ph" || return 0
+    grep -qxF -- "$ph" <<< "$light" || return 0
   done <<< "$phases"
   return 1
 }
@@ -203,7 +204,7 @@ lane_resolve() {
 _lane_resolve_layers() {
   local lane="$1" mode="${2:-}" layer f sec raw lraw ph known pd
   LANE_PHASES=""; LANE_LIGHT=""
-  # Only the five kit lanes exist here. A committed `[lane.mega]` block must not make `mega` a
+  # Only the kit lanes exist here. A committed `[lane.mega]` block must not make `mega` a
   # lane whose gate check passes; drop-in lanes answer `plan` only, through lanes.d.
   case " $LANE_NAMES " in *" $lane "*) ;; *) return 1 ;; esac
   pd="$(kit_config_project_dir)"
@@ -246,7 +247,7 @@ _lane_resolve_layers() {
       known="$(_ld_known_phases)"
       while IFS= read -r ph; do
         [ -n "$ph" ] || continue
-        if ! printf '%s\n' "$known" | grep -qxF -- "$ph"; then
+        if ! grep -qxF -- "$ph" <<< "$known"; then
           echo "lane-data: [$sec] in $f names unknown phase '$ph'; override ignored, kit lane used" >&2
           LANE_PHASES=""; LANE_LIGHT=""
           continue 2
@@ -264,7 +265,7 @@ lane_rows() {
   local ph
   while IFS= read -r ph; do
     [ -n "$ph" ] || continue
-    if printf '%s\n' "$LANE_LIGHT" | grep -qxF -- "$ph"; then printf '%s\trun-lite\n' "$ph"
+    if grep -qxF -- "$ph" <<< "$LANE_LIGHT"; then printf '%s\trun-lite\n' "$ph"
     else printf '%s\tmeasure-twice\n' "$ph"; fi
   done <<< "$LANE_PHASES"
 }
@@ -278,7 +279,7 @@ lane_dropped() {
   eff="$LANE_PHASES"
   while IFS= read -r ph; do
     [ -n "$ph" ] || continue
-    printf '%s\n' "$eff" | grep -qxF -- "$ph" || printf '%s\n' "$ph"
+    grep -qxF -- "$ph" <<< "$eff" || printf '%s\n' "$ph"
   done <<< "$kit"
 }
 
@@ -295,7 +296,7 @@ lane_default() {
     fi
   fi
   [ -n "$v" ] || v="$(KIT_CONFIG_ROOT="$_LD_KIT_ROOT" kit_config_get_root lanes.default normal)"
-  # tiny is not a default: it would waive the spec for every untagged task.
+  # tiny is not a default: it would waive the fresh review for every untagged task.
   if [ "$v" = tiny ]; then echo "lane-data: [lanes] default = tiny is not allowed; using normal" >&2; v=normal; fi
   case " $LANE_NAMES " in *" $v "*) printf '%s' "$v" ;; *) printf 'normal' ;; esac
 }

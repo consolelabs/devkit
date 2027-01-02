@@ -84,7 +84,7 @@ check "rows pass the ledger-event conform contract" 'bash "$KIT/lib/stats/tests/
 check "the writer tag is the only via field" '[ "$(log oa1 | grep "| override |" | head -1 | grep -o "via=[a-z-]*" | tr "\n" " ")" = "via=all " ]'
 
 echo "docs gate cut: no lane requires it, old rows still parse"
-for l in tiny normal full bug backfill; do
+for l in tiny small normal full bug backfill; do
   check "required $l has no docs" '! gl required "$l" | grep -qx docs'
   check "plan $l has no docs" '! gl plan "$l" | grep -qw docs'
 done

@@ -8,7 +8,7 @@ LC="$KIT_DIR/lib/classify/lane-classify.sh"
 GP="$KIT_DIR/lib/gate/gate-policy.sh"
 HOOK="$KIT_DIR/hooks/ship-gate.sh"
 BASELINE="$KIT_DIR/docs/verification/lanes-as-data/baseline.txt"
-LANES="tiny normal full bug backfill"
+LANES="tiny small normal full bug backfill"
 
 FAILS=0
 TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; TMPS=("$TMPROOT")
