@@ -257,8 +257,8 @@ case "$0" in *anchor-root.sh)
     case "$BASH_COMMAND" in 't="${DEVKIT_ENTRY_TIMEOUT'*) ;; *) return 0 ;; esac
     trap -p EXIT > "$TMPDIR/inherited" # first: a changed trap hides the inherited ones
     trap '' TERM
-    while [ ! -s "$WD/out" ]; do sleep 0.05; done
     : > "$TMPDIR/watchdog-seen"
+    while [ ! -s "$WD/out" ]; do sleep 0.05; done
     eval "set -- $(cat "$TMPDIR/inherited")"
     eval "${3:-}"; exit 0
   }
@@ -266,7 +266,9 @@ case "$0" in *anchor-root.sh)
 esac
 SH
   rm -f "$TMPDIR/watchdog-seen"
-  BASH_ENV="$T/born.sh" run_rt codex PreToolUse "$FAKE/money-gate.sh" "$(fill codex-PreToolUse-shell.json 'ls')"
+  # This guard answers only when the watchdog stands. A faster one lets the wrapper kill it first.
+  { printf '#!/bin/bash\nfor _ in {1..400}; do [ -f "$TMPDIR/watchdog-seen" ] && break; sleep 0.05; done\n'; tail -n +2 "$FAKE/money-gate.sh"; } > "$FAKE/late-ask.sh"
+  BASH_ENV="$T/born.sh" run_rt codex PreToolUse "$FAKE/late-ask.sh" "$(fill codex-PreToolUse-shell.json 'ls')"
   [ -f "$TMPDIR/watchdog-seen" ] && [ "$RC" -eq 2 ] && grep -q '^confirm by hand: ' <<<"$ERR" && ok "a watchdog killed at birth does not lose the ask" || no "watchdog killed at birth: ask lost, got rc=$RC err=$ERR"
   ls -d "$TMPDIR"/dk-entry.* >/dev/null 2>&1 && no "a guard run leaves its work folder behind" || ok "a guard run leaves no work folder behind"
 else
