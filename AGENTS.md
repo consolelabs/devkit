@@ -18,7 +18,7 @@ Four-zone operate-contract. `$K` = `${DEVKIT:-${DWARVES_KIT:-$HOME/.claude/devki
 
 1. Write a test, keep its failing output, make the change, run the affected tests.
 2. Dispatch one `kit:small-reviewer` with the task text and the base commit. Fix what it proves, rerun those tests. Docs only: skip this step, run the commands the text names.
-3. Commit on a branch; `"$K/lib/gate/battery-gate.sh" .` must print `SKIP` (step 2 was its review). Push, open the PR with `## Proof`: `Commit:`, `Command:`, `Exit:`, `Output:`, and step 1's failing output.
+3. Commit on a branch; `"$K/lib/gate/battery-gate.sh" .` must print `SKIP` (its review pass comes at merge, not here). Push, open the PR with `## Proof`: `Commit:`, `Command:`, `Exit:`, `Output:`, and step 1's failing output.
 
 Leave this path only when it prints `RUN` or `SPLIT`, or a design question is open. An optional argument, a bug fix or a docs section is small, also in a public function.
 

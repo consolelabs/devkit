@@ -23,7 +23,7 @@ Why not smaller: in the week to 26 December, in four repos, PRs of 1200 to 2000 
 | Lane | Matches | AI review | What runs |
 |---|---|---|---|
 | `mechanical` | `docs`, `format`, `lockfile`, `generated`, `merge-main-only` (approved PR that only merged the default branch) | None | Lead reads the diff and runs `repokit pr run-check <repo#N> --cmd '<cmd>'` (or keeps approval on a clean default-branch merge) |
-| `light` | Code at or under `size.light_max_lines` (200 lines) with no `always_full` area | 1 reviewer, not the builder's session, `subagents = false`; on the kit's small path it is one `kit:small-reviewer` with a fresh context | One light pass on exact `headRefOid` with proof and negative control |
+| `light` | Code at or under `size.light_max_lines` (200 lines) with no `always_full` area | 1 reviewer, not the builder's session, `subagents = false` | One light pass on exact `headRefOid` with proof and negative control |
 | `full` | Code over `size.light_max_lines`, or any `lanes.full.always_full` area (`security`, `money`, `deletion`, `live-system`) | 1 reviewer, not the builder's session | Full first review on exact `headRefOid` with proof and negative control |
 
 Rules across code lanes:
