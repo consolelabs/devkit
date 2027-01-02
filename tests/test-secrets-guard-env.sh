@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scans: hooks/hooks.json settings.json
 # test-secrets-guard-env.sh -- in Claude Code a shell command must not print a .env file,
-# and in every runtime ".key" beside a reader word blocks.
+# and in every runtime a ".key" file beside a reader word blocks.
 # Every case runs through the exact command lines that hooks/hooks.json (plugin) and
 # settings.json (bash installer) wire. The commands are inert strings; nothing runs them.
 #
@@ -335,9 +335,11 @@ hint() { # <yes|no> <command>, which must block
       fail=$((fail+1)); printf 'FAIL hint %s: want %s, got %s (exit %s): %s\n' "${mode:-normal}" "$1" "$got" "$rc" "$2"; fi
   done
 }
-hint yes "jq '.items[] | .key' a.json | head"
+key 0 "jq '.items[] | .key' a.json | head"
+hint yes "jq -r '.data[\"tls.key\"]' a.json | head"
 key 0 "jq '.items[] | .[\"key\"]' a.json | head"
-hint yes $'cat > a.js <<\'EOF\'\nif (event.key) close(process.env.X)\nEOF'
+key 0 $'cat > a.js <<\'EOF\'\nif (event.key) close(process.env.X)\nEOF'
+hint yes $'cat > a.txt <<\'EOF\'\nif (event.key) close(process.env.X)\nEOF\nmake'
 hint yes 'cat a.key'
 hint no 'cat a.key a.pem'
 hint no 'cat a.pem'

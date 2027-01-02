@@ -1,0 +1,1 @@
+- security: `secrets-guard` judges what a shell command reads, not what its text mentions. A `.key` property in jq, Python or JavaScript, a commit message, a search pattern, a document that nothing runs and the public ssh files (`config`, `config.d/`, `known_hosts`, `*.pub`) no longer block. A command it cannot follow still blocks.
