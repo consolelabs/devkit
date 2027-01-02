@@ -102,6 +102,26 @@ amend_case() {
 [ "$(amend_case amdthree normal normal 'amend full')" = 2 ] && ok "spec normal + amend full + normal gates -> blocked (amend raises)" || no "amend to full should raise a normal run"
 [ "$(amend_case amdfour full normal 'start normal')" = 2 ] && ok "spec full + second plain START normal -> blocked (plain START never lowers)" || no "a plain START must not override the spec lane"
 
+LANE_ONLY="$LOGDIR/lane-only"; mkdir -p "$LANE_ONLY"; printf '[gate]\nlane_gates = true\n' > "$LANE_ONLY/kit.toml"   # no proof gate in front of the lane arm
+# 7. A lane name that no lane data declares (a typo) -> BLOCK with a message that names the lane and the fix. It used to
+# end the hook with exit 1 and no text, and exit 1 lets the call through. $1=slug $2=lane $3=push|merge stage
+unknown_lane_case() {
+  local d; d="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")" || exit 1; mkrepo "$d" yes
+  git -C "$d" switch -qc "feat/$1"
+  printf '# Spec: x\nStatus: DRAFT\nLane: %s\n' "$2" > "$d/docs/specs/SPEC-001-$1.md"
+  mkdir -p "$d/db/migrations"; echo 'drop table t;' > "$d/db/migrations/0001_t.sql"
+  git -C "$d" add -A; git -C "$d" commit -qm spec
+  ERR="$LOGDIR/unknown.err"
+  ( cd "$d" && printf '{"tool_input":{"command":"git push -u origin HEAD"}}' \
+      | KIT_SHIP_GATE_STAGE="$3" KIT_CONFIG_OPERATOR="$LANE_ONLY" CLAUDE_PLUGIN_ROOT="$KIT" DWARVES_KIT_LOG_DIR="$LOGDIR" \
+        bash "$KIT/hooks/ship-gate.sh" >"$LOGDIR/unknown.out" 2>"$ERR" ); RC=$?
+}
+unknown_lane_case sgbogus bogus merge
+[ "$RC" = 2 ] && ok "unknown lane + migration, merge -> blocked (exit 2)" || no "unknown lane at merge should exit 2, got $RC: $(cat "$ERR")"
+grep -q "lane 'bogus'" "$ERR" && grep -q 'Lane: normal' "$ERR" && ok "the message names the lane and the fix" || no "message should name the lane and the fix: $(cat "$ERR")"
+unknown_lane_case sgbogusp bogus push
+{ [ "$RC" = 0 ] && grep -q "lane 'bogus'" "$LOGDIR/unknown.out" "$ERR"; } && ok "unknown lane, push -> goes through with the notice" || no "unknown lane at push should exit 0 with a notice, got $RC"
+
 echo "---"
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]
