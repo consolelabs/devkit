@@ -238,6 +238,10 @@ for q in "2:$PUSH origin main" "2:rm -Rf ~/x" '2:psql -c "DROP TABLE x"' 0:ls; d
   assert_exit "Q50e: a short command with a full temp disk: ${q#*:}" "${q%%:*}" "$(jq -n --arg c "${q#*:}" '{tool_input:{command:$c}}' \
     | ( trap '' XFSZ; ulimit -f 0; /bin/bash "$KIT_DIR/hooks/safety-gate.sh" >/dev/null 2>&1; echo $? ))"
 done
+# A loop input that cannot be opened (no /dev/fd) must block, not end the hook with 1. A copy with a missing file plays it.
+sed 's|< <(printf .* "$SEGMENTS")|< /no/such/file|' "$KIT_DIR/hooks/safety-gate.sh" > "$TMPDIR/unread-gate.sh"
+assert_exit "Q50f: the copy reads the missing file" 0 "$(grep -q '^done < /no/such/file' "$TMPDIR/unread-gate.sh"; echo $?)"
+assert_exit "Q50f: a command the loop cannot read is blocked" 2 "$(jq -n --arg c "$PUSH origin main" '{tool_input:{command:$c}}' | bash "$TMPDIR/unread-gate.sh" >/dev/null 2>&1; echo $?)"
 assert_exit "Q51: comment apostrophe before a heredoc commit is allowed" 0 "$(q_hook "# don't forget
 git commit -m \"\$(cat <<'EOF'
 rm -rf ~ was the bug

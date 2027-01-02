@@ -358,7 +358,8 @@ while IFS= read -r SEG; do
       ;;
   esac
 # No here-string: old bash keeps every one in a temp file, and with a full disk the loop would not run.
-done < <(printf '%s\n' "$SEGMENTS")
+# The "|| :" lets the next line judge a pipe that cannot be opened. Without it set -e ends the hook with 1, an allow.
+done < <(printf '%s\n' "$SEGMENTS") || :
 [ -n "$JUDGED" ] || block "unread" "The safety gate could not read this command, so no rule was checked. Run it manually."
 
 exit 0
