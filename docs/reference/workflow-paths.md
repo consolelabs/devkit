@@ -461,6 +461,7 @@ One line per live feature: `entry -> ... -> terminal`. Grouped by kind; every fe
 | `[I] skill-review -> review staged drafts -> promote to ~/.claude/skills/ or reject` |
 | `[I] stats -> ledger query -> reply or Artifact; anomalies --propose stages one candidate` |
 | `[I] system-design -> docs/SYSTEM-DESIGN.md kept per feature -> UML drawing set with the delta marked new / changed / removed -> Artifact for design review` |
+| `[I] hunt (explicit ask only) -> separate hunt session (speed, harness, habits or oss-audit) -> nudge, fresh check, rank -> two empty rounds stop it -> normal review before any merge` |
 
 ### Hooks
 

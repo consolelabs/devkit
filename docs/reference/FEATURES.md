@@ -86,6 +86,7 @@ GENERATED , do not hand-edit. Regenerate: `bash lib/registry/feature-registry.sh
 | `ci-drift` | `[I]` | Audit all CI: workflows, runners, secrets |
 | `doc-audit` | `[I]` | Audit all docs against the code |
 | `doc-drift` | `[H]` | Alias for kit:doc-audit. |
+| `hunt` | `[I]` | Use only when the user explicitly asks to hunt for big wins ("hunt 10x in this repo"). Costly, never start one on your own |
 | `memory-tidy` | `[I]` | Clean up .claude/memory: 'dọn memory' |
 | `repo-audit` | `[I]` | Find rot across the repo: 'dọn repo' |
 | `repo-hygiene` | `[H]` | Alias for kit:repo-audit. |
