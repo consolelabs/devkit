@@ -1,0 +1,1 @@
+- fixed: The push gate (`hooks/ship-gate.sh`) refuses a merge when the spec names a lane the kit does not know, such as a typo, and names the lane and the fix. Before, the hook stopped with exit 1 and no message, and the merge went through.
