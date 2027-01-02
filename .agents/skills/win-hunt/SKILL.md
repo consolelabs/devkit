@@ -12,11 +12,14 @@ Run this only on an explicit ask. If you only think a hunt would help, say so in
 
 ## Pick one recipe
 
-| The ask | Recipe | Fill in | Who starts builders |
+The target decides, not the words: "hunt 10x in this repo" is `harness` when the repo is an agent harness, and `speed` when it is an app.
+
+| The target | Recipe | Fill in | Who starts builders |
 |---|---|---|---|
-| "hunt 10x in this repo", make the app much faster | [`recipes/speed.md`](recipes/speed.md) | nothing | the hunter, during the hunt |
-| "hunt my habits", get from idea to production sooner | [`recipes/habits.md`](recipes/habits.md) | chat log folders | you, after the owner picks |
-| "audit [open source app] for ideas" | [`recipes/oss-audit.md`](recipes/oss-audit.md) | both app names and both repos | you, after the owner picks |
+| an app or service | [`recipes/speed.md`](recipes/speed.md) | nothing | the hunter, during the hunt |
+| an agent harness: a rules and hooks kit, a skill pack, Devkit itself | [`recipes/harness.md`](recipes/harness.md) | nothing | the hunter, during the hunt |
+| the owner's way of working: "hunt my habits" | [`recipes/habits.md`](recipes/habits.md) | chat log folders | you, after the owner picks |
+| someone else's app: "audit [open source app] for ideas" | [`recipes/oss-audit.md`](recipes/oss-audit.md) | both app names and both repos | you, after the owner picks |
 
 Each recipe holds two blocks to send as they stand: the hunt prompt and the nudge. [`build-rules.md`](build-rules.md) holds the rules for every agent that builds a fix.
 
@@ -27,12 +30,15 @@ Keep one notes file outside the target repo: target, recipe, link of the hunter 
 1. **Pick one recipe and fill the square brackets.** Ask only when the target is unclear.
 2. **Start a fresh session or agent on the target and send ONLY the hunt prompt.** Any agent host works. Before you send, check that the session can reach the target and, for `habits`, the chat logs.
    - Never point the hunter at this skill or its files. The opening line about a friend is a pressure device, and it stops working when the hunter can read that.
-   - `speed`: paste the build rules block under the prompt in the same message, because that hunter starts builders itself.
+   - When the target repo holds this skill (Devkit itself), start the hunter in a fresh clone that leaves it out. Run this in the clone first:
+     `git sparse-checkout set --no-cone '/*' '!/.agents/skills/win-hunt/' '!/tests/test-win-hunt-skill.sh'`
+     Generated lists miss the skill there, so regenerate them and run the full test suite in a normal checkout.
+   - `speed` and `harness`: paste the build rules (for `harness`, both blocks) under the prompt in the same message, because those hunters start builders themselves.
    - `habits` and `oss-audit`: hold the build rules back. After the owner picks, give each pick its own agent and worktree, with the build rules word for word in its brief. For `habits`, also copy the end of the hunt prompt into that brief, from "For what I pick" on (script first, two week trial).
 3. **Nudge.** When the hunter stalls or says it is done, send the nudge of the same recipe, until the stop rule ends the hunt. `habits` has a condition on its nudge; read it first.
 4. **Check each round.** Give every new claim to a fresh agent, without the hunter's reasoning, and ask it to disprove the claim. Only what survives counts.
 5. **Keep the rank.** One table, best first: size of win, risk, effort, each high, medium or low. A claim needs a number from before and after on the same quiet machine. No number, no row. While nothing is built yet (`habits`, `oss-audit`), the row carries what was measured today (hours lost, or steps and time in both apps) and says "not built".
-6. **Gate the merge.** Before any win merges: the normal review and the full test suite. A speed fix must also prove that alerts, error paths and limits still fire. A real hunt shipped a faster start that silently lost an alert.
+6. **Gate the merge.** Before any win merges: the normal review and the full test suite. A speed fix must also prove that alerts, error paths and limits still fire, and a harness fix that the planted faults are still caught. A real hunt shipped a faster start that silently lost an alert.
 
 ## Stop rule
 

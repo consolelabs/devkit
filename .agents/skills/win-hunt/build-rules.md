@@ -9,3 +9,9 @@ Push to the limits of physics. On hot paths and at scale, never accept the first
 
 For a UI change, the limit is the steps and time the best known app needs for the same task. Rebuild the idea so it belongs in the product, and remove the flow it replaces.
 ```
+
+Only for a harness target, add this block under the first:
+
+```text
+For a harness the limit is the bare agent on the same task: count the tokens, turns and seconds above it, iterate hard until you are near it, and keep only measured gains. Delete before you optimize.
+```

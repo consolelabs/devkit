@@ -22,17 +22,19 @@ lint() ( # <root>
   has "$S/SKILL.md" "alerts, error paths and limits still fire"
   has "$S/SKILL.md" "two rounds in a row"
 
-  for r in speed habits oss-audit; do
+  for r in speed harness habits oss-audit; do
     f="$S/recipes/$r.md"
     [ -f "$f" ] || { fail "$f: missing recipe"; continue; }
     has "$S/SKILL.md" "(recipes/$r.md)"
     shape="$(grep -E '^(## |```)' "$f" | tr '\n' '|')"
     [ "$shape" = '## Hunt prompt|```text|```|## Nudge|```text|```|' ] || fail "$f: want one hunt prompt and one nudge block, got $shape"
   done
-  [ "$(find "$S/recipes" -name '*.md' | wc -l)" -eq 3 ] || fail "recipes: a file the coordinator does not know"
+  [ "$(find "$S/recipes" -name '*.md' | wc -l)" -eq 4 ] || fail "recipes: a file the coordinator does not know"
 
-  # The hunter that starts builders itself needs the rules; the other two must wait for the owner.
+  # A hunter that starts builders itself needs the rules; the other two must wait for the owner.
   has "$S/recipes/speed.md" "Put the build rules below, word for word, in that agent's brief."
+  has "$S/recipes/harness.md" "Put the build rules below, word for word, in that agent's brief."
+  has "$S/SKILL.md" "git sparse-checkout set --no-cone '/*' '!/$S/' '!/tests/test-win-hunt-skill.sh'"
   has "$S/recipes/habits.md" "Do not build anything yet. I pick first."
   has "$S/recipes/oss-audit.md" "Do not build anything yet. I pick first."
 
@@ -43,9 +45,10 @@ lint() ( # <root>
     [ "$got" = "$3" ] || fail "$1: the owner's words changed (block $2: $got)"
   }
   words "$S/recipes/speed.md" all "838210118 1137"
+  words "$S/recipes/harness.md" all "4026369607 2886"
   words "$S/recipes/oss-audit.md" all "3661150613 1896"
   words "$S/recipes/habits.md" 2 "727074770 233"
-  words "$S/build-rules.md" all "1025385046 593"
+  words "$S/build-rules.md" all "1466379650 793"
   sent="$(awk '/^```/ { b = !b; next } b' "$S/recipes/habits.md")"
   grep -qi friend <<<"$sent" && fail "habits: no friend line, nothing would expose an invented win"
   exit "$bad"
