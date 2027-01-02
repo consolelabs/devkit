@@ -129,7 +129,7 @@ logs on this machine):
 | `safety-gate.log` | `... \| BLOCKED \| rm-rf \| ~/work/monorepo \| cd /tmp && export ...` | verb-like (`BLOCKED`), trailing field can embed a raw shell command (may itself contain `\|`) |
 | `ship-gate.log` | `... \| BLOCKED \| proof-gate \| rtk-611-update` | verb-like (`BLOCKED`), 3 total fields |
 | `slop-cleaner.log` (retired hook, old rows only) | `... \| SLOP \| 7 files \| ~/work/monorepo` | verb-like (`SLOP`), 3 total fields |
-| `spec-drift-guard.log` | `... \| DRIFT \| /path/one \| /path/two` | verb-like (`DRIFT`), 3 total fields |
+| `spec-drift-guard.log` (retired hook, old rows only) | `... \| DRIFT \| /path/one \| /path/two` | verb-like (`DRIFT`), 3 total fields |
 
 Honest count: **9 kit log stores** identified by direct inventory (8 standalone +
 1 per-run-ledger convention covering 68 live `<rid>.log` files), the ROADMAP's "~10"

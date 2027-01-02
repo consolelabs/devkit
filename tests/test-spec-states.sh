@@ -2,7 +2,7 @@
 # The spec `Status:` header is declared once, in lib/spec/states.tsv, and read once, by
 # lib/spec/spec-status.sh (de38da2f:docs/briefs/DECISION-BRIEF-declared-state-machines.md).
 #
-# Why this suite exists: six readers (context-readiness, pre-compact-backup,
+# Why this suite exists: five readers (context-readiness, pre-compact-backup,
 # post-compact-reinject, spec-index, goal-drafts) each parsed the header with their own regex and
 # disagreed: `**Status:**` (bold) and decorated values such as `VALIDATED (round 4 ...)` or
 # `Draft · 2026-07-31 · Owner: Han` counted as live in some and as no header in others. This
