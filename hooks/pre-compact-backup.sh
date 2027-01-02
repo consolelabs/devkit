@@ -59,7 +59,7 @@ fi
 if [ -n "$SPEC" ]; then
   echo "Spec: $SPEC"
   # Extract just the task breakdown section
-  sed -n '/## Task Breakdown/,/## /p' "$SPEC" 2>/dev/null | head -30 || echo "(could not extract tasks)"
+  sed -n '/## Task Breakdown/,/## /p' "$SPEC" 2>/dev/null | sed -n '1,30p' || echo "(could not extract tasks)"
 elif [ -n "$AMBIG" ]; then
   echo "Spec: ambiguous ($AMBIG)"
 else
@@ -69,7 +69,7 @@ fi)
 ### Recent file changes (last 10 modified)
 $(find . -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.go" -o -name "*.py" -o -name "*.rs" 2>/dev/null \
   | grep -v node_modules | grep -v vendor | grep -v dist \
-  | xargs ls -t 2>/dev/null | head -10 || echo "none found")
+  | xargs ls -t 2>/dev/null | sed -n '1,10p' || echo "none found")
 
 ## Context essentials (re-inject after compaction)
 

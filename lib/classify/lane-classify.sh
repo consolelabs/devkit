@@ -710,8 +710,9 @@ _floor_comment_only() {
   # A directive in the first three lines of either image (shebang, coding cookie, Dockerfile directive) is
   # position-sensitive: a change that touches those lines is code (checked in the awk below).
   for rev in "$base" "$head"; do
-    _floor_git "$root" show "$rev:$path" 2>/dev/null | grep -aEq -e "$_FLOOR_DATA_OPENER" && return 1
-    _floor_git "$root" show "$rev:$path" 2>/dev/null | head -3 | grep -aEiq -e "$_FLOOR_DIRECTIVE" && dirhead=1
+    # not a pipe: git dies when grep or head stops early on a long file, and pipefail would hide the hit
+    grep -aEq -e "$_FLOOR_DATA_OPENER" < <(_floor_git "$root" show "$rev:$path" 2>/dev/null) && return 1
+    grep -aEiq -e "$_FLOOR_DIRECTIVE" < <(_floor_git "$root" show "$rev:$path" 2>/dev/null | head -3) && dirhead=1
   done
   _floor_git "$root" diff --no-renames --no-ext-diff --no-textconv --text --no-color -U2 --src-prefix=a/ --dst-prefix=b/ "$base" "$head" -- ":(literal)$path" > "$tmp/cdiff" 2>/dev/null || return 1
   [ -s "$tmp/cdiff" ] || return 1

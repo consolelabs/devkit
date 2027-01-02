@@ -351,7 +351,7 @@ while IFS= read -r SEG; do
       ;;
     psql|mysql|sqlite3)
       # the SQL often arrives as a heredoc body, so read the whole command
-      printf '%s' "$CMD" | grep -qiE '\bDROP[ \t]+TABLE\b' && block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
+      grep -qiE '\bDROP[ \t]+TABLE\b' <<< "$CMD" && block "drop-table" "DROP TABLE is destructive. Run it manually after a backup, or use a reversible migration."
       ;;
   esac
 done <<< "$SEGMENTS"

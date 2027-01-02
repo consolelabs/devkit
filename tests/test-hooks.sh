@@ -224,6 +224,12 @@ assert_exit "Q49: kubectl -n ns delete" 2 "$(q_hook "kubectl -n prod delete pod 
 assert_exit "Q50: DROP TABLE in a psql heredoc" 2 "$(q_hook "psql <<SQL
 DROP TABLE x;
 SQL")"
+# A long text after the match: a quiet grep that stops early must not turn the hit into a pass.
+LONG=$(seq -f 'note %g' 1 30000)
+assert_exit "Q50b: DROP TABLE at the top of a long psql heredoc" 2 "$(printf 'psql <<EOF\nDROP TABLE users;\n%s\nEOF\n' "$LONG" \
+  | jq -Rs '{tool_input:{command:.}}' | bash "$KIT_DIR/hooks/safety-gate.sh" >/dev/null 2>&1; echo $?)"
+assert_exit "Q50c: a long psql heredoc with no DROP TABLE is allowed" 0 "$(printf 'psql <<EOF\nSELECT 1;\n%s\nEOF\n' "$LONG" \
+  | jq -Rs '{tool_input:{command:.}}' | bash "$KIT_DIR/hooks/safety-gate.sh" >/dev/null 2>&1; echo $?)"
 assert_exit "Q51: comment apostrophe before a heredoc commit is allowed" 0 "$(q_hook "# don't forget
 git commit -m \"\$(cat <<'EOF'
 rm -rf ~ was the bug
@@ -2592,6 +2598,19 @@ PCR_OUT=$( cd "$PCB_REPO/.claude/handoffs" && echo '{}' \
 assert_output_contains "anchor: writer/reader pair, reinject finds the backup" "BACKUP: .claude/backups/" "$PCR_OUT"
 assert_true "anchor: writer/reader pair, backups dir is at the repo root" "$([ -d "$PCB_REPO/.claude/backups" ] && echo 0 || echo 1)"
 assert_true "anchor: writer/reader pair, no nested backups dir" "$([ ! -e "$PCB_REPO/.claude/handoffs/.claude/backups" ] && echo 0 || echo 1)"
+
+# Case 5b: a long spec, a long ## Project section and many files. A reader that stops early is no failure.
+rm -rf "$PCB_REPO/.claude/backups"; mkdir -p "$PCB_REPO/src"
+printf '# Spec\nStatus: DRAFT\n## Task Breakdown\n%s\n' "$LONG" > "$PCB_REPO/docs/specs/SPEC-001-x.md"
+printf '## Project\nlong one\n%s\n' "$LONG" > "$PCB_REPO/CLAUDE.md"
+( cd "$PCB_REPO/src" && seq -f 'a-file-with-a-name-long-enough-to-fill-the-pipe-%g.js' 1 3000 | xargs touch )
+( cd "$PCB_REPO" && echo '{}' | bash "$KIT_DIR/hooks/pre-compact-backup.sh" >/dev/null 2>&1 )
+PCB_LONG=$(cat "$PCB_REPO"/.claude/backups/*.md 2>/dev/null)
+assert_output_contains "long spec: the backup holds the tasks" "note 28" "$PCB_LONG"
+assert_output_not_contains "long spec: the backup does not say the tasks are missing" "could not extract tasks" "$PCB_LONG"
+assert_output_not_contains "many files: the backup does not say none were found" "none found" "$PCB_LONG"
+assert_output_contains "long ## Project section: the rules still come back after compaction" "Do NOT push to main/master" \
+  "$( cd "$PCB_REPO" && echo '{}' | bash "$KIT_DIR/hooks/post-compact-reinject.sh" 2>/dev/null )"
 
 # Case 6: ship-gate resolves a relative embedded cd against the real invocation cwd.
 AN_PARENT=$(mktemp -d "${TMPDIR:-/tmp}/dk-parent.XXXXXX") || exit 1

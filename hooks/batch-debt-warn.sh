@@ -11,8 +11,8 @@ INPUT=$(cat)
 command -v jq >/dev/null 2>&1 || exit 0
 CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null || true)
 # Merge verb must head a segment of the FIRST line, so prose and heredoc bodies never engage.
-printf '%s' "$CMD" | head -n 1 | tr ';&|' '\n' \
-  | grep -qE '^[[:space:]]*gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' || exit 0
+grep -qE '^[[:space:]]*gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' \
+  < <(head -n 1 <<< "$CMD" | tr ';&|' '\n') || exit 0
 
 SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null || true)
 case "$SID" in ''|*[!A-Za-z0-9_-]*) SID=default ;; esac   # a payload id must never traverse the path
