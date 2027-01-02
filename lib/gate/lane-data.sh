@@ -177,7 +177,7 @@ _ld_kit_has_required() {
   light="$(_ld_array "$(_kit_toml_get "$(_ld_kit_file)" "lane.$lane" light)" 2>/dev/null)" || light=""
   while IFS= read -r ph; do
     [ -n "$ph" ] || continue
-    printf '%s\n' "$light" | grep -qxF -- "$ph" || return 0
+    grep -qxF -- "$ph" <<< "$light" || return 0
   done <<< "$phases"
   return 1
 }
@@ -247,7 +247,7 @@ _lane_resolve_layers() {
       known="$(_ld_known_phases)"
       while IFS= read -r ph; do
         [ -n "$ph" ] || continue
-        if ! printf '%s\n' "$known" | grep -qxF -- "$ph"; then
+        if ! grep -qxF -- "$ph" <<< "$known"; then
           echo "lane-data: [$sec] in $f names unknown phase '$ph'; override ignored, kit lane used" >&2
           LANE_PHASES=""; LANE_LIGHT=""
           continue 2
@@ -265,7 +265,7 @@ lane_rows() {
   local ph
   while IFS= read -r ph; do
     [ -n "$ph" ] || continue
-    if printf '%s\n' "$LANE_LIGHT" | grep -qxF -- "$ph"; then printf '%s\trun-lite\n' "$ph"
+    if grep -qxF -- "$ph" <<< "$LANE_LIGHT"; then printf '%s\trun-lite\n' "$ph"
     else printf '%s\tmeasure-twice\n' "$ph"; fi
   done <<< "$LANE_PHASES"
 }
@@ -279,7 +279,7 @@ lane_dropped() {
   eff="$LANE_PHASES"
   while IFS= read -r ph; do
     [ -n "$ph" ] || continue
-    printf '%s\n' "$eff" | grep -qxF -- "$ph" || printf '%s\n' "$ph"
+    grep -qxF -- "$ph" <<< "$eff" || printf '%s\n' "$ph"
   done <<< "$kit"
 }
 
